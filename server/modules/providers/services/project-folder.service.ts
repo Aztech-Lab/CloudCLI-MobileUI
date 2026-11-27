@@ -20,6 +20,7 @@ export const PROJECT_FOLDER_UNAVAILABLE_ERROR_CODE = 'PROJECT_FOLDER_UNAVAILABLE
 const PROBLEMS = {
   project_folder_missing: (folder: string) => `Project folder ${folder} not found. Is the drive mounted?`,
   project_folder_not_directory: (folder: string) => `Project path ${folder} is not a folder.`,
+  project_folder_unreadable: (folder: string) => `Project folder ${folder} cannot be read.`,
 } as const;
 
 type ProjectFolderProblemCode = keyof typeof PROBLEMS;
@@ -42,17 +43,20 @@ export function projectFolderOf(options: AnyRecord): string | null {
   return typeof folder === 'string' && folder ? folder : null;
 }
 
+/**
+ * Any stat failure is a problem with the folder the person has to fix (a
+ * missing drive, a permission, a failing disk), never a server fault: each one
+ * is reported in the transcript rather than thrown past it.
+ */
 async function classifyFolder(folder: string): Promise<ProjectFolderProblemCode | null> {
-  const stats = await fs.stat(folder).catch((error: NodeJS.ErrnoException) => {
-    if (MISSING_PATH_CODES.has(error.code ?? '')) {
-      return null;
-    }
-    throw error;
-  });
-  if (!stats) {
-    return 'project_folder_missing';
+  try {
+    const stats = await fs.stat(folder);
+    return stats.isDirectory() ? null : 'project_folder_not_directory';
+  } catch (error) {
+    return MISSING_PATH_CODES.has((error as NodeJS.ErrnoException).code ?? '')
+      ? 'project_folder_missing'
+      : 'project_folder_unreadable';
   }
-  return stats.isDirectory() ? null : 'project_folder_not_directory';
 }
 
 /**

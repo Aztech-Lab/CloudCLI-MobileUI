@@ -5,7 +5,7 @@ import express from 'express';
 
 import type { ProviderRunFunction } from '@/shared/types.js';
 
-import { normalizeProjectPath } from '../../shared/utils.js';
+import { AppError, normalizeProjectPath } from '../../shared/utils.js';
 
 /** The providers an Agent API run can start: the ones with a runtime and a model catalog. */
 const AGENT_RUN_PROVIDERS = ['claude', 'cursor', 'codex', 'opencode'];
@@ -1424,7 +1424,8 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
           writer.end();
         }
       } else if (!res.headersSent) {
-        res.status(500).json({
+        // A refusal (a missing project folder) keeps its own status; anything else is ours.
+        res.status(error instanceof AppError ? error.statusCode : 500).json({
           success: false,
           error: error.message
         });

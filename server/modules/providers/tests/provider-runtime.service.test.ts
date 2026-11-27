@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -175,6 +175,22 @@ test('[local] no provider spawns in a project folder that is not there', async (
     const sent: AnyRecord[] = [];
     await assert.rejects(service.run('codex', 'hello', { projectPath: file }, { send: (message: AnyRecord) => { sent.push(message); } }));
     assert.equal(sent[0].errorCode, 'project_folder_not_directory');
+    assert.deepEqual(spawned, [], 'nothing was spawned');
+
+    // A folder that cannot be read (EACCES on its parent) is reported too, not thrown past the transcript.
+    const locked = path.join(root, 'locked');
+    await mkdir(path.join(locked, 'project'), { recursive: true });
+    await chmod(locked, 0o000);
+    try {
+      const refused: AnyRecord[] = [];
+      await assert.rejects(
+        service.run('claude', 'hello', { cwd: path.join(locked, 'project') }, { send: (message: AnyRecord) => { refused.push(message); } }),
+        (error: unknown) => error instanceof AppError && error.code === 'PROJECT_FOLDER_UNAVAILABLE',
+      );
+      assert.equal(refused[0].errorCode, 'project_folder_unreadable');
+    } finally {
+      await chmod(locked, 0o755);
+    }
     assert.deepEqual(spawned, [], 'nothing was spawned');
 
     await service.run('claude', 'hello', { cwd: root }, { send() {} });

@@ -83,7 +83,7 @@ Every query declares `perTaskStopAffordance`, so an interrupt ends only the curr
 
 ## Project folder
 
-Every provider run passes `providerRuntimeService.run`, which checks the run's folder (`cwd`, else `projectPath`) before any provider spawns: it must exist and be a directory. Otherwise the writer gets an error row (`errorCode: project_folder_missing` or `project_folder_not_directory`, `errorParams: { folder }`, translated as `chat:errors.<code>`), and the caller is refused with `PROJECT_FOLDER_UNAVAILABLE`. Without this, the Claude SDK reports a missing cwd as "Claude Code native binary not found".
+Every provider run passes `providerRuntimeService.run`, which checks the run's folder (`cwd`, else `projectPath`) before any provider spawns: it must exist and be a directory. Otherwise the writer gets an error row (`errorCode: project_folder_missing`, `project_folder_not_directory` or, for any other stat failure such as a permission, `project_folder_unreadable`; `errorParams: { folder }`, translated as `chat:errors.<code>`), and the caller is refused with `PROJECT_FOLDER_UNAVAILABLE` (HTTP 422 on the agent API). Without this, the Claude SDK reports a missing cwd as "Claude Code native binary not found".
 
 ## Tests
 
