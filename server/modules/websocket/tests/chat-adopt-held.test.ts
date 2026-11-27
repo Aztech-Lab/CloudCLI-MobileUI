@@ -16,13 +16,14 @@ import { ClaudeSessionsProvider } from '@/modules/providers/list/claude/claude-s
 import { CLAUDE_PREDEFINED_MODELS } from '@/modules/providers/list/claude/claude-models.provider.js';
 // oxlint-disable-next-line boundaries/dependencies
 import { listClaudeSDKBackgroundWork, queryClaudeSDK } from '@/modules/providers/list/claude/claude-runtime.provider.js';
+// oxlint-disable-next-line boundaries/dependencies
+import { idleQueryControls } from '@/modules/providers/tests/fixtures/claude-query-controls.js';
 import { handleChatConnection } from '@/modules/websocket/services/chat-websocket.service.js';
 import { chatRunRegistry } from '@/modules/websocket/services/chat-run-registry.service.js';
 import { ChatSessionWriter } from '@/modules/websocket/services/chat-session-writer.service.js';
 import { connectedClients } from '@/modules/websocket/services/websocket-state.service.js';
 import type { AnyRecord, ProviderRuntimeContext, ProviderRuntimeWriter } from '@/shared/types.js';
 import { ADOPT_UNAVAILABLE_ERROR_CODE, AppError } from '@/shared/utils.js';
-import { idleQueryControls } from '@/modules/providers/tests/fixtures/claude-query-controls.js';
 
 /**
  * [local] The gateway side of adopting a held Claude process: `chat.send`
