@@ -851,6 +851,9 @@ function listClaudeSDKBackgroundWork(): Array<{ sessionId: string; tasks: Backgr
   return backgroundWork.list();
 }
 
+// A repeated ✕ joins the stop under way instead of sending stop_task again.
+const pendingTaskStops = new Map<string, Promise<boolean>>();
+
 /**
  * Stops one outstanding background task through the SDK, which then emits a
  * `task_notification` with status `stopped` — the same event that drops the
@@ -864,9 +867,6 @@ function listClaudeSDKBackgroundWork(): Array<{ sessionId: string; tasks: Backgr
  * @param {number} confirmMs - How long to wait for the task to settle
  * @returns {Promise<boolean>} False when no live process is tracking the task
  */
-// A repeated ✕ joins the stop under way instead of sending stop_task again.
-const pendingTaskStops = new Map<string, Promise<boolean>>();
-
 function stopClaudeSDKTask(sessionId: string, taskId: string, confirmMs = 5000): Promise<boolean> {
   const key = `${sessionId}\u0000${taskId}`;
   const pending = pendingTaskStops.get(key);
@@ -1044,9 +1044,9 @@ async function askSideQuestion(
   // rest of this block, since `instance` was read off it through a cast TS
   // cannot trace back.
   if (session && instance && typeof instance.askSideQuestion === 'function' && !session.inputReleased) {
-    // Counted on the session entry so `queryClaudeSDK`'s
-    // `maybeReleasePromptStream` defers a release requested while this is
-    // still above zero, instead of closing stdin under the question.
+    // Counted on the held process so its `maybeReleasePromptStream` defers a
+    // release requested while this is still above zero, instead of closing
+    // stdin under the question.
     session.pendingNativeSideQuestions += 1;
     try {
       const result = await instance.askSideQuestion(request.question, { signal: request.signal });

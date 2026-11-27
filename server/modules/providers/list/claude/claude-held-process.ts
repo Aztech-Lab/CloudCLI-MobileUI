@@ -61,13 +61,6 @@ const notifyRunStopped = notifications.notifyRunStopped as Notify;
 const notifyUserIfEnabled = notifications.notifyUserIfEnabled as Notify;
 
 /**
- * One live Claude CLI process and everything that happens in it: the run's
- * own turn, the hold for background work after it, steered messages, relay
- * turns the CLI starts when that work reports in, and ([local]) later sends
- * adopted into it as turns of their own. See docs/fork/BACKGROUND_WORK.md.
- */
-
-/**
  * The run's writer: the WebSocket writer adds a socket swap for reconnects, and
  * [local] the chat gateway's writer can take over the sockets of the writer a
  * held process was streaming to when a new send adopts that process.
@@ -100,7 +93,7 @@ export type AdoptRequest = {
 export type AdoptOutcome = { adopted: false } | { adopted: true; done: Promise<void> };
 
 /** What a steered message carries: its text, attachments, and the id it is tracked by. */
-export type SteerRequest = {
+type SteerRequest = {
   command: string;
   images?: unknown;
   files?: unknown;
@@ -149,7 +142,7 @@ type TurnState =
   | { owner: 'adopted'; messageId: string; read: boolean };
 
 /** Where the live processes are kept, keyed by session; the runtime owns it. */
-export type HeldProcessRegistry = {
+type HeldProcessRegistry = {
   get(sessionKey: string): HeldClaudeProcess | undefined;
   register(sessionKey: string, process: HeldClaudeProcess): void;
   remove(sessionKey: string): void;
@@ -243,6 +236,12 @@ export function isSubagentPromptEcho(message: AnyRecord | null | undefined) {
   return Boolean(message?.parentToolUseId) && message?.role === 'user' && message?.kind === 'text';
 }
 
+/**
+ * One live Claude CLI process and everything that happens in it: the run's
+ * own turn, the hold for background work after it, steered messages, relay
+ * turns the CLI starts when that work reports in, and ([local]) later sends
+ * adopted into it as turns of their own. See docs/fork/BACKGROUND_WORK.md.
+ */
 export class HeldClaudeProcess {
   // ---- What the session registry reads ------------------------------------
 

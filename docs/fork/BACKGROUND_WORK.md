@@ -16,12 +16,12 @@ Only an edit (which resumes the conversation partway) needs a fresh process, and
 
 | Module | Responsibility |
 |---|---|
-| `claude-runtime.provider.ts` | The registry of live processes by session, building a run's SDK options and permission callbacks, and the runtime's entry points (`run`, `abort`, `steer`, `stopAllBackgroundWork`, `holdsSession`, ...). |
+| `claude-runtime.provider.ts` | The registry of live processes by session, completing a run's SDK options (hooks, permission callbacks, MCP servers), and the runtime's entry points (`run`, `abort`, `steer`, `stopAllBackgroundWork`, `holdsSession`, ...). |
 | `claude-held-process.ts` | `HeldClaudeProcess`: one live CLI process and everything that happens in it. |
 | `claude-query-control.ts` | The control requests sent to a live process (`setModel`, `cancelAsyncMessage`, `backgroundTasks`, `stopTask`, ...), each bounded, a rejection read as a refusal. |
 | `claude-background-work.ts` | What a turn leaves running: `startsBackgroundWork`, the background-task tracker, the main-thread tool calls in flight. |
 | `claude-prompt-stream.ts` | The held stdin stream: a turn's prompt, then parked open so the CLI keeps running and later messages can be pushed into it. |
-| `claude-sdk-options.ts` | What a process is started with: environment, SDK options, effort (also applied live), hold bounds. |
+| `claude-sdk-options.ts` | What a process is started with: environment, SDK options (`resolveRunSdkOptions`, for a new process and for an adoption alike), effort (also applied live), hold bounds. |
 | `claude-token-budget.ts` | Reading the context-window budget off the stream. |
 
 `server/modules/providers/services/project-folder.service.ts` checks the project folder before any provider spawns (see below).
@@ -65,7 +65,7 @@ The phases the rest of the code talks about are combinations of these (`adoptInF
 Transitions:
 
 - `result` → `settleTurnResult`: the turn is reported (`reported = true`), a relay or adopted turn returns to `run`, and the hold is decided.
-- `init` while held idle (adoptable run, nothing doomed, not aborted) → relay turn, `turn_started` sent.
+- `init` while held idle (adoptable run, nothing doomed, not aborted, no interrupted turn's `result` still due) → relay turn, `turn_started` sent.
 - `adoptTurn` push → adopted, unread; the CLI's echo → running; its `result` → held idle and the adopting run returns.
 - `interruptTurn` (Stop of the turn only) → `reported = true` at once (`complete{aborted, backgroundContinues}`), an adoption ends; the CLI's `result` for the interrupted turn then settles nothing more.
 

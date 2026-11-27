@@ -1,5 +1,4 @@
-
-import { sdkCreateQuery } from '@/modules/providers/list/claude/claude-query-control.js';
+import { sdkCreateQuery, type CreateClaudeQuery } from '@/modules/providers/list/claude/claude-query-control.js';
 import { resolveClaudeCodeExecutablePath } from '@/shared/claude-cli-path.js';
 import { errorMessage, SIDE_QUESTION_ANSWER_SEPARATOR } from '@/shared/utils.js';
 import type {
@@ -76,7 +75,7 @@ async function runSideQuestionQuery(
   sink: SideQuestionSink,
   promptText: string,
   extraOptions: ForkExtraOptions,
-  createQueryFn: NonNullable<ProviderRuntimeContext['createQuery']>,
+  createQueryFn: CreateClaudeQuery,
 ): Promise<SideQuestionOutcome> {
   const abortController = new AbortController();
   const onAbort = () => abortController.abort();
