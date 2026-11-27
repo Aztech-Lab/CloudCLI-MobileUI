@@ -52,7 +52,7 @@ export function readBackgroundTaskId(message: ChatMessage): string | undefined {
 }
 
 /** A tool call that launched a background task; its id is what the task's events are keyed by. */
-type BackgroundLaunchRow = ChatMessage & { toolId: string };
+export type BackgroundLaunchRow = ChatMessage & { toolId: string };
 
 /** The tool calls in a transcript whose background task is still running, in transcript order. */
 export function listRunningBackgroundLaunches(messages: ChatMessage[]): BackgroundLaunchRow[] {
