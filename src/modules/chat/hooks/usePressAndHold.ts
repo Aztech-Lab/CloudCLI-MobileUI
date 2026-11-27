@@ -2,14 +2,13 @@ import { useCallback, useEffect, useRef } from 'react';
 import type { MouseEvent, PointerEvent } from 'react';
 
 /** Long enough not to catch a slow tap, short enough to feel like iOS's own long-press. */
-export const HOLD_MS = 450;
+const HOLD_MS = 450;
 
 type PressAndHoldOptions = {
   /** A press released before the hold time; also Enter or Space on the focused control. */
   onTap: () => void;
   /** A press held for the hold time, or a right-click / context-menu key / Android long-press menu. */
   onHold: () => void;
-  holdMs?: number;
 };
 
 /**
@@ -22,7 +21,7 @@ type PressAndHoldOptions = {
  * a tap. The control should also suppress the iOS callout and text selection
  * (`-webkit-touch-callout: none; user-select: none`), or a hold selects text.
  */
-export function usePressAndHold({ onTap, onHold, holdMs = HOLD_MS }: PressAndHoldOptions) {
+export function usePressAndHold({ onTap, onHold }: PressAndHoldOptions) {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const heldRef = useRef(false);
 
@@ -42,7 +41,7 @@ export function usePressAndHold({ onTap, onHold, holdMs = HOLD_MS }: PressAndHol
       timerRef.current = null;
       heldRef.current = true;
       onHold();
-    }, holdMs);
+    }, HOLD_MS);
   };
 
   const onClick = (event: MouseEvent<HTMLElement>) => {
