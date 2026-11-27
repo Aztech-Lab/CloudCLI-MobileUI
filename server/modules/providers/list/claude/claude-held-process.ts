@@ -136,6 +136,17 @@ function createAdoptAttempt(writer: ClaudeRuntimeWriter): AdoptAttempt {
   return { cancelled: false, pushed: false, writer, decided, markDecided, abandoned, abandon };
 }
 
+/**
+ * [local] Whose turn the CLI is in, as the client knows it: the run's own
+ * turn (or the hold after it), a relay turn the CLI started on its own and
+ * announced with `turn_started`, or an adopted send's turn, `read` once the
+ * CLI has echoed the message. See docs/fork/BACKGROUND_WORK.md.
+ */
+type TurnState =
+  | { owner: 'run' }
+  | { owner: 'relay' }
+  | { owner: 'adopted'; messageId: string; read: boolean };
+
 /** Where the live processes are kept, keyed by session; the runtime owns it. */
 export type HeldProcessRegistry = {
   get(sessionKey: string): HeldClaudeProcess | undefined;
@@ -306,9 +317,12 @@ export class HeldClaudeProcess {
   // ---- Turn and hold --------------------------------------------------------
 
   private idleReleaseTimer: ReturnType<typeof setTimeout> | null = null;
-  // The client is told the turn is over as soon as `result` lands, even though
-  // the process lingers, so the UI never waits out the idle hold.
-  private turnCompleteSent = false;
+  // [local] Whose turn this is (see TurnState).
+  private turn: TurnState = { owner: 'run' };
+  // Whether the client has been sent this turn's `complete`. It is told as
+  // soon as `result` lands (or a Stop of the turn), even though the process
+  // lingers, so the UI never waits out the idle hold.
+  private reported = false;
   // Set when a turn starts background work, cleared when the next `result`
   // arrives — only turns with work still outstanding hold their process open.
   private backgroundWorkPending = false;
@@ -337,12 +351,9 @@ export class HeldClaudeProcess {
 
   // ---- [local] Adoption and relay turns -------------------------------------
 
-  // True from the moment an adoption attempt starts until its turn is
-  // reported complete (or the attempt gives up). Holds back every release.
-  private adoptInFlight = false;
-  private currentAttempt: AdoptAttempt | null = null;
-  // The uuid of the adopted message until the CLI echoes it (reads it).
-  private adoptedPendingId: string | null = null;
+  // An adoption being set up (its live option changes in flight); null once
+  // its message is pushed (the turn is then `adopted`) or it gave up.
+  private attempt: AdoptAttempt | null = null;
   private adoptWatchdog: ReturnType<typeof setTimeout> | null = null;
   // The absolute pickup bound (ADOPT_PICKUP_BACKSTOP_MS), armed at the push.
   private adoptBackstop: ReturnType<typeof setTimeout> | null = null;
@@ -373,16 +384,10 @@ export class HeldClaudeProcess {
   // Messages a Stop could not cancel. If the CLI starts one anyway, it is
   // interrupted at once and nothing it says reaches the client.
   private readonly doomedIds = new Set<string>();
-  private suppressForwarding = false;
+  // The turn of such a message is running: nothing of it is forwarded.
   private doomedTurnActive = false;
   // The next `result` ends a turn a Stop interrupted, not a relay.
   private interruptedResultPending = false;
-  // True from the `init` of a turn the CLI started on its own after the last
-  // turn was reported complete (a relay: background work reporting in) until
-  // that turn's `result`. Such a turn is reported like any other
-  // (`turn_started`, then its own `complete`), so it can be stopped and
-  // steered.
-  private relayTurnActive = false;
   // Tools a person allowed with "remember": kept when an adoption swaps in
   // the adopting send's tool settings.
   private readonly rememberedEntries = new Set<string>();
@@ -406,6 +411,25 @@ export class HeldClaudeProcess {
     this.capturedSessionId = this.providerSessionId;
     this.reportedContextWindow = getReportedClaudeContextWindow(this.providerSessionId) ?? null;
     this.adoptable = options.adoptable === true && !options.unattended;
+  }
+
+  // ---- [local] Turn state ---------------------------------------------------
+
+  // From the moment an adoption attempt starts until its turn is reported
+  // complete (or the attempt gives up). Holds back every release.
+  private get adoptInFlight(): boolean {
+    return this.attempt !== null || this.turn.owner === 'adopted';
+  }
+
+  // The adopted message's uuid until the CLI echoes it (reads it).
+  private get unreadAdoptedId(): string | null {
+    return this.turn.owner === 'adopted' && !this.turn.read ? this.turn.messageId : null;
+  }
+
+  private markAdoptedRead(): void {
+    if (this.turn.owner === 'adopted') {
+      this.turn = { ...this.turn, read: true };
+    }
   }
 
   // ---- Identity ---------------------------------------------------------------
@@ -569,10 +593,11 @@ export class HeldClaudeProcess {
   // Ends the adoption in flight, if any, and lets the adopting run return.
   // Idempotent. Callers send the turn's `complete` first.
   private finishAdoptedTurn(): void {
-    this.adoptInFlight = false;
-    this.adoptedPendingId = null;
+    if (this.turn.owner === 'adopted') {
+      this.turn = { owner: 'run' };
+    }
+    this.attempt = null;
     this.clearAdoptWatchdog();
-    this.currentAttempt = null;
     const resolveDone = this.resolveAdoptDone;
     this.resolveAdoptDone = null;
     resolveDone?.();
@@ -609,7 +634,7 @@ export class HeldClaudeProcess {
 
   /** A Stop that lands while an adoption is still being set up: nothing is pushed, and the attempt stops waiting. */
   cancelAdoption(): void {
-    const attempt = this.currentAttempt;
+    const attempt = this.attempt;
     if (attempt && !attempt.pushed && !attempt.cancelled) {
       attempt.cancelled = true;
       attempt.abandon();
@@ -635,10 +660,10 @@ export class HeldClaudeProcess {
     const key = this.sessionKey();
     // A relay turn is stopped on its own, whatever else runs: it is the CLI's
     // turn, and the process it runs in is the session's.
-    if (key && this.relayTurnActive && !this.turnCompleteSent && !this.adoptInFlight) {
+    if (key && this.turn.owner === 'relay' && !this.reported && !this.adoptInFlight) {
       return true;
     }
-    if (!key || (!this.adoptInFlight && this.turnCompleteSent)) {
+    if (!key || (!this.adoptInFlight && this.reported)) {
       return false;
     }
     return this.deps.backgroundWork.outstanding(key).some((task) => !this.isTurnTask(key, task));
@@ -665,16 +690,16 @@ export class HeldClaudeProcess {
     // [local] A steer that arrives while an adoption is being set up (the
     // client already shows the adopted turn as running) waits for its push
     // rather than being refused against the previous turn's state.
-    const settingUp = this.currentAttempt;
-    if (this.turnCompleteSent && this.adoptInFlight && settingUp && !settingUp.pushed) {
+    const settingUp = this.attempt;
+    if (this.reported && settingUp) {
       await settingUp.decided;
     }
-    if (this.turnCompleteSent) {
+    if (this.reported) {
       return false;
     }
     const [steerMessage] = await buildPromptMessages(command, images, files, this.options.cwd);
     // Reading attachments takes a moment; the turn may have ended meanwhile.
-    if (this.turnCompleteSent || !steerMessage) {
+    if (this.reported || !steerMessage) {
       return false;
     }
     this.pendingSteerIds.add(messageId);
@@ -794,14 +819,14 @@ export class HeldClaudeProcess {
   // run it after all, it is stopped the moment it starts.
   private expireAdoptWatchdog(): void {
     this.clearAdoptWatchdog();
-    const unreadId = this.adoptedPendingId;
+    const unreadId = this.unreadAdoptedId;
     if (!unreadId) {
       return;
     }
     console.warn(`[Claude SDK] Adopted message ${unreadId} was never read by the held process of session ${this.sessionKey()}.`);
     this.doomedIds.add(unreadId);
     void cancelQueuedMessage(this.instance, unreadId);
-    this.adoptedPendingId = null;
+    this.markAdoptedRead();
     this.writer.send(createNormalizedMessage({ kind: 'error', content: ADOPTED_MESSAGE_NOT_PICKED_UP, sessionId: this.eventSessionId(), provider: 'claude' }));
     this.settleTurnResult(ADOPTED_MESSAGE_NOT_PICKED_UP);
   }
@@ -944,7 +969,7 @@ export class HeldClaudeProcess {
     // A relay turn that started after the gateway let this send through is
     // no reason to refuse it: the CLI runs the message after the relay, as it
     // always has (see settleRelayBeforeAdoptedEcho).
-    const mayAdopt = () => (this.turnCompleteSent || this.relayTurnActive) && this.pendingSteerIds.size === 0 && this.isLive();
+    const mayAdopt = () => (this.reported || this.turn.owner === 'relay') && this.pendingSteerIds.size === 0 && this.isLive();
     if (!this.adoptable || this.adoptInFlight || !mayAdopt()) {
       return { adopted: false };
     }
@@ -960,8 +985,7 @@ export class HeldClaudeProcess {
       : crypto.randomUUID();
     const cancelledOutcome: AdoptOutcome = { adopted: true, done: Promise.resolve() };
     const attempt = createAdoptAttempt(request.writer);
-    this.currentAttempt = attempt;
-    this.adoptInFlight = true;
+    this.attempt = attempt;
     this.releaseRequestedWhileAdopting = false;
     // Undoes the live option changes should the attempt end without a push.
     const undoLiveOptions: Array<() => void> = [];
@@ -985,8 +1009,8 @@ export class HeldClaudeProcess {
       // attempt still being set up or the message pushed.
       const previousWriter = this.writer;
       const saved = {
-        turnCompleteSent: this.turnCompleteSent,
-        relayTurnActive: this.relayTurnActive,
+        turn: this.turn,
+        reported: this.reported,
         assistantBudgetSent: this.assistantBudgetSent,
         releaseDeferred: this.releaseDeferred,
         sawTaskEventThisTurn: this.sawTaskEventThisTurn,
@@ -998,9 +1022,9 @@ export class HeldClaudeProcess {
       if (this.capturedSessionId) {
         this.writer.setSessionId?.(this.capturedSessionId);
       }
-      this.turnCompleteSent = false;
       // A relay under way is now the relay before the adopted echo.
-      this.relayTurnActive = false;
+      this.turn = { owner: 'adopted', messageId, read: false };
+      this.reported = false;
       this.assistantBudgetSent = false;
       // The adopted turn is not idle time: its own settle re-arms the ceiling.
       if (this.idleReleaseTimer) {
@@ -1012,20 +1036,18 @@ export class HeldClaudeProcess {
       this.carriedStaticHold = this.heldForBackgroundWork && this.lastHoldWasStatic;
       this.sawTaskEventThisTurn = false;
       this.backgroundWorkPending = false;
-      this.adoptedPendingId = messageId;
       const done = new Promise<void>((resolve) => { this.resolveAdoptDone = resolve; });
 
       if (!this.pushPromptMessage({ ...message, uuid: messageId })) {
         this.writer = previousWriter;
         // Back to what it was: done, or a relay under way.
-        this.turnCompleteSent = saved.turnCompleteSent;
-        this.relayTurnActive = saved.relayTurnActive;
+        this.turn = saved.turn;
+        this.reported = saved.reported;
         this.assistantBudgetSent = saved.assistantBudgetSent;
         this.releaseDeferred = saved.releaseDeferred;
         this.sawTaskEventThisTurn = saved.sawTaskEventThisTurn;
         this.backgroundWorkPending = saved.backgroundWorkPending;
         this.carriedStaticHold = false;
-        this.adoptedPendingId = null;
         this.resolveAdoptDone = null;
         if (saved.idleArmed) {
           this.scheduleRelease();
@@ -1033,6 +1055,7 @@ export class HeldClaudeProcess {
         return { adopted: false };
       }
       attempt.pushed = true;
+      this.attempt = null;
       this.everAdopted = true;
       this.adoptedMessageIds.add(messageId);
       this.startAdoptWatchdog();
@@ -1045,9 +1068,8 @@ export class HeldClaudeProcess {
           undo();
         }
       }
-      if (!attempt.pushed && this.currentAttempt === attempt) {
-        this.currentAttempt = null;
-        this.adoptInFlight = false;
+      if (!attempt.pushed && this.attempt === attempt) {
+        this.attempt = null;
         if (this.releaseRequestedWhileAdopting) {
           this.releaseRequestedWhileAdopting = false;
           this.maybeReleasePromptStream();
@@ -1068,17 +1090,20 @@ export class HeldClaudeProcess {
    */
   async interruptTurn(): Promise<boolean> {
     const liveQuery = this.instance;
-    const attempt = this.currentAttempt;
-    // No adoption in flight: the Stop is of this run's own turn.
+    // An adoption being set up, or an adopted turn; neither: the Stop is of
+    // this run's own turn (or the relay turn it is in).
+    const attempt = this.attempt;
+    const adopted = this.turn.owner === 'adopted' ? this.turn : null;
     const ownTurn = !this.adoptInFlight;
-    const pushed = ownTurn || Boolean(attempt?.pushed);
-    const target = !ownTurn && attempt && !attempt.pushed ? attempt.writer : this.writer;
+    const pushed = ownTurn || adopted !== null;
+    const target = attempt ? attempt.writer : this.writer;
+    const unreadAdoptedId = adopted && !adopted.read ? adopted.messageId : null;
     // A relay turn may report the last task: then nothing runs on once it is
     // stopped, and the client goes idle rather than background.
-    const stoppingRelay = ownTurn && this.relayTurnActive;
+    const stoppingRelay = ownTurn && this.turn.owner === 'relay';
     const relayKey = this.sessionKey();
     const workContinues = !stoppingRelay || Boolean(relayKey && this.deps.backgroundWork.outstanding(relayKey).some((task) => !this.isTurnTask(relayKey, task)));
-    this.turnCompleteSent = true;
+    this.reported = true;
     target.send({
       ...createCompleteMessage({ provider: 'claude', sessionId: this.eventSessionId(), exitCode: 0, aborted: true }),
       backgroundContinues: workContinues,
@@ -1091,7 +1116,6 @@ export class HeldClaudeProcess {
       sessionName: this.sessionSummary,
       stopReason: 'aborted'
     });
-    const unreadAdoptedId = !ownTurn && pushed ? this.adoptedPendingId : null;
     const ours = [...(unreadAdoptedId ? [unreadAdoptedId] : []), ...this.pendingSteerIds];
     this.pendingSteerIds.clear();
     if (this.steerFollowUpTimer) {
@@ -1164,12 +1188,12 @@ export class HeldClaudeProcess {
    * still returns when the process exits, as on any full Stop.
    */
   async cancelPendingAdopted(): Promise<void> {
-    const unreadId = this.currentAttempt?.pushed ? this.adoptedPendingId : null;
+    const unreadId = this.unreadAdoptedId;
     if (!unreadId) {
       return;
     }
     this.doomedIds.add(unreadId);
-    this.adoptedPendingId = null;
+    this.markAdoptedRead();
     this.clearAdoptWatchdog();
     if (await cancelQueuedMessage(this.instance, unreadId)) {
       this.doomedIds.delete(unreadId);
@@ -1193,7 +1217,7 @@ export class HeldClaudeProcess {
       sendTaskStops(this.instance, tasks);
       return tasks.length > 0;
     }
-    const idle = this.turnCompleteSent && !this.adoptInFlight;
+    const idle = this.reported && !this.adoptInFlight;
     if (tasks.length === 0 && !(idle && this.heldForBackgroundWork)) {
       return false;
     }
@@ -1216,19 +1240,21 @@ export class HeldClaudeProcess {
     const ws = this.writer;
     // [local] The adopted turn's own end: reported on the adopting run's
     // writer, and only then is that run let go (finishAdoptedTurn below).
-    const settlingAdopted = this.adoptInFlight && Boolean(this.currentAttempt?.pushed) && !this.adoptedPendingId;
+    const settlingAdopted = this.turn.owner === 'adopted' && this.turn.read;
     if (settlingAdopted) {
-      this.adoptInFlight = false;
+      this.turn = { owner: 'run' };
       this.releaseRequestedWhileAdopting = false;
     }
     // The turn is done as far as the client is concerned.
     const abortPending = this.aborted;
     const stillOutstanding = this.deps.backgroundWork.hasOutstanding(this.sessionKey()!);
     // [local] A relay turn ends here, reported now or (stopped) already.
-    const settlingRelay = this.relayTurnActive;
-    this.relayTurnActive = false;
-    if (!this.turnCompleteSent && !abortPending) {
-      this.turnCompleteSent = true;
+    const settlingRelay = this.turn.owner === 'relay';
+    if (settlingRelay) {
+      this.turn = { owner: 'run' };
+    }
+    if (!this.reported && !abortPending) {
+      this.reported = true;
       const complete = createCompleteMessage({ provider: 'claude', sessionId: this.eventSessionId(), exitCode: failure ? 1 : 0 });
       // [local] A background agent's approval may still be pending; the
       // client drops every prompt on `complete` unless it is listed here.
@@ -1394,15 +1420,15 @@ export class HeldClaudeProcess {
       this.adoptable
       && message.type === 'system'
       && message.subtype === 'init'
-      && this.turnCompleteSent
+      && this.reported
       && !this.adoptInFlight
-      && !this.relayTurnActive
+      && this.turn.owner !== 'relay'
       && !this.interruptedResultPending
       && this.doomedIds.size === 0
       && !this.aborted
     ) {
-      this.relayTurnActive = true;
-      this.turnCompleteSent = false;
+      this.turn = { owner: 'relay' };
+      this.reported = false;
       this.assistantBudgetSent = false;
       ws.send(createNormalizedMessage({ kind: 'turn_started', origin: 'background', sessionId: this.eventSessionId(), provider: 'claude' }));
     }
@@ -1425,7 +1451,7 @@ export class HeldClaudeProcess {
     } else if (message.type === 'result') {
       this.cliTurnActive = false;
     }
-    if (this.adoptedPendingId && this.adoptWatchdogActive) {
+    if (this.unreadAdoptedId && this.adoptWatchdogActive) {
       this.armAdoptWatchdog();
     }
     // [local] Keeps `foregroundToolCalls` current: a main-thread tool_use
@@ -1456,7 +1482,6 @@ export class HeldClaudeProcess {
     // it at once, and show nothing of its turn.
     if (this.doomedIds.delete(echoedId)) {
       this.pendingSteerIds.delete(echoedId);
-      this.suppressForwarding = true;
       this.doomedTurnActive = true;
 
       Promise.resolve()
@@ -1468,8 +1493,8 @@ export class HeldClaudeProcess {
     }
     // [local] The CLI has read the adopted message: its turn is under way.
     // Not shown, because the client already shows the row it sent.
-    if (this.adoptedPendingId && echoedId === this.adoptedPendingId) {
-      this.adoptedPendingId = null;
+    if (this.unreadAdoptedId && echoedId === this.unreadAdoptedId) {
+      this.markAdoptedRead();
       this.clearAdoptWatchdog();
       return;
     }
@@ -1485,7 +1510,7 @@ export class HeldClaudeProcess {
         // not a user row of its own, so it is no anchor for editing.
         delete steered.transcriptAnchorId;
         // [local] Nothing of a stopped message's turn is shown.
-        if (!this.suppressForwarding) {
+        if (!this.doomedTurnActive) {
           this.writer.send(steered);
         }
       }
@@ -1505,7 +1530,7 @@ export class HeldClaudeProcess {
         continue;
       }
       // [local] Nothing of a stopped message's turn is shown.
-      if (this.suppressForwarding) {
+      if (this.doomedTurnActive) {
         continue;
       }
       this.writer.send(msg);
@@ -1549,7 +1574,7 @@ export class HeldClaudeProcess {
       tokenBudgetData = { ...this.lastSentTokenBudget, total: turnContextWindow };
     }
     // [local] ...and none of a stopped message's budget readings.
-    if (tokenBudgetData && !this.suppressForwarding) {
+    if (tokenBudgetData && !this.doomedTurnActive) {
       if (message.type === 'assistant') {
         this.assistantBudgetSent = true;
       }
@@ -1607,9 +1632,8 @@ export class HeldClaudeProcess {
       // [local] The end of a stopped message's turn: it owes no complete (the
       // Stop reported one) and no relay.
       this.doomedTurnActive = false;
-      this.suppressForwarding = false;
       this.settleTurnResult();
-    } else if (this.adoptedPendingId) {
+    } else if (this.unreadAdoptedId) {
       // [local] A relay turn the CLI ran before reading the adopted message;
       // the adopted turn is still to come.
       this.settleRelayBeforeAdoptedEcho();
@@ -1623,7 +1647,7 @@ export class HeldClaudeProcess {
       // [local] A turn ending after the last one was reported complete (other
       // than one a Stop interrupted) is a relay paying its debt, and so is a
       // relay turn that was announced, stopped or not.
-      if (this.everAdopted && (this.relayTurnActive || (this.turnCompleteSent && !this.interruptedResultPending))) {
+      if (this.everAdopted && (this.turn.owner === 'relay' || (this.reported && !this.interruptedResultPending))) {
         this.relaysOwed = Math.max(0, this.relaysOwed - 1);
       }
       this.interruptedResultPending = false;
@@ -1654,10 +1678,10 @@ export class HeldClaudeProcess {
     const wasAborted = !superseded && this.aborted;
     // [local] The process ended with an adopted message it never read: that
     // message was not answered, so its run ends as failed, not completed.
-    const unreadAdoptedId = this.adoptedPendingId;
+    const unreadAdoptedId = this.unreadAdoptedId;
     this.clearAdoptWatchdog();
-    if (!this.turnCompleteSent && !superseded) {
-      this.turnCompleteSent = true;
+    if (!this.reported && !superseded) {
+      this.reported = true;
       if (!wasAborted && unreadAdoptedId) {
         ws.send(createNormalizedMessage({ kind: 'error', content: ADOPTED_MESSAGE_NOT_PICKED_UP, sessionId: this.eventSessionId(), provider: 'claude' }));
         ws.send(createCompleteMessage({ provider: 'claude', sessionId: this.eventSessionId(), exitCode: 1 }));
@@ -1709,7 +1733,7 @@ export class HeldClaudeProcess {
       // caused by interrupt() is expected noise, not a user-facing error. It
       // is still a cancelled run, reported the same way as when the stream
       // ends after the interrupt.
-      if (!this.turnCompleteSent) {
+      if (!this.reported) {
         notifyRunStopped({
           userId: ws?.userId || null,
           provider: 'claude',
@@ -1731,7 +1755,7 @@ export class HeldClaudeProcess {
     // reported completion and then failed during its post-turn hold still
     // surfaces the error, but must not emit a second terminal complete.
     ws.send(createNormalizedMessage({ kind: 'error', content: errorContent, sessionId: this.eventSessionId(), provider: 'claude' }));
-    if (!this.turnCompleteSent) {
+    if (!this.reported) {
       ws.send(createCompleteMessage({ provider: 'claude', sessionId: this.eventSessionId(), exitCode: 1 }));
     }
     notifyRunFailed({
