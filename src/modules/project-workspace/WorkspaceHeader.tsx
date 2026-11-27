@@ -97,11 +97,13 @@ export default function WorkspaceHeader({
 
   return (
     <header className="pwa-header-safe flex-shrink-0 border-b border-border/60 bg-background/95 px-3 py-1.5 backdrop-blur-sm sm:px-4 sm:py-2">
-      {/* [local] One row at every width: the title takes whatever the tab bar leaves
-          (it was capped at 34% and wrapped under the tabs on phones); the tab bar keeps
-          its natural width and scrolls when it is wider than its share. */}
+      {/* [local] One row at every width: the tab bar keeps its natural width and the
+          title takes whatever it leaves (it was capped at 34% and wrapped under the tabs
+          on phones). The tab bar shrinks, and scrolls, only once the title is down to
+          its minimum, so a phone's segmented control never scrolls while the title
+          still has room to give. */}
       <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
+        <div className="flex min-w-24 flex-1 items-center gap-2">
           {isMobile && <MobileMenuButton onMenuClick={onMenuClick} />}
           <WorkspaceTitle
             activeTab={activeTab}
@@ -113,7 +115,7 @@ export default function WorkspaceHeader({
           <WorkspaceConnectionStatus />
         </div>
 
-        <div className="min-w-0 max-w-[68%] flex-none sm:max-w-[72%]">
+        <div className="min-w-0 flex-initial">
           <div className="relative ml-auto w-fit max-w-full">
             {canScrollLeft && (
               <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-12 bg-gradient-to-r from-background via-background/90 to-transparent" />
