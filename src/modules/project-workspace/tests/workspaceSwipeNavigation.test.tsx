@@ -3,8 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   classifySwipe,
-  isSwipeBlockedByTarget,
+  inspectTouchTarget,
   resolveSwipeAction,
+  scrollersKeepSwipe,
   useWorkspaceSwipeNavigation,
 } from '@/modules/project-workspace/hooks/useWorkspaceSwipeNavigation';
 import { getBuiltInTabs } from '@/modules/project-workspace/hooks/useWorkspaceTabs';
@@ -65,10 +66,9 @@ function makeScrollable(element: HTMLElement, scrollLeft: number) {
   Object.defineProperty(element, 'scrollWidth', { configurable: true, value: 800 });
   Object.defineProperty(element, 'clientWidth', { configurable: true, value: 300 });
   element.scrollLeft = scrollLeft;
-  Object.defineProperty(element, 'scrollLeft', { configurable: true, value: scrollLeft, writable: true });
 }
 
-describe('isSwipeBlockedByTarget', () => {
+describe('inspectTouchTarget', () => {
   afterEach(() => {
     document.body.innerHTML = '';
   });
@@ -80,12 +80,12 @@ describe('isSwipeBlockedByTarget', () => {
     return container;
   }
 
-  it('lets plain content swipe', () => {
+  it('lets plain content swipe, with no scrollers to wait for', () => {
     const container = mount('<div><p id="t">hello</p></div>');
-    expect(isSwipeBlockedByTarget(container.querySelector('#t'), container, 'next')).toBe(false);
+    expect(inspectTouchTarget(container.querySelector('#t'), container)).toEqual([]);
   });
 
-  it('keeps inputs, editable content and opted-out subtrees', () => {
+  it('keeps inputs, editable content, opted-out subtrees and fixed overlays', () => {
     const container = mount(`
       <textarea id="ta"></textarea>
       <div contenteditable="true"><span id="ce">x</span></div>
@@ -97,22 +97,48 @@ describe('isSwipeBlockedByTarget', () => {
     Object.defineProperty(editable, 'isContentEditable', { value: true });
 
     for (const id of ['ta', 'ce', 'opt', 'fx']) {
-      expect(isSwipeBlockedByTarget(container.querySelector(`#${id}`), container, 'next')).toBe(true);
+      expect(inspectTouchTarget(container.querySelector(`#${id}`), container)).toBeNull();
     }
   });
 
-  it('lets horizontally scrollable content scroll until it reaches its end', () => {
-    const container = mount('<div id="scroller"><code id="code">long line</code></div>');
+  it('snapshots the horizontal scrollers under the finger and which way each can scroll', () => {
+    const container = mount('<div id="scroller"><code id="code">long line</code></div><div id="fits"><p id="p">x</p></div>');
     const scroller = container.querySelector('#scroller') as HTMLElement;
-    const code = container.querySelector('#code');
+    (container.querySelector('#fits') as HTMLElement).style.overflowX = 'auto';
 
     makeScrollable(scroller, 0);
-    expect(isSwipeBlockedByTarget(code, container, 'next')).toBe(true);
-    expect(isSwipeBlockedByTarget(code, container, 'previous')).toBe(false);
+    expect(inspectTouchTarget(container.querySelector('#code'), container)).toEqual([
+      { element: scroller, scrollLeft: 0, canScroll: { next: true, previous: false } },
+    ]);
+    // overflow-x: auto with nothing to scroll is not a scroller.
+    expect(inspectTouchTarget(container.querySelector('#p'), container)).toEqual([]);
 
     makeScrollable(scroller, 500);
-    expect(isSwipeBlockedByTarget(code, container, 'next')).toBe(false);
-    expect(isSwipeBlockedByTarget(code, container, 'previous')).toBe(true);
+    expect(inspectTouchTarget(container.querySelector('#code'), container)).toEqual([
+      { element: scroller, scrollLeft: 500, canScroll: { next: false, previous: true } },
+    ]);
+  });
+});
+
+describe('scrollersKeepSwipe', () => {
+  function scrollerAt(scrollLeft: number, canScroll: { next: boolean; previous: boolean }) {
+    const element = document.createElement('div');
+    element.scrollLeft = scrollLeft;
+    return { element, scrollLeft, canScroll };
+  }
+
+  it('lets content scroll until it reaches its end, then lets the swipe through', () => {
+    const atStart = [scrollerAt(0, { next: true, previous: false })];
+    expect(scrollersKeepSwipe(atStart, 'next')).toBe(true);
+    expect(scrollersKeepSwipe(atStart, 'previous')).toBe(false);
+    expect(scrollersKeepSwipe([], 'next')).toBe(false);
+  });
+
+  it('keeps a swipe that scrolled a scroller to its end during the drag', () => {
+    const snapshot = scrollerAt(500, { next: false, previous: true });
+    // At touchend it reads as "at its left end": only the snapshot shows it moved.
+    snapshot.element.scrollLeft = 0;
+    expect(scrollersKeepSwipe([snapshot], 'previous')).toBe(true);
   });
 });
 
@@ -194,6 +220,27 @@ describe('useWorkspaceSwipeNavigation', () => {
     swipe(target, 10, 200);
     expect(onOpenMenu).not.toHaveBeenCalled();
     expect(onSelectTab).not.toHaveBeenCalled();
+  });
+
+  it('does not switch tabs when the drag itself scrolled a table to its end', () => {
+    const { target, onSelectTab } = setup('files');
+    const table = document.createElement('div');
+    target.appendChild(table);
+    makeScrollable(table, 0);
+
+    let now = 1_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    table.dispatchEvent(touchEvent('touchstart', 300, 300));
+    // The browser scrolls the table to its right end while the finger moves left.
+    table.scrollLeft = 500;
+    table.dispatchEvent(touchEvent('touchmove', 200, 302));
+    now += 200;
+    table.dispatchEvent(touchEvent('touchend', 150, 304));
+    expect(onSelectTab).not.toHaveBeenCalled();
+
+    // A fresh swipe on the table, now at its end, moves on to the next tab.
+    swipe(table, 300, 150);
+    expect(onSelectTab).toHaveBeenCalledWith('git');
   });
 
   it('ignores multi-finger gestures and does nothing when disabled', () => {

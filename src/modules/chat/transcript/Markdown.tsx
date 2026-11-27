@@ -150,7 +150,8 @@ const CodeBlock = ({ node: _node, className, children, forceBlock, ...props }: C
   }
 
   return (
-    <div className="group my-3 overflow-hidden rounded-xl border border-border bg-muted/50 shadow-sm dark:bg-zinc-900">
+    // data-no-swipe-nav: a sideways drag on code scrolls or selects it, never switches tabs.
+    <div data-no-swipe-nav className="group my-3 overflow-hidden rounded-xl border border-border bg-muted/50 shadow-sm dark:bg-zinc-900">
       {/* Label row shares the block's background — no divider, ChatGPT-style */}
       <div className="flex items-center justify-between px-4 pt-2">
         <span className="select-none text-xs text-muted-foreground">{languageLabel}</span>
@@ -278,7 +279,7 @@ const markdownComponents = {
   ),
   li: ({ children }: { children?: React.ReactNode }) => <li className="[&>div:last-child]:mb-0 [&>div]:mb-1">{children}</li>,
   table: ({ children }: { children?: React.ReactNode }) => (
-    <div className="my-3 min-w-0 max-w-full overflow-x-auto rounded-lg border border-border">
+    <div data-no-swipe-nav className="my-3 min-w-0 max-w-full overflow-x-auto rounded-lg border border-border">
       {/* Keep content-based column sizing; readable cell minimums overflow only this wrapper. */}
       <table className="my-0 w-full table-auto border-collapse text-sm [&_code]:[overflow-wrap:anywhere]">{children}</table>
     </div>
