@@ -29,7 +29,7 @@ export function useTranscriptSessionId(): string | null {
 }
 
 /**
- * useState for a card's open state that survives the card unmounting and
+ * [local] useState for a card's open state that survives the card unmounting and
  * remounting in the same transcript. `key` names the card (its tool call or
  * message); without one it is plain local state.
  */

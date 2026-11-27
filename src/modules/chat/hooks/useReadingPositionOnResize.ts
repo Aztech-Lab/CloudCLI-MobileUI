@@ -11,7 +11,7 @@ const SETTLE_MS = 150;
 type TrackedLayout = { width: number; reading: ScrollRestoreState | null };
 
 /**
- * Keeps the reader's place when the transcript changes width: folding or
+ * [local] Keeps the reader's place when the transcript changes width: folding or
  * unfolding an iPhone Duo, rotating a phone, opening the sidebar. Every row
  * reflows to the new width, so the same scrollTop lands on other messages —
  * often on rows not mounted yet, which reads as a blank screen — and Safari

@@ -1,7 +1,7 @@
 import type { ChatMessage } from '@/shared/types';
 
 /**
- * The first line of a thinking summary, markdown markers dropped, for the
+ * [local] The first line of a thinking summary, markdown markers dropped, for the
  * one-line thinking row ("Thought 14s · <this>").
  */
 export function firstThinkingLine(text: string): string {

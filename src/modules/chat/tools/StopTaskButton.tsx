@@ -19,7 +19,7 @@ type StopTaskButtonProps = {
 };
 
 /**
- * Stops one running task — an agent, a workflow — on its own, as the desktop
+ * [local] Stops one running task — an agent, a workflow — on its own, as the desktop
  * app's stop does: the turn that launched it carries on and the task reports
  * back as stopped, which settles its card. It sends the same `chat.stop-task`
  * the background-tasks strip sends, so the server has one stop path.

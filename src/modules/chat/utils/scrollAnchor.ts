@@ -1,5 +1,5 @@
 /**
- * Where the reader is in the transcript: the first message still on screen and
+ * [local] Where the reader is in the transcript: the first message still on screen and
  * how far it sits from the pane's top edge. Restoring a position by this
  * anchor, rather than by the raw scrollTop, survives anything that changes the
  * height of what lies above it — older messages prepended, every row
