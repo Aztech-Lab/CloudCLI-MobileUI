@@ -4,6 +4,7 @@ import { Brain, MessageSquareText } from 'lucide-react';
 import type { DiffLine, Project, SubagentActivity } from '@/shared/types';
 import { cn } from '@/shared/utils';
 import { ToolRenderer } from '@/modules/chat/tools/ToolRenderer';
+import { MarkdownContent } from '@/modules/chat/tools/ContentRenderers/MarkdownContent';
 import { useIsExportingTranscript } from '@/modules/chat/context/TranscriptRenderContext';
 
 type SubagentTimelineProps = {
@@ -22,7 +23,7 @@ type SubagentTimelineProps = {
  */
 const INITIALLY_RENDERED_ACTIVITIES = 25;
 
-/** One prose or reasoning entry from the agent's own narration. */
+/** One prose or reasoning entry from the agent's own narration, rendered as markdown like the main thread's. */
 const SubagentNote = memo(({ activity }: { activity: SubagentActivity }) => {
   const isThinking = activity.kind === 'thinking';
   const Icon = isThinking ? Brain : MessageSquareText;
@@ -30,14 +31,13 @@ const SubagentNote = memo(({ activity }: { activity: SubagentActivity }) => {
   return (
     <div className="flex gap-2 py-1">
       <Icon className={cn('mt-0.5 h-3 w-3 flex-shrink-0', isThinking ? 'text-muted-foreground/50' : 'text-muted-foreground/70')} />
-      <div
+      <MarkdownContent
+        content={activity.content ?? ''}
         className={cn(
-          'min-w-0 flex-1 whitespace-pre-wrap break-words text-xs leading-relaxed',
+          'prose prose-sm min-w-0 max-w-none flex-1 break-words text-xs leading-relaxed dark:prose-invert',
           isThinking ? 'italic text-muted-foreground/70' : 'text-muted-foreground',
         )}
-      >
-        {activity.content}
-      </div>
+      />
     </div>
   );
 });

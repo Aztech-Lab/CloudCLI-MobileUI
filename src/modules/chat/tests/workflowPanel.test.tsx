@@ -22,6 +22,9 @@ const { agentActivityByAgentId, workflowAgentActivity } = vi.hoisted(() => {
 });
 // Only the endpoint is stubbed; `readApiJson` stays real so a 404 turns into
 // the same error the card sees in the app.
+// A running workflow's card carries a stop button, which talks to the socket.
+vi.mock('@/shared/context/WebSocketContext', () => ({ useWebSocket: () => ({ sendMessage: vi.fn() }) }));
+
 vi.mock('@/shared/api', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   api: { workflowAgentActivity },

@@ -285,6 +285,9 @@
     }
   },
   "workflow": {
+    "stopAgent": "停止代理",
+    "stopWorkflow": "停止工作流程",
+    "stopping": "正在停止…",
     "stopAllBackground": "停止全部背景工作",
     "stopAllBackgroundConfirm": "再點一次全部停止",
     "stopAllBackgroundHint": "停止此對話的所有背景代理和命令。「停止」按鈕只結束目前的回覆。",
