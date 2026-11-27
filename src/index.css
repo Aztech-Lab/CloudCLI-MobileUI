@@ -183,9 +183,15 @@
   /* Adjust fixed inset positioning in PWA mode */
   body.pwa-mode .fixed.inset-0 {
     top: var(--header-total-padding);
+    bottom: 0;
+  }
+
+  /* Full-bleed surfaces pad themselves by the side insets, so their backgrounds
+     reach the screen edges; offsetting them too would double the inset (118px
+     instead of 59px beside the Dynamic Island in landscape). */
+  body.pwa-mode .fixed.inset-0:not([data-surface="app-shell"], [data-surface="sidebar-overlay"]) {
     left: var(--safe-area-inset-left);
     right: var(--safe-area-inset-right);
-    bottom: 0;
   }
 
   /* [local] iOS standalone (seen on 18.7) with the translucent status bar can report

@@ -145,20 +145,23 @@ function ProjectSidebarRegion({
   }
 
   return (
+    // Full-bleed: index.css leaves this overlay's left/right alone, the panel pads
+    // itself clear of the Dynamic Island, and the backdrop fills the overlay.
     <div
+      data-surface="sidebar-overlay"
       className={`fixed inset-0 z-50 flex transition-all duration-150 ease-out ${
         sidebarOpen ? 'visible opacity-100' : 'invisible opacity-0'
       }`}
     >
       <button
-        className="fixed inset-0 bg-background/60 backdrop-blur-sm transition-opacity duration-150 ease-out"
+        className="absolute inset-0 bg-background/60 backdrop-blur-sm transition-opacity duration-150 ease-out"
         onClick={handleBackdropClick}
         onTouchStart={handleBackdropTouch}
         aria-label={t('versionUpdate.ariaLabels.closeSidebar')}
       />
       <div
         data-surface="sidebar-drawer"
-        className={`relative h-full w-[85vw] max-w-sm transform border-r border-border/40 bg-card transition-transform duration-150 ease-out sm:w-80 ${
+        className={`relative h-full w-[85vw] max-w-sm transform border-r border-border/40 bg-card pl-[env(safe-area-inset-left)] transition-transform duration-150 ease-out sm:w-80 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
         onClick={(event) => event.stopPropagation()}
