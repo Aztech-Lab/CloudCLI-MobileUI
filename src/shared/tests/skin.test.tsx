@@ -5,12 +5,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SkinProvider, useSkin } from '@/shared/context/SkinContext';
 import {
   applySkin,
+  applySkinWebFonts,
   DEFAULT_SKIN,
   isSkinId,
   readStoredSkin,
   SKIN_ATTRIBUTE,
   SKIN_IDS,
   STOCK_SKIN,
+  WEB_FONTS_LINK_ID,
 } from '@/shared/skin';
 import { readUserPreference, resetUserPreferences, writeUserPreference } from '@/shared/userSettings';
 
@@ -34,8 +36,10 @@ beforeEach(() => {
 
 afterEach(() => {
   document.documentElement.removeAttribute(SKIN_ATTRIBUTE);
+  document.getElementById(WEB_FONTS_LINK_ID)?.remove();
 });
 
+const webFontsHref = () => document.getElementById(WEB_FONTS_LINK_ID)?.getAttribute('href') ?? null;
 
 describe('skin ids', () => {
   it('knows the night, stock, OTSR and Aztecan skins, nothing else', () => {
@@ -74,6 +78,29 @@ describe('skin ids', () => {
   });
 });
 
+describe('skin web fonts', () => {
+  it('loads no font for night, which uses the system fonts', () => {
+    applySkinWebFonts('night');
+    expect(webFontsHref()).toBeNull();
+  });
+
+  it('loads the stock fonts for the stock skin, and Inter too for Aztecan', () => {
+    applySkinWebFonts('default');
+    expect(webFontsHref()).toMatch(/^https:\/\/fonts\.googleapis\.com\/css2\?family=Encode\+Sans.*&family=Merriweather.*&display=swap$/);
+    expect(webFontsHref()).not.toMatch(/Inter/);
+
+    applySkinWebFonts('aztecan');
+    expect(webFontsHref()).toMatch(/family=Inter/);
+    expect(document.querySelectorAll(`#${WEB_FONTS_LINK_ID}`)).toHaveLength(1);
+  });
+
+  it('drops the fonts again when switching to a skin that needs none', () => {
+    applySkinWebFonts('default');
+    applySkinWebFonts('night');
+    expect(document.getElementById(WEB_FONTS_LINK_ID)).toBeNull();
+  });
+});
+
 describe('SkinProvider', () => {
   it('starts from the stored skin and applies it', () => {
     writeUserPreference('skin', 'otsr');
@@ -82,10 +109,11 @@ describe('SkinProvider', () => {
     expect(skinAttribute()).toBe('otsr');
   });
 
-  it('starts a user who never chose a skin on night', () => {
+  it('starts a user who never chose a skin on night, with no font request', () => {
     const { result } = renderHook(() => useSkin(), { wrapper });
     expect(result.current.skin).toBe('night');
     expect(skinAttribute()).toBe('night');
+    expect(webFontsHref()).toBeNull();
     expect(readUserPreference('skin', null), 'the default is not something to record').toBeNull();
   });
 
@@ -101,6 +129,7 @@ describe('SkinProvider', () => {
     act(() => result.current.setSkin('default'));
     expect(skinAttribute()).toBeNull();
     expect(readUserPreference('skin', 'x')).toBe('default');
+    expect(webFontsHref()).toMatch(/Encode\+Sans/);
   });
 
   it('follows a change arriving from the preference store without writing it back', () => {

@@ -7,16 +7,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>CloudCLI UI</title>
 
-    <!-- Fonts: Encode Sans (UI) + Merriweather (chat); Inter for the Aztecan skin (a face is only downloaded when a rule uses it).
-         Loaded without blocking startup when Google Fonts is unreachable. -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Encode+Sans:wght@400;500;600;700&family=Inter:wght@400..800&family=Merriweather:ital,wght@0,400;0,700;1,400;1,700&display=swap"
-      rel="stylesheet"
-      media="print"
-      onload="this.onload=null;this.media='all'"
-    />
+    <!-- [local] Web fonts are loaded per skin (SKIN_WEB_FONTS in src/shared/skin.ts); the
+         default skin uses system fonts and makes no font request. -->
 
     <!-- PWA Manifest -->
     <link rel="manifest" href="/manifest.json" crossorigin="use-credentials"  />

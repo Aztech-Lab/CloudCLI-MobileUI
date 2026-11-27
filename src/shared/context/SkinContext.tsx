@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from 'react';
 
 import { showStarfield, unmountStarfield } from '@/shared/aztecanStarfield';
-import { applySkin, readStoredSkin, writeSkin, type SkinId } from '@/shared/skin';
+import { applySkin, applySkinWebFonts, readStoredSkin, writeSkin, type SkinId } from '@/shared/skin';
 import {
   applySkinOptions,
   readStoredSkinOptions,
@@ -34,7 +34,7 @@ export const useSkin = () => {
  * [local] Mounted once by App, beside ThemeProvider. Keeps `data-skin` and the
  * skin's `data-skin-*` option attributes on <html> in step with the stored
  * preferences, which index.html already applied from the localStorage mirror
- * before React mounted, so there is no flash.
+ * before React mounted, so there is no flash. Also loads the skin's web fonts.
  *
  * Mirrors ThemeProvider: the only writes are explicit choices (setSkin,
  * setSkinOption); a value arriving from the store (another device, another tab,
@@ -54,6 +54,10 @@ export const SkinProvider = ({ children }: { children: ReactNode }) => {
     applySkin(skin);
     applySkinOptions(skin, skinOptions);
   }, [skin, skinOptions]);
+
+  useEffect(() => {
+    applySkinWebFonts(skin);
+  }, [skin]);
 
   // The Aztecan skin's starfield: generated once per load (a new random sky each
   // time) and again when the skin or the stars option changes. CSS animates it.
