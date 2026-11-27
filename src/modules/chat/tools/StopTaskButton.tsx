@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Square } from 'lucide-react';
 
-import { useWebSocket } from '@/shared/context/WebSocketContext';
+import { useToolCardActions } from '@/modules/chat/context/ToolCardActionsContext';
 
 /** What a card's stop button names, for its accessible name and tooltip. */
 const STOP_LABELS = {
@@ -11,8 +11,6 @@ const STOP_LABELS = {
 } as const;
 
 type StopTaskButtonProps = {
-  /** The app session the task runs in. */
-  sessionId: string;
   /** The id the task's events carry (`chat.stop-task` addresses it by this). */
   taskId: string;
   kind: keyof typeof STOP_LABELS;
@@ -21,17 +19,20 @@ type StopTaskButtonProps = {
 /**
  * [local] Stops one running task — an agent, a workflow — on its own, as the desktop
  * app's stop does: the turn that launched it carries on and the task reports
- * back as stopped, which settles its card. It sends the same `chat.stop-task`
- * the background-tasks strip sends, so the server has one stop path.
+ * back as stopped, which settles its card. It stops through the same
+ * `stopTask` action as the background-tasks strip (ToolCardActionsContext).
+ * Renders nothing outside a live session.
  *
- * Only mounted while a task is running in a live session, so it needs the
- * socket only then. The 24px circle keeps the card header quiet; its hit area
- * reaches 40px so it can be tapped on a phone.
+ * The 24px circle keeps the card header quiet; its hit area reaches 40px so it
+ * can be tapped on a phone.
  */
-export function StopTaskButton({ sessionId, taskId, kind }: StopTaskButtonProps) {
+export function StopTaskButton({ taskId, kind }: StopTaskButtonProps) {
   const { t } = useTranslation();
-  const { sendMessage } = useWebSocket();
+  const { stopTask } = useToolCardActions();
   const [requested, setRequested] = useState(false);
+  if (!stopTask) {
+    return null;
+  }
   const label = t(STOP_LABELS[kind].key, { defaultValue: STOP_LABELS[kind].defaultValue });
 
   return (
@@ -40,7 +41,7 @@ export function StopTaskButton({ sessionId, taskId, kind }: StopTaskButtonProps)
       disabled={requested}
       onClick={() => {
         setRequested(true);
-        sendMessage({ type: 'chat.stop-task', sessionId, taskId });
+        stopTask(taskId);
       }}
       aria-label={label}
       title={requested ? t('workflow.stopping', { defaultValue: 'Stopping…' }) : label}

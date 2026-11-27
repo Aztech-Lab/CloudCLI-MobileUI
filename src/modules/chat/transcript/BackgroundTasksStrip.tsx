@@ -4,6 +4,7 @@ import { ChevronDown } from 'lucide-react';
 
 import type { BackgroundTaskSummary, ChatMessage } from '@/shared/types';
 import { cn } from '@/shared/utils';
+import { useToolCardActions } from '@/modules/chat/context/ToolCardActionsContext';
 import { describeRunningCount, listStripTasks } from '@/modules/chat/utils/backgroundTasksStrip';
 import { BackgroundTaskRow } from '@/modules/chat/transcript/BackgroundTaskRow';
 import { StopAllBackgroundButton } from '@/modules/chat/transcript/StopAllBackgroundButton';
@@ -18,10 +19,8 @@ type BackgroundTasksStripProps = {
    * row to draw from and is listed from here, so it can still be stopped.
    */
   tasks?: BackgroundTaskSummary[];
-  /** The session the tasks belong to, which `chat.stop-task` names; null before one exists. */
+  /** The session the tasks belong to, which the list's expansion belongs to; null before one exists. */
   sessionId: string | null;
-  /** The chat websocket's send, for stopping a task. */
-  sendMessage: (message: unknown) => void;
   /**
    * Brings a row into view. Owned by the pane's session state because the
    * row may sit outside the visible window or in an unmounted lazy row, so
@@ -84,7 +83,8 @@ function BackgroundTasksToggle({ count, expanded, controls, onToggle }: Backgrou
  * Rendered by chat's ChatMessagesPane above the transcript: the background
  * tasks — workflow, agent or command — that are still running, each scrolling
  * to its card when clicked and stoppable from its ✕. Renders nothing while
- * nothing runs, which is most of the time.
+ * nothing runs, which is most of the time. Its stops go through
+ * ToolCardActionsContext, like the agent and workflow cards' own.
  *
  * One task is shown as it is. Two or more collapse to the newest, with a
  * "3 running" toggle that opens a vertical list of the others below it
@@ -99,8 +99,9 @@ function BackgroundTasksToggle({ count, expanded, controls, onToggle }: Backgrou
  * subagent) is listed without a ✕, and then the button says it stops the
  * background commands only.
  */
-export const BackgroundTasksStrip = memo(({ messages, tasks, sessionId, sendMessage, onReveal, onLoadAll }: BackgroundTasksStripProps) => {
+export const BackgroundTasksStrip = memo(({ messages, tasks, sessionId, onReveal, onLoadAll }: BackgroundTasksStripProps) => {
   const { t } = useTranslation();
+  const { stopAllBackground } = useToolCardActions();
   const listId = useId();
   const entries = listStripTasks(messages, tasks ?? []);
   const { expanded, toggle } = useStripExpansion(sessionId, entries.length);
@@ -109,10 +110,10 @@ export const BackgroundTasksStrip = memo(({ messages, tasks, sessionId, sendMess
     return null;
   }
   const [lead, ...rest] = entries;
-  const rowProps = { sessionId, sendMessage, onReveal, onLoadAll };
+  const rowProps = { onReveal, onLoadAll };
   // [local] Offered when at least one task can be stopped from here.
-  const stopAll = sessionId && entries.some((entry) => entry.stopTaskId)
-    ? { sessionId, leavesWorkRunning: (tasks ?? []).some((task) => task.stoppable === false), sendMessage }
+  const stopAll = stopAllBackground && entries.some((entry) => entry.stopTaskId)
+    ? { stopAllBackground, leavesWorkRunning: (tasks ?? []).some((task) => task.stoppable === false) }
     : undefined;
   const status = { role: 'status', 'aria-label': t('workflow.backgroundTasks', 'Background tasks'), 'data-slot': 'bg-tasks' };
 

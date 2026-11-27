@@ -3,7 +3,7 @@ import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import { i18n } from '@/modules/i18n';
-import { BackgroundTasksStrip } from '@/modules/chat/transcript/BackgroundTasksStrip';
+import { StripInSession } from '@/modules/chat/tests/fixtures/StripInSession';
 import { describeRunningCount, listStripTasks, orderNewestFirst } from '@/modules/chat/utils/backgroundTasksStrip';
 import { visibleCountToReveal } from '@/modules/chat/hooks/useChatSessionState';
 import { SESSION_MESSAGES_PAGE_SIZE } from '@/modules/chat/utils/sessionMessagePagination';
@@ -28,7 +28,7 @@ const toolRow = (overrides: Partial<ChatMessage>): ChatMessage => ({
 describe('the background tasks strip', () => {
   it('lists a running workflow and a running agent with what each has got to', () => {
     render(
-      <BackgroundTasksStrip
+      <StripInSession
         sessionId="session-1"
         sendMessage={() => {}}
         onReveal={() => {}}
@@ -68,7 +68,7 @@ describe('the background tasks strip', () => {
     // Once the stream reports on the run's agents, that beats its summary —
     // which only restates the workflow's description.
     render(
-      <BackgroundTasksStrip
+      <StripInSession
         onReveal={() => {}}
         onLoadAll={() => {}}
         sessionId="session-1"
@@ -98,7 +98,7 @@ describe('the background tasks strip', () => {
 
   it('calls a running Monitor a monitor, not an agent', () => {
     render(
-      <BackgroundTasksStrip
+      <StripInSession
         sessionId="session-1"
         sendMessage={() => {}}
         onReveal={() => {}}
@@ -118,7 +118,7 @@ describe('the background tasks strip', () => {
 
   it('renders nothing when no task is running', () => {
     const { container } = render(
-      <BackgroundTasksStrip
+      <StripInSession
         sessionId="session-1"
         sendMessage={() => {}}
         onReveal={() => {}}
@@ -141,7 +141,7 @@ describe('the background tasks strip', () => {
     // A page reloaded mid-run: the store has no task events yet, but the
     // backend read the journal and knows the run is still going.
     render(
-      <BackgroundTasksStrip
+      <StripInSession
         sessionId="session-1"
         sendMessage={() => {}}
         onReveal={() => {}}
@@ -179,7 +179,7 @@ describe('the background tasks strip', () => {
       taskStatus: { status: 'running', workflowName: 'frontend-architecture-audit' },
     });
 
-    render(<BackgroundTasksStrip sessionId="session-1" sendMessage={() => {}} onReveal={onReveal} onLoadAll={() => {}} messages={[row]} />);
+    render(<StripInSession sessionId="session-1" sendMessage={() => {}} onReveal={onReveal} onLoadAll={() => {}} messages={[row]} />);
 
     fireEvent.click(screen.getByRole('button'));
     expect(onReveal).toHaveBeenCalledWith(row);
@@ -190,7 +190,7 @@ describe('the background tasks strip', () => {
     // ran out of the chip's background and across the transcript.
     const summary = 'Phase 2 of 6: three agents in sequence review the composer, the transcript and the sidebar for overflow';
     render(
-      <BackgroundTasksStrip
+      <StripInSession
         sessionId="session-1"
         sendMessage={() => {}}
         onReveal={() => {}}
@@ -219,7 +219,7 @@ describe('the background tasks strip', () => {
     // summary, which the card already shows in its header and the chip in
     // its name; as progress it is only noise, and long.
     render(
-      <BackgroundTasksStrip
+      <StripInSession
         sessionId="session-1"
         sendMessage={() => {}}
         onReveal={() => {}}
@@ -252,7 +252,7 @@ describe('the background tasks strip', () => {
     // The CLI does not pass a workflow's description as tool input; it is in
     // the script's `export const meta`, and the run's first summary restates it.
     render(
-      <BackgroundTasksStrip
+      <StripInSession
         sessionId="session-1"
         sendMessage={() => {}}
         onReveal={() => {}}
@@ -274,7 +274,7 @@ describe('the background tasks strip', () => {
   it('stops a task over the websocket from its chip, by the id its events or acknowledgement named', () => {
     const sendMessage = vi.fn();
     render(
-      <BackgroundTasksStrip
+      <StripInSession
         sessionId="session-1"
         sendMessage={sendMessage}
         onReveal={() => {}}
@@ -339,7 +339,7 @@ describe('the background tasks strip, for a task whose launch row is not loaded'
     const sendMessage = vi.fn();
     const onLoadAll = vi.fn();
     render(
-      <BackgroundTasksStrip
+      <StripInSession
         sessionId="session-1"
         sendMessage={sendMessage}
         onReveal={() => {}}
@@ -362,7 +362,7 @@ describe('the background tasks strip, for a task whose launch row is not loaded'
     // The row is the word on its task: a settled one must not come back as
     // a chip from a poll that has not caught up.
     const { container } = render(
-      <BackgroundTasksStrip
+      <StripInSession
         sessionId="session-1"
         sendMessage={() => {}}
         onReveal={() => {}}
@@ -387,7 +387,7 @@ describe('the background tasks strip, for tasks only the activity map has a word
     // the only way to stop it.
     const sendMessage = vi.fn();
     render(
-      <BackgroundTasksStrip
+      <StripInSession
         sessionId="session-1"
         sendMessage={sendMessage}
         onReveal={() => {}}
@@ -410,7 +410,7 @@ describe('the background tasks strip, for tasks only the activity map has a word
   it('draws a task one of the session\'s agents launched without offering to load a row it has none of', () => {
     const onLoadAll = vi.fn();
     render(
-      <BackgroundTasksStrip
+      <StripInSession
         sessionId="session-1"
         sendMessage={() => {}}
         onReveal={() => {}}
@@ -434,7 +434,7 @@ describe('the background tasks strip, for tasks only the activity map has a word
 
   it('counts one agent in the singular', () => {
     render(
-      <BackgroundTasksStrip
+      <StripInSession
         sessionId="session-1"
         sendMessage={() => {}}
         onReveal={() => {}}
@@ -476,7 +476,7 @@ describe('stop all background work', () => {
   it('asks for a second tap, then stops every task of the session', () => {
     const sendMessage = vi.fn();
     render(
-      <BackgroundTasksStrip sessionId="session-1" sendMessage={sendMessage} onReveal={() => {}} onLoadAll={() => {}} messages={[runningAgent]} />,
+      <StripInSession sessionId="session-1" sendMessage={sendMessage} onReveal={() => {}} onLoadAll={() => {}} messages={[runningAgent]} />,
     );
 
     fireEvent.click(screen.getByRole('button', { name: /Stop all background work/ }));
@@ -490,7 +490,7 @@ describe('stop all background work', () => {
     try {
       const sendMessage = vi.fn();
       render(
-        <BackgroundTasksStrip sessionId="session-1" sendMessage={sendMessage} onReveal={() => {}} onLoadAll={() => {}} messages={[runningAgent]} />,
+        <StripInSession sessionId="session-1" sendMessage={sendMessage} onReveal={() => {}} onLoadAll={() => {}} messages={[runningAgent]} />,
       );
       fireEvent.click(screen.getByRole('button', { name: /Stop all background work/ }));
       act(() => { vi.advanceTimersByTime(5000); });
@@ -503,11 +503,11 @@ describe('stop all background work', () => {
 
   it('is not offered without a session or a task it could stop', () => {
     const { rerender } = render(
-      <BackgroundTasksStrip sessionId={null} sendMessage={() => {}} onReveal={() => {}} onLoadAll={() => {}} messages={[runningAgent]} />,
+      <StripInSession sessionId={null} sendMessage={() => {}} onReveal={() => {}} onLoadAll={() => {}} messages={[runningAgent]} />,
     );
     expect(screen.queryByRole('button', { name: /Stop all background work/ })).toBeNull();
     rerender(
-      <BackgroundTasksStrip
+      <StripInSession
         sessionId="session-1"
         sendMessage={() => {}}
         onReveal={() => {}}
@@ -532,8 +532,8 @@ describe('the background tasks strip, with several tasks running', () => {
   const oldest = agentAt('toolu_a', 'a1', 'Survey the repo', '2026-08-21T10:30:00.000Z');
   const middle = agentAt('toolu_b', 'b1', 'Review the diff', '2026-08-21T10:31:00.000Z');
   const newest = agentAt('toolu_c', 'c1', 'Write the tests', '2026-08-21T10:32:00.000Z');
-  const strip = (props: Partial<React.ComponentProps<typeof BackgroundTasksStrip>> = {}) => (
-    <BackgroundTasksStrip
+  const strip = (props: Partial<React.ComponentProps<typeof StripInSession>> = {}) => (
+    <StripInSession
       sessionId="session-1"
       sendMessage={() => {}}
       onReveal={() => {}}

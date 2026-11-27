@@ -8,10 +8,10 @@ import { cn } from '@/shared/utils';
 const STOP_ALL_CONFIRM_MS = 4000;
 
 type StopAllBackgroundButtonProps = {
-  sessionId: string;
+  /** Sends `chat.stop-all-background` (ToolCardActionsContext's `stopAllBackground`). */
+  stopAllBackground: () => void;
   /** Some of the work cannot be stopped from here (a Codex subagent): the button stops the rest. */
   leavesWorkRunning: boolean;
-  sendMessage: (message: unknown) => void;
   /** Where the strip places it. */
   className?: string;
 };
@@ -21,7 +21,7 @@ type StopAllBackgroundButtonProps = {
  * background work running; this stops all of it, on a second tap within a few
  * seconds of the first.
  */
-export function StopAllBackgroundButton({ sessionId, leavesWorkRunning, sendMessage, className }: StopAllBackgroundButtonProps) {
+export function StopAllBackgroundButton({ stopAllBackground, leavesWorkRunning, className }: StopAllBackgroundButtonProps) {
   const { t } = useTranslation();
   const [confirming, setConfirming] = useState(false);
   useEffect(() => {
@@ -38,7 +38,7 @@ export function StopAllBackgroundButton({ sessionId, leavesWorkRunning, sendMess
       return;
     }
     setConfirming(false);
-    sendMessage({ type: 'chat.stop-all-background', sessionId });
+    stopAllBackground();
   };
 
   return (

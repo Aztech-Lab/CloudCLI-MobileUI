@@ -96,7 +96,6 @@ function paneProps(chatMessages: ChatMessage[]) {
     visibleMessages: chatMessages,
     loadEarlierMessages: noop,
     revealMessage: noop,
-    sendMessage: noop,
     loadAllMessages: noop,
     allMessagesLoaded: true,
     isLoadingAllMessages: false,

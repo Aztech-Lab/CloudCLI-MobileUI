@@ -37,7 +37,7 @@ Two controls, two meanings, kept apart:
 | Stop (`tools/StopTaskButton.tsx`) | end of the agent/workflow card's header row | stops that task alone; the turn carries on | `chat.stop-task` |
 | Move to background (`tools/MoveToBackgroundButton.tsx`) | own row under a foreground agent or shell card | the call returns now; the work keeps running as a background task | `chat.background-task` |
 
-Stop sends the same `chat.stop-task` as the background-tasks strip's per-task stop, so the server has one stop path. It renders only for a running task in a live session. On a narrow phone (466px) the header's description truncates to make room for the 24px stop circle, whose hit area reaches 40px.
+Stop and the background-tasks strip's per-task ✕ and "Stop all" share one set of actions, `stopTask` and `stopAllBackground` in `context/ToolCardActionsContext.ts` (`createTaskStopActions`, provided by `ChatInterface` for the open session), and read the task id the same way (`readBackgroundTaskId`: the live stream's id, else the launch acknowledgement's). The card's stop renders only for a running task in a live session, and never for a Codex agent, which no request can stop. On a narrow phone (466px) the header's description truncates to make room for the 24px stop circle, whose hit area reaches 40px.
 
 ## Thinking rows
 

@@ -8,7 +8,7 @@ import { useWebSocket } from '@/shared/context/WebSocketContext';
 import PermissionContext from '@/modules/chat/context/PermissionContext';
 import { MarkdownWorkspaceContext } from '@/modules/chat/context/MarkdownWorkspaceContext';
 import { TranscriptSessionContext } from '@/modules/chat/context/TranscriptSessionContext';
-import { ToolCardActionsContext } from '@/modules/chat/context/ToolCardActionsContext';
+import { createTaskStopActions, ToolCardActionsContext } from '@/modules/chat/context/ToolCardActionsContext';
 import { api } from '@/shared/api';
 import type {
   ChatMessage,
@@ -489,13 +489,15 @@ function ChatInterface({
 
   // [local] "Move to background" on a running foreground tool card: only while
   // this session's turn runs and its provider can move work aside (Claude;
-  // Codex steers but has no such control).
+  // Codex steers but has no such control). Stopping background work works
+  // whenever a session is open: it outlives the turn.
   const toolCardSessionId = selectedSession?.id || currentSessionId;
   const toolCardActionsValue = useMemo(() => ({
     moveToBackground: supportsMoveToBackground && isProcessing && toolCardSessionId
       ? (toolUseId: string) => sendMessage({ type: 'chat.background-task', sessionId: toolCardSessionId, toolUseId })
       : null,
     refusedAt: backgroundRefusals,
+    ...createTaskStopActions(toolCardSessionId, sendMessage),
   }), [backgroundRefusals, isProcessing, sendMessage, supportsMoveToBackground, toolCardSessionId]);
 
   // A composer pick becomes the default for new chats and, when a session is
@@ -596,7 +598,6 @@ function ChatInterface({
               loadEarlierMessages={loadEarlierMessages}
               revealMessage={revealMessage}
               backgroundTasks={sessionActivity?.tasks}
-              sendMessage={sendMessage}
               loadAllMessages={loadAllMessages}
               allMessagesLoaded={allMessagesLoaded}
               isLoadingAllMessages={isLoadingAllMessages}

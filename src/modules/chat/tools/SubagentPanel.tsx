@@ -5,10 +5,10 @@ import type { DiffLine, LiveTaskStatus, Project, SubagentActivity, SubagentInfo,
 import { cn } from '@/shared/utils';
 import { SubagentTimeline } from '@/modules/chat/tools/SubagentTimeline';
 import { useIsExportingTranscript } from '@/modules/chat/context/TranscriptRenderContext';
-import { useDisclosure, useTranscriptSessionId } from '@/modules/chat/context/TranscriptSessionContext';
+import { useDisclosure } from '@/modules/chat/context/TranscriptSessionContext';
 import { StopTaskButton } from '@/modules/chat/tools/StopTaskButton';
 import { MarkdownContent } from '@/modules/chat/tools/ContentRenderers/MarkdownContent';
-import { resolveBackgroundTaskStatus } from '@/modules/chat/utils/backgroundTasks';
+import { readBackgroundTaskId, resolveBackgroundTaskStatus } from '@/modules/chat/utils/backgroundTasks';
 
 type SubagentPanelProps = {
   /** The spawning tool call's id: keys the card's open state across remounts. */
@@ -91,7 +91,6 @@ export const SubagentPanel = memo(({
   // Collapsed by default: an agent is a summary of work, and its detail is
   // only wanted on demand.
   const isExporting = useIsExportingTranscript();
-  const sessionId = useTranscriptSessionId();
   const [isOpen, setIsOpen] = useDisclosure(toolId ? `agent:${toolId}` : undefined);
   const showTimeline = isOpen || isExporting;
 
@@ -118,11 +117,10 @@ export const SubagentPanel = memo(({
   const nickname = subagent?.name && subagent.name !== subagent.type ? subagent.name : '';
   const description = subagent?.description ?? String(parsedInput.description ?? '');
   const prompt = String(parsedInput.prompt ?? '');
-  // The id the agent's task events carry: live from the stream, or from the
-  // history reader / launch acknowledgement after a reload.
-  const taskId = taskStatus?.taskId
-    ?? subagent?.id
-    ?? (toolResult?.toolUseResult as { agentId?: string } | undefined)?.agentId;
+  // The id the agent's task events carry, as the background-tasks strip reads
+  // it. Not `subagent.id`: for a Codex agent that is its thread, which no stop
+  // request can address.
+  const taskId = readBackgroundTaskId({ taskStatus, toolResult });
 
   return (
     <div className="my-1 border-l-2 border-l-purple-500 py-0.5 pl-3 dark:border-l-purple-400">
@@ -171,8 +169,8 @@ export const SubagentPanel = memo(({
             )}
           </span>
         </button>
-        {status === 'running' && sessionId && taskId && !isExporting && (
-          <StopTaskButton sessionId={sessionId} taskId={taskId} kind="agent" />
+        {status === 'running' && taskId && !isExporting && (
+          <StopTaskButton taskId={taskId} kind="agent" />
         )}
       </div>
 

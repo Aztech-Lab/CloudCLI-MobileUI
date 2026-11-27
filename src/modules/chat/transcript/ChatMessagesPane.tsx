@@ -61,8 +61,6 @@ type ChatMessagesPaneProps = {
   revealMessage: (message: ChatMessage) => void;
   /** The session's running background tasks from the activity map, for the strip to list ones whose rows are not loaded. */
   backgroundTasks?: BackgroundTaskSummary[];
-  /** The chat websocket's send, which the background-tasks strip stops a task over. */
-  sendMessage: (message: unknown) => void;
   loadAllMessages: () => void;
   allMessagesLoaded: boolean;
   isLoadingAllMessages: boolean;
@@ -129,7 +127,6 @@ function ChatMessagesPane({
   loadEarlierMessages,
   revealMessage,
   backgroundTasks,
-  sendMessage,
   loadAllMessages,
   allMessagesLoaded,
   isLoadingAllMessages,
@@ -202,7 +199,6 @@ function ChatMessagesPane({
               messages={chatMessages}
               tasks={backgroundTasks}
               sessionId={selectedSession?.id || currentSessionId}
-              sendMessage={sendMessage}
               onReveal={revealMessage}
               onLoadAll={loadAllMessages}
             />

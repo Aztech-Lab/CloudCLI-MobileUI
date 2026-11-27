@@ -37,6 +37,8 @@ wrapped into a cluttered block, so with two or more it now collapses to one row.
 | `transcript/StopAllBackgroundButton.tsx` | "Stop all" and its confirm-on-second-tap state. |
 | `transcript/BackgroundTasksStrip.tsx` | Layout, the toggle, and the per-session expansion state. |
 
+The stops go out through `stopTask` and `stopAllBackground` from `context/ToolCardActionsContext.ts`, the same actions the agent and workflow cards' stop buttons use.
+
 ## Theme hooks
 
 The night theme styles these through stable selectors, not classes:
