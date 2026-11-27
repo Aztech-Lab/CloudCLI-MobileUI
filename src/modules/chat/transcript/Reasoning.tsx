@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { cn } from '@/shared/utils';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/shared/ui';
+import { useDisclosure } from '@/modules/chat/context/TranscriptSessionContext';
 
 /* ─── Context ────────────────────────────────────────────────────── */
 
@@ -35,6 +36,8 @@ export type ReasoningProps = {
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
   duration?: number;
+  /** Names this block in the transcript, so it stays open across a remount (useDisclosure). */
+  disclosureKey?: string;
 } & React.HTMLAttributes<HTMLDivElement>;
 
 /** Discloses an assistant turn's reasoning text; used by MessageComponent. */
@@ -46,6 +49,7 @@ export const Reasoning = React.memo<ReasoningProps>(
     defaultOpen,
     onOpenChange,
     duration: durationProp,
+    disclosureKey,
     children,
     ...props
   }) => {
@@ -53,7 +57,7 @@ export const Reasoning = React.memo<ReasoningProps>(
     const isExplicitlyClosed = defaultOpen === false;
 
     // Controllable open state
-    const [internalOpen, setInternalOpen] = React.useState(resolvedDefaultOpen);
+    const [internalOpen, setInternalOpen] = useDisclosure(disclosureKey, resolvedDefaultOpen);
     const isControlled = controlledOpen !== undefined;
     const isOpen = isControlled ? controlledOpen : internalOpen;
     const setIsOpen = React.useCallback(
@@ -61,7 +65,7 @@ export const Reasoning = React.memo<ReasoningProps>(
         if (!isControlled) setInternalOpen(next);
         onOpenChange?.(next);
       },
-      [isControlled, onOpenChange]
+      [isControlled, onOpenChange, setInternalOpen]
     );
 
     // Duration tracking

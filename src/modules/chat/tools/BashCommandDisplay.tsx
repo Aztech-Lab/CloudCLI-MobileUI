@@ -5,6 +5,7 @@ import { ChevronRight, Copy, Check } from 'lucide-react';
 import { cn,copyTextToClipboard } from '@/shared/utils';
 import { ToolStatusBadge } from '@/modules/chat/tools/ToolStatusBadge';
 import { useIsExportingTranscript } from '@/modules/chat/context/TranscriptRenderContext';
+import { useDisclosure } from '@/modules/chat/context/TranscriptSessionContext';
 import type { ToolStatus } from '@/shared/types';
 
 type BashCommandDisplayProps = {
@@ -15,6 +16,8 @@ type BashCommandDisplayProps = {
   isError?: boolean;
   status?: ToolStatus;
   defaultOpen?: boolean;
+  /** The tool call's id: keys the open state across remounts. */
+  toolId?: string;
 };
 
 /**
@@ -33,6 +36,7 @@ export const BashCommandDisplay: React.FC<BashCommandDisplayProps> = ({
   isError = false,
   status,
   defaultOpen = false,
+  toolId,
 }) => {
   const { t } = useTranslation();
   const trimmedOutput = (output || '').replace(/\s+$/, '');
@@ -42,7 +46,7 @@ export const BashCommandDisplay: React.FC<BashCommandDisplayProps> = ({
   // `open` is raised by an effect once output arrives (below). A document is
   // rendered without effects, so it would show every command and no output.
   const isExporting = useIsExportingTranscript();
-  const [openState, setOpen] = useState(false);
+  const [openState, setOpen] = useDisclosure(toolId ? `bash:${toolId}` : undefined);
   const open = openState || isExporting;
   const [copied, setCopied] = useState(false);
 
@@ -57,7 +61,7 @@ export const BashCommandDisplay: React.FC<BashCommandDisplayProps> = ({
       autoAppliedRef.current = true;
       setOpen(true);
     }
-  }, [hasOutput, defaultOpen]);
+  }, [hasOutput, defaultOpen, setOpen]);
 
   const toggle = () => {
     if (hasOutput) {

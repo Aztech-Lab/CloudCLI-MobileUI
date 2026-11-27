@@ -19,7 +19,7 @@ import { MarkdownContent } from '@/modules/chat/tools/ContentRenderers/MarkdownC
 import { SubagentTimeline } from '@/modules/chat/tools/SubagentTimeline';
 import { ToolErrorDisplay } from '@/modules/chat/tools/ToolErrorDisplay';
 import { useIsExportingTranscript } from '@/modules/chat/context/TranscriptRenderContext';
-import { useTranscriptSessionId } from '@/modules/chat/context/TranscriptSessionContext';
+import { useDisclosure, useTranscriptSessionId } from '@/modules/chat/context/TranscriptSessionContext';
 import { StopTaskButton } from '@/modules/chat/tools/StopTaskButton';
 import {
   describeWorkflowAgent,
@@ -30,6 +30,8 @@ import {
 import { parseWorkflowMeta } from '@/modules/chat/utils/workflowScriptMeta';
 
 type WorkflowPanelProps = {
+  /** The spawning tool call's id: keys the card's open state across remounts. */
+  toolId?: string;
   /** Raw tool input of the `Workflow` call: the script (or its path) and a one-line description. */
   toolInput: unknown;
   toolResult?: ToolResult | null;
@@ -377,11 +379,11 @@ WorkflowAgentRowView.displayName = 'WorkflowAgentRowView';
  * Shaped like SubagentPanel: the launch is a summary of work, and the
  * detail is only wanted on demand, so the body stays unmounted until opened.
  */
-export const WorkflowPanel = memo(({ toolInput, toolResult, workflow, taskStatus, onFileOpen, createDiff, selectedProject }: WorkflowPanelProps) => {
+export const WorkflowPanel = memo(({ toolInput, toolResult, workflow, taskStatus, onFileOpen, createDiff, selectedProject, toolId }: WorkflowPanelProps) => {
   const { t } = useTranslation();
   const isExporting = useIsExportingTranscript();
   // Collapsed by default, like an agent card; the header carries the status.
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useDisclosure(toolId ? `workflow:${toolId}` : undefined);
   const showBody = isOpen || isExporting;
 
   const parsedInput = useMemo(() => parseToolInput(toolInput), [toolInput]);

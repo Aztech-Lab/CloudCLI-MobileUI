@@ -484,7 +484,8 @@ function ChatInterface({
   }), [selectedProject?.projectId]);
 
   // Lets a workflow card fetch its agents' timelines for this session.
-  const transcriptSessionValue = useMemo(() => ({ sessionId: currentSessionId }), [currentSessionId]);
+  // A fresh map of opened cards with each session (see useDisclosure).
+  const transcriptSessionValue = useMemo(() => ({ sessionId: currentSessionId, disclosures: new Map<string, boolean>() }), [currentSessionId]);
 
   // [local] "Move to background" on a running foreground tool card: only while
   // this session's turn runs and its provider can move work aside (Claude;

@@ -183,6 +183,7 @@ export const ToolRenderer: React.FC<ToolRendererProps> = memo(({
           // Commands stay collapsed by default — including failures; the status
           // badge marks errors and the output expands via the chevron.
           defaultOpen={false}
+          toolId={toolId}
         />
         <BashEditDiff
           toolUseResult={toolResult?.toolUseResult}

@@ -1,16 +1,18 @@
-import { memo, useMemo, useState } from 'react';
+import { memo, useMemo } from 'react';
 import { Bot, ChevronRight, CircleAlert, CircleCheck, CircleDashed } from 'lucide-react';
 
 import type { DiffLine, LiveTaskStatus, Project, SubagentActivity, SubagentInfo, ToolResult } from '@/shared/types';
 import { cn } from '@/shared/utils';
 import { SubagentTimeline } from '@/modules/chat/tools/SubagentTimeline';
 import { useIsExportingTranscript } from '@/modules/chat/context/TranscriptRenderContext';
-import { useTranscriptSessionId } from '@/modules/chat/context/TranscriptSessionContext';
+import { useDisclosure, useTranscriptSessionId } from '@/modules/chat/context/TranscriptSessionContext';
 import { StopTaskButton } from '@/modules/chat/tools/StopTaskButton';
 import { MarkdownContent } from '@/modules/chat/tools/ContentRenderers/MarkdownContent';
 import { resolveBackgroundTaskStatus } from '@/modules/chat/utils/backgroundTasks';
 
 type SubagentPanelProps = {
+  /** The spawning tool call's id: keys the card's open state across remounts. */
+  toolId?: string;
   /** Raw tool input of the call that spawned the agent, used for the prompt. */
   toolInput: unknown;
   toolResult?: ToolResult | null;
@@ -84,12 +86,13 @@ export const SubagentPanel = memo(({
   onFileOpen,
   createDiff,
   selectedProject,
+  toolId,
 }: SubagentPanelProps) => {
   // Collapsed by default: an agent is a summary of work, and its detail is
   // only wanted on demand.
   const isExporting = useIsExportingTranscript();
   const sessionId = useTranscriptSessionId();
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useDisclosure(toolId ? `agent:${toolId}` : undefined);
   const showTimeline = isOpen || isExporting;
 
   const parsedInput = useMemo(() => parseToolInput(toolInput), [toolInput]);

@@ -371,6 +371,7 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
                   onFileOpen={onFileOpen}
                   createDiff={createDiff}
                   selectedProject={selectedProject}
+                  toolId={message.toolId}
                 />
               </div>
             ) : message.isSubagentContainer ? (
@@ -386,6 +387,7 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
                   onFileOpen={onFileOpen}
                   createDiff={createDiff}
                   selectedProject={selectedProject}
+                  toolId={message.toolId}
                 />
                 {/* [local] A foreground agent the reply is waiting on. */}
                 {isRunningForegroundCall(message) && <MoveToBackgroundButton toolId={message.toolId!} />}
@@ -454,7 +456,7 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
               </>
             ) : message.isThinking ? (
               /* Thinking messages — Reasoning component (ai-elements pattern) */
-              <Reasoning defaultOpen={isExporting} duration={thinkingSeconds(message, prevMessage)}>
+              <Reasoning defaultOpen={isExporting} duration={thinkingSeconds(message, prevMessage)} disclosureKey={`thinking:${String(message.timestamp)}`}>
                 <ReasoningTrigger summary={firstThinkingLine(String(message.content || ''))} />
                 <ReasoningContent>
                   <Markdown className="prose prose-sm prose-gray max-w-none font-serif dark:prose-invert">
@@ -471,7 +473,7 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
               <div dir="auto" className="text-sm text-gray-700 dark:text-gray-300">
                 {/* Reasoning accordion */}
                 {showThinking && message.reasoning && (
-                  <Reasoning className="mb-3" defaultOpen={false}>
+                  <Reasoning className="mb-3" defaultOpen={false} disclosureKey={`reasoning:${String(message.timestamp)}`}>
                     <ReasoningTrigger summary={firstThinkingLine(message.reasoning)} />
                     <ReasoningContent>
                       <div className="whitespace-pre-wrap">
