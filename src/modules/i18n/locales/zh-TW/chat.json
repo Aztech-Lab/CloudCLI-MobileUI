@@ -400,7 +400,9 @@
     "sendAnyway": {
       "label": "仍然傳送",
       "description": "立即傳送；這會停止背景工作"
-    }
+    },
+    "trigger": "傳送選項",
+    "triggerSteers": "傳送 · 按住或按右鍵查看更多"
   },
   "taskNotices": {
     "codex_background_command_finished": "背景命令已結束：{{command}}",

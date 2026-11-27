@@ -306,6 +306,7 @@
   },
   "sendMenu": {
     "trigger": "发送选项",
+    "triggerSteers": "发送 · 按住或右键查看更多",
     "queue": {
       "label": "排队发送",
       "descriptionResponding": "本轮回复结束后发送",
