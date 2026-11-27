@@ -211,10 +211,10 @@
     "skin": {
       "label": "Skin",
       "description": "The visual style of the interface. Night is dark only; the others have a light and a dark look",
-      "night": "Night — echtes Schwarz, Rosé",
+      "night": "Night",
       "default": "Original",
-      "otsr": "OTSR — lab white, copper, square corners",
-      "aztecan": "Aztecan — Fast-Schwarz, Cyan, Glas"
+      "otsr": "OTSR",
+      "aztecan": "Aztecan"
     },
     "skinOptions": {
       "otsr": {

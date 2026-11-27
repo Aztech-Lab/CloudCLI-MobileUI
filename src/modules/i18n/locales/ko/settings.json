@@ -237,10 +237,10 @@
     "skin": {
       "label": "Skin",
       "description": "The visual style of the interface. Night is dark only; the others have a light and a dark look",
-      "night": "Night — 완전한 검정, 로즈",
+      "night": "Night",
       "default": "Original",
-      "otsr": "OTSR — lab white, copper, square corners",
-      "aztecan": "Aztecan — 짙은 검정, 시안, 유리"
+      "otsr": "OTSR",
+      "aztecan": "Aztecan"
     },
     "skinOptions": {
       "otsr": {

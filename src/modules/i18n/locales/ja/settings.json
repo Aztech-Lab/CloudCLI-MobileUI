@@ -211,10 +211,10 @@
     "skin": {
       "label": "Skin",
       "description": "The visual style of the interface. Night is dark only; the others have a light and a dark look",
-      "night": "Night — 真っ黒、ローズ",
+      "night": "Night",
       "default": "Original",
-      "otsr": "OTSR — lab white, copper, square corners",
-      "aztecan": "Aztecan — 漆黒、シアン、ガラス"
+      "otsr": "OTSR",
+      "aztecan": "Aztecan"
     },
     "skinOptions": {
       "otsr": {

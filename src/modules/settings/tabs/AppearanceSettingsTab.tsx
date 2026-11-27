@@ -90,7 +90,7 @@ export default function AppearanceSettingsTab({
               value={skin}
               onChange={(event) => setSkin(event.target.value as SkinId)}
               aria-label={t('appearanceSettings.skin.label', { defaultValue: 'Skin' })}
-              className="w-full touch-manipulation rounded-lg border border-input bg-card p-2.5 text-sm text-foreground focus:border-primary focus:ring-1 focus:ring-primary sm:w-48"
+              className="w-full touch-manipulation rounded-lg border border-input bg-card p-2.5 text-sm text-foreground focus:border-primary focus:ring-1 focus:ring-primary sm:w-36"
             >
               {SKIN_IDS.map((id) => (
                 <option key={id} value={id}>{t(`appearanceSettings.skin.${id}`, { defaultValue: id })}</option>
