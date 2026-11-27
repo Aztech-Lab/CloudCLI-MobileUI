@@ -128,6 +128,9 @@ describe('Codex background work on the client', () => {
       />,
     );
 
+    // Two tasks: the strip shows the newest (the agent) until its list is opened.
+    fireEvent.click(screen.getByRole('button', { name: '2 running' }));
+
     // One ✕: the command's.
     const stops = screen.getAllByRole('button', { name: 'Stop' });
     expect(stops).toHaveLength(1);

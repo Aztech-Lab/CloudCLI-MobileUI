@@ -107,21 +107,27 @@ function describeMappedTask(task: BackgroundTaskSummary, t: TFunction, onLoadAll
   };
 }
 
+/** Coarse pointers get 44px-tall targets in the multi-task strip. */
+const TOUCH_ROW = '[@media(pointer:coarse)]:min-h-11';
+const TOUCH_SQUARE = '[@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11';
+
 type BackgroundTaskRowProps = {
   entry: StripTask;
   sessionId: string | null;
   sendMessage: (message: unknown) => void;
   onReveal: (message: ChatMessage) => void;
   onLoadAll: () => void;
+  /** Sized for touch: the rows of the multi-task strip. The one-task strip keeps its compact chip. */
+  touchSized: boolean;
 };
 
 /** One running task: its chip and, when it can be stopped from here, its ✕. */
-export function BackgroundTaskRow({ entry, sessionId, sendMessage, onReveal, onLoadAll }: BackgroundTaskRowProps) {
+export function BackgroundTaskRow({ entry, sessionId, sendMessage, onReveal, onLoadAll, touchSized }: BackgroundTaskRowProps) {
   const { t } = useTranslation();
   const { kind, name, progress, title, onClick } = entry.source === 'row'
     ? describeLaunchRow(entry.message, t, onReveal)
     : describeMappedTask(entry.task, t, onLoadAll);
-  const chipClassName = 'flex min-w-0 max-w-xs items-center gap-1.5 rounded px-1.5 py-0.5';
+  const chipClassName = cn('flex min-w-0 max-w-xs items-center gap-1.5 rounded px-1.5 py-0.5', touchSized && TOUCH_ROW);
   const label = (
     <>
       <span className="h-1.5 w-1.5 flex-shrink-0 animate-pulse rounded-full bg-purple-500 dark:bg-purple-400" />
@@ -146,7 +152,7 @@ export function BackgroundTaskRow({ entry, sessionId, sendMessage, onReveal, onL
           onClick={() => sendMessage({ type: 'chat.stop-task', sessionId, taskId: entry.stopTaskId })}
           aria-label={t('workflow.stopTask', 'Stop')}
           title={t('workflow.stopTask', 'Stop')}
-          className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded text-muted-foreground/60 hover:bg-muted hover:text-destructive"
+          className={cn('flex h-5 w-5 flex-shrink-0 items-center justify-center rounded text-muted-foreground/60 hover:bg-muted hover:text-destructive', touchSized && TOUCH_SQUARE)}
         >
           <X className="h-3 w-3" />
         </button>

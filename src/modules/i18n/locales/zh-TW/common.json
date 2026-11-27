@@ -292,6 +292,9 @@
     "stopAllBackgroundConfirm": "再點一次全部停止",
     "stopAllBackgroundHint": "停止此對話的所有背景代理和命令。「停止」按鈕只結束目前的回覆。",
     "stopAllBackgroundCommands": "停止全部背景命令",
-    "stopAllBackgroundCommandsHint": "停止此對話的所有背景命令。代理會繼續執行：這裡無法停止它們。「停止」按鈕只結束目前的回覆。"
+    "stopAllBackgroundCommandsHint": "停止此對話的所有背景命令。代理會繼續執行：這裡無法停止它們。「停止」按鈕只結束目前的回覆。",
+    "runningCount": "{{count}} 個執行中",
+    "showAllRunningTasks": "顯示全部執行中的工作",
+    "hideRunningTasks": "收起執行中的工作"
   }
 }
