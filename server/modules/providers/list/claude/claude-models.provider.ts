@@ -144,7 +144,7 @@ export const CLAUDE_PREDEFINED_MODELS: ProviderModelsDefinition = {
   OPTIONS: [
     {
       value: 'default',
-      label: 'Default (recommended)',
+      label: 'Default',
       description: 'Use the recommended model for your Claude account and deployment.',
       effort: {
         default: 'high',
