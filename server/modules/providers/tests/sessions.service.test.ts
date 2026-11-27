@@ -459,3 +459,62 @@ test('[local] a session with background work the CLI also reports busy is listed
     );
   });
 });
+
+test('[local] a relay turn in a process CloudCLI holds is background work, even with its chat run evicted', { concurrency: false }, async () => {
+  await withIsolatedDatabase(async () => {
+    sessionsDb.createAppSession('relay-session', 'claude', '/tmp/running-project');
+    sessionsDb.assignProviderSessionId('relay-session', 'claude-native-relay');
+
+    // Held for a ScheduleWakeup (no tracked task), and the CLI is relaying the
+    // wake-up in a turn of its own; the registry no longer has the run.
+    await withClaudeCliRegistry(
+      [{ pid: process.pid, sessionId: 'claude-native-relay', status: 'busy', startedAt: 6_000 }],
+      async () => await withProviders(
+        { claude: { run: async () => undefined, abort: () => false, holdsSession: (id: string) => id === 'relay-session' } },
+        async () => {
+          assert.deepEqual(await sessionsService.listRunningSessions(), [{
+            sessionId: 'relay-session',
+            provider: 'claude',
+            startedAt: 6_000,
+            lastSeq: 0,
+            canInterrupt: false,
+            background: true,
+          }]);
+        },
+      ),
+    );
+  });
+});
+
+test('[local] a held session with tracked tasks the CLI reports busy keeps its one entry and its tasks', { concurrency: false }, async () => {
+  await withIsolatedDatabase(async () => {
+    sessionsDb.createAppSession('held-relay-session', 'claude', '/tmp/running-project');
+    sessionsDb.assignProviderSessionId('held-relay-session', 'claude-native-held-relay');
+
+    const tasks = [task('agent', 3_000)];
+    await withClaudeCliRegistry(
+      [{ pid: process.pid, sessionId: 'claude-native-held-relay', status: 'busy', startedAt: 9_000 }],
+      async () => await withProviders(
+        {
+          claude: {
+            run: async () => undefined,
+            abort: () => false,
+            listBackgroundWork: () => [{ sessionId: 'held-relay-session', tasks }],
+            holdsSession: (id: string) => id === 'held-relay-session',
+          },
+        },
+        async () => {
+          assert.deepEqual(await sessionsService.listRunningSessions(), [{
+            sessionId: 'held-relay-session',
+            provider: 'claude',
+            startedAt: 3_000,
+            lastSeq: 0,
+            background: true,
+            canInterrupt: false,
+            tasks,
+          }]);
+        },
+      ),
+    );
+  });
+});

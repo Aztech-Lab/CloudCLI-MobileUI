@@ -56,6 +56,13 @@ export interface IProviderRuntime {
    */
   listBackgroundWork?(): Array<{ sessionId: string; tasks: BackgroundTaskSummary[] }>;
   /**
+   * Whether this runtime's own process is up for the session, mid-turn or held
+   * open after one. A turn the CLI runs in such a process is the session's
+   * background work reporting in, never a foreign CLI. A runtime whose process
+   * never outlives its turn leaves this undefined.
+   */
+  holdsSession?(sessionId: string): boolean;
+  /**
    * Stops one outstanding background task. Resolves false when the session has
    * no live process or that process is not tracking the task — it already
    * settled, or the id was never one of its own. Rejects when the stop does

@@ -382,15 +382,20 @@ export const sessionsService = {
         continue;
       }
 
+      // A turn the CLI runs inside a process CloudCLI holds is that session's
+      // background work reporting in, whose relay turn could not reopen a chat
+      // run (it was evicted already): background activity, which the next send
+      // goes into. Any other busy CLI is a foreign one.
+      const ownProcess = providerRegistry.listProviders()
+        .some((provider) => provider.runtime.holdsSession?.(session.session_id));
       entries.push({
         sessionId: session.session_id,
         provider: session.provider as LLMProvider,
         startedAt: live.startedAt,
         lastSeq: chatRunRegistry.getRun(session.session_id)?.lastSeq ?? 0,
-        // There is no run here to abort: the turn belongs to a CLI process
-        // CloudCLI does not own, so it can be reported but not interrupted.
+        // No run to abort either way: the turn is not one CloudCLI started.
         canInterrupt: false,
-        statusText: 'Running in the Claude CLI',
+        ...(ownProcess ? { background: true } : { statusText: 'Running in the Claude CLI' }),
       });
       runningById.set(session.session_id, entries[entries.length - 1]);
     }

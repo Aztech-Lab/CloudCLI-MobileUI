@@ -7,6 +7,7 @@ import test from 'node:test';
 import { ClaudeSessionsProvider } from '@/modules/providers/list/claude/claude-sessions.provider.js';
 import { CLAUDE_PREDEFINED_MODELS } from '@/modules/providers/list/claude/claude-models.provider.js';
 import {
+  holdsClaudeSDKSession,
   listClaudeSDKBackgroundWork,
   queryClaudeSDK,
   stopClaudeSDKTask,
@@ -362,5 +363,29 @@ test('a turn whose tool emits no task events still holds on the static rule', as
     await settle();
 
     assert.equal(script.released(), false, 'Monitor reports no task, so the launch rule decides');
+  });
+});
+
+test('a process held on the static rule is still the session\'s own while the CLI relays in it', async () => {
+  await withRun(async ({ script, sent }) => {
+    script.emit(init());
+    await settle();
+    assert.equal(holdsClaudeSDKSession(SESSION_ID), true, 'mid-turn, the process is the session\'s');
+    script.emit(toolUse('toolu_wake', 'ScheduleWakeup', { delaySeconds: 600, reason: 'check back' }));
+    script.emit(ack('toolu_wake', 'Scheduled', {}));
+    script.emit(result());
+    await waitFor(() => sent.some((message) => message.kind === 'complete'));
+
+    // No task is tracked, so nothing lists the session as background work; a
+    // relay turn the CLI starts here may find its chat run evicted already.
+    assert.deepEqual(listClaudeSDKBackgroundWork(), []);
+    assert.equal(holdsClaudeSDKSession(SESSION_ID), true, 'held, the process still takes input');
+    script.emit(init());
+    await settle();
+    assert.equal(holdsClaudeSDKSession(SESSION_ID), true, 'the relay turn runs in the session\'s own process');
+
+    script.emit(result());
+    await waitFor(() => script.released());
+    assert.equal(holdsClaudeSDKSession(SESSION_ID), false, 'a released process takes no input');
   });
 });

@@ -3625,6 +3625,19 @@ function getClaudeSDKSessionStartTime(sessionId: string) {
 }
 
 /**
+ * Whether CloudCLI's own Claude process is up for the session, mid-turn or held
+ * open after one with stdin still open. A turn the CLI runs in it (background
+ * work reporting in) is the session's background activity, even once the chat
+ * run it would reopen has been evicted from the run registry.
+ * @param {string} sessionId - App session identifier
+ * @returns {boolean} True while the session's process can still take input
+ */
+function holdsClaudeSDKSession(sessionId: string) {
+  const session = getSession(sessionId);
+  return Boolean(session && session.status === 'active' && !session.inputReleased);
+}
+
+/**
  * Gets all active SDK session IDs
  * @returns {Array<string>} Array of active session IDs
  */
@@ -3812,6 +3825,7 @@ export const claudeRuntime = {
     listPending: getPendingApprovalsForSession,
   },
   listBackgroundWork: listClaudeSDKBackgroundWork,
+  holdsSession: holdsClaudeSDKSession,
   stopBackgroundTask: stopClaudeSDKTask,
   stopAllBackgroundWork: stopAllClaudeSDKBackgroundWork,
   askSideQuestion,
@@ -3831,6 +3845,7 @@ export {
   stopClaudeSDKTask,
   stopAllClaudeSDKBackgroundWork,
   isClaudeSDKSessionActive,
+  holdsClaudeSDKSession,
   getClaudeSDKSessionStartTime,
   getActiveClaudeSDKSessions,
   resolveToolApproval,
