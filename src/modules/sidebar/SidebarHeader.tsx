@@ -2,7 +2,7 @@ import { FolderPlus, Plus, RefreshCw, Search, X, PanelLeftClose } from 'lucide-r
 import type { TFunction } from 'i18next';
 
 import { Button, Input } from '@/shared/ui';
-import { CLOUDCLI_WORDMARK_FONT_FAMILY, UPSTREAM_PLATFORM_DASHBOARD_URL } from '@/shared/constants';
+import { APP_NAME, CLOUDCLI_WORDMARK_FONT_FAMILY, UPSTREAM_PLATFORM_DASHBOARD_URL } from '@/shared/constants';
 import { IS_PLATFORM } from '@/shared/utils';
 import type { SidebarSearchMode } from '@/shared/types';
 import GitHubStarBadge from '@/modules/sidebar/GitHubStarBadge';
@@ -32,7 +32,7 @@ type SidebarHeaderProps = {
 };
 
 /** Module-level, not a nested render function, so the wordmark is not remounted on every SidebarHeader render. */
-function LogoBlock({ t }: { t: TFunction }) {
+function LogoBlock() {
   return (
     <div className="flex min-w-0 items-center gap-2.5">
       <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-primary/90 shadow-sm">
@@ -44,7 +44,7 @@ function LogoBlock({ t }: { t: TFunction }) {
         className="truncate text-sm font-bold tracking-tight text-foreground"
         style={{ fontFamily: CLOUDCLI_WORDMARK_FONT_FAMILY }}
       >
-        {t('app.title')}
+        {APP_NAME}
       </h1>
     </div>
   );
@@ -93,10 +93,10 @@ export default function SidebarHeader({
               className="flex min-w-0 items-center gap-2.5 transition-opacity hover:opacity-80"
               title={t('tooltips.viewEnvironments')}
             >
-              <LogoBlock t={t} />
+              <LogoBlock />
             </a>
           ) : (
-            <LogoBlock t={t} />
+            <LogoBlock />
           )}
 
           <div className="flex flex-shrink-0 items-center gap-0.5">
@@ -194,10 +194,10 @@ export default function SidebarHeader({
               className="flex min-w-0 items-center gap-2.5 transition-opacity active:opacity-70"
               title={t('tooltips.viewEnvironments')}
             >
-              <LogoBlock t={t} />
+              <LogoBlock />
             </a>
           ) : (
-            <LogoBlock t={t} />
+            <LogoBlock />
           )}
 
           <div className="flex flex-shrink-0 gap-1.5">

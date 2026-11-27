@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 
 import { test } from 'vitest';
 
+import { APP_NAME } from '@/shared/constants';
 import type { Project, ProjectSession } from '@/shared/types';
 import { getPageTitle } from '@/shared/utils';
 
@@ -45,9 +46,9 @@ test('prefers the persisted summary of a Cursor session, as the sessions API ret
 });
 
 test('falls back to the project title when no session is selected', () => {
-  assert.equal(getPageTitle(project, null), 'My Project - CloudCLI UI');
+  assert.equal(getPageTitle(project, null), `My Project - ${APP_NAME}`);
 });
 
 test('falls back to the app title when no project or session is selected', () => {
-  assert.equal(getPageTitle(null, null), 'CloudCLI UI');
+  assert.equal(getPageTitle(null, null), APP_NAME);
 });

@@ -20,6 +20,14 @@ type GitStatusFileGroup = 'modified' | 'added' | 'deleted' | 'untracked';
 //----------------- BRANDING ------------
 
 /**
+ * [local] The app's name: the sidebar wordmark and the browser tab title. The
+ * static copies (index.html's <title> and apple-mobile-web-app-title,
+ * public/manifest.json's name and short_name) are checked against it by
+ * src/shared/tests/branding.test.ts.
+ */
+export const APP_NAME = '996血汗工厂';
+
+/**
  * Font stack used to render the CloudCLI wordmark consistently wherever the brand name
  * appears as text. Apply it inline so the wordmark does not inherit a themed font.
  */
