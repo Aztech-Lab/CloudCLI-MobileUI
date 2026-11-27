@@ -3,7 +3,7 @@ import {
   CLAUDE_PREDEFINED_MODELS,
   CLAUDE_ULTRACODE_EFFORT
 } from '@/modules/providers/list/claude/claude-models.provider.js';
-import type { AnyRecord, ProviderModelsDefinition } from '@/shared/types.js';
+import type { AnyRecord, ProviderModelsDefinition, ProviderRuntimeContext } from '@/shared/types.js';
 
 /**
  * What a Claude CLI process is started with: its environment, the SDK options
@@ -143,7 +143,20 @@ export function buildClaudeSdkEnv(hostEnv: NodeJS.ProcessEnv = process.env): Nod
   };
 }
 
-export function mapCliOptionsToSDK(options: AnyRecord = {}) {
+/**
+ * The SDK options of a Claude run. The fields the runtime reads back (the tool
+ * checks, a live adoption) are always set; the runtime adds more (hooks, the
+ * permission callback, MCP servers) before it starts the query.
+ */
+export type ClaudeSdkOptions = AnyRecord & {
+  model: string;
+  allowedTools: string[];
+  disallowedTools: string[];
+  /** Unset means the user's settings decide (permissions.defaultMode). */
+  permissionMode?: string;
+};
+
+export function mapCliOptionsToSDK(options: AnyRecord = {}): ClaudeSdkOptions {
   const {
     providerSessionId, cwd, toolsSettings, permissionMode, effort, resumeAnchorId, resumeFromScratch, enforcePermissionMode,
   } = options;
@@ -233,5 +246,33 @@ export function mapCliOptionsToSDK(options: AnyRecord = {}) {
     }
   }
 
-  return sdkOptions;
+  return sdkOptions as ClaudeSdkOptions;
+}
+
+/**
+ * The SDK options a run's options map to, with the model it resumes on and the
+ * model catalog its effort is checked against. The catalog is read from the
+ * provider; when that read fails, `fallbackModels` stands in.
+ */
+export async function resolveRunSdkOptions(
+  options: AnyRecord,
+  context: Pick<ProviderRuntimeContext, 'resolveResumeModel' | 'getProviderModels'>,
+  { sessionId, providerSessionId, fallbackModels }: {
+    sessionId: string | undefined;
+    providerSessionId: string | null;
+    fallbackModels: ProviderModelsDefinition;
+  },
+): Promise<{ sdkOptions: ClaudeSdkOptions; effortModels: ProviderModelsDefinition }> {
+  const resolvedModel = await context.resolveResumeModel(sessionId, options.model);
+  const effortModels = await context.getProviderModels().catch((error: unknown) => {
+    console.warn('[Claude SDK] Unable to load provider models for effort validation:', error);
+    return fallbackModels;
+  });
+  const sdkOptions = mapCliOptionsToSDK({
+    ...options,
+    providerSessionId,
+    model: resolvedModel || options.model,
+    effortModels,
+  });
+  return { sdkOptions, effortModels };
 }

@@ -20,10 +20,11 @@ import {
 } from '@/modules/providers/list/claude/claude-query-control.js';
 import {
   BG_WAIT_CEILING_MS,
-  mapCliOptionsToSDK,
   resolveBackgroundMaxHoldMs,
   resolveClaudeEffort,
+  resolveRunSdkOptions,
   toEffortFlagSettings,
+  type ClaudeSdkOptions,
 } from '@/modules/providers/list/claude/claude-sdk-options.js';
 import {
   extractCumulativeTokenBudget,
@@ -164,7 +165,7 @@ export type HeldProcessDeps = {
 /** What `start` needs once the SDK options are built. */
 export type HeldProcessStart = {
   createQuery: CreateClaudeQuery;
-  sdkOptions: AnyRecord;
+  sdkOptions: ClaudeSdkOptions;
   promptMessages: unknown[];
   effortModels: ProviderModelsDefinition;
 };
@@ -394,7 +395,7 @@ export class HeldClaudeProcess {
 
   // ---- What the process runs with -------------------------------------------
 
-  private sdkOptions: AnyRecord = {};
+  private sdkOptions!: ClaudeSdkOptions;
   private effortModels: ProviderModelsDefinition | null = null;
   // [local] For the live changes an adoption makes.
   private appliedModel: unknown;
@@ -470,9 +471,7 @@ export class HeldClaudeProcess {
     if (!this.sdkOptions.allowedTools.includes(entry)) {
       this.sdkOptions.allowedTools.push(entry);
     }
-    if (Array.isArray(this.sdkOptions.disallowedTools)) {
-      this.sdkOptions.disallowedTools = this.sdkOptions.disallowedTools.filter((allowed: string) => allowed !== entry);
-    }
+    this.sdkOptions.disallowedTools = this.sdkOptions.disallowedTools.filter((allowed) => allowed !== entry);
   }
 
   // ---- Stdin and the hold ---------------------------------------------------
@@ -857,33 +856,22 @@ export class HeldClaudeProcess {
         void sendControlRequest(send);
       }
     };
-    const requestedModel = request.options.model;
-    const resolvedModel = await request.context.resolveResumeModel(this.sessionId, requestedModel);
-    if (attempt.cancelled) {
-      return false;
-    }
-    let models = this.effortModels!;
-    try {
-      models = await request.context.getProviderModels();
-    } catch (error) {
-      console.warn('[Claude SDK] Unable to load provider models for effort validation:', error);
-    }
-    if (attempt.cancelled) {
-      return false;
-    }
-    const next = mapCliOptionsToSDK({
-      ...request.options,
+    // The catalog the process was started with stands in when it cannot be read.
+    const { sdkOptions: next, effortModels: models } = await resolveRunSdkOptions(request.options, request.context, {
+      sessionId: this.sessionId,
       providerSessionId: request.providerSessionId,
-      model: resolvedModel || requestedModel,
-      effortModels: models,
+      fallbackModels: this.effortModels!,
     });
+    if (attempt.cancelled) {
+      return false;
+    }
 
-    const currentMode = typeof sdkOptions.permissionMode === 'string' ? sdkOptions.permissionMode : 'default';
-    const nextMode = typeof next.permissionMode === 'string' ? next.permissionMode : 'default';
+    const currentMode = sdkOptions.permissionMode ?? 'default';
+    const nextMode = next.permissionMode ?? 'default';
     const hadPermissionMode = Object.prototype.hasOwnProperty.call(sdkOptions, 'permissionMode');
     const previousPermissionMode = sdkOptions.permissionMode;
-    const previousAllowed = Array.isArray(sdkOptions.allowedTools) ? [...sdkOptions.allowedTools] : sdkOptions.allowedTools;
-    const previousDisallowed = Array.isArray(sdkOptions.disallowedTools) ? [...sdkOptions.disallowedTools] : sdkOptions.disallowedTools;
+    const previousAllowed = [...sdkOptions.allowedTools];
+    const previousDisallowed = [...sdkOptions.disallowedTools];
     undo.push(() => {
       if (hadPermissionMode) {
         sdkOptions.permissionMode = previousPermissionMode;
@@ -891,12 +879,8 @@ export class HeldClaudeProcess {
         delete sdkOptions.permissionMode;
       }
       // Tools a person allowed with "remember" meanwhile stay allowed.
-      sdkOptions.allowedTools = Array.isArray(previousAllowed)
-        ? Array.from(new Set([...previousAllowed, ...this.rememberedEntries]))
-        : previousAllowed;
-      sdkOptions.disallowedTools = Array.isArray(previousDisallowed)
-        ? previousDisallowed.filter((entry: string) => !this.rememberedEntries.has(entry))
-        : previousDisallowed;
+      sdkOptions.allowedTools = Array.from(new Set([...previousAllowed, ...this.rememberedEntries]));
+      sdkOptions.disallowedTools = previousDisallowed.filter((entry) => !this.rememberedEntries.has(entry));
     });
     let modeApplied = currentMode === nextMode;
     if (!modeApplied) {
@@ -919,8 +903,8 @@ export class HeldClaudeProcess {
       } else {
         delete sdkOptions.permissionMode;
       }
-      sdkOptions.allowedTools = Array.from(new Set([...(next.allowedTools || []), ...this.rememberedEntries]));
-      sdkOptions.disallowedTools = (next.disallowedTools || []).filter((entry: string) => !this.rememberedEntries.has(entry));
+      sdkOptions.allowedTools = Array.from(new Set([...next.allowedTools, ...this.rememberedEntries]));
+      sdkOptions.disallowedTools = next.disallowedTools.filter((entry) => !this.rememberedEntries.has(entry));
     }
 
     if (next.model !== this.appliedModel) {

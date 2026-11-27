@@ -25,7 +25,7 @@ import path from 'path';
 import type { ElicitationRequest, ElicitationResult } from '@anthropic-ai/claude-agent-sdk';
 
 import { CLAUDE_PREDEFINED_MODELS } from '@/modules/providers/list/claude/claude-models.provider.js';
-import { mapCliOptionsToSDK } from '@/modules/providers/list/claude/claude-sdk-options.js';
+import { resolveRunSdkOptions } from '@/modules/providers/list/claude/claude-sdk-options.js';
 import { askClaudeSideQuestion } from '@/modules/providers/list/claude/claude-side-question.provider.js';
 import { createBackgroundWorkTracker } from '@/modules/providers/list/claude/claude-background-work.js';
 import { buildPromptMessages } from '@/modules/providers/list/claude/claude-prompt-stream.js';
@@ -52,7 +52,6 @@ import {
 import type {
   AnyRecord,
   BackgroundTaskSummary,
-  ProviderModelsDefinition,
   ProviderRuntimeContext,
   SideQuestionRequest,
   SideQuestionSink,
@@ -492,19 +491,10 @@ async function queryClaudeSDK(
   }
 
   try {
-    const resolvedModel = await context.resolveResumeModel(sessionId, options.model);
-    let effortModels: ProviderModelsDefinition = CLAUDE_PREDEFINED_MODELS;
-    try {
-      effortModels = await context.getProviderModels();
-    } catch (error) {
-      console.warn('[Claude SDK] Unable to load provider models for effort validation:', error);
-    }
-
-    const sdkOptions = mapCliOptionsToSDK({
-      ...options,
+    const { sdkOptions, effortModels } = await resolveRunSdkOptions(options, context, {
+      sessionId,
       providerSessionId,
-      model: resolvedModel || options.model,
-      effortModels,
+      fallbackModels: CLAUDE_PREDEFINED_MODELS,
     });
 
     // [local] Tells the CLI this consumer stops background tasks one by one
@@ -624,14 +614,14 @@ async function queryClaudeSDK(
           return { behavior: 'allow', updatedInput: input };
         }
 
-        const isDisallowed = (sdkOptions.disallowedTools || []).some((entry: string) =>
+        const isDisallowed = sdkOptions.disallowedTools.some((entry: string) =>
           matchesToolPermission(entry, toolName, input)
         );
         if (isDisallowed) {
           return { behavior: 'deny', message: 'Tool disallowed by settings' };
         }
 
-        const isAllowed = (sdkOptions.allowedTools || []).some((entry: string) =>
+        const isAllowed = sdkOptions.allowedTools.some((entry: string) =>
           matchesToolPermission(entry, toolName, input)
         );
         if (isAllowed) {
