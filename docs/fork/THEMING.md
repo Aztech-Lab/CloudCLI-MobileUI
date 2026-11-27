@@ -186,8 +186,9 @@ the stock light look shows.
 
 Night is written against the components' markup (Tailwind classes, aria labels, `data-slot`s), not only tokens,
 because it reshapes the composer toolbar, the sidebar rows and the header. When a component's markup changes,
-check the night rules that name it. Rules that look for markup another branch brings (`chat-content-width`,
-`.reasoning-*`, the Stop agent / Stop workflow buttons, Pin session) are kept on purpose.
+check the night rules that name it. Many rules match on English aria labels and titles ("Attach files", "Copy
+message", "Search projects..."), which come from the locale files: with the interface in another language those rules
+do not apply, so prefer a class or a `data-slot` when a rule is rewritten.
 
 Night has no `themes/night` package: a package describes a design for any UI, and night was designed directly
 against this one, so its header comment (palette by role, contrast ratios) and its rules are the source.
