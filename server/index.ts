@@ -8,6 +8,7 @@ import http from 'http';
 
 import express, { type NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
+import compression from 'compression';
 
 import { AppError, findApplicationRoot, getModuleDirectory, IS_PLATFORM, terminalTextStyles } from '@/shared/utils.js';
 import {
@@ -133,6 +134,15 @@ createWebSocketServer(server, {
 });
 
 app.use(cors({ exposedHeaders: ['X-Refreshed-Token', 'X-Auth-Error'] }));
+
+// Over the VPN and a phone's radio, transfer size is what a page load waits on:
+// the app bundle is ~3.7 MB raw, history pages and API results are JSON. gzip or
+// brotli, whichever the browser takes. Event streams are left alone: compressing
+// one would buffer each event until enough bytes piled up.
+app.use(compression({
+  filter: (req, res) => !String(res.getHeader('Content-Type') ?? '').startsWith('text/event-stream')
+    && compression.filter(req, res),
+}));
 
 function createBodyParsers(limit: string) {
     return [
