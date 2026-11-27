@@ -111,17 +111,18 @@ export const BackgroundTasksStrip = memo(({ messages, tasks, sessionId, onReveal
   }
   const [lead, ...rest] = entries;
   const rowProps = { onReveal, onLoadAll };
-  // [local] Offered when at least one task can be stopped from here.
+  // [local] Offered, at the foot of the list, when at least one task can be stopped from here.
   const stopAll = stopAllBackground && entries.some((entry) => entry.stopTaskId)
     ? { stopAllBackground, leavesWorkRunning: (tasks ?? []).some((task) => task.stoppable === false) }
     : undefined;
   const status = { role: 'status', 'aria-label': t('workflow.backgroundTasks', 'Background tasks'), 'data-slot': 'bg-tasks' };
 
+  // One task: its own ✕ already stops everything there is, so "Stop all"
+  // would only repeat it (and on a phone push the pill onto a second line).
   if (rest.length === 0) {
     return (
       <div {...status} className={cn('flex flex-wrap items-center gap-1.5', FRAME)}>
         <BackgroundTaskRow entry={lead} touchSized={false} {...rowProps} />
-        {stopAll && <StopAllBackgroundButton {...stopAll} className="ml-auto" />}
       </div>
     );
   }

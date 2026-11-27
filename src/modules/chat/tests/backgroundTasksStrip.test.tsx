@@ -350,7 +350,7 @@ describe('the background tasks strip, for a task whose launch row is not loaded'
     );
 
     const chips = screen.getAllByRole('button');
-    expect(chips.map((chip) => chip.textContent)).toEqual(['Workflowaudit', '', 'Stop all background work']);
+    expect(chips.map((chip) => chip.textContent)).toEqual(['Workflowaudit', '']);
     expect(chips[0]?.title).toBe('Workflow · audit · Launched earlier in this conversation; click to load it');
     fireEvent.click(chips[0]!);
     expect(onLoadAll).toHaveBeenCalledTimes(1);
@@ -402,7 +402,7 @@ describe('the background tasks strip, for tasks only the activity map has a word
       />,
     );
 
-    expect(screen.getAllByRole('button').map((chip) => chip.textContent)).toEqual(['Commandnpm test', '', 'Stop all background work']);
+    expect(screen.getAllByRole('button').map((chip) => chip.textContent)).toEqual(['Commandnpm test', '']);
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
     expect(sendMessage).toHaveBeenCalledWith({ type: 'chat.stop-task', sessionId: 'session-1', taskId: 'b5xsbzu5k' });
   });
@@ -425,7 +425,7 @@ describe('the background tasks strip, for tasks only the activity map has a word
     );
 
     // The chip is a plain label with the Stop beside it: nothing to click into.
-    expect(screen.getAllByRole('button').map((chip) => chip.getAttribute('aria-label'))).toEqual(['Stop', null]);
+    expect(screen.getAllByRole('button').map((chip) => chip.getAttribute('aria-label'))).toEqual(['Stop']);
     const chip = screen.getByTitle(/Launched by one of this session's agents/);
     expect(chip.textContent).toBe('CommandSleep for 60 seconds');
     fireEvent.click(chip);
@@ -472,12 +472,28 @@ describe('stop all background work', () => {
     isSubagentContainer: true,
     taskStatus: { status: 'running', taskId: 'a1', description: 'Survey the repo' },
   });
+  const secondAgent = toolRow({
+    toolName: 'Agent',
+    toolId: 'toolu_agent_2',
+    isSubagentContainer: true,
+    taskStatus: { status: 'running', taskId: 'a2', description: 'Review the diff' },
+  });
+  const twoAgents = [runningAgent, secondAgent];
+
+  it('is not offered for a single task, whose own ✕ stops all there is', () => {
+    render(
+      <StripInSession sessionId="session-1" sendMessage={() => {}} onReveal={() => {}} onLoadAll={() => {}} messages={[runningAgent]} />,
+    );
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Stop all background work/ })).toBeNull();
+  });
 
   it('asks for a second tap, then stops every task of the session', () => {
     const sendMessage = vi.fn();
     render(
-      <StripInSession sessionId="session-1" sendMessage={sendMessage} onReveal={() => {}} onLoadAll={() => {}} messages={[runningAgent]} />,
+      <StripInSession sessionId="session-1" sendMessage={sendMessage} onReveal={() => {}} onLoadAll={() => {}} messages={twoAgents} />,
     );
+    expandStrip();
 
     fireEvent.click(screen.getByRole('button', { name: /Stop all background work/ }));
     expect(sendMessage).not.toHaveBeenCalled();
@@ -490,8 +506,9 @@ describe('stop all background work', () => {
     try {
       const sendMessage = vi.fn();
       render(
-        <StripInSession sessionId="session-1" sendMessage={sendMessage} onReveal={() => {}} onLoadAll={() => {}} messages={[runningAgent]} />,
+        <StripInSession sessionId="session-1" sendMessage={sendMessage} onReveal={() => {}} onLoadAll={() => {}} messages={twoAgents} />,
       );
+      expandStrip();
       fireEvent.click(screen.getByRole('button', { name: /Stop all background work/ }));
       act(() => { vi.advanceTimersByTime(5000); });
       fireEvent.click(screen.getByRole('button', { name: /Stop all background work/ }));
@@ -503,8 +520,9 @@ describe('stop all background work', () => {
 
   it('is not offered without a session or a task it could stop', () => {
     const { rerender } = render(
-      <StripInSession sessionId={null} sendMessage={() => {}} onReveal={() => {}} onLoadAll={() => {}} messages={[runningAgent]} />,
+      <StripInSession sessionId={null} sendMessage={() => {}} onReveal={() => {}} onLoadAll={() => {}} messages={twoAgents} />,
     );
+    expandStrip();
     expect(screen.queryByRole('button', { name: /Stop all background work/ })).toBeNull();
     rerender(
       <StripInSession
@@ -512,9 +530,10 @@ describe('stop all background work', () => {
         sendMessage={() => {}}
         onReveal={() => {}}
         onLoadAll={() => {}}
-        messages={[toolRow({ toolName: 'Agent', toolId: 'toolu_x', isSubagentContainer: true, taskStatus: { status: 'running', description: 'No id yet' } })]}
+        messages={['toolu_x', 'toolu_y'].map((toolId) => toolRow({ toolName: 'Agent', toolId, isSubagentContainer: true, taskStatus: { status: 'running', description: 'No id yet' } }))}
       />,
     );
+    expandStrip();
     expect(screen.queryByRole('button', { name: /Stop all background work/ })).toBeNull();
   });
 });
@@ -590,7 +609,7 @@ describe('the background tasks strip, with several tasks running', () => {
     rerender(strip({ messages: [newest] }));
     expect(screen.queryByRole('button', { expanded: true })).toBeNull();
     expect(screen.queryByRole('button', { expanded: false })).toBeNull();
-    expect(chipTexts()).toEqual(['AgentWrite the tests', 'Stop all background work']);
+    expect(chipTexts()).toEqual(['AgentWrite the tests']);
 
     rerender(strip({ messages: [oldest, newest] }));
     expect(screen.getByRole('button', { name: '2 running' }).getAttribute('aria-expanded')).toBe('false');
