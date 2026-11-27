@@ -169,12 +169,20 @@ export function SessionProtectionProvider({ children }: { children: ReactNode })
     void refreshRunningSessions();
   }, [refreshRunningSessions]);
 
+  // A hidden page needs no fresh list — a phone freezes it anyway, a desktop
+  // tab in the background would ask the server every 5 s for nothing — and it
+  // catches up the moment it is shown again.
   useEffect(() => {
-    const interval = window.setInterval(() => {
-      void refreshRunningSessions();
-    }, 5000);
+    const refreshIfShown = () => {
+      if (!document.hidden) void refreshRunningSessions();
+    };
+    const interval = window.setInterval(refreshIfShown, 5000);
+    document.addEventListener('visibilitychange', refreshIfShown);
 
-    return () => window.clearInterval(interval);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refreshIfShown);
+    };
   }, [refreshRunningSessions]);
 
   const actions = useMemo<SessionProtectionActions>(

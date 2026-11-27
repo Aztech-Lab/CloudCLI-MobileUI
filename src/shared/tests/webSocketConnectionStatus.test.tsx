@@ -204,3 +204,28 @@ test('signing out while connected stops reporting a live connection', () => {
   assert.equal(lastStatus(), 'connecting');
   assert.equal(isConnected, false, 'isConnected no longer reports the closed socket as live');
 });
+
+test('coming back to the page reconnects a dropped socket at once, not 3 s later', () => {
+  renderProvider();
+  act(() => socket(0).serverOpens());
+  // The phone was locked; on unlock the dead socket's close arrives, queuing the 3 s retry.
+  act(() => socket(0).serverDrops());
+  assert.equal(FakeWebSocket.instances.length, 1);
+
+  act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  assert.equal(FakeWebSocket.instances.length, 2, 'a new socket right away');
+
+  // The queued retry was dropped, so no second socket follows it.
+  act(() => { vi.advanceTimersByTime(3000); });
+  assert.equal(FakeWebSocket.instances.length, 2);
+  act(() => socket(1).serverOpens());
+  assert.equal(lastStatus(), 'connected');
+});
+
+test('coming back to the page leaves an open socket alone', () => {
+  renderProvider();
+  act(() => socket(0).serverOpens());
+  act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  act(() => { window.dispatchEvent(new Event('online')); });
+  assert.equal(FakeWebSocket.instances.length, 1);
+});

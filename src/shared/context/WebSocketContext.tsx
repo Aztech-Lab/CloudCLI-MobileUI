@@ -185,6 +185,34 @@ const useWebSocketProviderState = (): WebSocketContextType => {
     };
   }, [connect, isAuthLoading, user]); // reconnect after authentication or token refresh
 
+  // A phone back from the lock screen or another app finds its socket dead, and
+  // the close may only be reported now — with the 3 s reconnect queued behind
+  // it. Coming back to the page (or back online) reconnects at once instead; a
+  // socket that is open or still connecting is left alone.
+  useEffect(() => {
+    if (!IS_PLATFORM && (isAuthLoading || !user)) {
+      return undefined;
+    }
+    const reconnectNow = () => {
+      if (document.hidden || unmountedRef.current) return;
+      const socket = wsRef.current;
+      if (socket && socket.readyState <= WebSocket.OPEN) return;
+      if (reconnectTimeoutRef.current) {
+        clearTimeout(reconnectTimeoutRef.current);
+        reconnectTimeoutRef.current = null;
+      }
+      connect();
+    };
+    document.addEventListener('visibilitychange', reconnectNow);
+    window.addEventListener('pageshow', reconnectNow);
+    window.addEventListener('online', reconnectNow);
+    return () => {
+      document.removeEventListener('visibilitychange', reconnectNow);
+      window.removeEventListener('pageshow', reconnectNow);
+      window.removeEventListener('online', reconnectNow);
+    };
+  }, [connect, isAuthLoading, user]);
+
   const sendMessage = useCallback((message: unknown) => {
     const socket = wsRef.current;
     if (socket && socket.readyState === WebSocket.OPEN) {

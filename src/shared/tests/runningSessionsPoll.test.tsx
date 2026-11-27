@@ -86,3 +86,28 @@ test('one task entry in a shape the client does not read hides only itself', asy
   await waitFor(() => assert.ok(result.current.get('held-session')));
   assert.deepEqual(result.current.get('held-session')?.tasks?.map((task) => task.taskId), ['w1']);
 });
+
+test('a hidden page skips the poll and catches up the moment it is shown', async () => {
+  vi.useFakeTimers();
+  let hidden = false;
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+  runningSessions.mockResolvedValue({ ok: true, json: async () => ({ data: { sessions: [] } }) });
+  try {
+    const { SessionProtectionProvider, useProcessingSessions } = await import('@/shared/context/SessionProtectionContext');
+    const wrapper = ({ children }: { children: React.ReactNode }) =>
+      React.createElement(SessionProtectionProvider, null, children);
+    renderHook(() => useProcessingSessions(), { wrapper });
+    const afterMount = runningSessions.mock.calls.length;
+
+    hidden = true;
+    await vi.advanceTimersByTimeAsync(15_000);
+    assert.equal(runningSessions.mock.calls.length, afterMount, 'nothing asked while hidden');
+
+    hidden = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+    assert.equal(runningSessions.mock.calls.length, afterMount + 1, 'asked as soon as it is shown');
+  } finally {
+    vi.useRealTimers();
+    Reflect.deleteProperty(document, 'hidden');
+  }
+});
