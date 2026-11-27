@@ -174,7 +174,7 @@ export const SubagentPanel = memo(({
       </div>
 
       {showTimeline && (
-        <div className="mt-1.5 space-y-2 pl-[18px]">
+        <div className="settings-content-enter mt-1.5 space-y-2 pl-[18px]">
           {subagent?.model && (
             <div className="text-[10px] uppercase tracking-wide text-muted-foreground/50">{subagent.model}</div>
           )}

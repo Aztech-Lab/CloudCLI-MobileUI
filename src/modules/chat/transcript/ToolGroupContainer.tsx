@@ -142,7 +142,7 @@ function ToolGroupContainer({
       </button>
 
       {showChildren && (
-        <div className="mt-2 space-y-3 sm:space-y-4">
+        <div className="settings-content-enter mt-2 space-y-3 sm:space-y-4">
           {group.messages.map((message, index) => (
             <MessageComponent
               key={messageKeys[index]}

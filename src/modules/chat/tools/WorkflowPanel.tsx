@@ -491,7 +491,7 @@ export const WorkflowPanel = memo(({ toolInput, toolResult, workflow, taskStatus
       </div>
 
       {showBody && (
-        <div className="mt-1.5 space-y-2 pl-[18px] text-xs">
+        <div className="settings-content-enter mt-1.5 space-y-2 pl-[18px] text-xs">
           {meta.phases.length > 0 && (
             <div className="rounded border border-border/40 bg-muted/40 p-2 text-muted-foreground">
               <div className="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground/60">{t('workflow.phases', 'Phases')}</div>
