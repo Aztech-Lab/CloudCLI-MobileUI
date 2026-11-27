@@ -9,7 +9,7 @@
 
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-b8793c?style=flat-square)](LICENSE)
 [![Node.js 22+](https://img.shields.io/badge/node-22%2B-4f7a4a?style=flat-square)](https://nodejs.org)
-[![Based on CloudCLI 1.37.9](https://img.shields.io/badge/based%20on-CloudCLI%201.37.9-6f726a?style=flat-square)](https://github.com/siteboon/claudecodeui)
+[![Based on CloudCLI 1.37.11](https://img.shields.io/badge/based%20on-CloudCLI%201.37.11-6f726a?style=flat-square)](https://github.com/siteboon/claudecodeui)
 [![Last commit](https://img.shields.io/github/last-commit/Aztech-Lab/CloudCLI-MobileUI?style=flat-square&color=6f726a)](https://github.com/Aztech-Lab/CloudCLI-MobileUI/commits/main)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-b8793c?style=flat-square)](CONTRIBUTING.md)
 
@@ -89,7 +89,7 @@ The model picker lists exactly the models your Claude Code account offers. Proje
 
 **Your own look**
 
-A skin setting changes how the whole interface looks. The first skin, OTSR, takes its look from the [OTSR design](https://github.com/Aztech-Lab/OTSR): a quiet lab-white (or near-black) design with a copper accent and square edges, and you can tune its details, such as the dotted background, to taste. The second, Aztecan, takes its look from [aztecan.net](https://aztecan.net/): frosted glass over a starfield.
+A skin setting changes how the whole interface looks. The default skin, Night, is true black with a rose accent and has no light look; "Original" is the stock CloudCLI look. OTSR takes its look from the [OTSR design](https://github.com/Aztech-Lab/OTSR): a quiet lab-white (or near-black) design with a copper accent and square edges, and you can tune its details, such as the dotted background, to taste. Aztecan takes its look from [aztecan.net](https://aztecan.net/): frosted glass over a starfield.
 
 </td>
 <td width="50%" valign="top">
@@ -172,6 +172,31 @@ gitGraph
 ```
 
 Make one branch per change, starting from `main`, and open a pull request in this repository. The template asks what changed, why, and how you tested it. A maintainer reviews and merges it and writes it up under "What's new". [CONTRIBUTING.md](CONTRIBUTING.md) has the details, including how to set up a development copy.
+
+## On top of CloudCLI-MobileUI
+
+This branch is CloudCLI-MobileUI (based on CloudCLI 1.37.9) with a second fork ported onto it. What it adds:
+
+- **CloudCLI 1.37.11.** Upstream's changes since 1.37.9, merged with this project's own.
+- **Night, the default skin.** True black with one rose accent, dark only: with the "system" theme it is dark whatever the OS says. Web fonts load per skin, so Night makes no font request, and the page applies the skin and dark mode before React mounts, so it never flashes another look. See [docs/fork/THEMING.md](docs/fork/THEMING.md).
+- **The reader keeps their place in the transcript** when older messages load, when the phone folds, unfolds or rotates, and across a hidden tab, in Safari too. Opened cards stay open when they scroll away and back. Text wraps the way Messages wraps it, with Chinese typography. See [docs/fork/TRANSCRIPT.md](docs/fork/TRANSCRIPT.md).
+- **Thinking rows** show one line, as the CLI does: "Thought 14s" and the first line of the thinking.
+- **Stop on agent and workflow cards.** It stops that task alone, through the same action as the background-tasks strip. An agent's narration renders as markdown.
+- **Mobile fixes.**
+  - The keyboard offset counts only while you type.
+  - The safe areas clear the Dynamic Island in landscape and the home indicator.
+  - A drag that scrolls a table to its end no longer switches tabs.
+  - Hover styles appear only where a pointer can hover.
+  - The app reconnects when you come back to it.
+  - Running sessions are not polled while the page is hidden.
+- **A collapsible background-tasks strip.** With two or more tasks running, it shows the newest one and a "3 running" toggle. See [docs/fork/background-tasks-strip.md](docs/fork/background-tasks-strip.md).
+- **`HeldClaudeProcess`.** The Claude runtime's background work is split into one object per live CLI process, with an explicit turn state, plus modules for control requests, the prompt stream, SDK options and the token budget. See [docs/fork/BACKGROUND_WORK.md](docs/fork/BACKGROUND_WORK.md).
+- **A project-folder check.** No provider starts in a folder that is missing, not a folder, or unreadable, for example a drive that is not mounted. The transcript names the folder instead of failing with "native binary not found".
+- **Compression.** HTTP responses are sent with brotli or gzip, and chat messages over 1 KB with WebSocket permessage-deflate.
+- **Smaller additions.**
+  - The model pill names the effort a turn runs at.
+  - A tap on the send-options button steers, and a hold opens its menu.
+  - The app's name, icons and colours live in the repo.
 
 ## What's new
 
