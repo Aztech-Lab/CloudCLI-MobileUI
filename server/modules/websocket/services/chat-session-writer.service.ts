@@ -147,13 +147,10 @@ export class ChatSessionWriter {
    * on every event of that process (the adopted turn, task progress, relay
    * turns, approvals) goes through this run's writer, so a tab that subscribed
    * to the held run during its background work would otherwise freeze until
-   * it re-subscribed. Closed sockets are left behind. Anything that is not a
-   * `ChatSessionWriter` has no sockets to take and is ignored.
+   * it re-subscribed. Closed sockets are left behind. Only a run the gateway
+   * dispatched is adoptable, so the writer replaced is always one of these.
    */
-  adoptConnectionsFrom(previous: unknown): void {
-    if (!(previous instanceof ChatSessionWriter) || previous === this) {
-      return;
-    }
+  adoptConnectionsFrom(previous: ChatSessionWriter): void {
     for (const connection of previous.connections) {
       if (connection.readyState === WS_OPEN_STATE) {
         this.connections.add(connection);

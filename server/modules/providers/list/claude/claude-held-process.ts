@@ -73,7 +73,7 @@ const notifyUserIfEnabled = notifications.notifyUserIfEnabled as Notify;
  */
 export type ClaudeRuntimeWriter = ProviderRuntimeWriter & {
   updateWebSocket?(rawWs: unknown): void;
-  adoptConnectionsFrom?(previous: unknown): void;
+  adoptConnectionsFrom?(previous: ClaudeRuntimeWriter): void;
 };
 
 /** [local] What a send that adopts a held process hands that process. */
