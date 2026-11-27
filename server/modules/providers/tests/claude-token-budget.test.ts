@@ -4,7 +4,7 @@ import test from 'node:test';
 import {
   extractCumulativeTokenBudget,
   extractTokenBudget,
-} from '@/modules/providers/list/claude/claude-runtime.provider.js';
+} from '@/modules/providers/list/claude/claude-token-budget.js';
 
 test('assistant usage produces a cumulative budget', () => {
   const budget = extractTokenBudget({

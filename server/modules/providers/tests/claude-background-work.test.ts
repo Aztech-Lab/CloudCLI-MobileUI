@@ -4,7 +4,7 @@ import test from 'node:test';
 import {
   createBackgroundWorkTracker,
   startsBackgroundWork,
-} from '@/modules/providers/list/claude/claude-runtime.provider.js';
+} from '@/modules/providers/list/claude/claude-background-work.js';
 
 // Only turns that start work outliving the turn hold their CLI process open. A
 // turn scored `false` here has its stdin released the moment `result` arrives,
