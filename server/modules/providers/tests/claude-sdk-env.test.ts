@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { buildClaudeSdkEnv, resolveBackgroundMaxHoldMs } from '@/modules/providers/list/claude/claude-runtime.provider.js';
+import { buildClaudeSdkEnv, resolveBackgroundMaxHoldMs } from '@/modules/providers/list/claude/claude-sdk-options.js';
 
 // Claude Code turns the Artifact tools off for SDK-driven sessions unless
 // CLAUDE_CODE_ARTIFACT is set, so a UI session would lose them mid-conversation.

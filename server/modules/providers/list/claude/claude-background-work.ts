@@ -87,6 +87,8 @@ const TERMINAL_TASK_STATUSES = new Set(['completed', 'failed', 'killed']);
  * a task the turn is blocking on (foreground) is left to its edges.
  *
  */
+export type BackgroundWorkTracker = ReturnType<typeof createBackgroundWorkTracker>;
+
 export function createBackgroundWorkTracker() {
   const sessions = new Map<string, Map<string, BackgroundTaskSummary>>();
   /**

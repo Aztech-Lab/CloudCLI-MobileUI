@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { mapCliOptionsToSDK } from '@/modules/providers/list/claude/claude-runtime.provider.js';
+import { mapCliOptionsToSDK } from '@/modules/providers/list/claude/claude-sdk-options.js';
 
 // A chat turn's 'default' defers to the user's settings (permissions.defaultMode), so the SDK gets no mode.
 test('a chat default leaves the mode to the user settings', () => {

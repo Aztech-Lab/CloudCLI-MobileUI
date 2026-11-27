@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { isSubagentPromptEcho } from '@/modules/providers/list/claude/claude-runtime.provider.js';
+import { isSubagentPromptEcho } from '@/modules/providers/list/claude/claude-held-process.js';
 
 test('a subagent prompt echo is suppressed', () => {
   // The Agent tool card already shows this prompt, and the transcript keeps the
