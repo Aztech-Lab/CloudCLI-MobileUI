@@ -589,5 +589,9 @@
       "aborted": "Auto-review stopped: {{action}}",
       "other": "Auto-review: {{action}}"
     }
+  },
+  "reasoning": {
+    "thought": "Thought",
+    "thinking": "Thinking"
   }
 }

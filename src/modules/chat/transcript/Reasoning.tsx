@@ -1,8 +1,9 @@
 import * as React from 'react';
-import { BrainIcon, ChevronDownIcon } from 'lucide-react';
+import { ChevronRightIcon } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
 import { cn } from '@/shared/utils';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger, Shimmer } from '@/shared/ui';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/shared/ui';
 
 /* ─── Context ────────────────────────────────────────────────────── */
 
@@ -129,49 +130,36 @@ Reasoning.displayName = 'Reasoning';
 /* ─── ReasoningTrigger ───────────────────────────────────────────── */
 
 export type ReasoningTriggerProps = {
-  getThinkingMessage?: (isStreaming: boolean, duration?: number) => React.ReactNode;
+  /** The thinking's first line, shown beside the label while the body is closed. */
+  summary?: string;
 } & React.ButtonHTMLAttributes<HTMLButtonElement>;
 
-const defaultGetThinkingMessage = (isStreaming: boolean, duration?: number): React.ReactNode => {
-  if (isStreaming || duration === 0) {
-    return <Shimmer>Thinking...</Shimmer>;
-  }
-  if (duration === undefined) {
-    return <p>Thought for a few seconds</p>;
-  }
-  return <p>Thought for {duration} seconds</p>;
-};
-
-/** Toggle of Reasoning, used by MessageComponent. */
+/**
+ * Toggle of Reasoning, used by MessageComponent: one line, as in the CLI —
+ * "Thought 14s" and, while closed, the summary's first line — so a turn's
+ * thinking reads at a glance and opens to the whole of it on a tap.
+ */
 export const ReasoningTrigger = React.memo<ReasoningTriggerProps>(
-  ({
-    className,
-    children,
-    getThinkingMessage = defaultGetThinkingMessage,
-    ...props
-  }) => {
+  ({ className, summary, ...props }) => {
+    const { t } = useTranslation('chat');
     const { isStreaming, isOpen, duration } = useReasoning();
 
     return (
       <CollapsibleTrigger
         className={cn(
-          'flex w-full items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground',
+          'reasoning-trigger flex w-full min-w-0 items-baseline gap-2 text-left text-sm text-muted-foreground transition-colors hover:text-foreground',
           className
         )}
         {...props}
       >
-        {children ?? (
-          <>
-            <BrainIcon className="h-4 w-4" />
-            {getThinkingMessage(isStreaming, duration)}
-            <ChevronDownIcon
-              className={cn(
-                'h-4 w-4 transition-transform',
-                isOpen ? 'rotate-180' : 'rotate-0'
-              )}
-            />
-          </>
-        )}
+        <span className="reasoning-label flex-shrink-0">
+          {isStreaming ? t('reasoning.thinking', 'Thinking') : t('reasoning.thought', 'Thought')}
+          {duration !== undefined && <span className="reasoning-seconds"> {duration}s</span>}
+        </span>
+        {!isOpen && summary && <span className="reasoning-summary min-w-0 flex-1 truncate">{summary}</span>}
+        <ChevronRightIcon
+          className={cn('ml-auto h-3.5 w-3.5 flex-shrink-0 self-center transition-transform', isOpen && 'rotate-90')}
+        />
       </CollapsibleTrigger>
     );
   }

@@ -589,5 +589,9 @@
       "aborted": "自动审查已中止：{{action}}",
       "other": "自动审查：{{action}}"
     }
+  },
+  "reasoning": {
+    "thought": "思考",
+    "thinking": "思考中"
   }
 }
