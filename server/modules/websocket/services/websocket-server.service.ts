@@ -86,6 +86,11 @@ export function createWebSocketServer(
 ): WebSocketServer {
   const wss = new WebSocketServer({
     server,
+    // Chat events carry message text and tool output; compressed above 1 KB,
+    // where it pays for the CPU, so a long reply streams in a fraction of the
+    // bytes over a VPN or a phone's radio. Browsers negotiate it on their own,
+    // and it is per hop, so the plugin proxy and the shell are unaffected.
+    perMessageDeflate: { threshold: 1024 },
     verifyClient: ((
       info: Parameters<VerifyClientCallbackSync<AuthenticatedWebSocketRequest>>[0]
     ) => verifyWebSocketClient(info, dependencies.verifyClient)),

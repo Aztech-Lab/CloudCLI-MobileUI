@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
+import { EventEmitter, once } from 'node:events';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 
 import { WebSocket } from 'ws';
 
-import { attachWebSocketHeartbeat } from '@/modules/websocket/services/websocket-server.service.js';
+import { attachWebSocketHeartbeat, createWebSocketServer } from '@/modules/websocket/services/websocket-server.service.js';
 
 function createFakeSocket() {
   const socket = new EventEmitter() as EventEmitter & {
@@ -75,4 +77,24 @@ test('heartbeat keeps responsive sockets open and stops after close', () => {
 
   socket.emit('close');
   assert.equal(scheduler.cleared(), true);
+});
+
+test('the gateway negotiates permessage-deflate with clients that offer it', async () => {
+  const server = http.createServer();
+  const wss = createWebSocketServer(server, {
+    verifyClient: { isPlatform: false, authenticateWebSocket: () => ({ id: 1, username: 'tester' }) },
+  } as never);
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const { port } = server.address() as AddressInfo;
+
+  const client = new WebSocket(`ws://127.0.0.1:${port}/unknown?token=t`, { perMessageDeflate: true });
+  try {
+    await once(client, 'open');
+    assert.match(client.extensions, /permessage-deflate/);
+  } finally {
+    client.terminate();
+    wss.close();
+    server.close();
+  }
 });
