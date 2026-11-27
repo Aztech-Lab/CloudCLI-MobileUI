@@ -829,18 +829,22 @@
   }
 
   /* Text wrapping improvements */
+  /* Chat typography, as in Messages: words wrap whole (no hyphenating
+     "back-ground" at a line end), Chinese punctuation never starts a line,
+     and Chinese and Latin text get the small gap between them that Safari
+     18.4+ draws when asked. */
   .chat-message {
-    word-wrap: break-word;
     overflow-wrap: break-word;
-    hyphens: auto;
+    line-break: strict;
+    text-autospace: normal;
   }
 
-  /* Force wrap long URLs and code */
+  /* Code wraps at spaces first; only a token too long for the line (a path,
+     a hash) breaks mid-way, instead of any word breaking anywhere. */
   .chat-message pre,
   .chat-message code {
     white-space: pre-wrap !important;
-    word-break: break-all;
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
   }
 
   /* Prevent horizontal scroll in chat area */
