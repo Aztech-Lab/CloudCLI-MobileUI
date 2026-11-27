@@ -39,7 +39,7 @@ export function readBackgroundTaskStatus(message: ChatMessage): BackgroundTaskSt
  * agent or workflow, the shell's `backgroundTaskId` for a backgrounded
  * command. Undefined when neither has named it.
  */
-export function readBackgroundTaskId(message: ChatMessage): string | undefined {
+export function readBackgroundTaskId(message: Pick<ChatMessage, 'taskStatus' | 'toolResult'>): string | undefined {
   if (message.taskStatus?.taskId) {
     return message.taskStatus.taskId;
   }

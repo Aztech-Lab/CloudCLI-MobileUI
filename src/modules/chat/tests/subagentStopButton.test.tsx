@@ -2,13 +2,12 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { ToolCardActionsContext } from '@/modules/chat/context/ToolCardActionsContext';
-import { TranscriptSessionContext } from '@/modules/chat/context/TranscriptSessionContext';
+import { createTaskStopActions, ToolCardActionsContext } from '@/modules/chat/context/ToolCardActionsContext';
 import { SubagentPanel } from '@/modules/chat/tools/SubagentPanel';
 import MessageComponent from '@/modules/chat/transcript/MessageComponent';
 import { createCachedDiffCalculator } from '@/modules/chat/utils/messageTransforms';
 import { UiPreferencesProvider } from '@/shared/context/UiPreferencesContext';
-import type { ChatMessage, LiveTaskStatus } from '@/shared/types';
+import type { ChatMessage, LiveTaskStatus, SubagentInfo } from '@/shared/types';
 
 /**
  * A running agent's card carries a stop button, as in the desktop app: it
@@ -22,17 +21,24 @@ import type { ChatMessage, LiveTaskStatus } from '@/shared/types';
  */
 
 const sendMessage = vi.fn();
-vi.mock('@/shared/context/WebSocketContext', () => ({ useWebSocket: () => ({ sendMessage }) }));
 
 afterEach(() => { cleanup(); sendMessage.mockClear(); });
 
-const card = (sessionId: string | null, taskStatus?: LiveTaskStatus, done = false) =>
+/** The card actions ChatInterface provides for `sessionId`. */
+const actionsIn = (sessionId: string | null, moveToBackground: ((toolUseId: string) => void) | null = null) => ({
+  moveToBackground,
+  refusedAt: new Map<string, number>(),
+  ...createTaskStopActions(sessionId, sendMessage),
+});
+
+const card = (sessionId: string | null, taskStatus?: LiveTaskStatus, done = false, subagent?: SubagentInfo) =>
   render(
-    React.createElement(TranscriptSessionContext.Provider, { value: { sessionId } },
+    React.createElement(ToolCardActionsContext.Provider, { value: actionsIn(sessionId) },
       React.createElement(SubagentPanel, {
         toolInput: JSON.stringify({ subagent_type: 'general-purpose', description: 'Count lines' }),
         toolResult: done ? { content: 'Three files.', isError: false, toolUseResult: { agentId: 'a1' } } : null,
         taskStatus,
+        subagent,
         createDiff: createCachedDiffCalculator(),
       })),
   );
@@ -57,6 +63,12 @@ it('offers no stop outside a live session', () => {
   expect(screen.queryByRole('button', { name: 'Stop agent' })).toBeNull();
 });
 
+it('offers no stop for a running Codex agent, which only its thread names', () => {
+  card('session-1', undefined, false, { id: 'thread-1', description: 'Count lines', status: 'running' });
+  expect(screen.getByText('running')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Stop agent' })).toBeNull();
+});
+
 it('a running foreground agent offers stop in its header and Move to background under the card', () => {
   const message = {
     type: 'assistant',
@@ -70,9 +82,8 @@ it('a running foreground agent offers stop in its header and Move to background 
   } as ChatMessage;
   render(
     React.createElement(UiPreferencesProvider, null,
-      React.createElement(TranscriptSessionContext.Provider, { value: { sessionId: 'session-1' } },
-        React.createElement(ToolCardActionsContext.Provider, { value: { moveToBackground: () => {}, refusedAt: new Map() } },
-          React.createElement(MessageComponent, { message, prevMessage: null, createDiff: () => [], provider: 'claude' })))),
+      React.createElement(ToolCardActionsContext.Provider, { value: actionsIn('session-1', () => {}) },
+        React.createElement(MessageComponent, { message, prevMessage: null, createDiff: () => [], provider: 'claude' }))),
   );
 
   const stop = screen.getByRole('button', { name: 'Stop agent' });

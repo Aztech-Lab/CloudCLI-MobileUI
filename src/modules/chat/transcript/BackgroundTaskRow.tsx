@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 
 import type { BackgroundTaskSummary, ChatMessage } from '@/shared/types';
 import { cn } from '@/shared/utils';
+import { useToolCardActions } from '@/modules/chat/context/ToolCardActionsContext';
 import { describeWorkflowAgent, findCurrentWorkflowAgent } from '@/modules/chat/utils/backgroundTasks';
 import type { StripTask } from '@/modules/chat/utils/backgroundTasksStrip';
 import { parseToolPayload } from '@/modules/chat/utils/messageTransforms';
@@ -113,17 +114,21 @@ const TOUCH_SQUARE = '[@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-1
 
 type BackgroundTaskRowProps = {
   entry: StripTask;
-  sessionId: string | null;
-  sendMessage: (message: unknown) => void;
   onReveal: (message: ChatMessage) => void;
   onLoadAll: () => void;
   /** Sized for touch: the rows of the multi-task strip. The one-task strip keeps its compact chip. */
   touchSized: boolean;
 };
 
-/** One running task: its chip and, when it can be stopped from here, its ✕. */
-export function BackgroundTaskRow({ entry, sessionId, sendMessage, onReveal, onLoadAll, touchSized }: BackgroundTaskRowProps) {
+/**
+ * One running task: its chip and, when it can be stopped from here, its ✕,
+ * which stops through the same `stopTask` action as the agent and workflow
+ * cards (ToolCardActionsContext).
+ */
+export function BackgroundTaskRow({ entry, onReveal, onLoadAll, touchSized }: BackgroundTaskRowProps) {
   const { t } = useTranslation();
+  const { stopTask } = useToolCardActions();
+  const { stopTaskId } = entry;
   const { kind, name, progress, title, onClick } = entry.source === 'row'
     ? describeLaunchRow(entry.message, t, onReveal)
     : describeMappedTask(entry.task, t, onLoadAll);
@@ -146,10 +151,10 @@ export function BackgroundTaskRow({ entry, sessionId, sendMessage, onReveal, onL
       ) : (
         <span title={title} className={chipClassName}>{label}</span>
       )}
-      {sessionId && entry.stopTaskId && (
+      {stopTask && stopTaskId && (
         <button
           type="button"
-          onClick={() => sendMessage({ type: 'chat.stop-task', sessionId, taskId: entry.stopTaskId })}
+          onClick={() => stopTask(stopTaskId)}
           aria-label={t('workflow.stopTask', 'Stop')}
           title={t('workflow.stopTask', 'Stop')}
           className={cn('flex h-5 w-5 flex-shrink-0 items-center justify-center rounded text-muted-foreground/60 hover:bg-muted hover:text-destructive', touchSized && TOUCH_SQUARE)}

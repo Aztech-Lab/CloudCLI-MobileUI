@@ -25,6 +25,7 @@ import {
   describeWorkflowAgent,
   findCurrentWorkflowAgent,
   formatTaskDuration,
+  readBackgroundTaskId,
   resolveBackgroundTaskStatus,
 } from '@/modules/chat/utils/backgroundTasks';
 import { parseWorkflowMeta } from '@/modules/chat/utils/workflowScriptMeta';
@@ -421,9 +422,8 @@ export const WorkflowPanel = memo(({ toolInput, toolResult, workflow, taskStatus
     () => (sessionId && runId ? { sessionId, runId } : null),
     [sessionId, runId],
   );
-  // The id the run's task events carry: live, or from the launch acknowledgement.
-  const taskId = taskStatus?.taskId
-    ?? (toolResult?.toolUseResult as { taskId?: string } | undefined)?.taskId;
+  // The id the run's task events carry, as the background-tasks strip reads it.
+  const taskId = readBackgroundTaskId({ taskStatus, toolResult });
   // The agent the run is on, for the usage line: the stream names it in
   // `agents`, and — for a workflow — its task-level description is that
   // agent's label too.
@@ -487,8 +487,8 @@ export const WorkflowPanel = memo(({ toolInput, toolResult, workflow, taskStatus
             )}
           </span>
         </button>
-        {status === 'running' && sessionId && taskId && !isExporting && (
-          <StopTaskButton sessionId={sessionId} taskId={taskId} kind="workflow" />
+        {status === 'running' && taskId && !isExporting && (
+          <StopTaskButton taskId={taskId} kind="workflow" />
         )}
       </div>
 

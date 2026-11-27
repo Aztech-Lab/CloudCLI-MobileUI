@@ -151,7 +151,7 @@ const renderTool = (rows: NormalizedMessage[], moveToBackground: ((toolUseId: st
   const [message] = normalizedToChatMessages(rows);
   return render(
     <UiPreferencesProvider>
-      <ToolCardActionsContext.Provider value={{ moveToBackground, refusedAt }}>
+      <ToolCardActionsContext.Provider value={{ moveToBackground, refusedAt, stopTask: null, stopAllBackground: null }}>
         <MessageComponent message={message} prevMessage={null} createDiff={() => []} provider="claude" />
       </ToolCardActionsContext.Provider>
     </UiPreferencesProvider>,
@@ -194,7 +194,7 @@ test('a Move to background the server refused says so and can be tried again', (
   const [message] = normalizedToChatMessages(toolRow('Bash', { command: 'npm test' }));
   rerender(
     <UiPreferencesProvider>
-      <ToolCardActionsContext.Provider value={{ moveToBackground: move, refusedAt: new Map([['toolu_1', Date.now() + 1]]) }}>
+      <ToolCardActionsContext.Provider value={{ moveToBackground: move, refusedAt: new Map([['toolu_1', Date.now() + 1]]), stopTask: null, stopAllBackground: null }}>
         <MessageComponent message={message} prevMessage={null} createDiff={() => []} provider="claude" />
       </ToolCardActionsContext.Provider>
     </UiPreferencesProvider>,
