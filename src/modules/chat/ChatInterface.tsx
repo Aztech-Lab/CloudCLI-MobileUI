@@ -157,7 +157,6 @@ function ChatInterface({
     provider,
     setProvider,
     providerModels,
-    setStoredProviderModel,
     currentProviderEffort,
     currentProviderEffortOptions,
     currentProviderModel,
