@@ -32,6 +32,7 @@ import {
 import { providerCapabilitiesService } from '@/modules/providers/services/provider-capabilities.service.js';
 import type { AnyRecord, LLMProvider, ProviderRuntimeContext } from '@/shared/types.js';
 import { AppError } from '@/shared/utils.js';
+import { idleQueryControls } from '@/modules/providers/tests/fixtures/claude-query-controls.js';
 
 /**
  * [local] Adopting a held Claude process for a new send.
@@ -147,7 +148,7 @@ function createScriptedQuery(controls: Controls = {}): {
       }
     })();
 
-    const instance = Object.assign(iterator, {
+    const instance = Object.assign(iterator, idleQueryControls(), {
       interrupt: async () => {
         log.push({ method: 'interrupt', args: [] });
         return script.controls.interrupt ? script.controls.interrupt() : undefined;

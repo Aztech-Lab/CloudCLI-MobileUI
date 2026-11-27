@@ -28,6 +28,7 @@ import { codexRuntime } from '@/modules/providers/list/codex/codex-runtime.provi
 import { cursorRuntime } from '@/modules/providers/list/cursor/cursor-runtime.provider.js';
 import { opencodeRuntime } from '@/modules/providers/list/opencode/opencode-runtime.provider.js';
 import type { ProviderRuntimeContext } from '@/shared/index.js';
+import { idleQueryControls } from '@/modules/providers/tests/fixtures/claude-query-controls.js';
 
 /**
  * A run the user cancels must be reported as stopped/aborted, never as a
@@ -367,7 +368,7 @@ function createInterruptibleQuery(
         throw new Error('Claude Code returned an error result: [ede_diagnostic] result_type=user last_content_type=n/a stop_reason=null');
       }
     })();
-    return Object.assign(iterator, {
+    return Object.assign(iterator, idleQueryControls(), {
       interrupt: async () => { interrupted?.(); },
       stopTask: async () => {},
     });

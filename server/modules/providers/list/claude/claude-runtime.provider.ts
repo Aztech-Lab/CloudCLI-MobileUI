@@ -17,7 +17,6 @@ import { promises as fs } from 'fs';
 import os from 'os';
 import path from 'path';
 
-import { query } from '@anthropic-ai/claude-agent-sdk';
 import type { ElicitationRequest, ElicitationResult, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 
 import {
@@ -31,6 +30,16 @@ import {
 } from '@/modules/providers/list/claude/claude-models.provider.js';
 import { resolveClaudeCodeExecutablePath } from '@/shared/claude-cli-path.js';
 import { askClaudeSideQuestion } from '@/modules/providers/list/claude/claude-side-question.provider.js';
+import {
+  cancelQueuedMessage,
+  CONTROL_REQUEST_TIMEOUT_MS,
+  readStillQueued,
+  requestBackgroundTasks,
+  sdkCreateQuery,
+  sendControlRequest,
+  sendTaskStops,
+  type ClaudeQuery,
+} from '@/modules/providers/list/claude/claude-query-control.js';
 import {
   createNotificationEvent,
   notifyBackgroundWorkCompleted,
@@ -65,8 +74,6 @@ import type {
 // The notifications module is still JavaScript, and its defaults (`dedupeKey = null`)
 // infer as the only accepted types; this states the shape callers really pass.
 const notificationEvent = createNotificationEvent as (event: AnyRecord) => unknown;
-
-type ClaudeQuery = ReturnType<NonNullable<ProviderRuntimeContext['createQuery']>>;
 
 /**
  * The run's writer: the WebSocket writer adds a socket swap for reconnects, and
@@ -319,12 +326,6 @@ const ADOPT_PICKUP_WATCHDOG_MS = 60 * 1000;
 // tool call is legitimately quiet); this only catches a wedged CLI.
 const ADOPT_PICKUP_BACKSTOP_MS = 10 * 60 * 1000;
 
-// [local] Bound on each control request sent while adopting or stopping a
-// held process. The SDK drops a request written after stdin ended and gives
-// it no timeout of its own, so an unbounded await could last as long as the
-// CLI's wind-down.
-const CONTROL_REQUEST_TIMEOUT_MS = 5 * 1000;
-
 // [local] Shown when an adopted message was never read by the CLI.
 const ADOPTED_MESSAGE_NOT_PICKED_UP = 'The message was not picked up by the running Claude process. Please send it again.';
 
@@ -445,98 +446,6 @@ function toEffortFlagSettings(resolvedEffort: string | undefined): AnyRecord {
 }
 
 /**
- * [local] Sends one control request to a held process and resolves whether it
- * succeeded. `send` returns undefined when the query has no such method, which
- * counts as a failure, as do a rejection, CONTROL_REQUEST_TIMEOUT_MS without an
- * answer, and `abandon` settling first (an adoption cancelled meanwhile).
- */
-function sendControlRequest(send: () => Promise<unknown> | undefined, abandon?: Promise<unknown>): Promise<boolean> {
-  return new Promise<boolean>((resolve) => {
-    let settled = false;
-    const finish = (succeeded: boolean) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve(succeeded);
-    };
-    const timer = setTimeout(() => finish(false), CONTROL_REQUEST_TIMEOUT_MS);
-    abandon?.then(() => finish(false), () => finish(false));
-    try {
-      const request = send();
-      if (!request) {
-        finish(false);
-        return;
-      }
-      request.then(() => finish(true), (error: unknown) => {
-        console.warn('[Claude SDK] Control request failed:', errorMessage(error));
-        finish(false);
-      });
-    } catch (error) {
-      console.warn('[Claude SDK] Control request failed:', errorMessage(error));
-      finish(false);
-    }
-  });
-}
-
-/**
- * [local] Asks the CLI to drop a uuid-stamped message it has queued but not run
- * (`cancel_async_message`). SDK 0.3.311 ships the method without typing it, so
- * it is read through a guard; a missing method, a failure or a timeout all
- * count as "not cancelled".
- */
-function cancelQueuedMessage(instance: ClaudeQuery, uuid: string): Promise<boolean> {
-  const cancel = (instance as unknown as { cancelAsyncMessage?: (uuid: string) => Promise<unknown> }).cancelAsyncMessage;
-  if (typeof cancel !== 'function') {
-    return Promise.resolve(false);
-  }
-  return new Promise<boolean>((resolve) => {
-    const timer = setTimeout(() => resolve(false), CONTROL_REQUEST_TIMEOUT_MS);
-    timer.unref?.();
-    try {
-      Promise.resolve(cancel.call(instance, uuid)).then(
-        (cancelled) => { clearTimeout(timer); resolve(cancelled === true); },
-        () => { clearTimeout(timer); resolve(false); },
-      );
-    } catch {
-      clearTimeout(timer);
-      resolve(false);
-    }
-  });
-}
-
-/**
- * [local] Asks the CLI to move running foreground tasks (shell commands and
- * subagents) to the background, as Ctrl+B does in the terminal: each blocking
- * tool call returns at once and the turn goes on while the task keeps running.
- * With `toolUseId`, only the task that tool call started. A missing method, a
- * refusal (background tasks disabled), a failure or a timeout all resolve
- * false; so does a `toolUseId` that matched no foreground task.
- */
-function requestBackgroundTasks(instance: ClaudeQuery, toolUseId?: string): Promise<boolean> {
-  const background = instance.backgroundTasks;
-  if (typeof background !== 'function') {
-    return Promise.resolve(false);
-  }
-  return new Promise<boolean>((resolve) => {
-    const timer = setTimeout(() => resolve(false), CONTROL_REQUEST_TIMEOUT_MS);
-    timer.unref?.();
-    const settle = (backgrounded: boolean) => { clearTimeout(timer); resolve(backgrounded); };
-    try {
-      Promise.resolve(background.call(instance, toolUseId)).then(
-        (backgrounded) => settle(backgrounded !== false),
-        (error: unknown) => {
-          console.warn('[Claude SDK] Moving work to the background failed:', errorMessage(error));
-          settle(false);
-        },
-      );
-    } catch (error) {
-      console.warn('[Claude SDK] Moving work to the background failed:', errorMessage(error));
-      settle(false);
-    }
-  });
-}
-
-/**
  * [local] Updates the running main-thread tool calls from one stream message:
  * an assistant `tool_use` block starts one, a `tool_result` block in a user
  * message ends it, and a turn's `result` ends them all. Subagent messages
@@ -561,12 +470,6 @@ function trackForegroundToolCalls(message: AnyRecord, calls: Map<string, string>
       calls.delete(block.tool_use_id);
     }
   }
-}
-
-/** [local] The uuids an interrupt receipt says will still run, or null for a CLI that sends no receipt. */
-function readStillQueued(receipt: unknown): string[] | null {
-  const stillQueued = (receipt as AnyRecord | null | undefined)?.still_queued;
-  return Array.isArray(stillQueued) ? stillQueued.filter((id): id is string => typeof id === 'string') : null;
 }
 
 function createRequestId() {
@@ -908,24 +811,6 @@ function releaseHeldSession(sessionId: string) {
   }
   sendTaskStops(held.instance, backgroundWork.outstanding(sessionId));
   held.releaseInput?.();
-}
-
-/**
- * Writes a `stop_task` for each task to the process, without waiting for the
- * answers. Shared by releaseHeldSession and ([local]) the Stop paths, which
- * need the same guarantee: the requests are on stdin before anything closes it.
- */
-function sendTaskStops(instance: ClaudeQuery | undefined, tasks: BackgroundTaskSummary[]) {
-  for (const task of tasks) {
-    // A stop that cannot be delivered changes nothing about what happens
-    // next: the process is on its way out either way. Guard the synchronous
-    // call too, so a failing stop can never skip what follows.
-    try {
-      Promise.resolve(instance?.stopTask?.(task.taskId)).catch(() => {});
-    } catch {
-      // Same as a rejected stop.
-    }
-  }
 }
 
 /**
@@ -1944,7 +1829,7 @@ async function queryClaudeSDK(
       const entry = key ? getSession(key) : undefined;
       if (key && entry && entry.instance === queryInstance && backgroundWork.hasOutstanding(key)) {
         console.warn(`[Claude SDK] Background work of session ${key} said nothing for the hold bound; stopping it.`);
-        sendTaskStops(queryInstance ?? undefined, backgroundWork.outstanding(key));
+        sendTaskStops(entry.instance, backgroundWork.outstanding(key));
       }
       maybeReleasePromptStream(true);
     }, tasksRunning ? resolveBackgroundMaxHoldMs() : BG_WAIT_CEILING_MS);
@@ -2087,7 +1972,7 @@ async function queryClaudeSDK(
     // Bounded, so a stalled stream cannot hold the sender's answer forever.
     if (movable) {
       await Promise.race([taken, new Promise<void>((resolve) => {
-        setTimeout(resolve, CONTROL_REQUEST_TIMEOUT_MS).unref?.();
+        setTimeout(resolve, CONTROL_REQUEST_TIMEOUT_MS).unref();
       })]);
     }
     if (movable && instance && !(await requestBackgroundTasks(instance))) {
@@ -2350,30 +2235,14 @@ async function queryClaudeSDK(
 
     // The SDK's own `query`, unless the caller supplies one (tests script the
     // stream to drive the hold logic below without a CLI process).
-    const createQuery = context.createQuery ?? query;
-    let heldPrompt = createHeldPromptStream(promptMessages);
+    const createQuery = context.createQuery ?? sdkCreateQuery;
+    const heldPrompt = createHeldPromptStream(promptMessages);
     releasePromptStream = heldPrompt.release;
     pushPromptMessage = heldPrompt.push;
-    try {
-      queryInstance = createQuery({
-        prompt: heldPrompt.stream as AsyncIterable<SDKUserMessage>,
-        options: sdkOptions
-      });
-    } catch (hookError) {
-      // Older/newer SDK versions may not accept hook shapes yet.
-      // Keep notification behavior operational via runtime events even if hook registration fails.
-      console.warn('Failed to initialize Claude query with hooks, retrying without hooks:', (hookError as Error)?.message || hookError);
-      delete sdkOptions.hooks;
-      // Discard the abandoned stream and build a fresh one for the retry.
-      heldPrompt.release();
-      heldPrompt = createHeldPromptStream(promptMessages);
-      releasePromptStream = heldPrompt.release;
-      pushPromptMessage = heldPrompt.push;
-      queryInstance = createQuery({
-        prompt: heldPrompt.stream as AsyncIterable<SDKUserMessage>,
-        options: sdkOptions
-      });
-    }
+    queryInstance = createQuery({
+      prompt: heldPrompt.stream as AsyncIterable<SDKUserMessage>,
+      options: sdkOptions
+    });
 
     // [local] This run's own query, for the closures below (the hoisted
     // `queryInstance` is not narrowed inside them).
@@ -2441,12 +2310,16 @@ async function queryClaudeSDK(
     // runs should the attempt end without a push. Those entries put the
     // previous values back on a best-effort basis and never throw.
     const applyLiveOptions = async (request: AdoptRequest, attempt: AdoptAttempt, undo: Array<() => void>): Promise<boolean> => {
-      const control = (send: () => Promise<unknown> | undefined) =>
-        sendControlRequest(() => (ownLiveEntry() ? send() : undefined), attempt.abandoned);
+      // Sent only while the process still takes input: the SDK drops a
+      // request written after its stdin ended, which then counts as refused.
+      const control = (send: () => Promise<unknown>) =>
+        (ownLiveEntry() ? sendControlRequest(send, attempt.abandoned) : Promise.resolve(false));
       // Not tied to the attempt (it has been abandoned by then), and fire and
       // forget: a revert that fails only leaves what the failed adoption set.
-      const revert = (send: () => Promise<unknown> | undefined) => {
-        void sendControlRequest(() => (ownLiveEntry() ? send() : undefined));
+      const revert = (send: () => Promise<unknown>) => {
+        if (ownLiveEntry()) {
+          void sendControlRequest(send);
+        }
       };
       const requestedModel = request.options.model;
       const resolvedModel = await request.context.resolveResumeModel(sessionId, requestedModel);
@@ -2491,8 +2364,8 @@ async function queryClaudeSDK(
       });
       let modeApplied = currentMode === nextMode;
       if (!modeApplied) {
-        undo.push(() => revert(() => liveQuery.setPermissionMode?.(currentMode)));
-        modeApplied = await control(() => liveQuery.setPermissionMode?.(nextMode));
+        undo.push(() => revert(() => liveQuery.setPermissionMode(currentMode)));
+        modeApplied = await control(() => liveQuery.setPermissionMode(nextMode));
         if (attempt.cancelled) {
           return false;
         }
@@ -2518,9 +2391,9 @@ async function queryClaudeSDK(
         const previousModel = appliedModel;
         undo.push(() => {
           appliedModel = previousModel;
-          revert(() => liveQuery.setModel?.(previousModel as string | undefined));
+          revert(() => liveQuery.setModel(previousModel as string | undefined));
         });
-        if (await control(() => liveQuery.setModel?.(next.model))) {
+        if (await control(() => liveQuery.setModel(next.model))) {
           appliedModel = next.model;
         }
         if (attempt.cancelled) {
@@ -2533,9 +2406,9 @@ async function queryClaudeSDK(
         const previousEffort = appliedEffort;
         undo.push(() => {
           appliedEffort = previousEffort;
-          revert(() => liveQuery.applyFlagSettings?.(toEffortFlagSettings(previousEffort)));
+          revert(() => liveQuery.applyFlagSettings(toEffortFlagSettings(previousEffort)));
         });
-        if (await control(() => liveQuery.applyFlagSettings?.(toEffortFlagSettings(nextEffort)))) {
+        if (await control(() => liveQuery.applyFlagSettings(toEffortFlagSettings(nextEffort)))) {
           appliedEffort = nextEffort;
         }
         if (attempt.cancelled) {
@@ -2659,11 +2532,7 @@ async function queryClaudeSDK(
         if (!attempt.pushed) {
           // Cancelled or refused: put the process back the way it was.
           for (const undo of undoLiveOptions) {
-            try {
-              undo();
-            } catch (error) {
-              console.warn(`[Claude SDK] Reverting a live option of session ${sessionKey()} failed:`, errorMessage(error));
-            }
+            undo();
           }
         }
         if (!attempt.pushed && currentAttempt === attempt) {
@@ -2750,12 +2619,10 @@ async function queryClaudeSDK(
       }
       // The interrupted turn's own result decides the hold again.
       releaseRequestedWhileAdopting = false;
-      let receipt: unknown;
-      try {
-        receipt = await liveQuery.interrupt();
-      } catch (error) {
+      const receipt = await liveQuery.interrupt().catch((error: unknown) => {
         console.warn(`[Claude SDK] Interrupting the turn of session ${sessionKey()} failed:`, errorMessage(error));
-      }
+        return undefined;
+      });
       const stillQueued = readStillQueued(receipt);
       for (const id of ours) {
         if (cancelled.has(id)) {
@@ -3393,12 +3260,7 @@ async function abortClaudeSDKSession(sessionId: string) {
   // Stop itself.
   if (session.interruptTurn && session.canInterruptTurnOnly?.()) {
     console.log(`Stopping the current turn of SDK session ${sessionId}; its background work keeps running`);
-    try {
-      return await session.interruptTurn();
-    } catch (error) {
-      console.error(`Error stopping the current turn of session ${sessionId}:`, error);
-      return false;
-    }
+    return session.interruptTurn();
   }
 
   try {
@@ -3571,8 +3433,7 @@ function stopClaudeSDKTask(sessionId: string, taskId: string, confirmMs = 5000):
 
 async function runClaudeSDKTaskStop(sessionId: string, taskId: string, confirmMs: number): Promise<boolean> {
   const session = getSession(sessionId);
-  const stopTask = session?.instance?.stopTask;
-  if (!session || !stopTask || !backgroundWork.has(sessionId, taskId)) {
+  if (!session || !backgroundWork.has(sessionId, taskId)) {
     return false;
   }
   // Not awaited: the CLI may answer late or never, and the task leaving the
@@ -3580,7 +3441,7 @@ async function runClaudeSDKTaskStop(sessionId: string, taskId: string, confirmMs
   let answered = false;
   let failed = false;
   let failure: unknown;
-  stopTask.call(session.instance, taskId).then(
+  session.instance.stopTask(taskId).then(
     () => { answered = true; },
     (error: unknown) => { answered = true; failed = true; failure = error; },
   );

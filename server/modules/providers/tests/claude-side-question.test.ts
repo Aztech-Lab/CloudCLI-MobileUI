@@ -10,6 +10,7 @@ import type {
   SideQuestionOutcome,
   SideQuestionRequest,
 } from '@/shared/types.js';
+import { idleQueryControls } from '@/modules/providers/tests/fixtures/claude-query-controls.js';
 
 /**
  * A side question runs on a read-only fork of the Claude session. These drive
@@ -94,7 +95,7 @@ function createScriptedQuery(): { createQuery: NonNullable<ProviderRuntimeContex
       }
     })();
 
-    return Object.assign(iterator, {
+    return Object.assign(iterator, idleQueryControls(), {
       interrupt: async () => { interrupted = true; },
     });
   };

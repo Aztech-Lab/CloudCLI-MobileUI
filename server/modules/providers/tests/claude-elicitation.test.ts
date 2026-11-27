@@ -14,6 +14,7 @@ import {
   resolveToolApproval,
 } from '@/modules/providers/list/claude/claude-runtime.provider.js';
 import type { NormalizedMessage, ProviderRuntimeContext } from '@/shared/types.js';
+import { idleQueryControls } from '@/modules/providers/tests/fixtures/claude-query-controls.js';
 
 /**
  * An MCP server can ask the person for input in the middle of a tool call. The
@@ -47,7 +48,7 @@ async function withRun(
       await finished;
       yield* [] as Record<string, unknown>[];
     })();
-    return Object.assign(iterator, { interrupt: async () => {}, stopTask: async () => {} });
+    return Object.assign(iterator, idleQueryControls(), { interrupt: async () => {}, stopTask: async () => {} });
   };
 
   const context: ProviderRuntimeContext = {
@@ -182,7 +183,7 @@ test('an unattended run sets no callback, so the SDK declines at once instead of
         passed = options as Record<string, unknown>;
         return Object.assign((async function* () {
           yield* [] as Record<string, unknown>[];
-        })(), { interrupt: async () => {}, stopTask: async () => {} });
+        })(), idleQueryControls());
       },
     };
     try {

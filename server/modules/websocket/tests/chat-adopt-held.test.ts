@@ -22,6 +22,7 @@ import { ChatSessionWriter } from '@/modules/websocket/services/chat-session-wri
 import { connectedClients } from '@/modules/websocket/services/websocket-state.service.js';
 import type { AnyRecord, ProviderRuntimeContext, ProviderRuntimeWriter } from '@/shared/types.js';
 import { ADOPT_UNAVAILABLE_ERROR_CODE, AppError } from '@/shared/utils.js';
+import { idleQueryControls } from '@/modules/providers/tests/fixtures/claude-query-controls.js';
 
 /**
  * [local] The gateway side of adopting a held Claude process: `chat.send`
@@ -224,7 +225,7 @@ function createScriptedQuery(): { createQuery: NonNullable<ProviderRuntimeContex
         consumed += 1;
       }
     })();
-    return Object.assign(iterator, { interrupt: async () => {}, stopTask: async () => {} });
+    return Object.assign(iterator, idleQueryControls(), { interrupt: async () => {}, stopTask: async () => {} });
   };
   return { createQuery, script };
 }

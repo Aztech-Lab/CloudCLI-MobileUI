@@ -9,6 +9,7 @@ import { CLAUDE_PREDEFINED_MODELS } from '@/modules/providers/list/claude/claude
 import { queryClaudeSDK } from '@/modules/providers/list/claude/claude-runtime.provider.js';
 import { createProviderTokenUsageService } from '@/modules/providers/services/provider-token-usage.service.js';
 import type { NormalizedMessage, ProviderRuntimeContext } from '@/shared/types.js';
+import { idleQueryControls } from '@/modules/providers/tests/fixtures/claude-query-controls.js';
 
 /**
  * The context-window total comes from the window the SDK reports for the model
@@ -40,7 +41,7 @@ async function runScripted(
       // Drain the held prompt like the CLI would read its stdin.
       void (async () => { for await (const _message of prompt) { /* read */ } })();
       const iterator = (async function* () { yield* stream; })();
-      return Object.assign(iterator, { interrupt: async () => {} }) as never;
+      return Object.assign(iterator, idleQueryControls(), { interrupt: async () => {} }) as never;
     },
   };
 

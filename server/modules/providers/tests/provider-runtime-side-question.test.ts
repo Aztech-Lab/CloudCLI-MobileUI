@@ -22,6 +22,7 @@ import type {
   SideQuestionRequest,
   SideQuestionSink,
 } from '@/shared/types.js';
+import { idleQueryControls } from '@/modules/providers/tests/fixtures/claude-query-controls.js';
 
 /**
  * The runtime dispatcher answers a side question only through the provider's
@@ -82,7 +83,7 @@ function createScriptedQuery(): { createQuery: NonNullable<ProviderRuntimeContex
       }
     })();
 
-    return Object.assign(iterator, {
+    return Object.assign(iterator, idleQueryControls(), {
       interrupt: async () => {},
       stopTask: async (taskId: string) => { stopped.push(taskId); },
     });

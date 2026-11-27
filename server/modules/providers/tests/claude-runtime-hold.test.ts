@@ -13,6 +13,7 @@ import {
   stopClaudeSDKTask,
 } from '@/modules/providers/list/claude/claude-runtime.provider.js';
 import type { NormalizedMessage, ProviderRuntimeContext } from '@/shared/types.js';
+import { idleQueryControls } from '@/modules/providers/tests/fixtures/claude-query-controls.js';
 
 /**
  * The runtime keeps the CLI's stdin open after a turn's `result` while the
@@ -70,7 +71,7 @@ function createScriptedQuery(): { createQuery: NonNullable<ProviderRuntimeContex
       }
     })();
 
-    return Object.assign(iterator, {
+    return Object.assign(iterator, idleQueryControls(), {
       interrupt: async () => {},
       stopTask: async (taskId: string) => {
         stopped.push(taskId);
@@ -306,9 +307,9 @@ test('a new turn stops the tasks the held process still has going before letting
   }
 });
 
-test('a held process is still let go when stopping its tasks throws', async () => {
-  // Stopping is best effort; a stop that throws on the spot must not keep the
-  // held process alive or take the new turn down with it.
+test('a held process is still let go when stopping its tasks fails', async () => {
+  // Stopping is best effort; a stop that fails must not keep the held
+  // process alive or take the new turn down with it.
   const cwd = await mkdtemp(path.join(os.tmpdir(), 'claude-runtime-hold-'));
   const first = createScriptedQuery();
   const second = createScriptedQuery();
@@ -322,9 +323,10 @@ test('a held process is still let go when stopping its tasks throws', async () =
     normalizeMessage: (raw, sessionId) => sessions.normalizeMessage(raw, sessionId),
     isProviderInstalled: async () => true,
   };
+  // The SDK's stopTask is async: a stop that fails is a rejection.
   const throwingStop: NonNullable<ProviderRuntimeContext['createQuery']> = (options) =>
     Object.assign(first.createQuery(options), {
-      stopTask: () => { throw new Error('stop failed'); },
+      stopTask: async () => { throw new Error('stop failed'); },
     });
 
   try {

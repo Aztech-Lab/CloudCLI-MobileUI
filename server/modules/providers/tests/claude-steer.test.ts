@@ -13,6 +13,7 @@ import {
   steerClaudeSDKSession,
 } from '@/modules/providers/list/claude/claude-runtime.provider.js';
 import type { AnyRecord, NormalizedMessage, ProviderRuntimeContext } from '@/shared/types.js';
+import { idleQueryControls } from '@/modules/providers/tests/fixtures/claude-query-controls.js';
 
 /**
  * Steering writes a user message into a running turn's stdin with priority
@@ -87,7 +88,7 @@ function createScriptedQuery(controls: Controls = {}): { createQuery: NonNullabl
       }
     })();
 
-    return Object.assign(iterator, {
+    return Object.assign(iterator, idleQueryControls(), {
       interrupt: async () => {},
       stopTask: async () => {},
       ...(controls.backgroundTasks && {

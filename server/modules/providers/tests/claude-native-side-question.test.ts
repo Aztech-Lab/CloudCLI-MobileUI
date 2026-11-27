@@ -18,6 +18,7 @@ import type {
   SideQuestionOutcome,
   SideQuestionRequest,
 } from '@/shared/types.js';
+import { idleQueryControls } from '@/modules/providers/tests/fixtures/claude-query-controls.js';
 
 /**
  * A Claude side question asked while the session's own process is live goes
@@ -80,7 +81,7 @@ function createScriptedQuery(askSideQuestion?: NativeAsk): {
       }
     })();
 
-    const instance = Object.assign(iterator, {
+    const instance = Object.assign(iterator, idleQueryControls(), {
       interrupt: async () => {},
       stopTask: async () => {},
     });
@@ -114,7 +115,7 @@ function createForkQuery(): { createQuery: NonNullable<ProviderRuntimeContext['c
       };
       yield { type: 'result', subtype: 'success', session_id: 'fork-session', result: FORK_ANSWER, duration_ms: 1, num_turns: 1 };
     })();
-    return Object.assign(iterator, { interrupt: async () => {} });
+    return Object.assign(iterator, idleQueryControls(), { interrupt: async () => {} });
   };
   return { createQuery, calls: () => calls };
 }

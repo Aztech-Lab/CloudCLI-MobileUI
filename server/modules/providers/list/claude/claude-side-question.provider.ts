@@ -1,5 +1,5 @@
-import { query } from '@anthropic-ai/claude-agent-sdk';
 
+import { sdkCreateQuery } from '@/modules/providers/list/claude/claude-query-control.js';
 import { resolveClaudeCodeExecutablePath } from '@/shared/claude-cli-path.js';
 import { errorMessage, SIDE_QUESTION_ANSWER_SEPARATOR } from '@/shared/utils.js';
 import type {
@@ -211,8 +211,7 @@ export async function askClaudeSideQuestion(
     now?: () => number;
   },
 ): Promise<SideQuestionOutcome> {
-  const createQueryFn = deps.createQuery
-    ?? (query as unknown as NonNullable<ProviderRuntimeContext['createQuery']>);
+  const createQueryFn = deps.createQuery ?? sdkCreateQuery;
   const now = deps.now ?? Date.now;
   const promptText = buildForkPromptText(request.question, deps.liveTasks, now);
 

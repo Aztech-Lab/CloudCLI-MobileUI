@@ -883,26 +883,34 @@ export type ProviderRuntimeContext = {
    * runtime uses the SDK's own; tests supply a scripted stream so the hold
    * and background-work paths can be driven without a CLI process.
    */
-  // `interrupt()`'s return type is `unknown` rather than the SDK's own
-  // `SDKControlInterruptResponse | undefined` (@anthropic-ai/claude-agent-sdk
-  // 0.3.311): no caller here reads the resolved value, and widening it keeps
-  // this structural type assignable from both the real `query()` (whose
-  // return type is the SDK's own `Query`) and a test's scripted stand-in.
-  //
-  // [local] The live control requests below are optional so a scripted
-  // stand-in can leave them out. The Claude runtime calls them when a new send
-  // adopts a held process whose model, permission mode or effort differs from
-  // what the process was started with; a missing one counts as failed.
-  createQuery?: (input: { prompt: AsyncIterable<unknown>; options: AnyRecord }) => AsyncIterable<unknown> & {
-    interrupt(): Promise<unknown>;
-    stopTask?(taskId: string): Promise<void>;
-    // [local] Moves running foreground work to the background (Ctrl+B).
-    backgroundTasks?(toolUseId?: string): Promise<boolean>;
-    setModel?(model?: string): Promise<void>;
-    setPermissionMode?(mode: string): Promise<void>;
-    applyFlagSettings?(settings: AnyRecord): Promise<void>;
-  };
+  createQuery?: (input: { prompt: AsyncIterable<unknown>; options: AnyRecord }) => ClaudeQueryHandle;
 };
+
+/**
+ * The control requests the Claude runtime sends a live SDK query
+ * (@anthropic-ai/claude-agent-sdk 0.3.311 `Query`). All of them are there in
+ * the installed SDK, so a stand-in implements all of them too.
+ *
+ * `interrupt()` resolves `unknown` rather than the SDK's own receipt type: the
+ * receipt is read as SDK output (`still_queued`) and validated where it is
+ * read. `cancelAsyncMessage` (the CLI's `cancel_async_message`) ships in the
+ * SDK without being in its typings, which is why the real `query` is adapted
+ * to this type at the one place the runtime builds it.
+ */
+export type ClaudeQueryControls = {
+  interrupt(): Promise<unknown>;
+  stopTask(taskId: string): Promise<void>;
+  /** [local] Moves running foreground work to the background (Ctrl+B). */
+  backgroundTasks(toolUseId?: string): Promise<boolean>;
+  setModel(model?: string): Promise<void>;
+  setPermissionMode(mode: string): Promise<void>;
+  applyFlagSettings(settings: AnyRecord): Promise<void>;
+  /** [local] Drops a uuid-stamped message the CLI has queued and not run; resolves whether it did. */
+  cancelAsyncMessage(uuid: string): Promise<boolean>;
+};
+
+/** A live SDK query: its message stream plus its control requests. */
+export type ClaudeQueryHandle = AsyncIterable<unknown> & ClaudeQueryControls;
 
 export type ProviderRunFunction = (
   command: string,
