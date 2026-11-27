@@ -33,6 +33,7 @@ import {
   codexAppServerRuntime,
   resolveCodexRuntimeMode,
 } from './codex-app-server.runtime.js';
+import { createCodexProcessEnv, resolveCodexCli } from './codex-cli.js';
 import {
   CODEX_IMAGE_ONLY_PROMPT,
   createCodexActiveWriterErrorMessage,
@@ -295,7 +296,14 @@ async function queryCodex(
   const sessionKey = () => sessionId || capturedSessionId || null;
 
   try {
-    codex = codexConfig ? new Codex({ config: codexConfig }) : new Codex();
+    // The SDK finds the bundled CLI by itself; the user's own Codex is handed
+    // over with the PATH helpers the SDK would otherwise add for the bundle.
+    // The permission mode's `--config` overrides apply to either install.
+    const cli = resolveCodexCli();
+    codex = new Codex({
+      ...(codexConfig ? { config: codexConfig } : {}),
+      ...(cli?.source === 'user' ? { codexPathOverride: cli.executablePath, env: createCodexProcessEnv(cli) } : {}),
+    });
 
     const threadOptions: ThreadOptions = {
       workingDirectory,

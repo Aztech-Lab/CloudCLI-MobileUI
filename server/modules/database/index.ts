@@ -22,6 +22,7 @@ export type {
   SessionDraftRecord,
 } from '@/modules/database/repositories/session-drafts.db.js';
 export { isSameTranscriptPath, sessionsDb } from '@/modules/database/repositories/sessions.db.js';
+export { sessionPinsDb } from '@/modules/database/repositories/session-pins.db.js';
 // [local] sessionTranscriptNotesDb: rows a provider transcript does not record (Codex reports, auto-review decisions).
 export { sessionTranscriptNotesDb } from '@/modules/database/repositories/session-transcript-notes.db.js';
 export type { SessionTranscriptNoteRecord } from '@/modules/database/repositories/session-transcript-notes.db.js';

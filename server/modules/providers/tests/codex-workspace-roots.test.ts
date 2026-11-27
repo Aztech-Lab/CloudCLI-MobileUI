@@ -286,9 +286,8 @@ for (const withRoots of [true, false]) {
       await writeFile(logFile, '', 'utf8');
       await writeFile(script, fakeForkServerSource(logFile, forkPath), 'utf8');
 
-      const appServer = codexAppServer as unknown as { resolveLauncher: () => string };
-      const original = appServer.resolveLauncher;
-      appServer.resolveLauncher = () => script;
+      const original = codexAppServer.resolveCommand;
+      codexAppServer.resolveCommand = () => ({ command: process.execPath, args: [script], env: process.env });
       try {
         await codexAppServer.forkThread({
           threadId: 'source-thread',
@@ -296,7 +295,7 @@ for (const withRoots of [true, false]) {
           ...(withRoots ? { workspaceRoots: ['F:\\data\\bench'] } : {}),
         });
       } finally {
-        appServer.resolveLauncher = original;
+        codexAppServer.resolveCommand = original;
       }
 
       const requests = (await readFile(logFile, 'utf8')).trim().split('\n').map((line) => JSON.parse(line));

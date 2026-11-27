@@ -17,7 +17,7 @@ import readline from 'node:readline';
  * restarts it with a backoff after it dies.
  *
  * It never connects to the Codex desktop app's own app-server daemon: it only
- * ever spawns the bundled CLI as its own child.
+ * ever spawns, as its own child, the Codex install chats run (codex-cli.ts).
  */
 
 /**
@@ -40,8 +40,8 @@ export type CodexAppServerExitHandler = (reason: string) => void;
 export type CodexAppServerRequestHandler = (method: string, params: unknown, requestId: number | string) => Promise<unknown> | unknown;
 
 export type CodexAppServerConnectionOptions = {
-  /** Path of the `codex.js` launcher to run with `node <launcher> app-server`. */
-  resolveLauncher: () => string;
+  /** How to start Codex, without its `app-server` argument (`codexAppServer.resolveCommand`). */
+  resolveCommand: () => { command: string; args: string[]; env: NodeJS.ProcessEnv };
   handleServerRequest: CodexAppServerRequestHandler;
   /** How long `initialize` and each request may take. */
   requestTimeoutMs?: number;
@@ -174,17 +174,17 @@ export class CodexAppServerConnection {
   }
 
   private async start(): Promise<void> {
-    let launcher: string;
+    let launch: { command: string; args: string[]; env: NodeJS.ProcessEnv };
     try {
-      launcher = this.options.resolveLauncher();
+      launch = this.options.resolveCommand();
     } catch (error) {
       this.recordFailure(error instanceof Error ? error.message : String(error));
       throw new CodexAppServerUnavailableError(this.lastFailure ?? 'Codex CLI not found');
     }
 
     const generation = ++this.generation;
-    const child = spawn(process.execPath, [launcher, 'app-server'], {
-      env: process.env,
+    const child = spawn(launch.command, [...launch.args, 'app-server'], {
+      env: launch.env,
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
     });
@@ -283,8 +283,8 @@ export class CodexAppServerConnection {
     if (!child) {
       return;
     }
-    // The launcher is a node wrapper around the native binary; on Windows a
-    // kill ends only the wrapper. Closing stdin is what makes the native
+    // The bundled install runs through a node launcher wrapping the native
+    // binary; on Windows a kill ends only the wrapper. Closing stdin is what makes the native
     // app-server itself exit (it stops at EOF).
     try {
       child.stdin?.end();
