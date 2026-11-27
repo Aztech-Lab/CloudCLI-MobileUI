@@ -285,6 +285,16 @@
     }
   },
   "workflow": {
+    "title": "工作流程",
+    "backgroundTasks": "背景工作",
+    "backgroundAgent": "代理",
+    "backgroundCommand": "命令",
+    "backgroundMonitor": "監視器",
+    "agentsProgress_one": "{{finished}}/{{count}} 個代理",
+    "agentsProgress_other": "{{finished}}/{{count}} 個代理",
+    "stopTask": "停止",
+    "taskRowNotLoaded": "此工作在本次對話中較早時已啟動，點擊載入",
+    "taskOfAgent": "由本次對話中的某個代理啟動",
     "stopAgent": "停止代理",
     "stopWorkflow": "停止工作流程",
     "stopping": "正在停止…",
