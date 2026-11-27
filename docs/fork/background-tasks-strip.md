@@ -10,7 +10,7 @@ wrapped into a cluttered block, so with two or more it now collapses to one row.
 | Running | Shows |
 |---|---|
 | 0 | nothing |
-| 1 | the task and "Stop all", exactly as before |
+| 1 | the task with its own stop; no "Stop all", which would only repeat it |
 | 2+, collapsed (default) | the newest task with its stop, then a toggle at the far right: "3 running" and a chevron |
 | 2+, expanded | the same top row; below it, a vertical list of the other tasks (newest first, each with its stop), then "Stop all" (still behind its confirming second tap). The chevron turns over. |
 
