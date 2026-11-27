@@ -1,8 +1,10 @@
-import { memo } from 'react';
+import { memo, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ChevronDown } from 'lucide-react';
 
 import type { BackgroundTaskSummary, ChatMessage } from '@/shared/types';
-import { listStripTasks } from '@/modules/chat/utils/backgroundTasksStrip';
+import { cn } from '@/shared/utils';
+import { describeRunningCount, listStripTasks } from '@/modules/chat/utils/backgroundTasksStrip';
 import { BackgroundTaskRow } from '@/modules/chat/transcript/BackgroundTaskRow';
 import { StopAllBackgroundButton } from '@/modules/chat/transcript/StopAllBackgroundButton';
 
@@ -30,15 +32,68 @@ type BackgroundTasksStripProps = {
   onLoadAll: () => void;
 };
 
+const FRAME = 'max-w-full rounded-md border border-border/60 bg-background/95 px-2 py-1 text-[11px] text-muted-foreground shadow-sm backdrop-blur';
+
 /**
- * Rendered by chat's ChatMessagesPane above the transcript: one chip per
- * background task — workflow, agent or command — that is still running, each
- * scrolling to its card when clicked and stoppable from its ✕. Renders
- * nothing while nothing runs, which is most of the time.
+ * Whether the multi-task strip is open. It belongs to the session it was
+ * opened in, and closes for good once fewer than two tasks remain, so a
+ * second task starting later finds it collapsed.
+ */
+function useStripExpansion(sessionId: string | null, taskCount: number) {
+  const [openIn, setOpenIn] = useState<{ sessionId: string | null } | null>(null);
+  const expanded = taskCount > 1 && openIn?.sessionId === sessionId;
+  if (openIn && !expanded) {
+    setOpenIn(null);
+  }
+  return { expanded, toggle: () => setOpenIn(expanded ? null : { sessionId }) };
+}
+
+type BackgroundTasksToggleProps = {
+  count: number;
+  expanded: boolean;
+  /** The id of the list it opens. */
+  controls: string;
+  onToggle: () => void;
+};
+
+/** "3 running" and a chevron, at the far right of the multi-task strip: opens and closes the list. */
+function BackgroundTasksToggle({ count, expanded, controls, onToggle }: BackgroundTasksToggleProps) {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      data-slot="bg-tasks-toggle"
+      aria-expanded={expanded}
+      aria-controls={controls}
+      onClick={onToggle}
+      title={expanded
+        ? t('workflow.hideRunningTasks', 'Hide running tasks')
+        : t('workflow.showAllRunningTasks', 'Show all running tasks')}
+      className="ml-auto flex flex-shrink-0 items-center justify-center gap-1 rounded px-1.5 py-0.5 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+    >
+      <span data-slot="bg-tasks-count" className="tabular-nums">{describeRunningCount(count, t)}</span>
+      <ChevronDown
+        aria-hidden="true"
+        className={cn('h-3 w-3 transition-transform duration-200 motion-reduce:transition-none', expanded && 'rotate-180')}
+      />
+    </button>
+  );
+}
+
+/**
+ * Rendered by chat's ChatMessagesPane above the transcript: the background
+ * tasks — workflow, agent or command — that are still running, each scrolling
+ * to its card when clicked and stoppable from its ✕. Renders nothing while
+ * nothing runs, which is most of the time.
+ *
+ * One task is shown as it is. Two or more collapse to the newest, with a
+ * "3 running" toggle that opens a vertical list of the others below it
+ * (docs/fork/background-tasks-strip.md).
  *
  * [local] Stop (the composer's) ends only the current reply and leaves this
  * work running, so the strip also offers "Stop all background work", which
- * takes a second tap to confirm.
+ * takes a second tap to confirm; with several tasks it sits at the foot of
+ * the list.
  *
  * [local] A task the provider cannot stop (`stoppable: false`, a Codex
  * subagent) is listed without a ✕, and then the button says it stops the
@@ -46,29 +101,58 @@ type BackgroundTasksStripProps = {
  */
 export const BackgroundTasksStrip = memo(({ messages, tasks, sessionId, sendMessage, onReveal, onLoadAll }: BackgroundTasksStripProps) => {
   const { t } = useTranslation();
+  const listId = useId();
   const entries = listStripTasks(messages, tasks ?? []);
+  const { expanded, toggle } = useStripExpansion(sessionId, entries.length);
 
   if (entries.length === 0) {
     return null;
   }
+  const [lead, ...rest] = entries;
+  const rowProps = { sessionId, sendMessage, onReveal, onLoadAll };
+  // [local] Offered when at least one task can be stopped from here.
+  const stopAll = sessionId && entries.some((entry) => entry.stopTaskId)
+    ? { sessionId, leavesWorkRunning: (tasks ?? []).some((task) => task.stoppable === false), sendMessage }
+    : undefined;
+  const status = { role: 'status', 'aria-label': t('workflow.backgroundTasks', 'Background tasks'), 'data-slot': 'bg-tasks' };
+
+  if (rest.length === 0) {
+    return (
+      <div {...status} className={cn('flex flex-wrap items-center gap-1.5', FRAME)}>
+        <BackgroundTaskRow entry={lead} touchSized={false} {...rowProps} />
+        {stopAll && <StopAllBackgroundButton {...stopAll} className="ml-auto" />}
+      </div>
+    );
+  }
   return (
-    <div
-      role="status"
-      aria-label={t('workflow.backgroundTasks', 'Background tasks')}
-      className="flex max-w-full flex-wrap items-center gap-1.5 rounded-md border border-border/60 bg-background/95 px-2 py-1 text-[11px] text-muted-foreground shadow-sm backdrop-blur"
-    >
-      {entries.map((entry) => (
-        <BackgroundTaskRow key={entry.key} entry={entry} sessionId={sessionId} sendMessage={sendMessage} onReveal={onReveal} onLoadAll={onLoadAll} />
-      ))}
-      {/* [local] Offered when at least one task can be stopped from here. */}
-      {sessionId && entries.some((entry) => entry.stopTaskId) && (
-        <StopAllBackgroundButton
-          sessionId={sessionId}
-          leavesWorkRunning={(tasks ?? []).some((task) => task.stoppable === false)}
-          sendMessage={sendMessage}
-          className="ml-auto"
-        />
-      )}
+    <div {...status} className={cn('flex flex-col', FRAME)}>
+      <div className="flex min-w-0 items-center gap-1.5">
+        <BackgroundTaskRow entry={lead} touchSized {...rowProps} />
+        <BackgroundTasksToggle count={entries.length} expanded={expanded} controls={listId} onToggle={toggle} />
+      </div>
+      {/* In the flow, so opening it pushes what follows down; closed, it is out of the focus order and the accessibility tree. */}
+      <div
+        id={listId}
+        data-slot="bg-tasks-list"
+        data-state={expanded ? 'open' : 'closed'}
+        aria-hidden={!expanded}
+        className="grid transition-[grid-template-rows,opacity,visibility] duration-200 ease-out data-[state=closed]:invisible data-[state=closed]:grid-rows-[0fr] data-[state=open]:grid-rows-[1fr] data-[state=closed]:opacity-0 motion-reduce:transition-none"
+      >
+        <div className="min-h-0 overflow-hidden">
+          <ul className="flex max-h-[40vh] flex-col items-start gap-1.5 overflow-y-auto overscroll-contain pt-1.5 [@media(pointer:coarse)]:gap-0">
+            {rest.map((entry) => (
+              <li key={entry.key} className="flex max-w-full">
+                <BackgroundTaskRow entry={entry} touchSized {...rowProps} />
+              </li>
+            ))}
+          </ul>
+          {stopAll && (
+            <div className="mt-1.5 flex border-t border-border/60 pt-1.5">
+              <StopAllBackgroundButton {...stopAll} className="ml-auto [@media(pointer:coarse)]:min-h-11" />
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 });

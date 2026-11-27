@@ -451,7 +451,10 @@
     "stopAllBackgroundConfirm": "Tap again to stop all",
     "stopAllBackgroundHint": "Stops every background agent and command of this session. Stop only ends the current reply.",
     "stopAllBackgroundCommands": "Stop all background commands",
-    "stopAllBackgroundCommandsHint": "Stops every background command of this session. Agents keep running: they cannot be stopped from here. Stop only ends the current reply."
+    "stopAllBackgroundCommandsHint": "Stops every background command of this session. Agents keep running: they cannot be stopped from here. Stop only ends the current reply.",
+    "runningCount": "{{count}} running",
+    "showAllRunningTasks": "Show all running tasks",
+    "hideRunningTasks": "Hide running tasks"
   },
   "cancel": "Cancel"
 }

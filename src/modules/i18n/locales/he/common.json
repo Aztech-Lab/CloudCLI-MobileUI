@@ -452,6 +452,9 @@
     "backgroundCommand": "פקודה",
     "backgroundMonitor": "מוניטור",
     "stopTask": "עצירה",
+    "runningCount": "{{count}} פועלות",
+    "showAllRunningTasks": "הצגת כל המשימות הפועלות",
+    "hideRunningTasks": "הסתרת המשימות הפועלות",
     "taskRowNotLoaded": "הופעלה מוקדם יותר בשיחה הזו; לחיצה לטעינה",
     "taskOfAgent": "הופעלה על ידי אחד הסוכנים של הסשן הזה"
   },

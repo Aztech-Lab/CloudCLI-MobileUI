@@ -451,7 +451,10 @@
     "stopAllBackgroundConfirm": "再点一次全部停止",
     "stopAllBackgroundHint": "停止此会话的所有后台代理和命令。“停止”按钮只结束当前回复。",
     "stopAllBackgroundCommands": "停止全部后台命令",
-    "stopAllBackgroundCommandsHint": "停止此会话的所有后台命令。代理会继续运行：这里无法停止它们。“停止”按钮只结束当前回复。"
+    "stopAllBackgroundCommandsHint": "停止此会话的所有后台命令。代理会继续运行：这里无法停止它们。“停止”按钮只结束当前回复。",
+    "runningCount": "{{count}} 个运行中",
+    "showAllRunningTasks": "显示全部运行中的任务",
+    "hideRunningTasks": "收起运行中的任务"
   },
   "cancel": "取消"
 }

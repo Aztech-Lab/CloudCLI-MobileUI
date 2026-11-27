@@ -391,6 +391,9 @@
     "backgroundAgent": "Ajan",
     "backgroundCommand": "Komut",
     "stopTask": "Durdur",
+    "runningCount": "{{count}} çalışıyor",
+    "showAllRunningTasks": "Çalışan tüm görevleri göster",
+    "hideRunningTasks": "Çalışan görevleri gizle",
     "taskRowNotLoaded": "Bu konuşmada daha önce başlatıldı; yüklemek için tıklayın",
     "taskOfAgent": "Bu oturumun ajanlarından biri tarafından başlatıldı"
   },

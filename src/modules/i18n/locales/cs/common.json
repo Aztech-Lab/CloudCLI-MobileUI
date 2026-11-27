@@ -467,6 +467,9 @@
     "backgroundCommand": "Příkaz",
     "backgroundMonitor": "Monitor",
     "stopTask": "Zastavit",
+    "runningCount": "{{count}} běží",
+    "showAllRunningTasks": "Zobrazit všechny běžící úlohy",
+    "hideRunningTasks": "Skrýt běžící úlohy",
     "taskRowNotLoaded": "Spuštěno dříve v této konverzaci; kliknutím načtete",
     "taskOfAgent": "Spuštěno jedním z agentů této relace"
   },
