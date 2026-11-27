@@ -72,9 +72,11 @@ The skins, and the designs they come from:
 | `aztecan` | a starfield and halo behind frosted glass panels, cyan, Inter, pill tabs | the [Aztech Labs website](https://aztecan.net/) (`styles.bundle.css`); dark only on the site, light derived | [`themes/aztecan`](../../themes/aztecan/README.md) |
 
 A skin that puts something *behind* the app (the Aztecan starfield) needs the large
-containers to be see-through. They carry `data-surface` hooks for that, with no style of
+containers to be see-through. They carry `data-surface` hooks for that, with no look of
 their own: `app-shell` (the root container), `sidebar`, `sidebar-drawer` (the mobile
-drawer), `quick-settings` and `quick-settings-body`. The header (`.pwa-header-safe`), the
+drawer), `sidebar-overlay` (the drawer's full-screen layer), `quick-settings` and
+`quick-settings-body`. `index.css` reads `app-shell` and `sidebar-overlay` for layout only:
+they pad themselves clear of the landscape safe areas, so the PWA side offset skips them. The header (`.pwa-header-safe`), the
 composer form and the settings dialog (`.modal-backdrop > [role="dialog"]`) already had
 stable hooks.
 
