@@ -535,6 +535,7 @@ export function normalizedToChatMessages(messages: NormalizedMessage[]): ChatMes
           type: 'error',
           content: msg.content || 'Unknown error',
           errorCode: msg.errorCode,
+          errorParams: msg.errorParams,
           timestamp: msg.timestamp,
           ...sharedMetadata,
         });

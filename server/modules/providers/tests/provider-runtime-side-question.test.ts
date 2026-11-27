@@ -120,7 +120,7 @@ function createRequest(overrides: Partial<SideQuestionRequest> = {}): SideQuesti
   return {
     appSessionId: 'app-btw-session',
     providerSessionId: 'native-btw-session',
-    projectPath: '/tmp/btw-project',
+    projectPath: os.tmpdir(),
     question: 'Which test covers this?',
     model: 'gpt-5-codex',
     signal: new AbortController().signal,

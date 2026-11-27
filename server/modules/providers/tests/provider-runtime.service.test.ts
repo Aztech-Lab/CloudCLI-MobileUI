@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 
 import { providerRegistry } from '@/modules/providers/provider.registry.js';
 import { createProviderRuntimeService } from '@/modules/providers/services/provider-runtime.service.js';
 import type { IProvider, IProviderRuntime } from '@/shared/interfaces.js';
-import type { LLMProvider } from '@/shared/types.js';
+import type { AnyRecord, LLMProvider } from '@/shared/types.js';
+import { AppError } from '@/shared/utils.js';
 
 function createRuntime(overrides: Partial<IProviderRuntime> = {}): IProviderRuntime {
   return {
@@ -135,4 +139,48 @@ test('routes permission decisions through provider-owned runtime capabilities', 
   assert.deepEqual(service.getPendingApprovalsForSession('session-1'), [
     { requestId: 'request-1', sessionId: 'session-1' },
   ]);
+});
+
+test('[local] no provider spawns in a project folder that is not there', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'project-folder-'));
+  try {
+    const unmounted = path.join(root, 'media', 'drive', 'project');
+    const file = path.join(root, 'notes.txt');
+    await writeFile(file, 'not a folder');
+    const spawned: string[] = [];
+    const providers = (['claude', 'codex', 'cursor', 'opencode'] as const).map((id) => createProvider(id, createRuntime({
+      async run() {
+        spawned.push(id);
+      },
+    })));
+    const service = createService(providers);
+
+    for (const provider of providers) {
+      const sent: AnyRecord[] = [];
+      const writer = { send: (message: AnyRecord) => { sent.push(message); } };
+      await assert.rejects(
+        service.run(provider.id, 'hello', { sessionId: 'session-1', cwd: unmounted }, writer),
+        (error: unknown) => error instanceof AppError && error.code === 'PROJECT_FOLDER_UNAVAILABLE',
+      );
+      assert.equal(sent.length, 1);
+      assert.equal(sent[0].kind, 'error');
+      assert.equal(sent[0].errorCode, 'project_folder_missing');
+      assert.deepEqual(sent[0].errorParams, { folder: unmounted });
+      assert.equal(sent[0].content, `Project folder ${unmounted} not found. Is the drive mounted?`);
+      assert.equal(sent[0].sessionId, 'session-1');
+      assert.equal(sent[0].provider, provider.id);
+    }
+
+    // `projectPath` is the folder when no `cwd` is named, as in the runtimes.
+    const sent: AnyRecord[] = [];
+    await assert.rejects(service.run('codex', 'hello', { projectPath: file }, { send: (message: AnyRecord) => { sent.push(message); } }));
+    assert.equal(sent[0].errorCode, 'project_folder_not_directory');
+    assert.deepEqual(spawned, [], 'nothing was spawned');
+
+    await service.run('claude', 'hello', { cwd: root }, { send() {} });
+    await service.run('codex', 'hello', {}, { send() {} });
+    assert.deepEqual(spawned, ['claude', 'codex'], 'an existing folder, or none named, runs as before');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

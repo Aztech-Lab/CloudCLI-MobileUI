@@ -422,6 +422,8 @@ export type ChatMessage = {
   contextCleared?: boolean;
   /** [local] On an error row, the server's stable code for it; the row shows its translation when there is one. */
   errorCode?: string;
+  /** [local] The values that translation interpolates, e.g. `{ folder }`. */
+  errorParams?: Record<string, string>;
   isSubagentContainer?: boolean;
   /** The agent this row spawned, when it spawned one. Its presence is what makes a row a subagent container. */
   subagent?: SubagentInfo;
@@ -650,6 +652,8 @@ export type NormalizedMessage = {
    * of showing `content` (which stays the English fallback).
    */
   errorCode?: string;
+  /** [local] The values that translation interpolates, e.g. `{ folder }`. */
+  errorParams?: Record<string, string>;
   /**
    * [local] On a `task_notification` row, a stable code and its values the
    * client translates instead of showing `summary` (the English fallback).

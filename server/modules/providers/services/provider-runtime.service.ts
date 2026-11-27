@@ -1,6 +1,12 @@
 import { errorMessage } from '@/shared/utils.js';
 import { providerRegistry } from '@/modules/providers/provider.registry.js';
 import { providerModelsService } from '@/modules/providers/services/provider-models.service.js';
+import {
+  createProjectFolderError,
+  createProjectFolderErrorMessage,
+  findProjectFolderProblem,
+  projectFolderOf,
+} from '@/modules/providers/services/project-folder.service.js';
 import { sessionsService } from '@/modules/providers/services/sessions.service.js';
 import { transcriptNotes } from '@/modules/providers/services/transcript-notes.service.js';
 import type { IProvider } from '@/shared/interfaces.js';
@@ -81,13 +87,22 @@ export function createProviderRuntimeService(
     },
   });
 
-  const run = (
+  // Every provider run (chat turns, queued and scheduled messages, the agent
+  // API, commit messages) passes here, so the project folder is checked once,
+  // before any provider spawns its CLI in it. A missing folder is reported on
+  // the run's writer in the person's language, and the caller is refused.
+  const run = async (
     providerName: LLMProvider,
     command: string,
     options: AnyRecord,
     writer: ProviderRuntimeWriter,
   ): Promise<unknown> => {
     const provider = dependencies.resolveProvider(providerName);
+    const problem = await findProjectFolderProblem(projectFolderOf(options));
+    if (problem) {
+      writer.send(createProjectFolderErrorMessage(problem, provider.id, options.sessionId ?? null));
+      throw createProjectFolderError(problem);
+    }
     return provider.runtime.run(command, options, writer, createRuntimeContext(provider));
   };
 
@@ -178,6 +193,11 @@ export function createProviderRuntimeService(
     ): Promise<SideQuestionOutcome> {
       try {
         const provider = dependencies.resolveProvider(providerName);
+        // A side question may fork a process in the project folder too.
+        const problem = await findProjectFolderProblem(request.projectPath);
+        if (problem) {
+          return { status: 'error', error: problem.message, answer: '' };
+        }
         const context: ProviderRuntimeContext = {
           ...createRuntimeContext(provider),
           createQuery: dependencies.createQuery,

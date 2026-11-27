@@ -107,7 +107,11 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
       // [local] An error the server marked with a stable code reads in the
       // user's language; the English text it carries is the fallback.
       if (message.type === 'error' && message.errorCode) {
-        return t(`errors.${message.errorCode}`, { defaultValue: String(message.content || '') });
+        return t(`errors.${message.errorCode}`, {
+          ...message.errorParams,
+          defaultValue: String(message.content || ''),
+          interpolation: { escapeValue: false },
+        });
       }
       // [local] A task notification with a stable code reads in the user's
       // language too (Codex's "background command finished" and the like).
@@ -123,7 +127,7 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
         ? stripProposedPlanEnvelope(content)
         : content;
     },
-    [message.content, message.errorCode, message.isThinking, message.isTaskNotification, message.taskNotificationNotice, message.type, provider, t]
+    [message.content, message.errorCode, message.errorParams, message.isThinking, message.isTaskNotification, message.taskNotificationNotice, message.type, provider, t]
   );
   const assistantCopyContent = message.isToolUse
     ? String(message.displayText || message.content || '')

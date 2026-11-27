@@ -572,6 +572,8 @@ export type NormalizedMessage = {
    * of showing `content` (which stays the English fallback).
    */
   errorCode?: string;
+  /** [local] The values `errorCode`'s translation interpolates, e.g. `{ folder }`. */
+  errorParams?: Record<string, string>;
   /**
    * [local] On a `task_notification` row, a stable code and its values the
    * client can translate instead of showing `summary` (which stays the
