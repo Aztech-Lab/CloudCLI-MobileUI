@@ -29,21 +29,33 @@ Notes:
 
 ## Skins
 
-A **skin** is a stylesheet that overrides the tokens above. It is layered on the light/dark mode: light and dark
-both keep working under every skin, and a skin provides values for each.
+A **skin** is a stylesheet that overrides the tokens above. It is layered on the light/dark mode, and most skins
+provide values for both; a skin can also be dark only (see [Skin traits](#skin-traits)).
+
+**Night is the default skin.** A user who never chose a skin gets `night`, the black-and-rose look this build
+ships with. The unthemed stylesheet is still there as the **stock** skin, id `default` (named "Original" in
+Settings). The two meanings are separate constants in `src/shared/skin.ts`:
+
+- `STOCK_SKIN = 'default'`: the skin that sets no attribute, so the unthemed stylesheet needs no selector;
+- `DEFAULT_SKIN = 'night'`: what an unset (or unknown) `skin` preference resolves to.
+
+To switch: Settings › Appearance › Skin. The choice is stored on the server, so it follows the user to every
+device; choosing "Original" there is how to see the app without the night look.
 
 ### How a skin is selected
 
 - The chosen skin is the `skin` user preference (`src/shared/userSettings.ts`), stored like `theme`, so it follows
-  the user across devices. Valid ids are the `SKIN_IDS` registry in `src/shared/skin.ts`; anything else resolves to
-  `default`.
+  the user across devices. Valid ids are the `SKIN_IDS` registry in `src/shared/skin.ts`; an unset value or anything
+  else resolves to `DEFAULT_SKIN` (`night`).
 - `SkinProvider` (`src/shared/context/SkinContext.tsx`, mounted beside `ThemeProvider`) applies it as
-  **`data-skin="<id>"` on `<html>`**. The default skin *removes* the attribute, so the unthemed stylesheet needs no
-  selector and is exactly the default look.
-- `index.html` has a boot script that applies the mirrored `skin` (and its options, below) from localStorage before
-  React mounts, so the page never flashes the default look.
+  **`data-skin="<id>"` on `<html>`**. The stock skin *removes* the attribute, so the unthemed stylesheet needs no
+  selector and is exactly the original look.
+- `index.html` has a boot script that applies the mirrored `skin` (and its options and the agent-bubble style, below)
+  from localStorage before React mounts, so the page never flashes another look. It carries its own copy of
+  `DEFAULT_SKIN` and of the non-solid `SKIN_ASSISTANT_BUBBLE` entries; `src/shared/tests/bootScript.test.ts` runs
+  the real script against the TypeScript resolution, so a drift fails the tests.
 - The skin stylesheets live in `src/skins/<id>.css` and are imported in `src/main.tsx` **after** `index.css`, so
-  their overrides win.
+  their overrides win. `night.css` is imported last of all, after KaTeX (see [The night skin](#the-night-skin)).
 
 The stylesheet keys on the attribute, with the app's normal `.dark` class for dark mode:
 
@@ -70,6 +82,7 @@ The skins, and the designs they come from:
 |---|---|---|---|
 | `otsr` | lab white and near-black, copper, square corners | the [OTSR](https://github.com/Aztech-Lab/OTSR) application (`src/tokens.css`) | [`themes/otsr`](../../themes/otsr/README.md) |
 | `aztecan` | a starfield and halo behind frosted glass panels, cyan, Inter, pill tabs | the [Aztech Labs website](https://aztecan.net/) (`styles.bundle.css`); dark only on the site, light derived | [`themes/aztecan`](../../themes/aztecan/README.md) |
+| `night` (default) | true-black OLED canvas, one rose accent, solid bars, SF Pro / SF Mono, no avatars or reply bubble; dark only | designed for this app on an iPhone Duo (outer and unfolded) | none: the stylesheet is the source, see below |
 
 A skin that puts something *behind* the app (the Aztecan starfield) needs the large
 containers to be see-through. They carry `data-surface` hooks for that, with no look of
@@ -85,9 +98,23 @@ animating: the Aztecan sky is drawn by `src/shared/aztecanStarfield.ts` (seeded,
 `src/shared/tests/aztecanStarfield.test.ts`) into `#aztecan-starfield`, which `SkinProvider` mounts
 while that skin is active and its stars option is not off.
 
-A skin may need a web font. Load it from Google Fonts in the existing `<link>` in `index.html`
-(the Aztecan skin adds Inter there): the browser downloads a face only when a rule uses it, so
-the other skins are unaffected. Use only freely licensed fonts (OFL or similar).
+A skin may need a web font. Add its Google Fonts family to the skin's entry in `SKIN_WEB_FONTS`
+(`src/shared/skin.ts`); `SkinProvider` keeps one `<link id="skin-web-fonts">` in `<head>` whose
+href follows the active skin, and removes it for a skin that needs none. Night uses the system
+fonts, so the default skin makes no font request at all (the user is often behind a VPN where
+Google Fonts is slow). Use only freely licensed fonts (OFL or similar).
+
+### Skin traits
+
+What a skin implies beyond its stylesheet is declared as data, one `Record<SkinId, …>` per concern, next to the
+code that reads it. TypeScript makes a new skin declare every one of them.
+
+| trait | where | values | read by |
+|---|---|---|---|
+| appearance | `SKIN_APPEARANCE`, `src/shared/skin.ts` | `light-and-dark`, or `dark-only` (night) | `ThemeContext`: under a dark-only skin the "system" theme resolves to dark whatever the OS says. An explicit Light still wins and shows the stock light look. |
+| agent-reply bubble | `SKIN_ASSISTANT_BUBBLE`, `src/shared/assistantBubble.ts` | `off`, `translucent`, `solid` (stock) | `readStoredAssistantBubble`: the style for a user who has not chosen one. Night is `off`, so replies sit on the canvas; choosing a style in Settings still wins under any skin. |
+| web fonts | `SKIN_WEB_FONTS`, `src/shared/skin.ts` | Google Fonts families | `SkinProvider` (`applySkinWebFonts`) |
+| options | `SKIN_OPTIONS`, `src/shared/skinOptions.ts` | see below | Settings, `SkinProvider` |
 
 ### Skin options
 
@@ -110,7 +137,7 @@ chamfered, …). Options are **declared as data**, in `SKIN_OPTIONS` in `src/sha
   ```
 
   Write selectors so that a **missing attribute means the default** (`:not([…="false"])`, or a rule for both the
-  absent attribute and the default value). That is what keeps the default skin's built CSS a zero-diff against
+  absent attribute and the default value). That is what keeps the stock skin's built CSS a zero-diff against
   the unthemed stylesheet.
 - Values are stored per skin under the `skinOptions` preference (`{ otsr: { dotField: 'faint' } }`), so switching
   skins keeps each one's settings. Only declared options with declared values are read, written or applied; anything
@@ -129,7 +156,8 @@ the key. Translate at least `en`, `zh-CN` and `zh-TW`.
 
 ### Adding a skin — checklist
 
-1. `src/shared/skin.ts`: add the id to `SKIN_IDS`.
+1. `src/shared/skin.ts`: add the id to `SKIN_IDS`, and its `SKIN_APPEARANCE` and `SKIN_WEB_FONTS` entries;
+   `src/shared/assistantBubble.ts`: its `SKIN_ASSISTANT_BUBBLE` entry (TypeScript lists what is missing).
 2. `src/skins/<id>.css`: the token overrides, `:root[data-skin="<id>"]` plus a `.dark` variant. Start from
    `src/skins/otsr.css`. Prefer overriding tokens over adding selectors on components; keep any signature rules on
    stable hooks (`role="tablist"`, `.chat-composer-shell`, `.chat-messages-pane`, …).
@@ -139,10 +167,45 @@ the key. Translate at least `en`, `zh-CN` and `zh-TW`.
    `appearanceSettings.skinOptions.<id>.*`.
 6. Check contrast: run the components' real text/background pairs through the skin's resolved tokens (the OTSR
    skin did this; copper as text and white-on-copper both needed darker shades than the source design uses).
-7. Verify the default skin is untouched: build, strip the `[data-skin…]` rules from the output, and set-diff the
+7. Verify the stock skin is untouched: build, strip the `[data-skin…]` rules from the output, and set-diff the
    declarations against a build of `main` (see below). Expect zero added and zero removed.
-8. `npx vitest run` stays green; `src/shared/tests/skin.test.tsx` and `skinOptions.test.tsx` cover the registry,
-   the store and the attributes.
+8. `npx vitest run` stays green; `src/shared/tests/skin.test.tsx`, `skinOptions.test.tsx` and `bootScript.test.ts`
+   cover the registry, the store, the attributes and the boot script.
+
+## The night skin
+
+`src/skins/night.css` is the look the user ran for months as `theme/night.css`, injected into the installed
+build by an external `apply-theme.sh`. It became a skin with one mechanical change: every `html.dark` became
+**`html.dark:where([data-skin="night"])`**. `:where()` adds no specificity, so every rule weighs exactly what it did
+as an injected stylesheet, and the file is imported last in `main.tsx`, where the injected `<link>` sat (after the
+bundle, KaTeX included). The rules therefore need both the night attribute and dark mode; under an explicit Light
+the stock light look shows.
+
+Night is written against the components' markup (Tailwind classes, aria labels, `data-slot`s), not only tokens,
+because it reshapes the composer toolbar, the sidebar rows and the header. When a component's markup changes,
+check the night rules that name it. Rules that look for markup another branch brings (`chat-content-width`,
+`.reasoning-*`, the Stop agent / Stop workflow buttons, Pin session) are kept on purpose.
+
+Night has no `themes/night` package: a package describes a design for any UI, and night was designed directly
+against this one, so its header comment (palette by role, contrast ratios) and its rules are the source.
+
+### What became of apply-theme.sh
+
+| apply-theme.sh did | now |
+|---|---|
+| inject `theme/night.css` as `custom-theme.css` after the bundle | `src/skins/night.css`, the default skin, imported last in `src/main.tsx` |
+| `apply-theme.sh off` | Settings › Appearance › Skin › Original |
+| `pin-dark.js`: patch `matchMedia` so "system" always answers dark | the night skin's `dark-only` trait (`SKIN_APPEARANCE`), read by `ThemeContext` |
+| `steer-by-default.js`: tap = steer, long-press = menu, Enter = steer | native in `ComposerSendMenu` (tap or click steers while the turn can be steered; a hold of 450 ms or a right-click opens the menu; `usePressAndHold`). Enter already steers natively. The callout/selection suppression moved onto the trigger. |
+| `--app-name` + `h1 { font-size: 0 } ::before { content: var(--app-name) }` | `APP_NAME` in `src/shared/constants.ts`: the sidebar wordmark and the default tab title |
+| rewrite `<title>`, `apple-mobile-web-app-title`, `theme-color` in `index.html` | written in `index.html` |
+| rewrite `name`, `short_name`, `background_color`, `theme_color` in `manifest.json` | written in `public/manifest.json` |
+| copy `theme/brand` icons over the stock ones, bust the cache with `?v=` | `public/icons/brand-icon-*.png`, `public/brand-favicon.{svg,png}`: new file names, because the server caches PNG/SVG for a year as immutable. Sources: `public/icons/brand-icon.svg`, `public/brand-favicon.svg`; `scripts/render-brand-icons.sh` renders the PNGs. |
+| strip the Google Fonts `<link>` | `SKIN_WEB_FONTS`: night requests no fonts; the stock, OTSR and Aztecan skins load theirs |
+
+`src/shared/tests/branding.test.ts` checks that `index.html`, the manifest and `APP_NAME` agree and that every icon
+they name exists. The `theme-color` meta starts at `#000000`; once React runs, `ThemeContext` writes the dark
+default `#141414` (or a skin's `--app-theme-color-dark`), exactly as it did on top of the old build.
 
 ## The theme library
 
@@ -162,7 +225,7 @@ when you change a skin's values, change the package first and record why.
 
 ## Verifying "no visible change"
 
-Any change to the token layer must keep the default theme identical. Build before and after, then compare:
+Any change to the token layer must keep the stock skin identical. Build before and after, then compare:
 
 ```bash
 npm run build:client && cp dist/assets/index-*.css /tmp/before.css   # on the base commit
