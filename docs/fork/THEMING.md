@@ -50,10 +50,11 @@ device; choosing "Original" there is how to see the app without the night look.
 - `SkinProvider` (`src/shared/context/SkinContext.tsx`, mounted beside `ThemeProvider`) applies it as
   **`data-skin="<id>"` on `<html>`**. The stock skin *removes* the attribute, so the unthemed stylesheet needs no
   selector and is exactly the original look.
-- `index.html` has a boot script that applies the mirrored `skin` (and its options and the agent-bubble style, below)
-  from localStorage before React mounts, so the page never flashes another look. It carries its own copy of
-  `DEFAULT_SKIN` and of the non-solid `SKIN_ASSISTANT_BUBBLE` entries; `src/shared/tests/bootScript.test.ts` runs
-  the real script against the TypeScript resolution, so a drift fails the tests.
+- `index.html` has a boot script that applies the mirrored `skin` (and its options, the `.dark` class and the
+  agent-bubble style, below) from localStorage before React mounts, so the page never flashes another look. It
+  carries its own copy of `SKIN_IDS`, `DEFAULT_SKIN`, the `dark-only` skins of `SKIN_APPEARANCE` and the non-solid
+  `SKIN_ASSISTANT_BUBBLE` entries; `src/shared/tests/bootScript.test.ts` runs the real script against the
+  TypeScript resolution (`skin.ts`, `themeMode.ts`, `assistantBubble.ts`), so a drift fails the tests.
 - The skin stylesheets live in `src/skins/<id>.css` and are imported in `src/main.tsx` **after** `index.css`, so
   their overrides win. `night.css` is imported last of all, after KaTeX (see [The night skin](#the-night-skin)).
 
@@ -111,7 +112,7 @@ code that reads it. TypeScript makes a new skin declare every one of them.
 
 | trait | where | values | read by |
 |---|---|---|---|
-| appearance | `SKIN_APPEARANCE`, `src/shared/skin.ts` | `light-and-dark`, or `dark-only` (night) | `ThemeContext`: under a dark-only skin the "system" theme resolves to dark whatever the OS says. An explicit Light still wins and shows the stock light look. |
+| appearance | `SKIN_APPEARANCE`, `src/shared/skin.ts` | `light-and-dark`, or `dark-only` (night) | `src/shared/themeMode.ts` (read by `ThemeContext` and mirrored in the boot script): under a dark-only skin the "system" theme resolves to dark whatever the OS says. An explicit Light still wins and shows the stock light look. |
 | agent-reply bubble | `SKIN_ASSISTANT_BUBBLE`, `src/shared/assistantBubble.ts` | `off`, `translucent`, `solid` (stock) | `readStoredAssistantBubble`: the style for a user who has not chosen one. Night is `off`, so replies sit on the canvas; choosing a style in Settings still wins under any skin. |
 | web fonts | `SKIN_WEB_FONTS`, `src/shared/skin.ts` | Google Fonts families | `SkinProvider` (`applySkinWebFonts`) |
 | options | `SKIN_OPTIONS`, `src/shared/skinOptions.ts` | see below | Settings, `SkinProvider` |
@@ -157,7 +158,9 @@ the key. Translate at least `en`, `zh-CN` and `zh-TW`.
 ### Adding a skin — checklist
 
 1. `src/shared/skin.ts`: add the id to `SKIN_IDS`, and its `SKIN_APPEARANCE` and `SKIN_WEB_FONTS` entries;
-   `src/shared/assistantBubble.ts`: its `SKIN_ASSISTANT_BUBBLE` entry (TypeScript lists what is missing).
+   `src/shared/assistantBubble.ts`: its `SKIN_ASSISTANT_BUBBLE` entry (TypeScript lists what is missing). Add the
+   id to `SKINS` in the `index.html` boot script too (and to `DARK_ONLY` or `SKIN_BUBBLE` if it is dark-only or not
+   solid); `bootScript.test.ts` fails until it is there.
 2. `src/skins/<id>.css`: the token overrides, `:root[data-skin="<id>"]` plus a `.dark` variant. Start from
    `src/skins/otsr.css`. Prefer overriding tokens over adding selectors on components; keep any signature rules on
    stable hooks (`role="tablist"`, `.chat-composer-shell`, `.chat-messages-pane`, …).
@@ -195,7 +198,7 @@ against this one, so its header comment (palette by role, contrast ratios) and i
 |---|---|
 | inject `theme/night.css` as `custom-theme.css` after the bundle | `src/skins/night.css`, the default skin, imported last in `src/main.tsx` |
 | `apply-theme.sh off` | Settings › Appearance › Skin › Original |
-| `pin-dark.js`: patch `matchMedia` so "system" always answers dark | the night skin's `dark-only` trait (`SKIN_APPEARANCE`), read by `ThemeContext` |
+| `pin-dark.js`: patch `matchMedia` so "system" always answers dark | the night skin's `dark-only` trait (`SKIN_APPEARANCE`), read by `themeMode.ts` and the boot script |
 | `steer-by-default.js`: tap = steer, long-press = menu, Enter = steer | native in `ComposerSendMenu` (tap or click steers while the turn can be steered; a hold of 450 ms or a right-click opens the menu; `usePressAndHold`). Enter already steers natively. The callout/selection suppression moved onto the trigger. |
 | `--app-name` + `h1 { font-size: 0 } ::before { content: var(--app-name) }` | `APP_NAME` in `src/shared/constants.ts`: the sidebar wordmark and the default tab title |
 | rewrite `<title>`, `apple-mobile-web-app-title`, `theme-color` in `index.html` | written in `index.html` |

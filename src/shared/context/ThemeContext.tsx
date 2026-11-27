@@ -7,14 +7,10 @@ import {
   writeAssistantBubble,
   type AssistantBubbleStyle,
 } from '@/shared/assistantBubble';
-import { readStoredSkin, SKIN_APPEARANCE } from '@/shared/skin';
+import { readStoredThemeMode, resolveIsDarkMode, skinIsDarkOnly } from '@/shared/themeMode';
 import { readThemeToken } from '@/shared/utils';
 import type { ThemeMode } from '@/shared/types';
-import {
-  readUserPreference,
-  subscribeToUserPreferences,
-  writeUserPreference,
-} from '@/shared/userSettings';
+import { subscribeToUserPreferences, writeUserPreference } from '@/shared/userSettings';
 
 type ThemeContextValue = {
   isDarkMode: boolean;
@@ -27,29 +23,6 @@ type ThemeContextValue = {
 };
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
-
-/**
- * Reads the stored preference as a theme mode.
- *
- * Only `'dark'` and `'light'` were ever written before the system option
- * existed, so anything else — `'system'`, an absent value, or a value a newer
- * client wrote — means "follow the OS", which is also the default.
- */
-const readStoredThemeMode = (): ThemeMode => {
-  const savedTheme = readUserPreference<string | null>('theme', null);
-  return savedTheme === 'dark' || savedTheme === 'light' ? savedTheme : 'system';
-};
-
-/** Whether the OS currently asks for a dark appearance; false when unknown. */
-const prefersDarkAppearance = (): boolean =>
-  Boolean(window.matchMedia?.('(prefers-color-scheme: dark)').matches);
-
-/** [local] Whether the active skin has no light look, so "system" means dark. */
-const skinIsDarkOnly = (): boolean => SKIN_APPEARANCE[readStoredSkin()] === 'dark-only';
-
-/** The colour a mode resolves to right now. */
-const resolveIsDarkMode = (mode: ThemeMode): boolean =>
-  mode === 'system' ? skinIsDarkOnly() || prefersDarkAppearance() : mode === 'dark';
 
 export const useTheme = () => {
   const context = useContext(ThemeContext);
