@@ -182,19 +182,20 @@
 
   /* Adjust fixed inset positioning in PWA mode */
   body.pwa-mode .fixed.inset-0 {
-    /* [local] was safe-top + 8px. The reported inset (82px on the user's device) is
-       taller than the status-bar content, so tuck the header 12px into it. */
-    top: max(0px, calc(var(--safe-area-inset-top) - 12px));
+    top: var(--header-total-padding);
     left: var(--safe-area-inset-left);
     right: var(--safe-area-inset-right);
     bottom: 0;
   }
 
-  /* [local] iOS standalone (seen on 18.7) with the translucent status bar reports a
-     layout viewport short by the status-bar height, so fixed elements stop above the
-     physical bottom and a blank band remains. Sizing the document to the large
-     viewport makes iOS lay out over the whole screen (verified on device: the shell
-     then spans to the bottom edge). Standalone only; Safari tabs are unaffected. */
+  /* [local] iOS standalone (seen on 18.7) with the translucent status bar can report
+     a layout viewport short by the status-bar height, so fixed elements stop above
+     the physical bottom and a blank band remains. Sizing the document to the large
+     viewport makes iOS lay out over the whole screen. Standalone has no browser
+     bars, so this equals 100vh wherever that bug is absent, and html/body clip
+     overflow, so the document never scrolls. It sizes only the document; the
+     keyboard offset is read from innerHeight and visualViewport
+     (useVisualViewportKeyboardOffset) and moves only the fixed shell. */
   @media (display-mode: standalone) {
     html,
     body,
@@ -202,12 +203,6 @@
       height: 100lvh;
       min-height: 100lvh;
     }
-  }
-
-  /* [local] Once the viewport reaches the physical bottom edge (index.html sets
-     pwa-full-height), keep the composer clear of the home indicator. */
-  body.pwa-mode.pwa-full-height .chat-composer-shell {
-    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
   }
   
   /* Global transition defaults */
@@ -595,8 +590,29 @@
     contain: layout style paint;
   }
 
+  /* Bottom padding: the composer's own spacing, or the home indicator's inset when
+     that is larger, minus what the keyboard already covers (the shell then sits on
+     the keyboard, see useVisualViewportKeyboardOffset). Themes change the spacing
+     through --composer-padding-bottom instead of overriding padding-bottom. */
   .chat-composer-shell {
+    --composer-padding-bottom: 0.5rem;
     contain: layout style;
+    padding-bottom: max(
+      var(--composer-padding-bottom),
+      calc(env(safe-area-inset-bottom) - var(--keyboard-height, 0px))
+    );
+  }
+
+  @media (min-width: 640px) {
+    .chat-composer-shell {
+      --composer-padding-bottom: 1rem;
+    }
+  }
+
+  @media (min-width: 768px) {
+    .chat-composer-shell {
+      --composer-padding-bottom: 1.5rem;
+    }
   }
 
   .chat-activity-enter {
