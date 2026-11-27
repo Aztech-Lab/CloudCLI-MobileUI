@@ -14,8 +14,9 @@ import { readUserPreference, resetUserPreferences, writeUserPreference } from '@
 
 /**
  * [local] The agent-bubble style is the `assistantBubble` user preference, applied
- * as `data-assistant-bubble` on <html>. The default (solid) must leave the document
- * attribute-free; unknown values fall back to it.
+ * as `data-assistant-bubble` on <html>. The stock style (solid) must leave the
+ * document attribute-free; unset and unknown values fall back to the active skin's
+ * style (SKIN_ASSISTANT_BUBBLE). Most tests run under the stock skin.
  */
 
 const wrapper = ({ children }: { children: React.ReactNode }) =>
@@ -26,6 +27,7 @@ const attribute = () => document.documentElement.getAttribute(ASSISTANT_BUBBLE_A
 beforeEach(() => {
   localStorage.clear();
   resetUserPreferences();
+  writeUserPreference('skin', 'default');
   document.documentElement.removeAttribute(ASSISTANT_BUBBLE_ATTRIBUTE);
 });
 
@@ -47,6 +49,18 @@ describe('assistant bubble styles', () => {
     expect(readStoredAssistantBubble()).toBe('off');
     writeUserPreference('assistantBubble', 'from-a-newer-client');
     expect(readStoredAssistantBubble()).toBe('solid');
+  });
+
+  it('falls back to the skin\'s style: none for night, which is the default skin', () => {
+    writeUserPreference('skin', 'night');
+    expect(readStoredAssistantBubble()).toBe('off');
+    writeUserPreference('assistantBubble', 'from-a-newer-client');
+    expect(readStoredAssistantBubble()).toBe('off');
+    writeUserPreference('assistantBubble', 'solid');
+    expect(readStoredAssistantBubble()).toBe('solid');
+
+    resetUserPreferences();
+    expect(readStoredAssistantBubble()).toBe('off');
   });
 
   it('applies the style as a document attribute and removes it for solid', () => {
@@ -74,6 +88,15 @@ describe('ThemeProvider', () => {
     expect(readUserPreference('assistantBubble', null)).toBe('translucent');
     act(() => result.current.setAssistantBubble('solid'));
     expect(attribute()).toBeNull();
+  });
+
+  it('follows a skin change while the user has not chosen a style', () => {
+    const { result } = renderHook(() => useTheme(), { wrapper });
+    expect(result.current.assistantBubble).toBe('solid');
+    act(() => writeUserPreference('skin', 'night'));
+    expect(result.current.assistantBubble).toBe('off');
+    expect(attribute()).toBe('off');
+    expect(readUserPreference('assistantBubble', null)).toBeNull();
   });
 
   it('follows a value that arrives from the store without writing it back', () => {

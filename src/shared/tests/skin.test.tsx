@@ -3,13 +3,22 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { SkinProvider, useSkin } from '@/shared/context/SkinContext';
-import { applySkin, isSkinId, readStoredSkin, SKIN_ATTRIBUTE, SKIN_IDS } from '@/shared/skin';
+import {
+  applySkin,
+  DEFAULT_SKIN,
+  isSkinId,
+  readStoredSkin,
+  SKIN_ATTRIBUTE,
+  SKIN_IDS,
+  STOCK_SKIN,
+} from '@/shared/skin';
 import { readUserPreference, resetUserPreferences, writeUserPreference } from '@/shared/userSettings';
 
 /**
  * [local] Skins are stored as the `skin` user preference and applied as
- * `data-skin` on <html>. The default skin must leave the document attribute-free,
- * so the unthemed stylesheet needs no selector; unknown values fall back to it.
+ * `data-skin` on <html>. The stock skin must leave the document attribute-free,
+ * so the unthemed stylesheet needs no selector. An unset or unknown value means
+ * the default skin, night, which is a different skin from the stock one.
  */
 
 const wrapper = ({ children }: { children: React.ReactNode }) =>
@@ -27,24 +36,35 @@ afterEach(() => {
   document.documentElement.removeAttribute(SKIN_ATTRIBUTE);
 });
 
+
 describe('skin ids', () => {
-  it('knows the default, OTSR and Aztecan skins, nothing else', () => {
-    expect(SKIN_IDS).toEqual(['default', 'otsr', 'aztecan']);
+  it('knows the night, stock, OTSR and Aztecan skins, nothing else', () => {
+    expect(SKIN_IDS).toEqual(['night', 'default', 'otsr', 'aztecan']);
+    expect(isSkinId('night')).toBe(true);
     expect(isSkinId('otsr')).toBe(true);
     expect(isSkinId('aztecan')).toBe(true);
     expect(isSkinId('neon')).toBe(false);
     expect(isSkinId(null)).toBe(false);
   });
 
-  it('reads the stored skin and falls back to the default for anything unknown', () => {
-    expect(readStoredSkin()).toBe('default');
-    writeUserPreference('skin', 'otsr');
-    expect(readStoredSkin()).toBe('otsr');
-    writeUserPreference('skin', 'from-a-newer-client');
-    expect(readStoredSkin()).toBe('default');
+  it('keeps the default skin and the stock skin apart', () => {
+    expect(DEFAULT_SKIN).toBe('night');
+    expect(STOCK_SKIN).toBe('default');
   });
 
-  it('applies a skin as a document attribute and removes it for the default', () => {
+  it('reads the stored skin and falls back to the default skin for anything unset or unknown', () => {
+    expect(readStoredSkin()).toBe('night');
+    writeUserPreference('skin', 'otsr');
+    expect(readStoredSkin()).toBe('otsr');
+    writeUserPreference('skin', 'default');
+    expect(readStoredSkin()).toBe('default');
+    writeUserPreference('skin', 'from-a-newer-client');
+    expect(readStoredSkin()).toBe('night');
+  });
+
+  it('applies a skin as a document attribute and removes it for the stock skin', () => {
+    applySkin('night');
+    expect(skinAttribute()).toBe('night');
     applySkin('otsr');
     expect(skinAttribute()).toBe('otsr');
     applySkin('aztecan');
@@ -62,9 +82,16 @@ describe('SkinProvider', () => {
     expect(skinAttribute()).toBe('otsr');
   });
 
+  it('starts a user who never chose a skin on night', () => {
+    const { result } = renderHook(() => useSkin(), { wrapper });
+    expect(result.current.skin).toBe('night');
+    expect(skinAttribute()).toBe('night');
+    expect(readUserPreference('skin', null), 'the default is not something to record').toBeNull();
+  });
+
   it('stores an explicit choice and applies it', () => {
     const { result } = renderHook(() => useSkin(), { wrapper });
-    expect(skinAttribute()).toBeNull();
+    expect(skinAttribute()).toBe('night');
 
     act(() => result.current.setSkin('otsr'));
     expect(result.current.skin).toBe('otsr');

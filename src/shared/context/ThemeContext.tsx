@@ -7,6 +7,7 @@ import {
   writeAssistantBubble,
   type AssistantBubbleStyle,
 } from '@/shared/assistantBubble';
+import { readStoredSkin, SKIN_APPEARANCE } from '@/shared/skin';
 import { readThemeToken } from '@/shared/utils';
 import type { ThemeMode } from '@/shared/types';
 import {
@@ -43,9 +44,12 @@ const readStoredThemeMode = (): ThemeMode => {
 const prefersDarkAppearance = (): boolean =>
   Boolean(window.matchMedia?.('(prefers-color-scheme: dark)').matches);
 
+/** [local] Whether the active skin has no light look, so "system" means dark. */
+const skinIsDarkOnly = (): boolean => SKIN_APPEARANCE[readStoredSkin()] === 'dark-only';
+
 /** The colour a mode resolves to right now. */
 const resolveIsDarkMode = (mode: ThemeMode): boolean =>
-  mode === 'system' ? prefersDarkAppearance() : mode === 'dark';
+  mode === 'system' ? skinIsDarkOnly() || prefersDarkAppearance() : mode === 'dark';
 
 export const useTheme = () => {
   const context = useContext(ThemeContext);
@@ -71,6 +75,8 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
 
   // The theme now lives in auth.db, so a change made on another device (or in
   // another tab) arrives through the preference store rather than a re-render.
+  // [local] So does a skin change, which can change what "system" and an unset
+  // bubble style resolve to.
   useEffect(() => subscribeToUserPreferences(() => {
     const storedMode = readStoredThemeMode();
     setThemeModeState(storedMode);
@@ -127,7 +133,7 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
       // Re-read rather than close over `themeMode`: a change that arrived from
       // another device lands in the store first, and only `system` follows the OS.
       if (readStoredThemeMode() === 'system') {
-        setIsDarkMode(e.matches);
+        setIsDarkMode(skinIsDarkOnly() || e.matches);
       }
     };
 

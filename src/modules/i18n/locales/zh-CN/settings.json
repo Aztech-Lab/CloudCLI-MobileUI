@@ -245,8 +245,9 @@
     },
     "skin": {
       "label": "皮肤",
-      "description": "界面的视觉风格；浅色和深色对每种皮肤都适用",
-      "default": "默认",
+      "description": "界面的视觉风格。Night 只有深色；其他皮肤有浅色和深色",
+      "night": "Night — 纯黑、玫瑰粉",
+      "default": "原版",
       "otsr": "OTSR — 实验室白、铜色、直角",
       "aztecan": "Aztecan — 近黑、青色、玻璃"
     },

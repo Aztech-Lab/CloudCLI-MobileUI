@@ -84,7 +84,7 @@ export default function AppearanceSettingsTab({
         <SettingsCard>
           <SettingsRow
             label={t('appearanceSettings.skin.label', { defaultValue: 'Skin' })}
-            description={t('appearanceSettings.skin.description', { defaultValue: 'The visual style of the interface; light and dark work with every skin' })}
+            description={t('appearanceSettings.skin.description', { defaultValue: 'The visual style of the interface. Night is dark only; the others have a light and a dark look' })}
           >
             <select
               value={skin}

@@ -8,6 +8,9 @@ import '@/index.css'
 import '@/skins/otsr.css'
 import '@/skins/aztecan.css'
 import 'katex/dist/katex.min.css'
+// [local] Night was written as a stylesheet layered after the whole app's CSS, and its
+// rules are weighed against that order; it stays last.
+import '@/skins/night.css'
 
 // Initialize i18n
 import '@/modules/i18n'

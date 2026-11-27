@@ -46,8 +46,9 @@ const AZTECAN_OPTIONS: readonly SkinOptionDefinition[] = [
   { id: 'pillTabs', kind: 'toggle', default: true },
 ];
 
-/** The options each skin declares. The default skin has none, so its section hides. */
+/** The options each skin declares. A skin with none (stock, night) hides the section. */
 export const SKIN_OPTIONS: Record<SkinId, readonly SkinOptionDefinition[]> = {
+  night: [],
   default: [],
   otsr: OTSR_OPTIONS,
   aztecan: AZTECAN_OPTIONS,
