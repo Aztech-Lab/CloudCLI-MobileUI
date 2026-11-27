@@ -66,6 +66,9 @@ function ComposerModelMenu({
     [model, modelOptions],
   );
   const modelLabel = selectedModelOption?.label || model;
+  // What the turn actually runs at: Default is the model's own default level,
+  // the one Claude Code would pick, so the trigger names that instead of "Default".
+  const activeEffort = effort === DEFAULT_EFFORT_VALUE ? selectedModelOption?.effort?.default : effort;
 
   const hasEffortSection = resolvedEffortOptions.length > 0;
   const hasModelSection = modelOptions.length > 0 || modelsLoading;
@@ -94,8 +97,8 @@ function ComposerModelMenu({
         title={ariaLabel}
       >
         <span className="truncate">{triggerLabel}</span>
-        {hasModelSection && hasEffortSection && effort !== DEFAULT_EFFORT_VALUE && (
-          <span className="hidden shrink-0 capitalize text-muted-foreground sm:inline">· {effortLabel}</span>
+        {hasModelSection && hasEffortSection && activeEffort && (
+          <span className="shrink-0 capitalize text-muted-foreground">· {activeEffort}</span>
         )}
       </button>
 
