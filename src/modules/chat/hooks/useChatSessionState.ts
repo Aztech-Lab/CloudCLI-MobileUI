@@ -492,7 +492,6 @@ export function useChatSessionState({
 
       isLoadingMoreRef.current = true;
       setIsLoadingMoreMessages(true);
-      const scrollRestoreState = captureScrollRestoreState(container);
 
       try {
         const result = await sessionStore.fetchMore(selectedSession.id, {
@@ -523,7 +522,10 @@ export function useChatSessionState({
           return false;
         }
 
-        pendingScrollRestoreRef.current = scrollRestoreState;
+        // Captured now, as the rows go in, not when the request went out: the
+        // reader keeps scrolling while the page loads (a fling's momentum on a
+        // phone), and restoring the older position would throw that away.
+        pendingScrollRestoreRef.current = captureScrollRestoreState(container);
         setVisibleMessageCount((prev) => prev + SESSION_MESSAGES_PAGE_SIZE);
         if (!slot.hasMore) {
           allMessagesLoadedRef.current = true;

@@ -637,33 +637,6 @@
     clip-path: inset(-8px -8px 0 -8px);
   }
 
-  .chat-message {
-    contain: layout style paint;
-    content-visibility: auto;
-    contain-intrinsic-size: auto 180px;
-  }
-
-  .chat-message.assistant {
-    contain-intrinsic-size: auto 240px;
-  }
-
-  .chat-message.user,
-  .chat-message.tool,
-  .chat-message.error {
-    contain-intrinsic-size: auto 96px;
-  }
-
-  /* [local] Touch devices: render every message. With content-visibility:auto the
-     transcript opens at the bottom, so messages above were never rendered; scrolling
-     up renders them for the first time, their real height replaces the 96-240px
-     placeholder, and the content above the viewport keeps resizing. iOS Safari has
-     no scroll anchoring to compensate, so upward scrolling stutters. */
-  @media (pointer: coarse) {
-    .chat-message {
-      content-visibility: visible;
-    }
-  }
-
   /* Mobile touch optimization and safe areas */
   @media (max-width: 768px) {
     * {

@@ -21,9 +21,9 @@ import ChatExportMenu from '@/modules/chat/transcript/ChatExportMenu';
 import { BackgroundTasksStrip } from '@/modules/chat/transcript/BackgroundTasksStrip';
 
 /**
- * How many of the newest rows mount with real content on the first commit,
- * before the lazy-row observer has had a chance to report what is actually
- * near the viewport. Covers a bit more than one screen of typical rows.
+ * The rows of a "Load all" commit that still lay out with real content (see
+ * LazyMessageRow): the newest ones, a bit more than one screen of typical rows.
+ * Every other commit adds at most a page and lays all its rows out.
  */
 const INITIAL_MOUNTED_TAIL_ROWS = 30;
 
@@ -298,10 +298,9 @@ function ChatMessagesPane({
             const rowCount = groupedVisibleMessages.length;
 
             return groupedVisibleMessages.map((item, index) => {
-              // Rows near the tail mount their content on first commit so the
-              // initial scroll-to-bottom measures real heights; older rows
-              // start as placeholders and mount when scrolled toward.
-              const initiallyNearViewport = index >= rowCount - INITIAL_MOUNTED_TAIL_ROWS;
+              // Only read by rows mounting in this commit: "Load all" commits
+              // its whole history together with `loadAllJustFinished`.
+              const measureOnMount = !loadAllJustFinished || index >= rowCount - INITIAL_MOUNTED_TAIL_ROWS;
 
               if (isToolGroupItem(item)) {
                 const groupPrevMessage = prevMessage;
@@ -312,7 +311,7 @@ function ChatMessagesPane({
                     key={`tool-group-${getMessageKey(item.messages[0])}`}
                     lazyRows={lazyRows}
                     timestamp={item.timestamp}
-                    initiallyNearViewport={initiallyNearViewport}
+                    measureOnMount={measureOnMount}
                   >
                     <ToolGroupContainer
                       group={item}
@@ -339,7 +338,7 @@ function ChatMessagesPane({
                   key={getMessageKey(item)}
                   lazyRows={lazyRows}
                   timestamp={item.timestamp}
-                  initiallyNearViewport={initiallyNearViewport}
+                  measureOnMount={measureOnMount}
                   // A side question's answer is the bottom half of the aside
                   // its question row starts, so the list's gap goes.
                   className={item.sideQuestion && item.type === 'assistant' ? '!mt-0' : undefined}

@@ -50,10 +50,10 @@ function fireIntersection(
 }
 
 function Harness({
-  initiallyNearViewport,
+  measureOnMount,
   content = <span data-testid="row-content">expensive content</span>,
 }: {
-  initiallyNearViewport: boolean;
+  measureOnMount: boolean;
   content?: ReactNode;
 }) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -63,7 +63,7 @@ function Harness({
       <LazyMessageRow
         lazyRows={lazyRows}
         timestamp="2026-01-01T00:00:00.000Z"
-        initiallyNearViewport={initiallyNearViewport}
+        measureOnMount={measureOnMount}
       >
         {content}
       </LazyMessageRow>
@@ -114,10 +114,10 @@ afterEach(() => {
 });
 
 describe('LazyMessageRow', () => {
-  it('starts far rows as an addressable placeholder instead of mounting content', () => {
+  it('a row of an oversized commit starts as an addressable placeholder instead of mounting content', () => {
     vi.stubGlobal('IntersectionObserver', StubIntersectionObserver);
 
-    const { container, queryByTestId } = render(<Harness initiallyNearViewport={false} />);
+    const { container, queryByTestId } = render(<Harness measureOnMount={false} />);
 
     expect(queryByTestId('row-content')).toBeNull();
     const wrapper = container.querySelector('[data-message-timestamp="2026-01-01T00:00:00.000Z"]');
@@ -128,7 +128,7 @@ describe('LazyMessageRow', () => {
   it('unmounts to a placeholder of the measured height and remounts when near again', () => {
     vi.stubGlobal('IntersectionObserver', StubIntersectionObserver);
 
-    const { queryByTestId } = render(<Harness initiallyNearViewport />);
+    const { queryByTestId } = render(<Harness measureOnMount />);
     expect(queryByTestId('row-content')).not.toBeNull();
 
     const observer = StubIntersectionObserver.instances[0];
@@ -148,7 +148,7 @@ describe('LazyMessageRow', () => {
   it('keeps a row whose content renders nothing at 0px once it leaves the band', () => {
     vi.stubGlobal('IntersectionObserver', StubIntersectionObserver);
 
-    render(<Harness initiallyNearViewport content={null} />);
+    render(<Harness measureOnMount content={null} />);
     const observer = StubIntersectionObserver.instances[0];
     const wrapper = observer.observed[0] as HTMLElement;
     modelRowLayout(wrapper, 0);
@@ -164,7 +164,7 @@ describe('LazyMessageRow', () => {
 
     // A never-measured placeholder (100px estimate) whose top is 50px above the
     // band: its bottom reaches in, so it mounts; its content is 0px, so it leaves.
-    render(<Harness initiallyNearViewport={false} content={null} />);
+    render(<Harness measureOnMount={false} content={null} />);
     const observer = StubIntersectionObserver.instances[0];
     const wrapper = observer.observed[0] as HTMLElement;
     const currentHeight = modelRowLayout(wrapper, 0);
@@ -180,7 +180,7 @@ describe('LazyMessageRow', () => {
 
     // 99.6px of content, top 99.8px above the band: the content's bottom is
     // outside it, but a placeholder rounded up to 100px would be inside.
-    const { queryByTestId } = render(<Harness initiallyNearViewport />);
+    const { queryByTestId } = render(<Harness measureOnMount />);
     const observer = StubIntersectionObserver.instances[0];
     const wrapper = observer.observed[0] as HTMLElement;
     const currentHeight = modelRowLayout(wrapper, 99.6);
@@ -195,7 +195,7 @@ describe('LazyMessageRow', () => {
   it('ignores the zero-rect non-intersections a hidden tab reports', () => {
     vi.stubGlobal('IntersectionObserver', StubIntersectionObserver);
 
-    const { queryByTestId } = render(<Harness initiallyNearViewport />);
+    const { queryByTestId } = render(<Harness measureOnMount />);
     const observer = StubIntersectionObserver.instances[0];
     const wrapper = observer.observed[0] as HTMLElement;
 
@@ -207,7 +207,7 @@ describe('LazyMessageRow', () => {
   it('keeps the last measured height when the row has no box as it leaves', () => {
     vi.stubGlobal('IntersectionObserver', StubIntersectionObserver);
 
-    render(<Harness initiallyNearViewport />);
+    render(<Harness measureOnMount />);
     const observer = StubIntersectionObserver.instances[0];
     const wrapper = observer.observed[0] as HTMLElement;
     modelRowLayout(wrapper, 123.5);
@@ -223,7 +223,7 @@ describe('LazyMessageRow', () => {
   });
 
   it('keeps every row mounted where IntersectionObserver does not exist', () => {
-    const { queryByTestId } = render(<Harness initiallyNearViewport={false} />);
+    const { queryByTestId } = render(<Harness measureOnMount={false} />);
 
     expect(queryByTestId('row-content')).not.toBeNull();
     expect(StubIntersectionObserver.instances).toHaveLength(0);
