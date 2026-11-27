@@ -3,6 +3,10 @@ import { borderRadius, fontFamily, paletteColors, ringColor, themeTokensPlugin }
 /** @type {import('tailwindcss').Config} */
 export default {
   darkMode: ["class"],
+  // hover: styles only where a pointer can hover. On a phone a tap otherwise
+  // leaves the hover background stuck on the button until something else is
+  // tapped (Tailwind 4 does this by default).
+  future: { hoverOnlyWhenSupported: true },
   content: [
     "./index.html",
     "./src/**/*.{js,ts,jsx,tsx}",
