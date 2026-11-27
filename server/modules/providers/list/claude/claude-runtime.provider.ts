@@ -25,7 +25,7 @@ import path from 'path';
 import type { ElicitationRequest, ElicitationResult } from '@anthropic-ai/claude-agent-sdk';
 
 import { CLAUDE_PREDEFINED_MODELS } from '@/modules/providers/list/claude/claude-models.provider.js';
-import { resolveRunSdkOptions } from '@/modules/providers/list/claude/claude-sdk-options.js';
+import { resolveRunSdkOptions, type ClaudeSdkOptions } from '@/modules/providers/list/claude/claude-sdk-options.js';
 import { askClaudeSideQuestion } from '@/modules/providers/list/claude/claude-side-question.provider.js';
 import { createBackgroundWorkTracker } from '@/modules/providers/list/claude/claude-background-work.js';
 import { buildPromptMessages } from '@/modules/providers/list/claude/claude-prompt-stream.js';
@@ -456,6 +456,172 @@ async function loadMcpConfig(cwd: string | undefined): Promise<AnyRecord | null>
   }
 }
 
+/** What the person is asked, and how the notification that says so reads. */
+type PersonRequest = {
+  toolName: string;
+  input: unknown;
+  notification: { code: string; meta: AnyRecord; dedupeKind: string };
+  /** 0 waits for as long as it takes; undefined is the default approval timeout. */
+  timeoutMs: number | undefined;
+  signal: AbortSignal | undefined;
+};
+
+/**
+ * Asks the person through the permission round trip, so the question reaches
+ * every attached tab, survives a refresh and raises a notification. Once a
+ * client has answered, the answer is announced on the run stream so the
+ * replay buffer and every other tab drop the prompt: resolving happens over
+ * the inbound socket only, so without it a mid-run refresh would replay the
+ * `permission_request` with nothing to retract it. Resolves null on a
+ * timeout, `{ cancelled: true }` on an abort.
+ */
+async function askPerson(
+  held: HeldClaudeProcess,
+  { toolName, input, notification, timeoutMs, signal }: PersonRequest,
+): Promise<ToolApprovalDecision> {
+  const requestId = createRequestId();
+  held.writer.send(createNormalizedMessage({ kind: 'permission_request', requestId, toolName, input, sessionId: held.eventSessionId(), provider: 'claude' }));
+  held.emitNotification(notificationEvent({
+    provider: 'claude',
+    sessionId: held.appSessionId(),
+    kind: 'action_required',
+    code: notification.code,
+    meta: notification.meta,
+    severity: 'warning',
+    requiresUserAction: true,
+    dedupeKey: `claude:${notification.dedupeKind}:${held.appSessionId() || 'none'}:${requestId}`
+  }));
+
+  const decision = await waitForToolApproval(requestId, {
+    timeoutMs,
+    signal,
+    metadata: {
+      // Keyed by the app session id so `chat.subscribe` can look pending
+      // approvals up directly; provider id only for legacy callers.
+      _sessionId: held.appSessionId(),
+      _toolName: toolName,
+      _input: input,
+      _receivedAt: new Date(),
+    },
+    onCancel: (reason: string) => {
+      held.writer.send(createNormalizedMessage({ kind: 'permission_cancelled', requestId, reason, sessionId: held.eventSessionId(), provider: 'claude' }));
+    }
+  });
+  if (decision && !decision.cancelled) {
+    held.writer.send(createNormalizedMessage({ kind: 'permission_resolved', requestId, sessionId: held.eventSessionId(), provider: 'claude' }));
+  }
+  return decision;
+}
+
+/** The CLI's Notification hook, raised as an app notification for the session. */
+function buildNotificationHooks(held: HeldClaudeProcess, sessionSummary: unknown): AnyRecord {
+  return {
+    Notification: [{
+      matcher: '',
+      hooks: [async (input: AnyRecord) => {
+        const message = typeof input?.message === 'string' ? input.message : 'Claude requires your attention.';
+        // Notifications are app-facing, so they carry the app session id.
+        held.emitNotification(notificationEvent({
+          provider: 'claude',
+          sessionId: held.appSessionId(),
+          kind: 'action_required',
+          code: 'agent.notification',
+          meta: { message, sessionName: sessionSummary },
+          severity: 'warning',
+          requiresUserAction: true,
+          dedupeKey: `claude:hook:notification:${held.appSessionId() || 'none'}:${message}`
+        }));
+        return {};
+      }]
+    }]
+  };
+}
+
+/**
+ * An MCP server asking the person for input mid-call ("elicitation"). The CLI
+ * declares form and URL elicitation support to every server, and without this
+ * callback the SDK answers each request with `decline` itself: the server is
+ * told a person refused when nobody was shown anything. There is no timeout
+ * here: the server keeps its own, and an abort arrives through the signal.
+ */
+function buildElicitationHandler(held: HeldClaudeProcess, sessionSummary: unknown) {
+  return async (request: ElicitationRequest, elicitationOptions: { signal: AbortSignal }): Promise<ElicitationResult> => {
+    const decision = await askPerson(held, {
+      toolName: MCP_ELICITATION_TOOL_NAME,
+      input: {
+        serverName: request.serverName,
+        message: request.message,
+        mode: request.mode ?? 'form',
+        requestedSchema: request.requestedSchema,
+        url: request.url,
+        elicitationId: request.elicitationId,
+        title: request.title,
+        displayName: request.displayName,
+        description: request.description,
+      },
+      notification: {
+        code: 'agent.notification',
+        meta: { message: `${request.displayName || request.serverName} asks: ${request.message}`, sessionName: sessionSummary },
+        dedupeKind: 'elicitation',
+      },
+      timeoutMs: 0,
+      signal: elicitationOptions?.signal,
+    });
+    return toElicitationResult(decision, request.mode);
+  };
+}
+
+/**
+ * The SDK's tool check: the settings' bypass, deny and allow lists first (read
+ * live, as an adoption may swap them), then the person.
+ *
+ * Caveat: in 'auto' and 'bypassPermissions' modes the SDK resolves approval
+ * at the permission-mode step and skips this callback, so interactive tools
+ * (AskUserQuestion, ExitPlanMode) won't reach the UI — the classifier/bypass
+ * auto-approves them and the model acts on a generated answer. Move these
+ * tools to a PreToolUse hook (runs before the mode check) if we need them
+ * to work in those modes.
+ */
+function buildToolPermissionCheck(held: HeldClaudeProcess, sdkOptions: ClaudeSdkOptions, sessionSummary: unknown) {
+  return async (toolName: string, input: unknown, context?: { signal?: AbortSignal }) => {
+    const requiresInteraction = TOOLS_REQUIRING_INTERACTION.has(toolName);
+
+    if (!requiresInteraction) {
+      if (sdkOptions.permissionMode === 'bypassPermissions') {
+        return { behavior: 'allow', updatedInput: input };
+      }
+      if (sdkOptions.disallowedTools.some((entry) => matchesToolPermission(entry, toolName, input))) {
+        return { behavior: 'deny', message: 'Tool disallowed by settings' };
+      }
+      if (sdkOptions.allowedTools.some((entry) => matchesToolPermission(entry, toolName, input))) {
+        return { behavior: 'allow', updatedInput: input };
+      }
+    }
+
+    const decision = await askPerson(held, {
+      toolName,
+      input,
+      notification: { code: 'permission.required', meta: { toolName, sessionName: sessionSummary }, dedupeKind: 'permission' },
+      timeoutMs: requiresInteraction ? 0 : undefined,
+      signal: context?.signal,
+    });
+    if (!decision) {
+      return { behavior: 'deny', message: 'Permission request timed out' };
+    }
+    if (decision.cancelled) {
+      return { behavior: 'deny', message: 'Permission request cancelled' };
+    }
+    if (decision.allow) {
+      if (decision.rememberEntry && typeof decision.rememberEntry === 'string') {
+        // [local] Kept across an adoption's swap of the tool settings.
+        held.rememberAllowedTool(decision.rememberEntry);
+      }
+      return { behavior: 'allow', updatedInput: decision.updatedInput ?? input };
+    }
+    return { behavior: 'deny', message: decision.message ?? 'User denied tool use' };
+  };
+}
+
 /**
  * Executes a Claude query using the SDK
  * @param {string} command - User prompt/command
@@ -520,168 +686,17 @@ async function queryClaudeSDK(
     // `result` (see createHeldPromptStream).
     const promptMessages = await buildPromptMessages(command, options.images, options.files, options.cwd);
 
-    sdkOptions.hooks = {
-      Notification: [{
-        matcher: '',
-        hooks: [async (input: AnyRecord) => {
-          const message = typeof input?.message === 'string' ? input.message : 'Claude requires your attention.';
-          // Notifications are app-facing, so they carry the app session id.
-          held.emitNotification(notificationEvent({
-            provider: 'claude',
-            sessionId: held.appSessionId(),
-            kind: 'action_required',
-            code: 'agent.notification',
-            meta: { message, sessionName: sessionSummary },
-            severity: 'warning',
-            requiresUserAction: true,
-            dedupeKey: `claude:hook:notification:${held.appSessionId() || 'none'}:${message}`
-          }));
-          return {};
-        }]
-      }]
-    };
+    sdkOptions.hooks = buildNotificationHooks(held, sessionSummary);
 
-    // An MCP server asking the person for input mid-call ("elicitation"). The
-    // CLI declares form and URL elicitation support to every server, and without
-    // this callback the SDK answers each request with `decline` itself — the
-    // server is told a person refused when nobody was shown anything. The
-    // request takes the permission round trip so it reaches every attached tab,
-    // survives a refresh and raises a notification. There is no timeout here:
-    // the server keeps its own, and an abort arrives through the signal.
     // An unattended run (commit-message generation, and an agent-API run unless
-    // its caller passed `unattended: false`) has nobody to show the form to, so
+    // its caller passed `unattended: false`) has nobody to show a form to, so
     // it leaves the callback unset: the SDK then declines at once, rather than
     // the run waiting on an answer that cannot come.
     if (!options.unattended) {
-      sdkOptions.onElicitation = async (request: ElicitationRequest, elicitationOptions: { signal: AbortSignal }) => {
-        const requestId = createRequestId();
-        const input = {
-          serverName: request.serverName,
-          message: request.message,
-          mode: request.mode ?? 'form',
-          requestedSchema: request.requestedSchema,
-          url: request.url,
-          elicitationId: request.elicitationId,
-          title: request.title,
-          displayName: request.displayName,
-          description: request.description,
-        };
-        const serverLabel = request.displayName || request.serverName;
-        held.writer.send(createNormalizedMessage({ kind: 'permission_request', requestId, toolName: MCP_ELICITATION_TOOL_NAME, input, sessionId: held.eventSessionId(), provider: 'claude' }));
-        held.emitNotification(notificationEvent({
-          provider: 'claude',
-          sessionId: held.appSessionId(),
-          kind: 'action_required',
-          code: 'agent.notification',
-          meta: { message: `${serverLabel} asks: ${request.message}`, sessionName: sessionSummary },
-          severity: 'warning',
-          requiresUserAction: true,
-          dedupeKey: `claude:elicitation:${held.appSessionId() || 'none'}:${requestId}`
-        }));
-
-        const decision = await waitForToolApproval(requestId, {
-          timeoutMs: 0,
-          signal: elicitationOptions?.signal,
-          metadata: {
-            _sessionId: held.appSessionId(),
-            _toolName: MCP_ELICITATION_TOOL_NAME,
-            _input: input,
-            _receivedAt: new Date(),
-          },
-          onCancel: (reason: string) => {
-            held.writer.send(createNormalizedMessage({ kind: 'permission_cancelled', requestId, reason, sessionId: held.eventSessionId(), provider: 'claude' }));
-          }
-        });
-        if (decision && !decision.cancelled) {
-          // Same as canUseTool: retract the answered prompt on every attached tab.
-          held.writer.send(createNormalizedMessage({ kind: 'permission_resolved', requestId, sessionId: held.eventSessionId(), provider: 'claude' }));
-        }
-        return toElicitationResult(decision, request.mode);
-      };
+      sdkOptions.onElicitation = buildElicitationHandler(held, sessionSummary);
     }
 
-    // Caveat: in 'auto' and 'bypassPermissions' modes the SDK resolves approval
-    // at the permission-mode step and skips this callback, so interactive tools
-    // (AskUserQuestion, ExitPlanMode) won't reach the UI — the classifier/bypass
-    // auto-approves them and the model acts on a generated answer. Move these
-    // tools to a PreToolUse hook (runs before the mode check) if we need them
-    // to work in those modes.
-    sdkOptions.canUseTool = async (toolName: string, input: unknown, context?: { signal?: AbortSignal }) => {
-      const requiresInteraction = TOOLS_REQUIRING_INTERACTION.has(toolName);
-
-      if (!requiresInteraction) {
-        if (sdkOptions.permissionMode === 'bypassPermissions') {
-          return { behavior: 'allow', updatedInput: input };
-        }
-
-        const isDisallowed = sdkOptions.disallowedTools.some((entry: string) =>
-          matchesToolPermission(entry, toolName, input)
-        );
-        if (isDisallowed) {
-          return { behavior: 'deny', message: 'Tool disallowed by settings' };
-        }
-
-        const isAllowed = sdkOptions.allowedTools.some((entry: string) =>
-          matchesToolPermission(entry, toolName, input)
-        );
-        if (isAllowed) {
-          return { behavior: 'allow', updatedInput: input };
-        }
-      }
-
-      const requestId = createRequestId();
-      held.writer.send(createNormalizedMessage({ kind: 'permission_request', requestId, toolName, input, sessionId: held.eventSessionId(), provider: 'claude' }));
-      held.emitNotification(notificationEvent({
-        provider: 'claude',
-        sessionId: held.appSessionId(),
-        kind: 'action_required',
-        code: 'permission.required',
-        meta: { toolName, sessionName: sessionSummary },
-        severity: 'warning',
-        requiresUserAction: true,
-        dedupeKey: `claude:permission:${held.appSessionId() || 'none'}:${requestId}`
-      }));
-
-      const decision = await waitForToolApproval(requestId, {
-        timeoutMs: requiresInteraction ? 0 : undefined,
-        signal: context?.signal,
-        metadata: {
-          // Keyed by the app session id so `chat.subscribe` can look pending
-          // approvals up directly; provider id only for legacy callers.
-          _sessionId: held.appSessionId(),
-          _toolName: toolName,
-          _input: input,
-          _receivedAt: new Date(),
-        },
-        onCancel: (reason: string) => {
-          held.writer.send(createNormalizedMessage({ kind: 'permission_cancelled', requestId, reason, sessionId: held.eventSessionId(), provider: 'claude' }));
-        }
-      });
-      if (!decision) {
-        return { behavior: 'deny', message: 'Permission request timed out' };
-      }
-
-      if (decision.cancelled) {
-        return { behavior: 'deny', message: 'Permission request cancelled' };
-      }
-
-      // A client answered. Announce it on the run stream so the replay buffer
-      // and every other attached tab drop the prompt — resolving happens over
-      // the inbound socket only, so without this a mid-run page refresh
-      // replays the `permission_request` with nothing to retract it and the
-      // already-answered prompt resurrects.
-      held.writer.send(createNormalizedMessage({ kind: 'permission_resolved', requestId, sessionId: held.eventSessionId(), provider: 'claude' }));
-
-      if (decision.allow) {
-        if (decision.rememberEntry && typeof decision.rememberEntry === 'string') {
-          // [local] Kept across an adoption's swap of the tool settings.
-          held.rememberAllowedTool(decision.rememberEntry);
-        }
-        return { behavior: 'allow', updatedInput: decision.updatedInput ?? input };
-      }
-
-      return { behavior: 'deny', message: decision.message ?? 'User denied tool use' };
-    };
+    sdkOptions.canUseTool = buildToolPermissionCheck(held, sdkOptions, sessionSummary);
 
     // The SDK's own `query`, unless the caller supplies one (tests script the
     // stream to drive the hold logic without a CLI process).
