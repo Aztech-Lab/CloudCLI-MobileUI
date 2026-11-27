@@ -37,9 +37,11 @@ on a 29k-row session costs ~112 MB instead of ~1 GB.
    match the transcript after a refresh. Reconciliation, not equality, is the contract — see
    [the realtime stream](./02-realtime-stream.md).
 6. **The render list is narrowed three times, and none of them is virtualization.**
-   `visibleMessages` is a tail slice of `chatMessages` (100 rows by default); each surviving
-   row mounts its content only near the viewport; and each *mounted* row still skips layout
-   and paint off-screen via `content-visibility: auto`. Every row keeps a DOM node throughout.
+   `visibleMessages` is a tail slice of `chatMessages` (100 rows by default), and each
+   surviving row mounts its content only near the viewport. Every row keeps a DOM node
+   throughout. (The third narrowing, `content-visibility: auto` on `.chat-message`, was
+   removed: its size estimates settled to real heights under the reader, a jump in Safari.
+   See [the fork's transcript note](../fork/TRANSCRIPT.md).)
 7. **A row's wrapper element never unmounts.** It carries `data-message-timestamp` whenever
    the row has a timestamp, so a search jump can find and scroll to a row whose content is
    still a placeholder. Scroll *anchor restore* is different — it selects `.chat-message`,
@@ -426,9 +428,10 @@ Three details make this safe rather than jumpy:
   fractional heights are kept rather than rounded. A placeholder taller than its content
   would put a row just above the band back inside it, and the row would remount and unmount
   on every frame wherever no scroll anchoring absorbs the change (Safari, #1357).
-- **The tail starts mounted.** `initiallyNearViewport` is
-  `index >= rowCount - INITIAL_MOUNTED_TAIL_ROWS`, so the initial scroll-to-bottom measures
-  real heights instead of estimates.
+- **Rows lay out with real content first.** `measureOnMount` is true for every row a commit
+  adds, so its height is real from the start and the observer may only then swap it for a
+  placeholder of that height. The one exception is "Load all": only its newest
+  `INITIAL_MOUNTED_TAIL_ROWS` rows lay out, and the older ones start as estimates.
 - **Zero-sized rects are ignored.** A hidden Chat tab (`display: none`) makes the observer
   report every row as non-intersecting with a `0×0` rect. The observer callback skips those
   entries entirely, so a row keeps both its mounted state and its recorded height; acting on
@@ -445,12 +448,10 @@ non-intersections a hidden tab reports"*, and *"keeps every row mounted where
 IntersectionObserver does not exist"*. Three more cover the band edge: an empty row leaves
 as a 0px placeholder, and neither an empty row nor a fractional-height row flickers there.
 
-This layers on top of CSS containment, not instead of it: `.chat-message` in `src/index.css`
-carries `contain: layout style paint` and `content-visibility: auto` with
-`contain-intrinsic-size: auto 180px` — 240px for assistant rows, 96px for user, tool and error
-rows — which lets a *mounted* off-screen row skip layout, paint and style. Note that
-`.chat-message` is on the row's content, not on `LazyMessageRow`'s wrapper: an unmounted row
-is a bare sized `div`, so it costs nothing to skip either way.
+Mounted rows carry no `content-visibility` estimate: an estimate that later settles to the
+real height moves everything below the reader, and Safari has no scroll anchoring to absorb
+it. Note that `.chat-message` is on the row's content, not on `LazyMessageRow`'s wrapper: an
+unmounted row is a bare sized `div`, so it costs nothing either way.
 
 ---
 
@@ -496,9 +497,9 @@ revised in `8622d228` (`git show 8622d228:docs/architecture/virtualized-lists-as
 and superseded by this document. Its verdict was *no for the sidebar, not yet for the chat*.
 The reasoning worth keeping:
 
-1. **The list is already bounded twice** — a 100-row tail window plus
+1. **The list was already bounded twice** — a 100-row tail window plus
    `content-visibility: auto`, which is the browser's native version of what windowing buys.
-   Now three times, with `LazyMessageRow`.
+   `LazyMessageRow` later took the place of `content-visibility`.
 2. **The scroll machinery reads the DOM.** Anchor restore does
    `querySelectorAll('.chat-message')` + `getBoundingClientRect`, then checks
    `anchor.isConnected` and falls back to a `scrollHeight` delta. A virtualizer unmounts that
