@@ -65,7 +65,8 @@ afterEach(() => {
 const openMenu = (props: { supportsSteering: boolean; sendNowInterruptsTurn?: boolean }) => {
   const onSelect = vi.fn<(choice: string) => void>();
   render(<ComposerSendMenu state="responding" hasInput supportsSideQuestions onSelect={onSelect} {...props} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Send options' }));
+  // [local] Right-click: with steering, a plain tap on the trigger steers instead.
+  fireEvent.contextMenu(screen.getByRole('button', { name: 'Send options' }));
   const menu = screen.getByRole('menu');
   const rows = Array.from(menu.querySelectorAll<HTMLElement>('[role^="menuitem"]'));
   const row = (label: string) => {

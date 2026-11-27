@@ -306,6 +306,7 @@
   },
   "sendMenu": {
     "trigger": "Send options",
+    "triggerSteers": "Send · hold or right-click for more",
     "queue": {
       "label": "Queue",
       "descriptionResponding": "Send when this turn ends",
