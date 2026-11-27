@@ -14,6 +14,9 @@ import { readSelectedProvider } from '@/shared/selectedProvider';
 import type { SearchTarget } from '@/modules/chat/utils/searchTargetLocator';
 import { sideQuestionStore, useSideQuestions } from '@/modules/chat/hooks/useSideQuestions';
 import { mergeSideQuestions } from '@/modules/chat/utils/sideQuestions';
+import { captureScrollRestoreState, restoreAnchor } from '@/modules/chat/utils/scrollAnchor';
+import type { ScrollRestoreState } from '@/modules/chat/utils/scrollAnchor';
+import { useReadingPositionOnResize } from '@/modules/chat/hooks/useReadingPositionOnResize';
 
 const INITIAL_VISIBLE_MESSAGES = 100;
 
@@ -109,29 +112,6 @@ type UseChatSessionStateArgs = {
   lastSeqRef: MutableRefObject<Map<string, number>>;
   sessionStore: SessionStore;
 };
-
-type ScrollRestoreState = {
-  height: number;
-  top: number;
-  anchor: HTMLElement | null;
-  anchorOffset: number | null;
-};
-
-function captureScrollRestoreState(container: HTMLDivElement): ScrollRestoreState {
-  const containerBounds = container.getBoundingClientRect();
-  const anchor = Array.from(container.querySelectorAll<HTMLElement>('.chat-message'))
-    .find((element) => element.getBoundingClientRect().bottom >= containerBounds.top)
-    ?? null;
-
-  return {
-    height: container.scrollHeight,
-    top: container.scrollTop,
-    anchor,
-    anchorOffset: anchor
-      ? anchor.getBoundingClientRect().top - containerBounds.top
-      : null,
-  };
-}
 
 /* ------------------------------------------------------------------ */
 /*  Helper: Convert a ChatMessage to a NormalizedMessage for the store */
@@ -594,15 +574,9 @@ export function useChatSessionState({
 
     const container = scrollContainerRef.current;
     if (pendingScrollRestoreRef.current) {
-      const { height, top, anchor, anchorOffset } = pendingScrollRestoreRef.current;
-      if (anchor?.isConnected && anchorOffset !== null) {
-        const nextAnchorOffset = (
-          anchor.getBoundingClientRect().top
-          - container.getBoundingClientRect().top
-        );
-        container.scrollTop += nextAnchorOffset - anchorOffset;
-      } else {
-        container.scrollTop = top + Math.max(container.scrollHeight - height, 0);
+      const pending = pendingScrollRestoreRef.current;
+      if (!restoreAnchor(container, pending)) {
+        container.scrollTop = pending.top + Math.max(container.scrollHeight - pending.height, 0);
       }
       pendingScrollRestoreRef.current = null;
       return;
@@ -1037,6 +1011,9 @@ export function useChatSessionState({
     container.addEventListener('scroll', handleScroll);
     return () => container.removeEventListener('scroll', handleScroll);
   }, [handleScroll]);
+
+  const isPinnedToBottom = useCallback(() => !isUserScrolledUpRef.current, []);
+  useReadingPositionOnResize(scrollContainerRef, isPinnedToBottom, isActive);
 
   // "Load all" overlay visibility is driven by scroll-to-top in handleScroll;
   // timers are cleared on session change via the reset effect above.

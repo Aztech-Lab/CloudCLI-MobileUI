@@ -151,6 +151,11 @@
        gesture that reloads the page when scrolling up on mobile. */
     overflow: hidden;
     overscroll-behavior-y: contain;
+    /* iOS enlarges text when the phone turns landscape (and on an iPhone Duo's
+       wider screen) unless told not to; that re-lays out the whole transcript
+       at a new size mid-rotation. The viewport already sizes the page. */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
   }
   
   /* Root element with safe area padding for PWA */
