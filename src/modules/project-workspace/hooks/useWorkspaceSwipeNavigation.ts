@@ -1,6 +1,12 @@
 import { useEffect, useRef } from 'react';
 
 import type { AppTab } from '@/shared/types';
+import {
+  hasTextSelection,
+  inspectTouchTarget,
+  scrollersKeepSwipe,
+} from '@/modules/project-workspace/utils/touchTarget';
+import type { ScrollerSnapshot, SwipeDirection } from '@/modules/project-workspace/utils/touchTarget';
 
 /**
  * [local] Mobile swipe navigation between workspace tabs.
@@ -31,8 +37,6 @@ export const SWIPE_MIN_DISTANCE_RATIO = 0.12;
 export const SWIPE_DIRECTION_RATIO = 1.8;
 /** Longer presses are drags/selections, not swipes. */
 export const SWIPE_MAX_DURATION_MS = 900;
-
-export type SwipeDirection = 'next' | 'previous';
 
 export type SwipeAction =
   | { type: 'tab'; tab: AppTab }
@@ -75,78 +79,6 @@ export function classifySwipe(
   if (Math.abs(dx) < Math.abs(dy) * SWIPE_DIRECTION_RATIO) return null;
   // Finger moving left reveals what is to the right: the next tab.
   return dx < 0 ? 'next' : 'previous';
-}
-
-const EDITABLE_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
-
-/** Ancestors that keep every touch for themselves, whatever its direction. */
-const TOUCH_KEEPERS: ReadonlyArray<(element: Element, style: CSSStyleDeclaration) => boolean> = [
-  (element) => EDITABLE_TAGS.has(element.tagName),
-  (element) => element instanceof HTMLElement && element.isContentEditable,
-  (element) => element.hasAttribute('data-no-swipe-nav'),
-  (_element, style) => style.position === 'fixed',
-];
-
-/** A horizontal scroller under the finger, as it was when the finger landed. */
-export type ScrollerSnapshot = {
-  element: Element;
-  scrollLeft: number;
-  /** Whether a finger moving in that direction would scroll it. */
-  canScroll: Record<SwipeDirection, boolean>;
-};
-
-function ancestorsBelow(target: EventTarget | null, container: Element): Element[] {
-  const path: Element[] = [];
-  for (let element = target instanceof Element ? target : null; element && element !== container; element = element.parentElement) {
-    path.push(element);
-  }
-  return path;
-}
-
-function isHorizontalScroller(element: Element, style: CSSStyleDeclaration): boolean {
-  return (style.overflowX === 'auto' || style.overflowX === 'scroll')
-    && element.scrollWidth > element.clientWidth + 1;
-}
-
-function snapshotScroller(element: Element): ScrollerSnapshot {
-  const { scrollLeft, clientWidth, scrollWidth } = element;
-  return {
-    element,
-    scrollLeft,
-    // Finger moving left scrolls content towards its right end, and vice versa.
-    canScroll: {
-      next: scrollLeft + clientWidth < scrollWidth - 1,
-      previous: scrollLeft > 1,
-    },
-  };
-}
-
-/**
- * Inspects what a touch landed on, between `target` and `container`. Returns null when
- * an ancestor keeps every touch (inputs, editable content, `[data-no-swipe-nav]`, fixed
- * overlays); otherwise the horizontal scrollers under the finger, snapshotted now: by
- * touchend a drag may already have scrolled one of them to its end.
- */
-export function inspectTouchTarget(target: EventTarget | null, container: Element): ScrollerSnapshot[] | null {
-  const path = ancestorsBelow(target, container).map((element) => ({ element, style: window.getComputedStyle(element) }));
-  if (path.some(({ element, style }) => TOUCH_KEEPERS.some((keeps) => keeps(element, style)))) return null;
-  return path
-    .filter(({ element, style }) => isHorizontalScroller(element, style))
-    .map(({ element }) => snapshotScroller(element));
-}
-
-/**
- * Whether a finished swipe in `direction` belongs to one of the scrollers under the
- * finger: one that could scroll that way when the finger landed, or one that moved.
- */
-export function scrollersKeepSwipe(scrollers: readonly ScrollerSnapshot[], direction: SwipeDirection): boolean {
-  return scrollers.some((scroller) => scroller.canScroll[direction]
-    || Math.abs(scroller.element.scrollLeft - scroller.scrollLeft) > 1);
-}
-
-function hasTextSelection(): boolean {
-  const selection = window.getSelection();
-  return Boolean(selection && !selection.isCollapsed && selection.toString().trim());
 }
 
 type SwipeStart = { x: number; y: number; time: number; scrollers: readonly ScrollerSnapshot[] };

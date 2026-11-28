@@ -3,11 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   classifySwipe,
-  inspectTouchTarget,
   resolveSwipeAction,
-  scrollersKeepSwipe,
   useWorkspaceSwipeNavigation,
 } from '@/modules/project-workspace/hooks/useWorkspaceSwipeNavigation';
+import { inspectTouchTarget, scrollersKeepSwipe } from '@/modules/project-workspace/utils/touchTarget';
 import { getBuiltInTabs } from '@/modules/project-workspace/hooks/useWorkspaceTabs';
 import type { AppTab } from '@/shared/types';
 
