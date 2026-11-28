@@ -692,10 +692,10 @@ html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom svg.lucide-ch
 /* Sidebar sheet: spring slide, dimmer fades */
 html.dark:where([data-skin="bp-night"]) button[aria-label="Close sidebar"] { transition: opacity 0.3s var(--n-ease) !important; }
 
-/* Menus, popovers, dialogs pop in */
+/* Menus and popovers pop in. Dialogs keep their own entrance: it carries their centring
+   translate, which a theme keyframe ending at `transform: none` would erase. */
 html.dark:where([data-skin="bp-night"]) :is([role="menu"], [data-radix-popper-content-wrapper] > *)[data-state="open"],
 html.dark:where([data-skin="bp-night"]) :is([role="menu"], [data-radix-popper-content-wrapper] > *):not([data-state]) { animation: n-pop-in 0.22s var(--n-pop) both; transform-origin: var(--radix-popper-transform-origin, top center); }
-html.dark:where([data-skin="bp-night"]) [role="dialog"] { animation: n-sheet-in 0.32s var(--n-spring) both; }
 html.dark:where([data-skin="bp-night"]) [role="menuitem"] { transition: background-color 0.12s var(--n-ease), transform 0.2s var(--n-pop); }
 
 /* Sidebar rows & project groups: hover/selection glide */
