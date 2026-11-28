@@ -252,7 +252,11 @@ html.dark:where([data-skin="bp-night"]) [class*="w-[85vw]"] {
   border-right: var(--n-hair) solid var(--n-line-2) !important;
   background: var(--n-1) !important;
   box-shadow: 12px 0 48px rgb(0 0 0 / 0.6);
-  transition-duration: 0.34s !important;
+}
+/* The drawer's slide is its own transform transition; only its curve changes here, to the
+   iOS sheet's. Nothing else may animate its transform, or the two fight and it bounces. */
+html.dark:where([data-skin="bp-night"]) [data-surface="sidebar-drawer"] {
+  transition-duration: 0.32s !important;
   transition-timing-function: var(--n-spring) !important;
 }
 html.dark:where([data-skin="bp-night"]) button[aria-label="Close sidebar"] { background: rgb(0 0 0 / 0.6) !important; }
@@ -727,10 +731,6 @@ html.dark:where([data-skin="bp-night"]) .md\:select-none .rounded-lg.bg-muted\/5
 }
 
 /* pressed = goes down, not just smaller */
-
-/* 3D entrances: sidebar swings in on a hinge, messages tilt up from the floor */
-@keyframes n-hinge-in { from { opacity: 0; transform: perspective(1400px) rotateY(-14deg) translateX(-24px); } to { opacity: 1; transform: none; } }
-html.dark:where([data-skin="bp-night"]) [class*="w-[85vw]"]:not(.-translate-x-full) { animation: n-hinge-in 0.42s var(--n-spring) both; transform-origin: left center; }
 
 /* ============ Readability pass (WCAG AA everywhere) ============ */
 
