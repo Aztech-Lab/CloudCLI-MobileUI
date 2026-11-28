@@ -53,6 +53,19 @@ it('ignores a status-bar-sized gap (back from the home screen)', () => {
   expect(keyboardHeight()).toBe('0px');
 });
 
+it('marks the document while the keyboard is up, and clears the mark when it goes', () => {
+  const view = render(<Harness />);
+  const marked = () => document.documentElement.hasAttribute('data-keyboard-open');
+  expect(marked()).toBe(false);
+  resizeTo(500);
+  expect(marked()).toBe(true);
+  resizeTo(800);
+  expect(marked()).toBe(false);
+  resizeTo(500);
+  view.unmount();
+  expect(marked()).toBe(false);
+});
+
 it('never scrolls the page, and ignores pans', () => {
   const scrollTo = vi.fn();
   vi.stubGlobal('scrollTo', scrollTo);

@@ -577,6 +577,7 @@ function ChatInterface({
             <ToolCardActionsContext.Provider value={toolCardActionsValue}>
             <ChatMessagesPane
               scrollContainerRef={scrollContainerRef}
+              isPinnedToBottom={isPinnedToBottom}
               // Not redundant with the `scroll` listener. A first page is 20 rows,
               // tool results fold into their calls, and the "load earlier" link is
               // hidden while more pages exist — so a short transcript is often not
@@ -636,7 +637,15 @@ function ChatInterface({
 
         <div className="relative flex-shrink-0">
           {isUserScrolledUp && chatMessages.length > 0 && (
-            <div className="pointer-events-none absolute -top-11 left-0 right-0 z-20 flex justify-center">
+            // The arrow sits in a band of its own over the transcript's bottom edge: the
+            // text fades out under it instead of running beneath it. It clears the
+            // activity tab (32px) when that is showing.
+            <div
+              data-slot="scroll-to-bottom"
+              className={`pointer-events-none absolute inset-x-0 bottom-full z-20 flex justify-center bg-[linear-gradient(to_bottom,transparent,hsl(var(--background))_55%)] pb-3 pt-6 ${
+                hasActivityIndicator ? 'mb-8' : ''
+              }`}
+            >
               <button
                 type="button"
                 onClick={scrollToBottomAndReset}

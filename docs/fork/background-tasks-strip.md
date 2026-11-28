@@ -45,6 +45,7 @@ The BP Night theme styles these through stable selectors, not classes:
 
 | Selector | Element |
 |---|---|
+| `[data-slot="transcript-top-bar"]` | the sticky band at the top of the transcript holding the strip and Export (docs/fork/TRANSCRIPT.md, "Layers over the transcript") |
 | `[data-slot="bg-tasks"]` | the strip (`role="status"`) |
 | `[data-slot="bg-tasks-toggle"]` | the toggle; `[aria-expanded="true"]` when open |
 | `[data-slot="bg-tasks-count"]` | the count label in the toggle |

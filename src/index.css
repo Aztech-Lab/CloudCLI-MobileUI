@@ -545,6 +545,18 @@
 @layer components {
   .chat-messages-pane {
     contain: layout style paint;
+    /* What is scrolled into view lands below the top bar (useTranscriptTopBar). */
+    scroll-padding-top: var(--transcript-top-inset, 0px);
+  }
+
+  /* With the keyboard up the transcript has a few lines of room: the top bar drops
+     Export, and goes away entirely unless background work is running. */
+  html[data-keyboard-open] [data-slot="transcript-top-bar"] [data-slot="transcript-export"] {
+    display: none;
+  }
+
+  html[data-keyboard-open] [data-slot="transcript-top-bar"]:not(:has([data-slot="bg-tasks"])) {
+    display: none;
   }
 
   /* Bottom padding: the composer's own spacing, or the home indicator's inset when

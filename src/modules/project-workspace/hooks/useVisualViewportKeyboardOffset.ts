@@ -25,10 +25,15 @@ export function useVisualViewportKeyboardOffset() {
       const covered = window.innerHeight - visualViewport.height;
       const keyboardHeight = covered >= KEYBOARD_MIN_PX ? Math.round(covered) : 0;
       document.documentElement.style.setProperty('--keyboard-height', `${keyboardHeight}px`);
+      // For layouts that give the keyboard's room back (the transcript's top bar drops Export).
+      document.documentElement.toggleAttribute('data-keyboard-open', keyboardHeight > 0);
     };
 
     visualViewport.addEventListener('resize', update);
     update();
-    return () => visualViewport.removeEventListener('resize', update);
+    return () => {
+      visualViewport.removeEventListener('resize', update);
+      document.documentElement.removeAttribute('data-keyboard-open');
+    };
   }, []);
 }

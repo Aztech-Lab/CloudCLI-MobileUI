@@ -506,8 +506,10 @@ a scroll event.
 - **`isUserScrolledUp` can be stale.** It is only recomputed from `scroll`, `wheel` and
   `touchmove`. Content growing below the fold does not move `scrollTop`, so no event fires,
   the flag stays `false`, and the jump-to-bottom button stays hidden even though the newest
-  content is off screen. Same for the keyboard opening and for the activity indicator's
-  padding toggle.
+  content is off screen. The pane's own size changes do not have this gap for a pinned
+  reader: the keyboard shrinking the pane (`useReadingPositionOnResize`), the transcript's
+  top bar changing height (`useTranscriptTopBar`) and the activity indicator's padding
+  (`ChatMessagesPane`) each scroll a pinned pane back to the end.
 - **A programmatic scroll emits a `scroll` event.** Every `scrollTop` write feeds back
   through `handleScroll` and rewrites the flag. That is why the deferred writers guard
   themselves — an unguarded write both moves the user *and* erases the evidence that they

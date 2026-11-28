@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 import { createRef } from 'react';
 import { render } from '@testing-library/react';
-import { test, vi } from 'vitest';
+import { afterEach, beforeEach, test, vi } from 'vitest';
 
 import ChatMessagesPane from '@/modules/chat/transcript/ChatMessagesPane';
 import { UiPreferencesProvider } from '@/shared/context/UiPreferencesContext';
@@ -59,9 +59,18 @@ function buildHistory(): ChatMessage[] {
   return rows;
 }
 
+// The transcript's top bar observes its own height; nothing here resizes.
+class SilentResizeObserver {
+  observe() {}
+  disconnect() {}
+}
+beforeEach(() => { vi.stubGlobal('ResizeObserver', SilentResizeObserver); });
+afterEach(() => { vi.unstubAllGlobals(); });
+
 const noop = () => undefined;
 const stable = {
   scrollContainerRef: createRef<HTMLDivElement>(),
+  isPinnedToBottom: () => true,
   textareaRef: createRef<HTMLTextAreaElement>(),
   selectedSession: { id: 'session-1' },
   selectedProject: { projectId: 'project-1', name: 'repo', path: '/repo' },

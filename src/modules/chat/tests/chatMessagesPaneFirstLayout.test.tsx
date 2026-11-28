@@ -17,13 +17,16 @@ import type { ChatMessage } from '@/shared/types';
  * row chose on its first commit.
  */
 
-class SilentIntersectionObserver {
+class SilentObserver {
   observe() {}
   unobserve() {}
   disconnect() {}
 }
 
-beforeEach(() => { vi.stubGlobal('IntersectionObserver', SilentIntersectionObserver); });
+beforeEach(() => {
+  vi.stubGlobal('IntersectionObserver', SilentObserver);
+  vi.stubGlobal('ResizeObserver', SilentObserver);
+});
 afterEach(() => { vi.unstubAllGlobals(); });
 
 const row = (index: number): ChatMessage => ({
@@ -36,6 +39,7 @@ const rows = (from: number, to: number) => Array.from({ length: to - from }, (_,
 const noop = () => undefined;
 const stable = {
   scrollContainerRef: createRef<HTMLDivElement>(),
+  isPinnedToBottom: () => true,
   textareaRef: createRef<HTMLTextAreaElement>(),
   selectedSession: { id: 'session-1' },
   selectedProject: { projectId: 'project-1', name: 'repo', path: '/repo' },
@@ -103,4 +107,20 @@ test('only "Load all" starts its new rows as placeholders', () => {
   const view = render(pane(rows(1000, 1040)));
   view.rerender(pane(rows(0, 1040), true));
   expect(placeholders(view.container)).toBe(1000);
+});
+
+test('a reader at the end stays there when the activity tab starts padding the pane', () => {
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  const withActivity = (hasActivityIndicator: boolean) => (
+    <UiPreferencesProvider>
+      <ChatMessagesPane {...({ ...paneProps(rows(0, 5)), hasActivityIndicator } as any)} />
+    </UiPreferencesProvider>
+  );
+  /* eslint-enable @typescript-eslint/no-explicit-any */
+  const view = render(withActivity(false));
+  const scroller = stable.scrollContainerRef.current as HTMLDivElement;
+  Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 1234 });
+  scroller.scrollTop = 0;
+  view.rerender(withActivity(true));
+  expect(scroller.scrollTop).toBe(1234);
 });

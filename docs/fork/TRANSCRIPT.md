@@ -16,7 +16,7 @@ How the chat transcript keeps the reader's place, and what its cards remember. S
 Two users:
 
 - **Older messages load** (`hooks/useChatSessionState.ts`): the anchor is taken when the rows are inserted, not when the request goes out, so scrolling during the fetch (a fling's momentum) is kept.
-- **Width changes** (`hooks/useReadingPositionOnResize.ts`): fold/unfold, rotation, sidebar. The anchor is taken whenever scrolling settles and restored in the ResizeObserver callback, before paint. A pane pinned to the bottom stays pinned; height-only changes (keyboard, toolbar) need nothing.
+- **Width changes** (`hooks/useReadingPositionOnResize.ts`): fold/unfold, rotation, sidebar. The anchor is taken whenever scrolling settles and restored in the ResizeObserver callback, before paint. A pane pinned to the bottom stays pinned, through height changes too: the keyboard shrinks the pane from below, and without this the newest messages went under it. For a reader elsewhere a height-only change needs nothing.
 
 ### Hidden tab rule
 
@@ -25,6 +25,18 @@ The workspace tabs hide the chat with `display: none`, which reports zero width 
 ### Following the end: `utils/followToBottom.ts`
 
 Opening a session and the ↓ button both use one follower. It scrolls to the end and keeps re-scrolling every frame while the content below still grows (rows measuring as they render, markdown and images settling), until the height is stable for 3 frames or ~1s passes. The first write happens with the pane's scrolling switched off for one frame, which stops an iOS momentum fling that would otherwise carry the pane back up through a plain scrollTop write. A touch or wheel on the pane hands control back to the reader at once. The scroll position is not used for that, because rows growing below briefly leave the pane short of the end.
+
+## Layers over the transcript
+
+Nothing floats over message text. Each layer takes room of its own:
+
+| Layer | Room | Code |
+|---|---|---|
+| Top bar: the background-tasks strip and Export | a sticky band (`[data-slot="transcript-top-bar"]`, theme background) leading the pane; the text scrolls under the band, not around the pills. Its height is the pane's `scroll-padding-top` (`--transcript-top-inset`), so a message scrolled into view lands below it. With the keyboard up (`html[data-keyboard-open]`, set by `useVisualViewportKeyboardOffset`) it drops Export, and goes away entirely unless background work runs. | `transcript/ChatMessagesPane.tsx`, `hooks/useTranscriptTopBar.ts`, `src/index.css` |
+| Activity tab | the pane pads its bottom by the tab's height while it shows | `ChatMessagesPane` |
+| Scroll-to-bottom arrow | a band over the pane's bottom edge that fades the text out under the arrow; it sits above the activity tab when that shows. Only its place is a layer concern: the tap runs the follower above | `ChatInterface` (`[data-slot="scroll-to-bottom"]`) |
+
+The band is in flow at the top of the pane, so when it grows (a task starts, the strip opens) the text below it moves down with it, as the strip always pushed the transcript down: nothing slides under it. A reader pinned to the bottom stays at the bottom through every one of these changes (the bar's height, the activity tab's padding, the keyboard).
 
 ## Send flight
 
