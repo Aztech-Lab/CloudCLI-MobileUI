@@ -1,7 +1,12 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type PointerEvent as ReactPointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { cn } from '@/shared/utils';
+
+/** A touch held this long shows the tooltip; a shorter one is a tap and shows nothing. */
+export const TOUCH_LONG_PRESS_MS = 500;
+/** A tooltip opened by a long press hides this long after the finger lifts. */
+export const TOUCH_TOOLTIP_MS = 1500;
 
 type TooltipPosition = 'top' | 'bottom' | 'left' | 'right';
 
@@ -39,7 +44,6 @@ export function Tooltip({
   const [isVisible, setIsVisible] = useState(false);
   // Store the timer id without forcing re-renders while hovering.
   const timeoutRef = useRef<number | null>(null);
-  const longPressTriggeredRef = useRef(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
   const [tooltipStyle, setTooltipStyle] = useState<React.CSSProperties | null>(null);
@@ -90,33 +94,43 @@ export function Tooltip({
     }
   };
 
-  const handleMouseEnter = () => {
-    clearTooltipTimer();
-    timeoutRef.current = window.setTimeout(() => {
-      setIsVisible(true);
-    }, delay);
-  };
-
-  const handleMouseLeave = () => {
+  const hide = () => {
     clearTooltipTimer();
     setIsVisible(false);
   };
 
-  const handleTouchStart = () => {
+  // Hover belongs to a mouse or a pen. A touch fires pointerenter as the finger lands,
+  // and iOS sends compatibility mouse events after every tap; neither opens a tooltip.
+  const handlePointerEnter = (event: ReactPointerEvent) => {
+    if (event.pointerType === 'touch') return;
     clearTooltipTimer();
-    longPressTriggeredRef.current = false;
     timeoutRef.current = window.setTimeout(() => {
-      longPressTriggeredRef.current = true;
       setIsVisible(true);
     }, delay);
+  };
+
+  const handlePointerLeave = (event: ReactPointerEvent) => {
+    if (event.pointerType === 'touch') return;
+    hide();
+  };
+
+  // On touch the label is a long-press away, for icon-only controls whose tooltip is
+  // their only caption. It goes away by itself after the finger lifts, or on the next tap.
+  const handleTouchStart = () => {
+    clearTooltipTimer();
+    timeoutRef.current = window.setTimeout(() => {
+      timeoutRef.current = null;
+      setIsVisible(true);
+    }, TOUCH_LONG_PRESS_MS);
   };
 
   const handleTouchEnd = () => {
-    clearTooltipTimer();
-    if (longPressTriggeredRef.current) {
+    if (timeoutRef.current !== null) {
+      // Lifted before the long press: a plain tap, no tooltip.
+      clearTooltipTimer();
       return;
     }
-    setIsVisible(false);
+    timeoutRef.current = window.setTimeout(hide, TOUCH_TOOLTIP_MS);
   };
 
   useEffect(() => {
@@ -137,7 +151,6 @@ export function Tooltip({
         return;
       }
       setIsVisible(false);
-      longPressTriggeredRef.current = false;
     };
 
     document.addEventListener('pointerdown', handlePointerDown, true);
@@ -171,11 +184,12 @@ export function Tooltip({
     <div
       ref={containerRef}
       className="relative inline-block"
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
+      onPointerEnter={handlePointerEnter}
+      onPointerLeave={handlePointerLeave}
       onTouchStart={handleTouchStart}
+      onTouchMove={hide}
       onTouchEnd={handleTouchEnd}
-      onTouchCancel={handleTouchEnd}
+      onTouchCancel={hide}
     >
       {children}
       {isVisible && typeof document !== 'undefined' && createPortal(

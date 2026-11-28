@@ -11,6 +11,7 @@ unfolded), touch only.
 | Swipe between tabs; swipe back from the first tab opens the drawer | workspace content | at touchend, from the whole movement | `project-workspace/hooks/useWorkspaceSwipeNavigation.ts` |
 | Swipe the drawer closed | the open drawer and its dim | on the first move | `project-workspace/utils/drawerDrag.ts`, `hooks/useDrawerSwipeToClose.ts` |
 | Pull to refresh | the sidebar's list, at its top | on the first move | `sidebar/utils/pullToRefresh.ts`, `hooks/usePullToRefresh.ts` |
+| Long press for a tooltip | controls with a `Tooltip` | after 500 ms held still | `shared/ui/Tooltip.tsx` |
 
 ## Rules they share
 
@@ -26,7 +27,8 @@ unfolded), touch only.
   in the drawer's list is a scroll, a pull or a drag, never two of them.
 - **Layers do not share touches.** The drawer is a fixed overlay, so the tab swipe never sees
   touches on it (`inspectTouchTarget` treats fixed ancestors as keepers), and while it is open it
-  covers the workspace.
+  covers the workspace. The quick-settings handle sits under every modal layer (z-40), so a tap
+  on a dim always reaches the dim.
 - **One owner per motion.** A gesture writes `transform`/`opacity` inline only while the finger
   is down; the resting poses and the motion between them belong to one stylesheet transition.
 
@@ -52,3 +54,10 @@ A second finger, a touch on a field or code block, or a horizontal scroller that
 left keeps the touch out of the gesture. `touchcancel` leaves the drawer open. Under
 `prefers-reduced-motion` the drawer still follows the finger (direct manipulation), and every
 release is instant.
+
+## Tooltips on touch
+
+`Tooltip` opens on `pointerenter` from a mouse or pen only. A touch fires `pointerenter` as the
+finger lands and iOS sends compatibility mouse events after the tap; neither opens one any more.
+A long press (500 ms without moving) shows it, for icon-only controls whose tooltip is the only
+caption; it hides 1.5 s after the finger lifts, or on the next tap anywhere.
