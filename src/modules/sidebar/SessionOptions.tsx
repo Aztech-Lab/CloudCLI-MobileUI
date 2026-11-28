@@ -34,6 +34,8 @@ type SessionOptionsProps = {
   /** Withheld where the row has nowhere to send an archive or delete. */
   canDelete?: boolean;
   className?: string;
+  /** On touch, leave an unpinned session's pin out (see SessionPinButton). */
+  quietPinOnTouch?: boolean;
   t: TFunction;
 };
 
@@ -64,6 +66,7 @@ export default function SessionOptions({
   onFork,
   canDelete = true,
   className,
+  quietPinOnTouch = false,
   t,
 }: SessionOptionsProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -146,7 +149,7 @@ export default function SessionOptions({
         </>
       ) : (
         <>
-        <SessionPinButton sessionId={sessionId} sessionName={sessionName} t={t} />
+        <SessionPinButton sessionId={sessionId} sessionName={sessionName} t={t} quietOnTouch={quietPinOnTouch} />
         <ActionMenu
           label="Session options"
           ariaLabel={`Session options for ${sessionName}`}

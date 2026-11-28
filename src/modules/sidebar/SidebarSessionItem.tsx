@@ -12,6 +12,7 @@ import { useCompactSidebar } from '@/modules/sidebar/hooks/useCompactSidebar';
 import { useProviderSessionIdCopy } from '@/modules/sidebar/hooks/useProviderSessionIdCopy';
 import SessionOptions from '@/modules/sidebar/SessionOptions';
 import SessionPinButton from '@/modules/sidebar/SessionPinButton';
+import { pinRowPadding } from '@/modules/sidebar/utils/sessionRowPadding';
 import { useSessionPins } from '@/modules/sidebar/hooks/useSessionPins';
 
 type SidebarSessionItemProps = {
@@ -246,7 +247,7 @@ function SidebarSessionItem({
 
             {!isSelecting && (
               <>
-              <SessionPinButton sessionId={session.id} sessionName={sessionView.sessionName} t={t} />
+              <SessionPinButton sessionId={session.id} sessionName={sessionView.sessionName} t={t} quietOnTouch={!isSelected} />
               <button
                 type="button"
                 aria-label={`Session options for ${sessionView.sessionName}`}
@@ -444,7 +445,7 @@ function SidebarSessionItem({
             treeRow
               ? 'h-auto w-full justify-start rounded-md border border-transparent bg-transparent px-1.5 py-1 text-left font-normal transition-colors duration-150'
               : 'h-auto w-full justify-start rounded-md border bg-card p-2 text-left font-normal transition-all duration-150',
-            isSelecting ? 'pr-2' : pins ? 'pr-[4.5rem]' : 'pr-11',
+            isSelecting ? 'pr-2' : pinRowPadding(Boolean(pins), !isSelected && !pins?.pinnedIds.has(session.id)),
             isSelected ? 'border-primary/20 bg-primary/5' : 'border-border/30',
             !treeRow && (!isSelected && isProcessing
               ? 'border-border/60 bg-muted/20 hover:bg-muted/25'
@@ -530,6 +531,7 @@ function SidebarSessionItem({
         {!isSelecting && (
           <SessionOptions
             className="absolute right-2 top-1/2 -translate-y-1/2 transform transition-all duration-200"
+            quietPinOnTouch={!isSelected}
             sessionId={session.id}
             sessionName={sessionView.sessionName}
             provider={session.__provider}

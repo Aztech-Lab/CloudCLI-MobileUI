@@ -8,6 +8,7 @@ import { cn } from '@/shared/utils';
 import type { ProjectSession, RecentConversationListItem, SessionRowActions } from '@/shared/types';
 import { formatCompactAge } from '@/modules/sidebar/utils/sidebarProjectFormatting';
 import SessionOptions from '@/modules/sidebar/SessionOptions';
+import { pinRowPadding } from '@/modules/sidebar/utils/sessionRowPadding';
 import { useSessionPins } from '@/modules/sidebar/hooks/useSessionPins';
 
 type SidebarRecentConversationsProps = {
@@ -228,7 +229,7 @@ export default function SidebarRecentConversations({
                 data-testid="recent-conversation-row"
                 className={cn(
                   'flex min-w-0 items-center gap-2 rounded-lg px-2 py-2 text-left transition-colors',
-                  pins ? 'pr-[4.5rem]' : 'pr-11',
+                  pinRowPadding(Boolean(pins), !isSelected && !pins?.pinnedIds.has(conversation.sessionId)),
                   isSelected
                     ? 'bg-primary/10 text-foreground'
                     : 'text-foreground hover:bg-accent/60',
@@ -281,6 +282,7 @@ export default function SidebarRecentConversations({
 
               <SessionOptions
                 className="absolute inset-y-0 right-2"
+                quietPinOnTouch={!isSelected}
                 sessionId={conversation.sessionId}
                 sessionName={conversation.sessionTitle}
                 provider={conversation.provider}

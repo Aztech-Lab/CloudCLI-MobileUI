@@ -720,10 +720,6 @@
   
   /* Touch device optimizations for all screen sizes */
   @media (hover: none) and (pointer: coarse) {
-    .touch\:opacity-100 {
-      opacity: 1 !important;
-    }
-    
     /* No grey tap flash: controls show their own press state */
     * {
       -webkit-tap-highlight-color: transparent !important;

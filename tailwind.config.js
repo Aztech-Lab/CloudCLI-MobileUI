@@ -20,6 +20,10 @@ export default {
       },
     },
     extend: {
+      // [local] `touch:` — a touch screen without hover (the phone, the unfolded Duo).
+      screens: {
+        touch: { raw: '(hover: none) and (pointer: coarse)' },
+      },
       // [local] Fonts, palette colours and radii read CSS variables whose defaults are
       // the previous values (tailwind.tokens.js), so themes can override them.
       fontFamily,

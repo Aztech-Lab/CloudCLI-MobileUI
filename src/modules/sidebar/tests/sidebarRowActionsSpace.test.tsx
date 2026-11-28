@@ -10,14 +10,16 @@ import { test, vi } from 'vitest';
 import type { Project } from '@/shared/types';
 
 /**
- * A desktop sidebar row's actions (rename/delete on a project, pin and options
- * on a session) are always shown on touch screens, and a session's always. The
- * row's text must end before them instead of running underneath.
+ * A desktop sidebar row's actions (rename/delete on a project, pin and options on a
+ * session) sit beside its text, which must end before them instead of running
+ * underneath. On touch, where nothing hovers, a project's rename/delete show on the
+ * selected row only, and an unpinned session's pin only on the selected row.
  */
 
 vi.mock('@/modules/sidebar/hooks/useCompactSidebar', () => ({ useCompactSidebar: () => false }));
 vi.mock('@/modules/sidebar/SidebarProjectSessions', () => ({ default: () => null }));
 const { default: SidebarProjectItem } = await import('@/modules/sidebar/SidebarProjectItem');
+const { pinRowPadding } = await import('@/modules/sidebar/utils/sessionRowPadding');
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
 const nightCss = fs.readFileSync(path.join(REPO_ROOT, 'src', 'themes', 'bp-night', 'bp-night.css'), 'utf8');
@@ -31,23 +33,50 @@ const CALLBACKS = [
   'onDeleteSelectedSessions',
 ];
 
-test('the project path line truncates before the row actions', () => {
-  const fullPath = '/home/someone/work/clients/acme/projects/demo-app';
-  const project = { projectId: 'p1', name: 'demo-app', displayName: 'demo-app', fullPath, sessions: [] } as unknown as Project;
+const FULL_PATH = '/home/someone/work/clients/acme/projects/demo-app';
+const PROJECT = { projectId: 'p1', name: 'demo-app', displayName: 'demo-app', fullPath: FULL_PATH, sessions: [] } as unknown as Project;
+const renderProjectRow = (selectedProject: Project | null) => {
+  const project = PROJECT;
   const props = {
     ...Object.fromEntries(CALLBACKS.map((name) => [name, noop])),
-    project, selectedProject: null, selectedSession: null, isExpanded: false, isDeleting: false,
+    project, selectedProject, selectedSession: null, isExpanded: false, isDeleting: false,
     isStarred: false, isEditing: false, renameDraft: '', sessions: [], initialSessionsLoaded: true,
     isLoadingMoreSessions: false, currentTime: new Date('2026-11-27T12:00:00Z'), sessionRenameId: null,
     sessionRenameDraft: '', tasksEnabled: false, mcpServerStatus: null, activeSessions: new Set(),
     backgroundSessionIds: new Set(), attentionSessionIds: new Set(), selectedSessionIds: null,
     t: (key: string) => key,
   };
+  return render(React.createElement(SidebarProjectItem, props as unknown as React.ComponentProps<typeof SidebarProjectItem>));
+};
 
-  const { getByTitle } = render(React.createElement(SidebarProjectItem, props as unknown as React.ComponentProps<typeof SidebarProjectItem>));
-  const pathLine = getByTitle(fullPath).parentElement;
+test('the project path line truncates before the row actions', () => {
+  const { getByTitle } = renderProjectRow(null);
+  const pathLine = getByTitle(FULL_PATH).parentElement;
 
   assert.ok(pathLine?.classList.contains('truncate'), `path line classes: ${pathLine?.className}`);
+});
+
+test('on touch, rename and delete show on the selected project only; other rows give their width back', () => {
+  const other = renderProjectRow(null);
+  for (const title of ['tooltips.renameProject', 'tooltips.deleteProject']) {
+    const action = other.getByTitle(title);
+    assert.ok(action.classList.contains('touch:hidden'), action.className);
+    assert.ok(!action.classList.contains('touch:opacity-100'), action.className);
+  }
+  other.unmount();
+
+  const selected = renderProjectRow(PROJECT);
+  for (const title of ['tooltips.renameProject', 'tooltips.deleteProject']) {
+    const action = selected.getByTitle(title);
+    assert.ok(action.classList.contains('touch:opacity-100'), action.className);
+    assert.ok(!action.classList.contains('touch:hidden'), action.className);
+  }
+});
+
+test('a session row reserves its pin\'s width on touch only when the pin shows', () => {
+  assert.equal(pinRowPadding(false, true), 'pr-11');
+  assert.equal(pinRowPadding(true, false), 'pr-[4.5rem]');
+  assert.equal(pinRowPadding(true, true), 'pr-[4.5rem] touch:pr-11');
 });
 
 test('BP Night leaves the desktop session row its reserved right padding', () => {
