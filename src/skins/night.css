@@ -78,6 +78,7 @@ html.dark:where([data-skin="night"]) {
   --nav-divider-color: 0 0% 100% / 0.1;
   --nav-input-bg: 240 4% 8% / 1;
   --nav-input-focus-ring: 342 100% 81% / 0.25;
+  --app-theme-color-dark: #000000;          /* <meta name="theme-color">: the canvas, under the status bar */
   color-scheme: dark;
   background: var(--n-0);
 }

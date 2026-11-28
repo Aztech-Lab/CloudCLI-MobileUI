@@ -1,3 +1,7 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import { renderHook } from '@testing-library/react';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,6 +17,16 @@ import { resetUserPreferences, writeUserPreference } from '@/shared/userSettings
 
 const wrapper = ({ children }: { children: React.ReactNode }) =>
   React.createElement(ThemeProvider, null, children);
+
+const SKINS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'skins');
+
+/** Loads a skin's real stylesheet into the document, as src/main.tsx imports it. */
+function loadSkinStylesheet(skin: string) {
+  const style = document.createElement('style');
+  style.dataset.testSkin = skin;
+  style.textContent = fs.readFileSync(path.join(SKINS_DIR, `${skin}.css`), 'utf8');
+  document.head.appendChild(style);
+}
 
 function themeColor() {
   return document.querySelector('meta[name="theme-color"]')?.getAttribute('content');
@@ -31,7 +45,8 @@ describe('theme-color meta tokens', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-    document.head.querySelectorAll('meta[name="theme-color"]').forEach((meta) => meta.remove());
+    document.head.querySelectorAll('meta[name="theme-color"], style[data-test-skin]').forEach((node) => node.remove());
+    document.documentElement.removeAttribute('data-skin');
   });
 
   it('uses the built-in colours when no theme overrides them', () => {
@@ -61,5 +76,21 @@ describe('theme-color meta tokens', () => {
     writeUserPreference('theme', 'light');
     renderHook(() => null, { wrapper });
     expect(themeColor()).toBe('#ebebe8');
+  });
+
+  // [local] The status bar sits over the night canvas; #141414 there left a grey band above the black page.
+  it('paints the browser chrome pure black under the night skin, and leaves other skins theirs', () => {
+    loadSkinStylesheet('night');
+    loadSkinStylesheet('otsr');
+    writeUserPreference('theme', 'dark');
+
+    document.documentElement.setAttribute('data-skin', 'night');
+    const { unmount } = renderHook(() => null, { wrapper });
+    expect(themeColor()).toBe('#000000');
+    unmount();
+
+    document.documentElement.setAttribute('data-skin', 'otsr');
+    renderHook(() => null, { wrapper });
+    expect(themeColor()).toBe('#0f1112');
   });
 });

@@ -209,7 +209,8 @@ against this one, so its header comment (palette by role, contrast ratios) and i
 
 `src/shared/tests/branding.test.ts` checks that `index.html`, the manifest and `APP_NAME` agree and that every icon
 they name exists. The `theme-color` meta starts at `#000000`; once React runs, `ThemeContext` writes the dark
-default `#141414` (or a skin's `--app-theme-color-dark`), exactly as it did on top of the old build.
+default `#141414` or the skin's `--app-theme-color-dark`. Night sets it to `#000000`, the canvas, so the status
+bar and the page meet without a seam; OTSR and Aztecan keep their own.
 
 ## The theme library
 
