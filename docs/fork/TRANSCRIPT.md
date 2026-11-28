@@ -22,6 +22,18 @@ Two users:
 
 The workspace tabs hide the chat with `display: none`, which reports zero width and zero rects. Zero width is neither a resize nor a position worth taking: the observer and the capture both skip it. The tracked width and anchor live in a ref that outlives the effect, so a fold made while the reader was on another tab is put right when the chat shows again. `useLazyRowObserver` applies the same zero-size rule to row visibility.
 
+## Send flight
+
+A message sent from this tab is thrown up out of the composer into its place, as in Messages (`utils/sendFlight.ts`, `context/SendFlightContext.ts`).
+
+- **Who launches.** The composer, as it adds the optimistic row: it picks the row's store id (`ChatMessage.rowId`, `local_send_…`) and records where the text sat in the textarea (`textareaTextBox`, a hidden copy of the textarea's content box, since a textarea exposes no text geometry), before the input clears. A steered message launches from its card's text (a "pad" the card registers) when the agent reads it, keyed by the echo's id.
+- **Who lands.** The user bubble, through a ref (`useSendFlightLanding(message.rowId)`). The launch is taken once: a remount (LazyMessageRow), a history row, another device's message or an assistant row finds nothing. A launch not landed within 2 s is dropped. Under `prefers-reduced-motion: reduce` nothing is launched.
+- **A copy flies, not the bubble.** The composer is outside the scroll pane, which clips its rows (`contain: paint`), and a transform on a row would grow the pane's scrollable area mid-flight. A clone of the landed bubble, inside a bare `.chat-message.user` (the ancestry the skins draw a user bubble under), is fixed to the viewport on `<body>`; the real bubble holds its place at opacity 0 for the same 420 ms. Only transform and opacity animate. Layout is untouched, so the scroll anchor, `useReadingPositionOnResize` and the lazy rows' measurements stay valid.
+- **Scroll.** Landing makes the send's scroll to the end at once (before paint), instead of 50–100 ms later, so the bubble is measured where it rests. If the transcript still scrolls under a flight (a reply's first row), the copy re-places itself over its bubble on each `scroll` event and lands on it. A bubble whose bottom edge would rest out of view does not fly.
+- **Geometry** (pure, tested): FLIP about the bubble's bottom-right corner; a uniform scale (the copy's text wraps to the bubble, not the composer, so fitting both sides would smear it) of origin width / bubble width within [0.5, 1]; a copy wider than its text starts where the text starts. Easing is a damped spring (ζ 0.68, ω 18) sampled into CSS `linear()`: about 5% overshoot, settled by 420 ms.
+
+Queued messages do not fly: the server's dispatcher sends them, and their row arrives with a history refresh, long after the card left.
+
 ## Card open state: `useDisclosure`
 
 `context/TranscriptSessionContext.ts` carries the session id and a `disclosures` map, created fresh per session in `ChatInterface`. `useDisclosure(key)` is `useState` for a card's open state that survives the row unmounting and remounting. Keys name the card by its tool call or message: `agent:`, `workflow:`, `group:`, `bash:` + tool id; `thinking:` / `reasoning:` + timestamp. Without a key (an export, a bare render) it is plain local state.

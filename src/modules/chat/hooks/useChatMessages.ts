@@ -453,6 +453,8 @@ export function normalizedToChatMessages(messages: NormalizedMessage[]): ChatMes
               timestamp: msg.timestamp,
               images,
               files,
+              // [local] Lets the bubble land the flight its send launched.
+              rowId: msg.id,
               ...sharedMetadata,
             });
           }

@@ -9,6 +9,8 @@ import PermissionContext from '@/modules/chat/context/PermissionContext';
 import { MarkdownWorkspaceContext } from '@/modules/chat/context/MarkdownWorkspaceContext';
 import { TranscriptSessionContext } from '@/modules/chat/context/TranscriptSessionContext';
 import { createTaskStopActions, ToolCardActionsContext } from '@/modules/chat/context/ToolCardActionsContext';
+import { SendFlightContext } from '@/modules/chat/context/SendFlightContext';
+import { SendFlights } from '@/modules/chat/utils/sendFlight';
 import { api } from '@/shared/api';
 import type {
   ChatMessage,
@@ -135,6 +137,7 @@ function ChatInterface({
     scrollContainerRef,
     scrollToBottom,
     scrollToBottomAndReset,
+    isPinnedToBottom,
     handleScroll,
     requestLatestMessages,
   } = useChatSessionState({
@@ -152,6 +155,15 @@ function ChatInterface({
     lastSeqRef,
     sessionStore,
   });
+
+  // [local] Messages sent from this view fly from the composer into the
+  // transcript. One set of flights for the view's lifetime: its launches are
+  // keyed by row ids, which no two sessions share.
+  const sendFlights = useMemo(() => new SendFlights({
+    pane: scrollContainerRef,
+    followsEnd: isPinnedToBottom,
+    scrollToEnd: scrollToBottom,
+  }), [isPinnedToBottom, scrollContainerRef, scrollToBottom]);
 
   const {
     provider,
@@ -344,6 +356,7 @@ function ChatInterface({
     setPendingPermissionRequests,
     resolvePermissionModeForProvider,
     supportsSideQuestions,
+    sendFlights,
   });
 
   // On WebSocket reconnect, request a bounded persisted-tail sync (deferred
@@ -551,6 +564,7 @@ function ChatInterface({
 
   return (
     <PermissionContext.Provider value={permissionContextValue}>
+      <SendFlightContext.Provider value={sendFlights}>
       <div className="flex h-full min-h-0 flex-col">
         {/* [local] Codex (app-server): the thread is open in the Codex app. */}
         <ThreadHeldElsewhereStatus
@@ -721,6 +735,7 @@ function ChatInterface({
         />
         </div>
       </div>
+      </SendFlightContext.Provider>
 
       <CommandResultModal
         payload={commandModalPayload}

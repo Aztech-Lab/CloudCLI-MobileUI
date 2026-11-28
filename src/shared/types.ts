@@ -389,10 +389,11 @@ export type ChatMessage = {
   replacesAnchorId?: string;
   /**
    * [local] The session-store id of the row behind a user message. The
-   * composer picks it for the optimistic echo of everything it sends, so it
-   * can address that row later, e.g. withdraw it (a send the server refuses
-   * before it becomes a turn); such an id starts with `local_`, like every
-   * optimistic row, so the history reconciliation still replaces it.
+   * composer picks it for the optimistic echo of what it sends, so it can
+   * withdraw that row (a send the server refuses before it becomes a turn)
+   * and fly it in from the composer (utils/sendFlight.ts); such an id starts
+   * with `local_`, like every optimistic row, so the history reconciliation
+   * still replaces it. Every user row read back from the store carries its id.
    */
   rowId?: string;
   /**

@@ -1172,6 +1172,7 @@ export function useChatSessionState({
     scrollContainerRef,
     scrollToBottom,
     scrollToBottomAndReset,
+    isPinnedToBottom,
     handleScroll,
     requestLatestMessages,
   };

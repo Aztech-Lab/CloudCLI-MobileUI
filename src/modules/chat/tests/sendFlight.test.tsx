@@ -1,0 +1,255 @@
+import React from 'react';
+import { render } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import '@/modules/i18n';
+import { normalizedToChatMessages } from '@/modules/chat/hooks/useChatMessages';
+import MessageComponent from '@/modules/chat/transcript/MessageComponent';
+import { SendFlightContext } from '@/modules/chat/context/SendFlightContext';
+import {
+  flightKeyframes,
+  flipFrom,
+  inflate,
+  intersect,
+  landsInView,
+  SendFlights,
+  springEasing,
+} from '@/modules/chat/utils/sendFlight';
+import { UiPreferencesProvider } from '@/shared/context/UiPreferencesContext';
+import type { ChatMessage } from '@/shared/types';
+
+const box = (left: number, top: number, width: number, height: number) => ({ left, top, width, height });
+
+describe('send flight geometry', () => {
+  it('maps the bubble onto the composer text about its bottom-right corner', () => {
+    // Composer text at the bottom left; the bubble rests higher up, on the right.
+    const origin = box(20, 600, 100, 30);
+    const final = box(300, 500, 125, 40);
+    expect(flipFrom(origin, final)).toEqual({ dx: 120 - 425, dy: 630 - 540, scale: 0.8 });
+  });
+
+  it('scales uniformly, never up, and not below half', () => {
+    // One wide composer line that wraps into a tall bubble: it leaves at its own size, undistorted.
+    expect(flipFrom(box(0, 0, 400, 38), box(0, 0, 290, 81)).scale).toBe(1);
+    expect(flipFrom(box(0, 0, 20, 38), box(0, 0, 100, 60)).scale).toBe(0.5);
+  });
+
+  it('starts a copy wider than its text where the text starts, not off the composer edge', () => {
+    // "ok" (24px at x=10) against a 128px bubble: half size is 64px, so its left edge is the text's.
+    expect(flipFrom(box(10, 560, 24, 30), box(310, 440, 128, 60))).toEqual({ dx: 10 + 64 - 438, dy: 590 - 500, scale: 0.5 });
+  });
+
+  it('grows and clips boxes', () => {
+    expect(inflate(box(10, 10, 20, 20), { top: 1, right: 2, bottom: 3, left: 4 })).toEqual(box(6, 9, 26, 24));
+    expect(intersect(box(0, 0, 100, 100), box(50, 80, 100, 100))).toEqual(box(50, 80, 50, 20));
+    expect(intersect(box(0, 0, 10, 10), box(20, 20, 5, 5))).toEqual(box(20, 20, 0, 0));
+  });
+
+  it('lands only where the bubble rests in view', () => {
+    const pane = box(0, 100, 400, 500);
+    expect(landsInView(box(0, 520, 200, 60), pane)).toBe(true);
+    // Taller than the pane, but hanging from a bottom edge in it.
+    expect(landsInView(box(0, -400, 200, 1000), pane)).toBe(true);
+    expect(landsInView(box(0, 620, 200, 60), pane)).toBe(false);
+    expect(landsInView(box(0, 0, 200, 60), pane)).toBe(false);
+    expect(landsInView(box(0, 0, 0, 0), box(0, 0, 0, 0))).toBe(false);
+  });
+
+  it('eases on a spring that overshoots slightly once and settles', () => {
+    const easing = springEasing({ dampingRatio: 0.68, angularFrequency: 18, durationMs: 420, samples: 32 });
+    const points = easing.slice('linear('.length, -1).split(', ').map(Number);
+    expect(points).toHaveLength(32);
+    expect(points[0]).toBe(0);
+    expect(points.at(-1)).toBe(1);
+    const peak = Math.max(...points);
+    expect(peak).toBeGreaterThan(1.03);
+    expect(peak).toBeLessThan(1.08);
+    expect(Math.abs(points.at(-2)! - 1)).toBeLessThan(0.01);
+  });
+
+  it('starts at the composer, slightly transparent, and ends at rest', () => {
+    expect(flightKeyframes({ dx: -300, dy: 90, scale: 0.8 })).toEqual([
+      { transform: 'translate(-300px, 90px) scale(0.8)', opacity: 0.6 },
+      { transform: 'translate(0px, 0px) scale(1)', opacity: 1 },
+    ]);
+  });
+});
+
+type FakeAnimation = { cancel: ReturnType<typeof vi.fn>; addEventListener: ReturnType<typeof vi.fn> };
+type AnimateCall = { element: Element; keyframes: Keyframe[]; options: KeyframeAnimationOptions; animation: FakeAnimation };
+
+let animateCalls: AnimateCall[];
+let reducedMotion: boolean;
+
+beforeEach(() => {
+  animateCalls = [];
+  reducedMotion = false;
+  // jsdom has no Web Animations; record what would have run.
+  Element.prototype.animate = vi.fn(function animate(this: Element, keyframes: Keyframe[], options: KeyframeAnimationOptions) {
+    const animation: FakeAnimation = { cancel: vi.fn(), addEventListener: vi.fn() };
+    animateCalls.push({ element: this, keyframes, options, animation });
+    return animation as unknown as Animation;
+  }) as unknown as Element['animate'];
+  vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
+    matches: query === '(prefers-reduced-motion: reduce)' && reducedMotion,
+    media: query,
+  }) as MediaQueryList);
+});
+
+afterEach(() => {
+  delete (Element.prototype as Partial<Element>).animate;
+  document.body.innerHTML = '';
+});
+
+const rectOf = (element: Element, rect: ReturnType<typeof box>) => {
+  vi.spyOn(element, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ x: rect.left, y: rect.top, width: rect.width, height: rect.height }));
+};
+
+/** A pane 466x500 at the top of the viewport, and the flights landing in it. */
+function setup({ followsEnd = true } = {}) {
+  const pane = document.createElement('div');
+  document.body.append(pane);
+  rectOf(pane, box(0, 0, 466, 500));
+  const scrollToEnd = vi.fn();
+  const flights = new SendFlights({ pane: { current: pane }, followsEnd: () => followsEnd, scrollToEnd });
+  return { pane, flights, scrollToEnd };
+}
+
+function bubbleIn(pane: HTMLElement) {
+  const bubble = pane.appendChild(document.createElement('div'));
+  bubble.style.padding = '9px 14px 7px';
+  rectOf(bubble, box(300, 420, 150, 60));
+  return bubble;
+}
+
+const flyingCopies = () => [...document.body.querySelectorAll(':scope > .chat-message.user[aria-hidden="true"]')];
+
+describe('SendFlights', () => {
+  it('flies a launched message once, from the composer text to its bubble', () => {
+    const { pane, flights, scrollToEnd } = setup();
+    flights.launch('local_send_1', box(20, 560, 80, 22), { toEnd: true });
+    const bubble = bubbleIn(pane);
+
+    const flight = flights.land('local_send_1', bubble);
+
+    expect(flight).not.toBeNull();
+    expect(scrollToEnd).toHaveBeenCalledTimes(1);
+    const [copy] = flyingCopies();
+    expect(copy?.getAttribute('style')).toContain('left: 300px; top: 420px; width: 150px; height: 60px');
+    // Origin grown by the bubble's padding: (6, 551, 108, 38); bubble (300, 420, 150, 60).
+    const [onCopy, onBubble] = animateCalls;
+    expect(onCopy?.element).toBe(copy);
+    expect(onCopy?.keyframes[0]).toEqual({ transform: `translate(${114 - 450}px, ${589 - 480}px) scale(0.72)`, opacity: 0.6 });
+    expect(onCopy?.options).toMatchObject({ duration: 420, fill: 'backwards' });
+    expect(String(onCopy?.options.easing)).toMatch(/^linear\(0, /);
+    expect(onBubble?.element).toBe(bubble);
+    expect(onBubble?.keyframes).toEqual([{ opacity: 0 }, { opacity: 0 }]);
+
+    // The same row mounting again (scrolled back into view) does not fly.
+    expect(flights.land('local_send_1', bubble)).toBeNull();
+    expect(animateCalls).toHaveLength(2);
+  });
+
+  it('does not fly a row nothing launched: history, another device, a reply', () => {
+    const { pane, flights, scrollToEnd } = setup();
+    flights.launch('local_send_1', box(20, 560, 80, 22), { toEnd: true });
+    expect(flights.land('row-from-history', bubbleIn(pane))).toBeNull();
+    expect(scrollToEnd).not.toHaveBeenCalled();
+    expect(animateCalls).toHaveLength(0);
+  });
+
+  it('launches nothing under reduced motion', () => {
+    reducedMotion = true;
+    const { pane, flights } = setup();
+    flights.launch('local_send_1', box(20, 560, 80, 22), { toEnd: true });
+    expect(flights.land('local_send_1', bubbleIn(pane))).toBeNull();
+    expect(animateCalls).toHaveLength(0);
+    expect(flyingCopies()).toHaveLength(0);
+  });
+
+  it('leaves the reader where they are when they do not follow the end, and skips a landing out of view', () => {
+    const { pane, flights, scrollToEnd } = setup({ followsEnd: false });
+    flights.launch('steer-1', box(20, 560, 80, 22), { toEnd: false });
+    const bubble = bubbleIn(pane);
+    rectOf(bubble, box(300, 900, 150, 60));
+    expect(flights.land('steer-1', bubble)).toBeNull();
+    expect(scrollToEnd).not.toHaveBeenCalled();
+    expect(animateCalls).toHaveLength(0);
+  });
+
+  it('drops a launch whose row never mounted in time', () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    const { pane, flights } = setup();
+    flights.launch('local_send_1', box(20, 560, 80, 22), { toEnd: true });
+    now.mockReturnValue(3500);
+    expect(flights.land('local_send_1', bubbleIn(pane))).toBeNull();
+  });
+
+  it('removes the copy and shows the bubble when the row unmounts mid-flight', () => {
+    const { pane, flights } = setup();
+    flights.launch('local_send_1', box(20, 560, 80, 22), { toEnd: true });
+    const flight = flights.land('local_send_1', bubbleIn(pane));
+    expect(flyingCopies()).toHaveLength(1);
+    flight?.cancel();
+    expect(flyingCopies()).toHaveLength(0);
+    animateCalls.forEach(({ animation }) => expect(animation.cancel).toHaveBeenCalled());
+  });
+
+  it('keeps the copy over its bubble when the transcript scrolls under it', () => {
+    const { pane, flights } = setup();
+    flights.launch('local_send_1', box(20, 560, 80, 22), { toEnd: true });
+    const bubble = bubbleIn(pane);
+    flights.land('local_send_1', bubble);
+    rectOf(bubble, box(300, 380, 150, 60));
+    pane.dispatchEvent(new Event('scroll'));
+    expect(flyingCopies()[0]?.getAttribute('style')).toContain('top: 380px');
+  });
+});
+
+describe('a user bubble in the transcript', () => {
+  const userRow = (rowId: string): ChatMessage => normalizedToChatMessages([{
+    id: rowId,
+    sessionId: 'session-1',
+    timestamp: '2026-11-28T12:00:00.000Z',
+    provider: 'claude',
+    kind: 'text',
+    role: 'user',
+    content: 'Ship it',
+  }])[0]!;
+
+  const renderRow = (flights: SendFlights | null, message: ChatMessage) => render(
+    <UiPreferencesProvider>
+      <SendFlightContext.Provider value={flights}>
+        <MessageComponent message={message} prevMessage={null} createDiff={() => []} provider="claude" />
+      </SendFlightContext.Provider>
+    </UiPreferencesProvider>,
+  );
+
+  it('lands the flight of the send that launched it, once', () => {
+    const { flights } = setup();
+    const message = userRow('local_send_1');
+    expect(message.rowId).toBe('local_send_1');
+    flights.launch('local_send_1', box(20, 560, 80, 22), { toEnd: true });
+    // jsdom lays nothing out; give every element the bubble's rect.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ x: 300, y: 420, width: 150, height: 60 }));
+
+    const first = renderRow(flights, message);
+    expect(animateCalls.map(({ keyframes }) => keyframes[0])).toEqual([
+      expect.objectContaining({ opacity: 0.6 }),
+      { opacity: 0 },
+    ]);
+    expect(animateCalls[1]?.element.classList.contains('rounded-2xl')).toBe(true);
+
+    // LazyMessageRow swapping it out and back in.
+    first.unmount();
+    renderRow(flights, message);
+    expect(animateCalls).toHaveLength(2);
+  });
+
+  it('stays still for a row loaded from history, and outside a live chat', () => {
+    const { flights } = setup();
+    renderRow(flights, userRow('5f0c-history'));
+    renderRow(null, userRow('local_send_2'));
+    expect(animateCalls).toHaveLength(0);
+  });
+});

@@ -33,6 +33,8 @@ import {
 } from '@/shared/chatDrafts';
 import { escapeRegExp } from '@/modules/chat/utils/chatFormatting';
 import { describeBackgroundTask, ownBackgroundTasks } from '@/modules/chat/utils/backgroundTasks';
+import { textareaTextBox } from '@/modules/chat/utils/sendFlight';
+import type { SendFlights } from '@/modules/chat/utils/sendFlight';
 import { useFileMentions } from '@/modules/chat/hooks/useFileMentions';
 import { useInputHistory } from '@/modules/chat/hooks/useInputHistory';
 import { useSlashCommands } from '@/modules/chat/hooks/useSlashCommands';
@@ -94,6 +96,8 @@ type UseChatComposerStateArgs = {
   setPendingPermissionRequests: Dispatch<SetStateAction<PendingPermissionRequest[]>>;
   /** From the capability matrix, exactly like `supportsSessionForking`; false until it has loaded. Gates the `/btw` branch. */
   supportsSideQuestions?: boolean;
+  /** [local] Where a sent message flies from: the composer's text, or the card of a steered message the agent just read. */
+  sendFlights?: SendFlights;
 };
 
 type MentionableFile = {
@@ -310,6 +314,7 @@ export function useChatComposerState({
   addMessage,
   setIsUserScrolledUp,
   setPendingPermissionRequests,
+  sendFlights,
 }: UseChatComposerStateArgs) {
   const { t } = useTranslation('chat');
   // The composer text together with the chat scope it belongs to. They are one
@@ -1175,7 +1180,10 @@ export function useChatComposerState({
         return;
       }
       if (outcome === 'delivered') {
-        if (pendingSteersRef.current.some((steer) => isEchoOfSteer(messageId, steer.messageId))) {
+        const delivered = pendingSteersRef.current.find((steer) => isEchoOfSteer(messageId, steer.messageId));
+        if (delivered) {
+          // [local] Its echo, stored under `messageId`, flies in from the card.
+          sendFlights?.launchFromPad(delivered.messageId, messageId);
           updatePendingSteers((current) => current.filter((steer) => !isEchoOfSteer(messageId, steer.messageId)));
         }
         return;
@@ -1204,7 +1212,7 @@ export function useChatComposerState({
         options: withAdoptionWhenQueued(buildSendOptions(steer.content), steer.content, false),
       }, steer.sessionKey, { fromComposer: false });
     },
-    [buildSendOptions, queueMessage, setInput, updatePendingSteers, withAdoptionWhenQueued],
+    [buildSendOptions, queueMessage, sendFlights, setInput, updatePendingSteers, withAdoptionWhenQueued],
   );
 
   /**
@@ -1552,7 +1560,7 @@ export function useChatComposerState({
       // [local] A send that asks to join the running process carries its own
       // id, which a refusal names; its echo is stored under an id derived
       // from it, so the refusal can take the row back. Any other echo gets a
-      // fresh local id.
+      // fresh local id, which keys its send flight.
       const adoptMessageId = adoptHeld ? createSteerMessageId() : null;
       const rowId = adoptMessageId ? `local_adopt_${adoptMessageId}` : `local_send_${createSteerMessageId()}`;
 
@@ -1588,6 +1596,13 @@ export function useChatComposerState({
         });
       }
 
+      // [local] It flies in from where it was typed: still in the textarea
+      // (the composer clears below), unless a queued message or a retry from
+      // the background-work dialog is going out instead.
+      const textarea = textareaRef.current;
+      if (sendFlights && textarea && !queuedSubmission && !adoptRetry) {
+        sendFlights.launch(rowId, textareaTextBox(textarea), { toEnd: true });
+      }
       addMessage(userMessage);
       // Mark this request as processing in the per-session activity map (the
       // single source of truth the indicator derives from). The id is always
@@ -1673,6 +1688,7 @@ export function useChatComposerState({
       scrollToBottom,
       selectedProject,
       sendMessage,
+      sendFlights,
       sessionKey,
       addMessage,
       setIsUserScrolledUp,
