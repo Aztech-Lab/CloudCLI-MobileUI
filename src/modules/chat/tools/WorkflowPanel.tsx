@@ -21,6 +21,7 @@ import { ToolErrorDisplay } from '@/modules/chat/tools/ToolErrorDisplay';
 import { useIsExportingTranscript } from '@/modules/chat/context/TranscriptRenderContext';
 import { useDisclosure, useTranscriptSessionId } from '@/modules/chat/context/TranscriptSessionContext';
 import { StopTaskButton } from '@/modules/chat/tools/StopTaskButton';
+import { TranscriptCard, TranscriptCardBody, TranscriptCardHeader, TranscriptCardInset } from '@/modules/chat/tools/TranscriptCard';
 import {
   describeWorkflowAgent,
   findCurrentWorkflowAgent,
@@ -442,61 +443,51 @@ export const WorkflowPanel = memo(({ toolInput, toolResult, workflow, taskStatus
     [content, status],
   );
 
+  const statusNode = status === 'running' ? (
+    <>
+      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-purple-500 dark:bg-purple-400" />
+      {liveSummary || t('workflow.status.running', 'running')}
+    </>
+  ) : status === 'failed' ? (
+    <>
+      <CircleAlert className="h-3 w-3" />
+      {t('workflow.status.failed', 'failed')}
+    </>
+  ) : status === 'stopped' ? (
+    // Neither a spinner nor a check mark: the run never reported and
+    // the process it ran in is gone, so there is no outcome to draw.
+    <span title={t('workflow.stoppedHint', 'The run ended before this workflow reported back')} className="flex items-center gap-1">
+      <CircleDashed className="h-3 w-3" />
+      {t('workflow.status.stopped', 'no result')}
+    </span>
+  ) : (
+    <>
+      <CircleCheck className="h-3 w-3" />
+      {t('workflow.status.completed', 'done')}
+    </>
+  );
+
   return (
-    <div className="my-1 border-l-2 border-l-purple-500 py-0.5 pl-3 dark:border-l-purple-400">
-      <div className="flex items-center gap-1">
-        <button
-          type="button"
-          aria-expanded={isOpen}
-          onClick={() => setIsOpen((previous) => !previous)}
-          className="flex min-w-0 flex-1 select-none items-center gap-1.5 py-0.5 text-left text-xs text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <ChevronRight className={cn('h-3 w-3 flex-shrink-0 transition-transform duration-150', isOpen && 'rotate-90')} />
-          <Workflow className="h-3.5 w-3.5 flex-shrink-0 text-purple-500 dark:text-purple-400" />
-          <span className="flex-shrink-0 font-medium text-foreground">{t('workflow.title', 'Workflow')}</span>
-          {name && (
-            <>
-              <span className="flex-shrink-0 text-[10px] text-muted-foreground/40">/</span>
-              <span className="flex-shrink-0 font-medium">{name}</span>
-            </>
-          )}
-          {description && <span className="min-w-0 flex-1 truncate">{description}</span>}
-          <span className={cn('ml-auto flex flex-shrink-0 items-center gap-1 text-[11px]', STATUS_STYLES[status])}>
-            {status === 'running' ? (
-              <>
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-purple-500 dark:bg-purple-400" />
-                {liveSummary || t('workflow.status.running', 'running')}
-              </>
-            ) : status === 'failed' ? (
-              <>
-                <CircleAlert className="h-3 w-3" />
-                {t('workflow.status.failed', 'failed')}
-              </>
-            ) : status === 'stopped' ? (
-              // Neither a spinner nor a check mark: the run never reported and
-              // the process it ran in is gone, so there is no outcome to draw.
-              <span title={t('workflow.stoppedHint', 'The run ended before this workflow reported back')} className="flex items-center gap-1">
-                <CircleDashed className="h-3 w-3" />
-                {t('workflow.status.stopped', 'no result')}
-              </span>
-            ) : (
-              <>
-                <CircleCheck className="h-3 w-3" />
-                {t('workflow.status.completed', 'done')}
-              </>
-            )}
-          </span>
-        </button>
-        {status === 'running' && taskId && !isExporting && (
-          <StopTaskButton taskId={taskId} kind="workflow" />
+    <TranscriptCard className="my-1">
+      <TranscriptCardHeader
+        open={isOpen}
+        onToggle={() => setIsOpen((previous) => !previous)}
+        icon={<Workflow className="h-3.5 w-3.5 text-purple-500 dark:text-purple-400" />}
+        label={(
+          <>
+            {t('workflow.title', 'Workflow')}
+            {name && <span className="ml-1.5">{name}</span>}
+          </>
         )}
-      </div>
+        description={description}
+        status={<span className={cn('flex items-center gap-1', STATUS_STYLES[status])}>{statusNode}</span>}
+        actions={status === 'running' && taskId && !isExporting ? <StopTaskButton taskId={taskId} kind="workflow" /> : undefined}
+      />
 
       {showBody && (
-        <div className="settings-content-enter mt-1.5 space-y-2 pl-[18px] text-xs">
+        <TranscriptCardBody className="space-y-2 px-2.5 py-2 text-xs">
           {meta.phases.length > 0 && (
-            <div className="rounded border border-border/40 bg-muted/40 p-2 text-muted-foreground">
-              <div className="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground/60">{t('workflow.phases', 'Phases')}</div>
+            <TranscriptCardInset label={t('workflow.phases', 'Phases')} className="text-muted-foreground">
               <ol className="list-decimal space-y-0.5 pl-4">
                 {meta.phases.map((phase) => (
                   <li key={phase.title}>
@@ -505,18 +496,22 @@ export const WorkflowPanel = memo(({ toolInput, toolResult, workflow, taskStatus
                   </li>
                 ))}
               </ol>
-            </div>
+            </TranscriptCardInset>
           )}
 
           {agents.length > 0 && (
-            <div className="rounded border border-border/40 bg-muted/40 p-2 text-muted-foreground">
-              <div className="mb-1 flex items-baseline justify-between gap-2 text-[10px] uppercase tracking-wide text-muted-foreground/60">
-                <span>{t('workflow.agents', 'Agents')}</span>
-                <span className="normal-case tracking-normal">
-                  {t('workflow.agentsFinished', { finished: finishedCount, count: agents.length, defaultValue_one: '{{finished}} of {{count}} agent finished', defaultValue_other: '{{finished}} of {{count}} agents finished' })}
-                  {failedCount > 0 && ` · ${t('workflow.agentsFailed', '{{count}} failed', { count: failedCount })}`}
+            <TranscriptCardInset
+              className="text-muted-foreground"
+              label={(
+                <span className="flex items-baseline justify-between gap-2">
+                  <span>{t('workflow.agents', 'Agents')}</span>
+                  <span className="normal-case tracking-normal">
+                    {t('workflow.agentsFinished', { finished: finishedCount, count: agents.length, defaultValue_one: '{{finished}} of {{count}} agent finished', defaultValue_other: '{{finished}} of {{count}} agents finished' })}
+                    {failedCount > 0 && ` · ${t('workflow.agentsFailed', '{{count}} failed', { count: failedCount })}`}
+                  </span>
                 </span>
-              </div>
+              )}
+            >
               <ul className="space-y-0.5">
                 {agents.map((agent) => (
                   <WorkflowAgentRowView
@@ -529,7 +524,7 @@ export const WorkflowPanel = memo(({ toolInput, toolResult, workflow, taskStatus
                   />
                 ))}
               </ul>
-            </div>
+            </TranscriptCardInset>
           )}
 
           {taskStatus?.usage && (
@@ -546,28 +541,30 @@ export const WorkflowPanel = memo(({ toolInput, toolResult, workflow, taskStatus
             // The tool's refusal is the whole story of this call.
             <ToolErrorDisplay label={t('chat:messageTypes.error', 'Error')} content={content} />
           ) : resultText && (
-            <details open className="rounded border border-border/40 bg-muted/30 p-2">
-              <summary className="cursor-pointer text-[10px] uppercase tracking-wide text-muted-foreground/60">
-                {t('workflow.result', 'Result')}
-              </summary>
+            <TranscriptCardInset as="details" open label={t('workflow.result', 'Result')} className="bg-muted/30">
               <MarkdownContent content={resultText} className="prose prose-sm max-w-none dark:prose-invert" />
-            </details>
+            </TranscriptCardInset>
           )}
 
           {(script || scriptPath) && (
-            <details className="rounded border border-border/40 bg-muted/30 p-2">
-              <summary className="cursor-pointer text-[10px] uppercase tracking-wide text-muted-foreground/60">
-                {t('workflow.script', 'Script')}
-                {scriptPath && <span className="ml-2 normal-case tracking-normal text-muted-foreground/50">{scriptPath}</span>}
-              </summary>
+            <TranscriptCardInset
+              as="details"
+              className="bg-muted/30"
+              label={(
+                <>
+                  {t('workflow.script', 'Script')}
+                  {scriptPath && <span className="ml-2 normal-case tracking-normal text-muted-foreground/50">{scriptPath}</span>}
+                </>
+              )}
+            >
               {script && (
                 <pre className="mt-1 max-h-96 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] text-muted-foreground">{script}</pre>
               )}
-            </details>
+            </TranscriptCardInset>
           )}
-        </div>
+        </TranscriptCardBody>
       )}
-    </div>
+    </TranscriptCard>
   );
 });
 WorkflowPanel.displayName = 'WorkflowPanel';

@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react';
 
 import { cn } from '@/shared/utils';
 import { Markdown } from '@/modules/chat/transcript/Markdown';
+import { TranscriptCard, TranscriptCardBody, useCardPaddingX } from '@/modules/chat/tools/TranscriptCard';
 
 type ToolErrorDisplayProps = {
   /** Full error text; rendered as markdown when expanded. */
@@ -23,6 +24,7 @@ export const ToolErrorDisplay: React.FC<ToolErrorDisplayProps> = ({ content, lab
   const trimmedContent = content.trim();
   const hasContent = trimmedContent.length > 0;
   const [open, setOpen] = useState(false);
+  const padX = useCardPaddingX();
 
   const toggle = () => {
     if (hasContent) {
@@ -31,9 +33,9 @@ export const ToolErrorDisplay: React.FC<ToolErrorDisplayProps> = ({ content, lab
   };
 
   return (
-    <div
+    <TranscriptCard
       className={cn(
-        'mt-2 overflow-hidden rounded-lg border border-red-500/30 bg-red-50/50 transition-all duration-200 dark:bg-red-950/10',
+        'mt-2 border-red-500/30 bg-red-50/50 transition-all duration-200 dark:bg-red-950/10',
         open && 'shadow-sm',
       )}
     >
@@ -49,7 +51,8 @@ export const ToolErrorDisplay: React.FC<ToolErrorDisplayProps> = ({ content, lab
           }
         }}
         className={cn(
-          'flex items-center gap-2 px-2.5 py-1.5 outline-none',
+          'flex items-center gap-2 py-1.5 outline-none',
+          padX,
           hasContent && 'cursor-pointer focus-visible:ring-1 focus-visible:ring-ring',
         )}
       >
@@ -79,12 +82,12 @@ export const ToolErrorDisplay: React.FC<ToolErrorDisplayProps> = ({ content, lab
       </div>
 
       {open && hasContent && (
-        <div className="settings-content-enter border-t border-red-500/20 px-3 py-2 text-sm text-red-900 dark:text-red-100">
+        <TranscriptCardBody className={cn('py-2 text-sm text-red-900 dark:text-red-100', padX)}>
           <Markdown className="prose prose-sm prose-red max-w-none font-serif dark:prose-invert">
             {trimmedContent}
           </Markdown>
-        </div>
+        </TranscriptCardBody>
       )}
-    </div>
+    </TranscriptCard>
   );
 };

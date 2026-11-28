@@ -4,6 +4,7 @@ import { ChevronRight, Copy, Check } from 'lucide-react';
 
 import { cn,copyTextToClipboard } from '@/shared/utils';
 import { ToolStatusBadge } from '@/modules/chat/tools/ToolStatusBadge';
+import { TranscriptCard, TranscriptCardBody, useCardPaddingX } from '@/modules/chat/tools/TranscriptCard';
 import { useIsExportingTranscript } from '@/modules/chat/context/TranscriptRenderContext';
 import { useDisclosure } from '@/modules/chat/context/TranscriptSessionContext';
 import type { ToolStatus } from '@/shared/types';
@@ -49,6 +50,7 @@ export const BashCommandDisplay: React.FC<BashCommandDisplayProps> = ({
   const [openState, setOpen] = useDisclosure(toolId ? `bash:${toolId}` : undefined);
   const open = openState || isExporting;
   const [copied, setCopied] = useState(false);
+  const padX = useCardPaddingX();
 
   // Output often arrives after this component first mounts, so apply the
   // auto-open intent once when there is finally something to show. After that
@@ -78,10 +80,10 @@ export const BashCommandDisplay: React.FC<BashCommandDisplayProps> = ({
   };
 
   return (
-    <div
+    <TranscriptCard
       className={cn(
-        'group/cmd overflow-hidden rounded-lg border bg-muted/40 backdrop-blur-sm transition-all duration-200',
-        isError ? 'border-red-500/30' : 'border-border/60',
+        'group/cmd backdrop-blur-sm transition-all duration-200',
+        isError && 'border-red-500/30',
         hasOutput && !open && 'hover:border-border hover:bg-muted/60',
         open && 'bg-muted/50 shadow-sm',
       )}
@@ -99,7 +101,8 @@ export const BashCommandDisplay: React.FC<BashCommandDisplayProps> = ({
           }
         }}
         className={cn(
-          'flex items-center gap-2 px-2.5 py-1.5 outline-none',
+          'flex items-center gap-2 py-1.5 outline-none',
+          padX,
           hasOutput && 'cursor-pointer focus-visible:ring-1 focus-visible:ring-ring',
         )}
       >
@@ -147,27 +150,28 @@ export const BashCommandDisplay: React.FC<BashCommandDisplayProps> = ({
       </div>
 
       {description && !open && (
-        <div className="truncate px-2.5 pb-1.5 pl-[2.4rem] text-[11px] italic text-muted-foreground/70">
-          {description}
+        <div className={cn('pb-1.5', padX)}>
+          <div className="truncate pl-7 text-[11px] italic text-muted-foreground/70">{description}</div>
         </div>
       )}
 
       {/* Expanded output */}
       {open && hasOutput && (
-        <div className="settings-content-enter border-t border-border/50 bg-background/50">
+        <TranscriptCardBody className="bg-background/50">
           {description && (
-            <div className="px-3 pt-2 text-[11px] italic text-muted-foreground/70">{description}</div>
+            <div className={cn('pt-2 text-[11px] italic text-muted-foreground/70', padX)}>{description}</div>
           )}
           <pre
             className={cn(
-              'max-h-80 overflow-auto whitespace-pre-wrap break-all px-3 py-2 font-mono text-xs leading-relaxed',
+              'max-h-80 overflow-auto whitespace-pre-wrap break-all py-2 font-mono text-xs leading-relaxed',
+              padX,
               isError ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground',
             )}
           >
             {trimmedOutput}
           </pre>
-        </div>
+        </TranscriptCardBody>
       )}
-    </div>
+    </TranscriptCard>
   );
 };
