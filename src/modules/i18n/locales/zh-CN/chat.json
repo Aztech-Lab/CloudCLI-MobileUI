@@ -2,7 +2,8 @@
   "codeBlock": {
     "copy": "复制",
     "copied": "已复制",
-    "copyCode": "复制代码"
+    "copyCode": "复制代码",
+    "expand": "展开"
   },
   "copyMessage": {
     "copy": "复制消息",

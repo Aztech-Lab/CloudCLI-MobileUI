@@ -7,10 +7,14 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import { oneDark, oneLight } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import { useTranslation } from 'react-i18next';
+import { ChevronDown } from 'lucide-react';
 
 import { MermaidDiagram } from '@/modules/code-editor';
 import { MarkdownImage } from '@/modules/chat/transcript/MarkdownImage';
+import { useIsExportingTranscript } from '@/modules/chat/context/TranscriptRenderContext';
+import { useDisclosure } from '@/modules/chat/context/TranscriptSessionContext';
 import { normalizeInlineCodeFences } from '@/modules/chat/utils/chatFormatting';
+import { codeDisclosureKey, collapsedPreview } from '@/modules/chat/utils/codeBlockCollapse';
 import { normalizeLatexDelimiters } from '@/modules/chat/utils/latexDelimiters';
 import { copyTextToClipboard } from '@/shared/utils';
 import { SyntaxHighlighter } from '@/shared/syntaxHighlighter';
@@ -128,6 +132,11 @@ const CodeBlock = ({ node: _node, className, children, forceBlock, ...props }: C
   // react-markdown v9+ dropped the `inline` prop: block code is whatever the
   // `pre` renderer hands us (forceBlock). Multiline is kept as a safety net.
   const shouldInline = !forceBlock && !/[\r\n]/.test(raw);
+  // A long block opens collapsed, except in an export, where nobody can expand it.
+  const isExporting = useIsExportingTranscript();
+  const preview = shouldInline || isExporting ? null : collapsedPreview(raw);
+  const [expanded, setExpanded] = useDisclosure(preview === null ? undefined : codeDisclosureKey(raw));
+  const collapsed = preview !== null && !expanded;
 
   if (shouldInline) {
     return (
@@ -197,30 +206,54 @@ const CodeBlock = ({ node: _node, className, children, forceBlock, ...props }: C
         </button>
       </div>
 
-      <SyntaxHighlighter
-        language={language}
-        style={syntaxTheme.style}
-        customStyle={{
-          margin: 0,
-          borderRadius: 0,
-          fontSize: '0.8125rem',
-          lineHeight: 1.6,
-          padding: '0.5rem 1rem 1rem',
-          // The container owns the background so the label row and code read as one panel.
-          background: 'transparent',
-        }}
-        codeTagProps={{
-          style: {
-            fontFamily:
-              'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
-            background: 'transparent',
-          },
-        }}
+      <div
+        data-slot="code-block-body"
+        data-state={collapsed ? 'collapsed' : undefined}
+        // The last lines of a collapsed block fade out, whatever the block's background.
+        style={collapsed ? COLLAPSED_FADE : undefined}
       >
-        {raw}
-      </SyntaxHighlighter>
+        <SyntaxHighlighter
+          language={language}
+          style={syntaxTheme.style}
+          customStyle={{
+            margin: 0,
+            borderRadius: 0,
+            fontSize: '0.8125rem',
+            lineHeight: 1.6,
+            padding: '0.5rem 1rem 1rem',
+            // The container owns the background so the label row and code read as one panel.
+            background: 'transparent',
+          }}
+          codeTagProps={{
+            style: {
+              fontFamily:
+                'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
+              background: 'transparent',
+            },
+          }}
+        >
+          {collapsed ? preview : raw}
+        </SyntaxHighlighter>
+      </div>
+      {collapsed && (
+        <button
+          type="button"
+          data-slot="code-block-expand"
+          aria-expanded={false}
+          onClick={() => setExpanded(true)}
+          className="flex w-full items-center justify-center gap-1 pb-2.5 pt-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+        >
+          <ChevronDown className="h-3.5 w-3.5" aria-hidden />
+          {t('codeBlock.expand')}
+        </button>
+      )}
     </div>
   );
+};
+
+const COLLAPSED_FADE: React.CSSProperties = {
+  maskImage: 'linear-gradient(to bottom, black calc(100% - 5rem), transparent)',
+  WebkitMaskImage: 'linear-gradient(to bottom, black calc(100% - 5rem), transparent)',
 };
 
 /**

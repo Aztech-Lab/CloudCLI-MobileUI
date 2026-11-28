@@ -44,6 +44,10 @@ Queued messages do not fly: the server's dispatcher sends them, and their row ar
 
 Without it, a card the reader opened came back closed after scrolling away, and its placeholder, still holding the open height, shrank under the reader.
 
+## Long code blocks
+
+A fenced block longer than 30 lines opens collapsed (`transcript/Markdown.tsx`, `utils/codeBlockCollapse.ts`): only its first 20 lines are highlighted and shown, the last of them fading out (a mask, so it works on any block background), with an Expand control below (`codeBlock.expand`). Expanding is one way; there is no collapse back, which would pull the rest of the transcript up under the reader. The state is a `useDisclosure` keyed by a hash of the block's text (`code:`), so an expanded block stays expanded when its row remounts, and its placeholder keeps the right height. An export renders every block whole.
+
 ## Controls on a running agent card
 
 Two controls, two meanings, kept apart:
