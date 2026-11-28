@@ -210,8 +210,8 @@
     },
     "skin": {
       "label": "Skin",
-      "description": "The visual style of the interface. Night is dark only; the others have a light and a dark look",
-      "night": "Night",
+      "description": "The visual style of the interface. BP Night is dark only; the others have a light and a dark look",
+      "bpNight": "BP Night",
       "default": "Original",
       "otsr": "OTSR",
       "aztecan": "Aztecan"

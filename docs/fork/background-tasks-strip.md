@@ -41,7 +41,7 @@ The stops go out through `stopTask` and `stopAllBackground` from `context/ToolCa
 
 ## Theme hooks
 
-The night theme styles these through stable selectors, not classes:
+The BP Night theme styles these through stable selectors, not classes:
 
 | Selector | Element |
 |---|---|

@@ -89,7 +89,7 @@ The model picker lists exactly the models your Claude Code account offers. Proje
 
 **Your own look**
 
-A skin setting changes how the whole interface looks. The default skin, Night, is true black with a rose accent and has no light look; "Original" is the stock CloudCLI look. OTSR takes its look from the [OTSR design](https://github.com/Aztech-Lab/OTSR): a quiet lab-white (or near-black) design with a copper accent and square edges, and you can tune its details, such as the dotted background, to taste. Aztecan takes its look from [aztecan.net](https://aztecan.net/): frosted glass over a starfield.
+A skin setting changes how the whole interface looks. The default skin, BP Night, is true black with a rose accent and is dark only; "Original" is the stock CloudCLI look. OTSR takes its look from the [OTSR design](https://github.com/Aztech-Lab/OTSR): a quiet lab-white (or near-black) design with a copper accent and square edges, and you can tune its details, such as the dotted background, to taste. Aztecan takes its look from [aztecan.net](https://aztecan.net/): frosted glass over a starfield.
 
 </td>
 <td width="50%" valign="top">

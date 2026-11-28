@@ -77,7 +77,7 @@ describe('index.html boot script', () => {
   it('gives a user with no stored preferences the default skin, as React does', () => {
     const { boot, react } = bothResolutions({});
     expect(boot).toEqual(react);
-    expect(boot).toEqual(['night', 'off', true]);
+    expect(boot).toEqual(['bp-night', 'off', true]);
   });
 
   it.each(THEMES.map((theme) => [theme.id]))('agrees with React on skin %s and its unset bubble style', (skin) => {
@@ -86,15 +86,15 @@ describe('index.html boot script', () => {
   });
 
   it.each([
-    [{ skin: 'night', assistantBubble: 'solid' }],
-    [{ skin: 'night', assistantBubble: 'translucent' }],
+    [{ skin: 'bp-night', assistantBubble: 'solid' }],
+    [{ skin: 'bp-night', assistantBubble: 'translucent' }],
     [{ skin: 'default', assistantBubble: 'off' }],
     [{ assistantBubble: 'from-a-newer-client' }],
     [{ skin: 'otsr', assistantBubble: 'from-a-newer-client' }],
     [{ skin: 'from-a-newer-client' }],
     [{ skin: 'from-a-newer-client', assistantBubble: 'translucent' }],
-    [{ skin: 'night', theme: 'light' }],
-    [{ skin: 'night', theme: 'system' }],
+    [{ skin: 'bp-night', theme: 'light' }],
+    [{ skin: 'bp-night', theme: 'system' }],
     [{ skin: 'otsr', theme: 'dark' }],
     [{ skin: 'otsr', theme: 'system' }],
     [{ skin: 'default' }],
@@ -105,13 +105,19 @@ describe('index.html boot script', () => {
 
   it('gives an unknown skin the default skin, as React does', () => {
     const { boot } = bothResolutions({ skin: 'from-a-newer-client' });
-    expect(boot).toEqual(['night', 'off', true]);
+    expect(boot).toEqual(['bp-night', 'off', true]);
+  });
+
+  it('gives a skin stored before the rename, "night", BP Night, as React does', () => {
+    const { boot, react } = bothResolutions({ skin: 'night' });
+    expect(boot).toEqual(react);
+    expect(boot).toEqual(['bp-night', 'off', true]);
   });
 
   it('applies the defaults when the mirror is unreadable', () => {
     localStorage.setItem('user-preferences', '{not json');
     clearAttributes();
     new Function(bootScript ?? '')();
-    expect(readAttributes()).toEqual(['night', 'off', true]);
+    expect(readAttributes()).toEqual(['bp-night', 'off', true]);
   });
 });

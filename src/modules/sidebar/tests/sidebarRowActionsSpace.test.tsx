@@ -20,7 +20,7 @@ vi.mock('@/modules/sidebar/SidebarProjectSessions', () => ({ default: () => null
 const { default: SidebarProjectItem } = await import('@/modules/sidebar/SidebarProjectItem');
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
-const nightCss = fs.readFileSync(path.join(REPO_ROOT, 'src', 'themes', 'night', 'night.css'), 'utf8');
+const nightCss = fs.readFileSync(path.join(REPO_ROOT, 'src', 'themes', 'bp-night', 'bp-night.css'), 'utf8');
 
 const noop = () => {};
 const CALLBACKS = [
@@ -50,7 +50,7 @@ test('the project path line truncates before the row actions', () => {
   assert.ok(pathLine?.classList.contains('truncate'), `path line classes: ${pathLine?.className}`);
 });
 
-test('the night skin leaves the desktop session row its reserved right padding', () => {
+test('BP Night leaves the desktop session row its reserved right padding', () => {
   // Rules that style the desktop session anchor (`a.rounded-md.border.p-2`, see SidebarSessionItem).
   // Its pin and options sit on top of it, in the right padding the component sets (pr-11 or
   // pr-[4.5rem]); a skin that overrides that padding puts them over the title and age.
@@ -61,7 +61,7 @@ test('the night skin leaves the desktop session row its reserved right padding',
     .filter((parts) => parts.length >= 2 && parts.at(-2)?.includes('a[class*="rounded-md border p-2"]'))
     .map((parts) => parts.at(-1) ?? '');
 
-  assert.ok(rules.length > 0, 'night.css no longer styles the desktop session row; update this test');
+  assert.ok(rules.length > 0, 'bp-night.css no longer styles the desktop session row; update this test');
   for (const declarations of rules) {
     assert.doesNotMatch(declarations, /(^|[;\s])padding(-right|-inline(-end)?)?\s*:/, declarations.trim());
   }

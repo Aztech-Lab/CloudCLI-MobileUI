@@ -52,8 +52,8 @@ describe('assistant bubble styles', () => {
     expect(readStoredAssistantBubble()).toBe('solid');
   });
 
-  it('falls back to the skin\'s style: none for night, which is the default skin', () => {
-    writeUserPreference('skin', 'night');
+  it('falls back to the theme\'s style: none for BP Night, which is the default theme', () => {
+    writeUserPreference('skin', 'bp-night');
     expect(readStoredAssistantBubble()).toBe('off');
     writeUserPreference('assistantBubble', 'from-a-newer-client');
     expect(readStoredAssistantBubble()).toBe('off');
@@ -94,7 +94,7 @@ describe('ThemeProvider', () => {
   it('follows a skin change while the user has not chosen a style', () => {
     const { result } = renderHook(() => useTheme(), { wrapper });
     expect(result.current.assistantBubble).toBe('solid');
-    act(() => writeUserPreference('skin', 'night'));
+    act(() => writeUserPreference('skin', 'bp-night'));
     expect(result.current.assistantBubble).toBe('off');
     expect(attribute()).toBe('off');
     expect(readUserPreference('assistantBubble', null)).toBeNull();

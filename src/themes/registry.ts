@@ -1,6 +1,6 @@
 import { aztecanTheme } from './aztecan';
+import { bpNightTheme } from './bp-night';
 import { defaultTheme } from './default';
-import { nightTheme } from './night';
 import { otsrTheme } from './otsr';
 import type { ThemeDefinition } from './types';
 
@@ -12,14 +12,14 @@ import type { ThemeDefinition } from './types';
  * Order is the picker order and the stylesheet order.
  */
 
-export const THEMES = [nightTheme, defaultTheme, otsrTheme, aztecanTheme] as const;
+export const THEMES = [bpNightTheme, defaultTheme, otsrTheme, aztecanTheme] as const;
 
 export type ThemeId = (typeof THEMES)[number]['id'];
 
 export type RegisteredTheme = ThemeDefinition<ThemeId>;
 
 /** What an unset or unknown `skin` preference resolves to. */
-export const DEFAULT_THEME_ID: ThemeId = nightTheme.id;
+export const DEFAULT_THEME_ID: ThemeId = bpNightTheme.id;
 
 /** The unthemed stylesheet: applied by removing the `data-skin` attribute. */
 export const STOCK_THEME_ID: ThemeId = defaultTheme.id;

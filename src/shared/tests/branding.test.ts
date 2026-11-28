@@ -42,7 +42,7 @@ describe('branding', () => {
     expect(manifest.short_name).toBe(APP_NAME);
   });
 
-  it('paints the browser chrome and the launch screen black, like the night canvas', () => {
+  it('paints the browser chrome and the launch screen black, like the BP Night canvas', () => {
     expect(metaContent('theme-color')).toBe('#000000');
     expect(manifest.theme_color).toBe('#000000');
     expect(manifest.background_color).toBe('#000000');
@@ -77,11 +77,11 @@ describe('branding', () => {
     expect(['466x678', '678x466', '626x890', '890x626'].filter((screen) => !covered.has(screen))).toEqual([]);
   });
 
-  it('paints the night canvas black from the first frame, before the app stylesheet', () => {
+  it('paints the BP Night canvas black from the first frame, before the app stylesheet', () => {
     const head = html.slice(0, html.indexOf('</head>'));
-    expect(head).toMatch(/html\.dark\[data-skin="night"\] \{ background: #000;/);
+    expect(head).toMatch(/html\.dark\[data-skin="bp-night"\] \{ background: #000;/);
     // The boot script that sets data-skin and .dark runs in the head, before anything paints.
-    expect(head).toContain('var BOOT = {"default":"night"');
+    expect(head).toContain('var BOOT = {"default":"bp-night"');
   });
 
   it('loads no web font from index.html: fonts follow the skin', () => {

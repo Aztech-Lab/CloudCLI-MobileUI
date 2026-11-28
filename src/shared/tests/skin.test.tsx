@@ -11,7 +11,7 @@ import { DEFAULT_THEME_ID, isThemeId, STOCK_THEME_ID, THEMES } from '@/themes/re
  * [local] Skins are stored as the `skin` user preference and applied as
  * `data-skin` on <html>. The stock skin must leave the document attribute-free,
  * so the unthemed stylesheet needs no selector. An unset or unknown value means
- * the default skin, night, which is a different skin from the stock one.
+ * the default theme, BP Night, which is a different theme from the stock one.
  */
 
 const wrapper = ({ children }: { children: React.ReactNode }) =>
@@ -33,9 +33,9 @@ afterEach(() => {
 const webFontsHref = () => document.getElementById(WEB_FONTS_LINK_ID)?.getAttribute('href') ?? null;
 
 describe('skin ids', () => {
-  it('knows the night, stock, OTSR and Aztecan themes, nothing else', () => {
-    expect(THEMES.map((theme) => theme.id)).toEqual(['night', 'default', 'otsr', 'aztecan']);
-    expect(isThemeId('night')).toBe(true);
+  it('knows the BP Night, stock, OTSR and Aztecan themes, nothing else', () => {
+    expect(THEMES.map((theme) => theme.id)).toEqual(['bp-night', 'default', 'otsr', 'aztecan']);
+    expect(isThemeId('bp-night')).toBe(true);
     expect(isThemeId('otsr')).toBe(true);
     expect(isThemeId('aztecan')).toBe(true);
     expect(isThemeId('neon')).toBe(false);
@@ -44,23 +44,29 @@ describe('skin ids', () => {
   });
 
   it('keeps the default theme and the stock theme apart', () => {
-    expect(DEFAULT_THEME_ID).toBe('night');
+    expect(DEFAULT_THEME_ID).toBe('bp-night');
     expect(STOCK_THEME_ID).toBe('default');
   });
 
   it('reads the stored skin and falls back to the default skin for anything unset or unknown', () => {
-    expect(readStoredSkin()).toBe('night');
+    expect(readStoredSkin()).toBe('bp-night');
     writeUserPreference('skin', 'otsr');
     expect(readStoredSkin()).toBe('otsr');
     writeUserPreference('skin', 'default');
     expect(readStoredSkin()).toBe('default');
     writeUserPreference('skin', 'from-a-newer-client');
-    expect(readStoredSkin()).toBe('night');
+    expect(readStoredSkin()).toBe('bp-night');
+  });
+
+  it('gives a preference stored before the rename, "night", BP Night: the unknown-id fallback covers it', () => {
+    writeUserPreference('skin', 'night');
+    expect(isThemeId('night')).toBe(false);
+    expect(readStoredSkin()).toBe('bp-night');
   });
 
   it('applies a skin as a document attribute and removes it for the stock skin', () => {
-    applySkin('night');
-    expect(skinAttribute()).toBe('night');
+    applySkin('bp-night');
+    expect(skinAttribute()).toBe('bp-night');
     applySkin('otsr');
     expect(skinAttribute()).toBe('otsr');
     applySkin('aztecan');
@@ -71,8 +77,8 @@ describe('skin ids', () => {
 });
 
 describe('skin web fonts', () => {
-  it('loads no font for night, which uses the system fonts', () => {
-    applySkinWebFonts('night');
+  it('loads no font for BP Night, which uses the system fonts', () => {
+    applySkinWebFonts('bp-night');
     expect(webFontsHref()).toBeNull();
   });
 
@@ -88,7 +94,7 @@ describe('skin web fonts', () => {
 
   it('drops the fonts again when switching to a skin that needs none', () => {
     applySkinWebFonts('default');
-    applySkinWebFonts('night');
+    applySkinWebFonts('bp-night');
     expect(document.getElementById(WEB_FONTS_LINK_ID)).toBeNull();
   });
 });
@@ -101,17 +107,17 @@ describe('SkinProvider', () => {
     expect(skinAttribute()).toBe('otsr');
   });
 
-  it('starts a user who never chose a skin on night, with no font request', () => {
+  it('starts a user who never chose a skin on BP Night, with no font request', () => {
     const { result } = renderHook(() => useSkin(), { wrapper });
-    expect(result.current.skin).toBe('night');
-    expect(skinAttribute()).toBe('night');
+    expect(result.current.skin).toBe('bp-night');
+    expect(skinAttribute()).toBe('bp-night');
     expect(webFontsHref()).toBeNull();
     expect(readUserPreference('skin', null), 'the default is not something to record').toBeNull();
   });
 
   it('stores an explicit choice and applies it', () => {
     const { result } = renderHook(() => useSkin(), { wrapper });
-    expect(skinAttribute()).toBe('night');
+    expect(skinAttribute()).toBe('bp-night');
 
     act(() => result.current.setSkin('otsr'));
     expect(result.current.skin).toBe('otsr');

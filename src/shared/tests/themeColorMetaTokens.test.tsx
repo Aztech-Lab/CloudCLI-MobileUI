@@ -79,13 +79,13 @@ describe('theme-color meta tokens', () => {
     expect(themeColor()).toBe('#ebebe8');
   });
 
-  // [local] The status bar sits over the night canvas; #141414 there left a grey band above the black page.
-  it('paints the browser chrome pure black under the night skin, and leaves other skins theirs', () => {
-    loadSkinStylesheet('night');
+  // [local] The status bar sits over the BP Night canvas; #141414 there left a grey band above the black page.
+  it('paints the browser chrome pure black under BP Night, and leaves other themes theirs', () => {
+    loadSkinStylesheet('bp-night');
     loadSkinStylesheet('otsr');
     writeUserPreference('theme', 'dark');
 
-    document.documentElement.setAttribute('data-skin', 'night');
+    document.documentElement.setAttribute('data-skin', 'bp-night');
     const { unmount } = renderHook(() => null, { wrapper });
     expect(themeColor()).toBe('#000000');
     unmount();

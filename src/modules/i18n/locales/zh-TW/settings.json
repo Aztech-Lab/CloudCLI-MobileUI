@@ -219,8 +219,8 @@
     },
     "skin": {
       "label": "外觀皮膚",
-      "description": "介面的視覺風格。Night 只有深色；其他皮膚有淺色與深色",
-      "night": "Night",
+      "description": "介面的視覺風格。BP Night 只有深色；其他皮膚有淺色與深色",
+      "bpNight": "BP Night",
       "default": "原版",
       "otsr": "OTSR",
       "aztecan": "Aztecan"

@@ -58,7 +58,7 @@ beforeEach(() => {
   // outlives localStorage.clear() and would leak one test's writes into the next.
   resetUserPreferences();
   // [local] These tests are about following the OS, which the stock skin does;
-  // the default skin (night) is dark only and has its own tests at the end.
+  // the default theme (BP Night) is dark only and has its own tests at the end.
   writeUserPreference('skin', 'default');
   document.documentElement.classList.remove('dark');
   emulateSystemDarkAppearance(false);
@@ -201,10 +201,10 @@ test('a stored value written by a newer client falls back to following the syste
   assert.equal(result.current.isDarkMode, true);
 });
 
-// [local] pin-dark.js became the night skin's `dark-only` trait (SKIN_APPEARANCE).
+// [local] pin-dark.js became BP Night's `appearance: 'dark-only'` (src/themes/bp-night).
 
 test('under a dark-only skin, "system" resolves to dark whatever the OS says', () => {
-  writeUserPreference('skin', 'night');
+  writeUserPreference('skin', 'bp-night');
 
   const { result } = renderHook(() => useTheme(), { wrapper });
 
@@ -219,7 +219,7 @@ test('under a dark-only skin, "system" resolves to dark whatever the OS says', (
 });
 
 test('under a dark-only skin, an explicit Light still wins', () => {
-  writeUserPreference('skin', 'night');
+  writeUserPreference('skin', 'bp-night');
   writeUserPreference('theme', 'light');
 
   const { result } = renderHook(() => useTheme(), { wrapper });
@@ -237,7 +237,7 @@ test('a user who never chose a skin gets the dark-only default', () => {
 });
 
 test('leaving the dark-only skin hands "system" back to the OS', () => {
-  writeUserPreference('skin', 'night');
+  writeUserPreference('skin', 'bp-night');
   const { result } = renderHook(() => useTheme(), { wrapper });
   assert.equal(result.current.isDarkMode, true);
 

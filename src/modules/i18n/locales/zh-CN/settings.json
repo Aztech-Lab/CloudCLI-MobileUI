@@ -245,8 +245,8 @@
     },
     "skin": {
       "label": "皮肤",
-      "description": "界面的视觉风格。Night 只有深色；其他皮肤有浅色和深色",
-      "night": "Night",
+      "description": "界面的视觉风格。BP Night 只有深色；其他皮肤有浅色和深色",
+      "bpNight": "BP Night",
       "default": "原版",
       "otsr": "OTSR",
       "aztecan": "Aztecan"
