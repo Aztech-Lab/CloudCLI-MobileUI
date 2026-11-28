@@ -1,5 +1,6 @@
-import { readStoredSkin, type SkinId } from '@/shared/skin';
+import { readStoredSkin } from '@/shared/skin';
 import { readUserPreference, writeUserPreference } from '@/shared/userSettings';
+import { themeById } from '@/themes/registry';
 
 /**
  * [local] How the agent's spoken replies are framed in the transcript: no bubble,
@@ -10,7 +11,8 @@ import { readUserPreference, writeUserPreference } from '@/shared/userSettings';
  * unthemed stylesheet needs no selector; index.html applies the mirrored value
  * before React mounts so a reload never flashes the other style.
  *
- * A user who never chose a style gets the active skin's (SKIN_ASSISTANT_BUBBLE).
+ * A user who never chose a style gets the active theme's (its definition's
+ * `assistantBubble`, src/themes).
  */
 
 export const ASSISTANT_BUBBLE_STYLES = ['off', 'translucent', 'solid'] as const;
@@ -20,17 +22,6 @@ export type AssistantBubbleStyle = (typeof ASSISTANT_BUBBLE_STYLES)[number];
 /** The style the bubble's own classes draw; applied by removing the attribute. */
 export const STOCK_ASSISTANT_BUBBLE: AssistantBubbleStyle = 'solid';
 
-/**
- * Each skin's style for a user who has not chosen one. Night is drawn without a
- * bubble: its replies sit on the black canvas. Mirrored in index.html's boot script.
- */
-export const SKIN_ASSISTANT_BUBBLE: Record<SkinId, AssistantBubbleStyle> = {
-  night: 'off',
-  default: 'solid',
-  otsr: 'solid',
-  aztecan: 'solid',
-};
-
 /** The `<html>` attribute the stylesheet keys on; also set by index.html. */
 export const ASSISTANT_BUBBLE_ATTRIBUTE = 'data-assistant-bubble';
 
@@ -38,11 +29,11 @@ export function isAssistantBubbleStyle(value: unknown): value is AssistantBubble
   return typeof value === 'string' && (ASSISTANT_BUBBLE_STYLES as readonly string[]).includes(value);
 }
 
-/** The stored style, or the active skin's for an absent or unknown value. */
+/** The stored style, or the active theme's for an absent or unknown value. */
 export function readStoredAssistantBubble(): AssistantBubbleStyle {
-  const skinStyle = SKIN_ASSISTANT_BUBBLE[readStoredSkin()];
-  const stored = readUserPreference<unknown>('assistantBubble', skinStyle);
-  return isAssistantBubbleStyle(stored) ? stored : skinStyle;
+  const themeStyle = themeById(readStoredSkin()).assistantBubble;
+  const stored = readUserPreference<unknown>('assistantBubble', themeStyle);
+  return isAssistantBubbleStyle(stored) ? stored : themeStyle;
 }
 
 /** Applies the style to the document; the stock style removes the attribute. */

@@ -1,7 +1,7 @@
 # Application record: Aztecan on CloudCLI-MobileUI
 
 The first application of the Aztecan package, as the `aztecan` skin of this repository. The
-output is `src/skins/aztecan.css`; the mechanism it plugs into is described in
+output is `src/themes/aztecan/aztecan.css`; the mechanism it plugs into is described in
 `docs/fork/THEMING.md`, and the OTSR record (`themes/otsr/examples/cloudcli.md`) explains how
 the app was made token-ready.
 
@@ -9,7 +9,7 @@ the app was made token-ready.
 
 Token override keyed on `html[data-skin="aztecan"]` with the app's `.dark` class, plus
 signature rules: the backdrop and starfield on `<body>`, glass on the large containers, and
-the options in `src/shared/skinOptions.ts` (stars, grid, halo, pill tabs). One addition outside the skin file: `Inter` is added
+the options in the theme's definition, `src/themes/aztecan/index.ts` (stars, grid, halo, pill tabs). One addition outside the skin file: `Inter` is added
 to the Google Fonts link in `index.html`, beside the app's own Encode Sans and Merriweather.
 A browser downloads a face only when a rule uses it, so the default and OTSR skins do not
 download Inter.
@@ -85,7 +85,7 @@ version rebuilds the scene behind the app and turns the large surfaces into glas
 | rule | hook | option |
 |---|---|---|
 | backdrop: the site's gradient, white halo (cyan in light), two faint console glows, the 80px grid with its top and bottom fade | `body` background | grid: off / faint / **normal**; halo |
-| starfield: a random sky on every load (`src/shared/aztecanStarfield.ts`): about one star per 3,400 px² (4,200 on phones), four tiers from dust to bright stars with a glow, drawn into SVG masks on one base layer and 3–6 twinkle groups with their own speed and phase, plus a rare shooting star; CSS animates `transform` and `opacity` only | `#aztecan-starfield` (fixed, `z-index: -1`), mounted by `SkinProvider` | stars: off / still / **animated** |
+| starfield: a random sky on every load (`src/themes/aztecan/starfield.ts`): about one star per 3,400 px² (4,200 on phones), four tiers from dust to bright stars with a glow, drawn into SVG masks on one base layer and 3–6 twinkle groups with their own speed and phase, plus a rare shooting star; CSS animates `transform` and `opacity` only | `#aztecan-starfield` (fixed, `z-index: -1`), mounted by the theme's effect, `src/themes/aztecan/StarfieldEffect.ts` | stars: off / still / **animated** |
 | app shell, mobile drawer and quick-settings body made transparent | `[data-surface="app-shell"]`, `"sidebar-drawer"`, `"quick-settings-body"` | always |
 | borderless frosted glass, modelled on the header's view switcher: a translucent neutral fill (dark #131316 at 50%, light #f6f6f9 at 60%) over `blur(32px) saturate(180%)` (dark: plus `brightness(.8)`), a soft drop shadow, no border, rim or inner highlight | `[data-surface="sidebar"]`, `.pwa-header-safe`, the composer form; stronger (40px, denser fill) on `[data-surface="quick-settings"]`, the settings dialog (`.modal-backdrop > [role="dialog"]`) and `.bg-popover` | always |
 | floating: lit top edge (`inset 0 1px 0`) and a soft two-step shadow | composer, quick settings, settings dialog, popovers | always |

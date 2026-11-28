@@ -1,6 +1,7 @@
-import { readStoredSkin, SKIN_APPEARANCE } from '@/shared/skin';
+import { readStoredSkin } from '@/shared/skin';
 import type { ThemeMode } from '@/shared/types';
 import { readUserPreference } from '@/shared/userSettings';
+import { themeById } from '@/themes/registry';
 
 /**
  * What the stored `theme` preference resolves to. ThemeProvider keeps the
@@ -25,8 +26,8 @@ export const readStoredThemeMode = (): ThemeMode => {
 const prefersDarkAppearance = (): boolean =>
   Boolean(window.matchMedia?.('(prefers-color-scheme: dark)').matches);
 
-/** [local] Whether the active skin has no light look, so "system" means dark. */
-export const skinIsDarkOnly = (): boolean => SKIN_APPEARANCE[readStoredSkin()] === 'dark-only';
+/** [local] Whether the active theme has no light look, so "system" means dark. */
+export const skinIsDarkOnly = (): boolean => themeById(readStoredSkin()).appearance === 'dark-only';
 
 /** The colour a mode resolves to right now. */
 export const resolveIsDarkMode = (mode: ThemeMode): boolean =>

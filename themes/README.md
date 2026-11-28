@@ -32,10 +32,10 @@ Packages:
 - [`otsr/`](otsr/README.md): lab white and near-black with a copper signal, square corners
   and a few chamfered edges, monospace micro-labels. From the
   [OTSR](https://github.com/Aztech-Lab/OTSR) application and its technical report.
-  Applied here as the `otsr` skin (`src/skins/otsr.css`; see
+  Applied here as the `otsr` skin (`src/themes/otsr/`; see
   [`otsr/examples/cloudcli.md`](otsr/examples/cloudcli.md)).
 - [`aztecan/`](aztecan/README.md): a starfield under a white halo, frosted glass panels
   floating over it, a cyan signal, Inter, pill controls and a fine fading grid. From the
   [Aztech Labs website](https://aztecan.net/) (dark only; the light mode is derived).
-  Applied here as the `aztecan` skin (`src/skins/aztecan.css`; see
+  Applied here as the `aztecan` skin (`src/themes/aztecan/`; see
   [`aztecan/examples/cloudcli.md`](aztecan/examples/cloudcli.md)).

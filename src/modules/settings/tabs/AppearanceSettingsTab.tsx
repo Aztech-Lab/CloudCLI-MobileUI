@@ -4,14 +4,13 @@ import { useUiPreferences, useSetUiPreference } from '@/shared/context/UiPrefere
 import { useSkin } from '@/shared/context/SkinContext';
 import { useTheme } from '@/shared/context/ThemeContext';
 import { ASSISTANT_BUBBLE_STYLES, type AssistantBubbleStyle } from '@/shared/assistantBubble';
-import { SKIN_IDS, type SkinId } from '@/shared/skin';
-import { SKIN_OPTIONS } from '@/shared/skinOptions';
 import type { CodeEditorSettingsState, ProjectSortOrder, ThemeMode } from '@/shared/types';
 import { LanguageSelector } from '@/modules/i18n';
 import SettingsCard from '@/modules/settings/SettingsCard';
 import SettingsRow from '@/modules/settings/SettingsRow';
 import SettingsSection from '@/modules/settings/SettingsSection';
 import SettingsToggle from '@/modules/settings/SettingsToggle';
+import { THEMES, themeById, type ThemeId } from '@/themes/registry';
 
 type AppearanceSettingsTabProps = {
   projectSortOrder: ProjectSortOrder;
@@ -36,8 +35,8 @@ export default function AppearanceSettingsTab({
   const { t } = useTranslation('settings');
   const { themeMode, setThemeMode, assistantBubble, setAssistantBubble } = useTheme();
   const { skin, setSkin, skinOptions, setSkinOption } = useSkin();
-  // [local] The active skin's own dials, rendered from its declaration (skinOptions.ts).
-  const skinOptionDefinitions = SKIN_OPTIONS[skin];
+  // [local] The active theme's own dials, rendered from its definition (src/themes).
+  const skinOptionDefinitions = themeById(skin).options;
   const preferences = useUiPreferences();
   const setPreference = useSetUiPreference();
 
@@ -79,7 +78,7 @@ export default function AppearanceSettingsTab({
         </SettingsCard>
       </SettingsSection>
 
-      {/* [local] Skins: token overrides layered on the light/dark mode (docs/fork/THEMING.md). */}
+      {/* [local] Themes: the registered theme modules (src/themes, docs/fork/THEMING.md). */}
       <SettingsSection title={t('appearanceSettings.skin.label', { defaultValue: 'Skin' })}>
         <SettingsCard>
           <SettingsRow
@@ -88,12 +87,12 @@ export default function AppearanceSettingsTab({
           >
             <select
               value={skin}
-              onChange={(event) => setSkin(event.target.value as SkinId)}
+              onChange={(event) => setSkin(event.target.value as ThemeId)}
               aria-label={t('appearanceSettings.skin.label', { defaultValue: 'Skin' })}
               className="w-full touch-manipulation rounded-lg border border-input bg-card p-2.5 text-sm text-foreground focus:border-primary focus:ring-1 focus:ring-primary sm:w-36"
             >
-              {SKIN_IDS.map((id) => (
-                <option key={id} value={id}>{t(`appearanceSettings.skin.${id}`, { defaultValue: id })}</option>
+              {THEMES.map((theme) => (
+                <option key={theme.id} value={theme.id}>{t(theme.labelKey, { defaultValue: theme.id })}</option>
               ))}
             </select>
           </SettingsRow>

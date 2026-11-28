@@ -5,13 +5,13 @@
  * restraint. Motion is limited to presses and the sidebar slide; nothing runs
  * continuously. Sized for iPhone Duo outer (single column) and unfolded (split).
  *
- * [local] The default skin (src/shared/skin.ts, docs/fork/THEMING.md). Dark only:
+ * [local] The default theme (src/themes/registry.ts, docs/fork/THEMING.md). Dark only:
  * every rule needs `data-skin="night"` and the `.dark` class on <html>, and the skin's
  * `dark-only` trait resolves the "system" theme to dark; an explicit Light shows the
  * stock light look. The scope is written as `html.dark:where([data-skin="night"])`:
  * :where() adds no specificity, so each rule weighs exactly what it did when this
- * file was injected after the bundle as plain `html.dark` rules. Imported last in
- * src/main.tsx for the same reason.
+ * file was injected after the bundle as plain `html.dark` rules. Bundled after the
+ * app's CSS and KaTeX (virtual:theme-stylesheets in src/main.tsx) for the same reason.
  *
  * Many selectors key on Tailwind classes and aria labels of the components; when a
  * component's markup changes, check the rules that name it here.

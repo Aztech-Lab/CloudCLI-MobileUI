@@ -20,7 +20,7 @@ vi.mock('@/modules/sidebar/SidebarProjectSessions', () => ({ default: () => null
 const { default: SidebarProjectItem } = await import('@/modules/sidebar/SidebarProjectItem');
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
-const nightCss = fs.readFileSync(path.join(REPO_ROOT, 'src', 'skins', 'night.css'), 'utf8');
+const nightCss = fs.readFileSync(path.join(REPO_ROOT, 'src', 'themes', 'night', 'night.css'), 'utf8');
 
 const noop = () => {};
 const CALLBACKS = [

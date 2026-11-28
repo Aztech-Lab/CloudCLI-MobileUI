@@ -11,14 +11,14 @@ import {
   starsToSvg,
   STARFIELD_ELEMENT_ID,
   unmountStarfield,
-} from '@/shared/aztecanStarfield';
+} from '@/themes/aztecan/starfield';
 import { SkinProvider, useSkin } from '@/shared/context/SkinContext';
 import { resetUserPreferences, writeUserPreference } from '@/shared/userSettings';
 
 /**
  * [local] The Aztecan starfield generator: seeded, so the same seed draws the same
  * sky and different seeds draw different ones; the counts, tiers and twinkle
- * timings stay inside the ranges the skin's contrast and motion budget assume.
+ * timings stay inside the ranges the theme's contrast and motion budget assume.
  */
 
 const desktop = starfieldOptionsForViewport(1440, 900);
@@ -138,11 +138,11 @@ describe('mounting', () => {
   });
 });
 
-describe('SkinProvider', () => {
+describe('the Aztecan starfield effect, through SkinProvider', () => {
   const wrapper = ({ children }: { children: React.ReactNode }) => React.createElement(SkinProvider, null, children);
   const sky = () => document.getElementById(STARFIELD_ELEMENT_ID);
 
-  it('draws a sky only for the Aztecan skin, a new one on each mount, and none when stars are off', () => {
+  it('draws a sky only for the Aztecan theme, a new one on each mount, and none when stars are off', () => {
     writeUserPreference('skin', 'aztecan');
     const first = renderHook(() => useSkin(), { wrapper });
     expect(sky()).not.toBeNull();

@@ -9,7 +9,7 @@
    site's silver (--accent #e8edf7) as the hover tint, and the cyan pulled down to tones
    that carry text at WCAG AA. See themes/aztecan/.
 
-   Applied by `data-skin="aztecan"` on <html> (src/shared/skin.ts); `.dark` is the app's
+   Applied by `data-skin="aztecan"` on <html> (src/themes, src/shared/skin.ts); `.dark` is the app's
    normal dark mode. Everything here is a token override (docs/fork/THEMING.md) plus
    signature rules on stable hooks (`data-surface` on the app shell, sidebar and quick
    settings; `.pwa-header-safe`, the composer form, the settings dialog). The default
@@ -267,7 +267,7 @@
 
 /* ---- signature rules -------------------------------------------------------------- */
 
-/* Each signature element below is a skin option (src/shared/skinOptions.ts), read from
+/* Each signature element below is a theme option (declared in index.ts beside this file), read from
    `data-skin-<option>` on <html>. A missing attribute means the option's default, so
    the selectors are written to match the default too. */
 
@@ -318,7 +318,7 @@
   background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, repeat, repeat, no-repeat;
 }
 
-/* 2. The starfield: the site's particle canvas, as a random sky. src/shared/aztecanStarfield.ts
+/* 2. The starfield: the site's particle canvas, as a random sky. starfield.ts beside this file
    draws a new one on every page load (and when the skin or the stars option changes):
    about one star per 3,400 px² on a desktop and 4,200 px² on a phone (2.5 to 3 times
    the first version), in four tiers from dust to a few bright stars with a soft glow,

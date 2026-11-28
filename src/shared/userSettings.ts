@@ -18,9 +18,9 @@ import { CODE_EDITOR_STORAGE_KEYS } from '@/shared/constants';
 /** Every setting the server stores for a user. */
 export type UserPreferences = {
   theme: 'light' | 'dark';
-  /** [local] The skin (visual theme) applied on top of light/dark; see src/shared/skin.ts. */
+  /** [local] The theme (src/themes) applied on top of light/dark; see src/shared/skin.ts. */
   skin: string;
-  /** [local] Per-skin option values, keyed by skin id; see src/shared/skinOptions.ts. */
+  /** [local] Per-theme option values, keyed by theme id; see src/shared/skinOptions.ts. */
   skinOptions: unknown;
   /** [local] How the agent's spoken replies are framed; see src/shared/assistantBubble.ts. */
   assistantBubble: string;

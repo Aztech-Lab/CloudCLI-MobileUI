@@ -51,7 +51,9 @@
       "src/shared/context/**/*.ts",
       "src/shared/context/**/*.tsx",
       "src/shared/ui/**/*.ts",
-      "src/shared/ui/**/*.tsx"
+      "src/shared/ui/**/*.tsx",
+      "src/themes/**/*.ts",
+      "src/themes/**/*.tsx"
     ],
     "boundaries/elements": [
       {
@@ -103,8 +105,7 @@
           "src/shared/assistantBubble.ts",
           "src/shared/skin.ts",
           "src/shared/skinOptions.ts",
-          "src/shared/themeMode.ts",
-          "src/shared/aztecanStarfield.ts"
+          "src/shared/themeMode.ts"
         ],
         "mode": "file"
       },
@@ -118,6 +119,11 @@
         "pattern": "src/modules/*",
         "mode": "folder",
         "capture": ["moduleName"]
+      },
+      {
+        "type": "frontend-themes",
+        "pattern": "src/themes",
+        "mode": "folder"
       }
     ]
   },
@@ -262,6 +268,37 @@
           }
         ],
         "boundaries/no-unknown": "error"
+      }
+    },
+    {
+      // [local] The theme modules (docs/fork/THEMING.md). The registry is also bundled into
+      // the Vite config, where the @/ alias does not resolve, so they import each other
+      // relatively and take only types from the app.
+      "files": ["src/themes/**/*.ts", "src/themes/**/*.tsx"],
+      "excludeFiles": ["src/themes/**/tests/**"],
+      "rules": {
+        "typescript/consistent-type-definitions": ["error", "type"],
+        "typescript/consistent-type-imports": [
+          "error",
+          { "prefer": "type-imports", "fixStyle": "separate-type-imports" }
+        ],
+        "importx/no-unresolved": "error",
+        "import/no-absolute-path": "error",
+        "boundaries/dependencies": [
+          "error",
+          {
+            "default": "allow",
+            "checkInternals": false,
+            "rules": [
+              {
+                "from": { "type": "frontend-themes" },
+                "to": { "type": ["frontend-shared-type-contract", "frontend-shared-file", "frontend-shared-folder", "frontend-module"] },
+                "disallow": { "dependency": { "kind": ["value", "typeof"] } },
+                "message": "Theme modules may only use `import type` from app code: the registry is bundled into the Vite config."
+              }
+            ]
+          }
+        ]
       }
     },
     {

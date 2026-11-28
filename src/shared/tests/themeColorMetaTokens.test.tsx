@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ThemeProvider } from '@/shared/context/ThemeContext';
 import { resetUserPreferences, writeUserPreference } from '@/shared/userSettings';
+import { themeById, type ThemeId } from '@/themes/registry';
 
 /**
  * [local] The browser's theme-color follows the app theme. Its colours are
@@ -18,13 +19,13 @@ import { resetUserPreferences, writeUserPreference } from '@/shared/userSettings
 const wrapper = ({ children }: { children: React.ReactNode }) =>
   React.createElement(ThemeProvider, null, children);
 
-const SKINS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'skins');
+const THEMES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'themes');
 
-/** Loads a skin's real stylesheet into the document, as src/main.tsx imports it. */
-function loadSkinStylesheet(skin: string) {
+/** Loads a theme's real stylesheet into the document, as the app bundles it. */
+function loadSkinStylesheet(skin: ThemeId) {
   const style = document.createElement('style');
   style.dataset.testSkin = skin;
-  style.textContent = fs.readFileSync(path.join(SKINS_DIR, `${skin}.css`), 'utf8');
+  style.textContent = fs.readFileSync(path.join(THEMES_DIR, skin, themeById(skin).stylesheet as string), 'utf8');
   document.head.appendChild(style);
 }
 

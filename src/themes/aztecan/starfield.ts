@@ -1,8 +1,8 @@
 /**
- * [local] The Aztecan skin's starfield (src/skins/aztecan.css, themes/aztecan).
+ * [local] The Aztecan theme's starfield (aztecan.css beside it, themes/aztecan).
  *
  * aztecan.net draws its stars on a <canvas> every frame. Here they are generated
- * once per page load (and again when the skin or its options change) into a few
+ * once per page load (and again when the stars option changes) into a few
  * SVG masks, and only CSS moves them: the drift is a `transform` on one wrapper
  * and each twinkle group is an `opacity` animation, so after this runs there is
  * no script work per frame and no canvas loop. A fresh random seed on every load

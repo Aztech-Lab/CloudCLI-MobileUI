@@ -3,18 +3,9 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { SkinProvider, useSkin } from '@/shared/context/SkinContext';
-import {
-  applySkin,
-  applySkinWebFonts,
-  DEFAULT_SKIN,
-  isSkinId,
-  readStoredSkin,
-  SKIN_ATTRIBUTE,
-  SKIN_IDS,
-  STOCK_SKIN,
-  WEB_FONTS_LINK_ID,
-} from '@/shared/skin';
+import { applySkin, applySkinWebFonts, readStoredSkin, SKIN_ATTRIBUTE, WEB_FONTS_LINK_ID } from '@/shared/skin';
 import { readUserPreference, resetUserPreferences, writeUserPreference } from '@/shared/userSettings';
+import { DEFAULT_THEME_ID, isThemeId, STOCK_THEME_ID, THEMES } from '@/themes/registry';
 
 /**
  * [local] Skins are stored as the `skin` user preference and applied as
@@ -42,18 +33,19 @@ afterEach(() => {
 const webFontsHref = () => document.getElementById(WEB_FONTS_LINK_ID)?.getAttribute('href') ?? null;
 
 describe('skin ids', () => {
-  it('knows the night, stock, OTSR and Aztecan skins, nothing else', () => {
-    expect(SKIN_IDS).toEqual(['night', 'default', 'otsr', 'aztecan']);
-    expect(isSkinId('night')).toBe(true);
-    expect(isSkinId('otsr')).toBe(true);
-    expect(isSkinId('aztecan')).toBe(true);
-    expect(isSkinId('neon')).toBe(false);
-    expect(isSkinId(null)).toBe(false);
+  it('knows the night, stock, OTSR and Aztecan themes, nothing else', () => {
+    expect(THEMES.map((theme) => theme.id)).toEqual(['night', 'default', 'otsr', 'aztecan']);
+    expect(isThemeId('night')).toBe(true);
+    expect(isThemeId('otsr')).toBe(true);
+    expect(isThemeId('aztecan')).toBe(true);
+    expect(isThemeId('neon')).toBe(false);
+    expect(isThemeId('toString')).toBe(false);
+    expect(isThemeId(null)).toBe(false);
   });
 
-  it('keeps the default skin and the stock skin apart', () => {
-    expect(DEFAULT_SKIN).toBe('night');
-    expect(STOCK_SKIN).toBe('default');
+  it('keeps the default theme and the stock theme apart', () => {
+    expect(DEFAULT_THEME_ID).toBe('night');
+    expect(STOCK_THEME_ID).toBe('default');
   });
 
   it('reads the stored skin and falls back to the default skin for anything unset or unknown', () => {

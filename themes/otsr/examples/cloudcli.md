@@ -1,7 +1,7 @@
 # Application record: OTSR on CloudCLI-MobileUI
 
 The first application of the OTSR package, as the `otsr` skin of this repository. The
-output is `src/skins/otsr.css` (about 200 lines); the mechanism it plugs into is described
+output is `src/themes/otsr/otsr.css` (about 200 lines); the mechanism it plugs into is described
 in `docs/fork/THEMING.md`. This file records the decisions so the next target can copy
 the reasoning, not just the CSS.
 

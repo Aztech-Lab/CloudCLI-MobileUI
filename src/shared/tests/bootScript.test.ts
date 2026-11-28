@@ -9,9 +9,10 @@ import {
   ASSISTANT_BUBBLE_ATTRIBUTE,
   readStoredAssistantBubble,
 } from '@/shared/assistantBubble';
-import { applySkin, readStoredSkin, SKIN_ATTRIBUTE, SKIN_IDS } from '@/shared/skin';
+import { applySkin, readStoredSkin, SKIN_ATTRIBUTE } from '@/shared/skin';
 import { readStoredThemeMode, resolveIsDarkMode } from '@/shared/themeMode';
 import { resetUserPreferences, writeUserPreferences } from '@/shared/userSettings';
+import { THEMES } from '@/themes/registry';
 
 /**
  * [local] index.html applies the skin, the light/dark mode and the agent-bubble
@@ -77,7 +78,7 @@ describe('index.html boot script', () => {
     expect(boot).toEqual(['night', 'off', true]);
   });
 
-  it.each(SKIN_IDS.map((skin) => [skin]))('agrees with React on skin %s and its unset bubble style', (skin) => {
+  it.each(THEMES.map((theme) => [theme.id]))('agrees with React on skin %s and its unset bubble style', (skin) => {
     const { boot, react } = bothResolutions({ skin });
     expect(boot).toEqual(react);
   });

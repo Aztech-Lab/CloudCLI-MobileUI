@@ -1,74 +1,37 @@
-import type { SkinId } from '@/shared/skin';
 import { readUserPreference, writeUserPreference } from '@/shared/userSettings';
+import { THEMES, themeById, type ThemeId } from '@/themes/registry';
+import type { ThemeOption, ThemeOptionValue, ThemeOptionValues } from '@/themes/types';
 
 /**
- * [local] Per-skin options: the dials a skin exposes for its own signature elements
- * (how strong the OTSR dot field is, whether edges are chamfered, …).
+ * [local] The active theme's option values, as stored and rendered state.
  *
- * A skin declares its options here, as data; the Settings tab renders them from the
- * declaration, so a new skin or option needs no UI code. Each option is applied as a
- * `data-skin-<id>="<value>"` attribute on <html>, which the skin's stylesheet reads —
- * the same pattern as `data-skin` itself. Values are stored per skin under the
- * `skinOptions` user preference (`{ otsr: { dotField: 'faint' } }`), so switching
- * skins keeps each one's settings, and index.html applies the mirrored values
- * before React mounts, so there is no flash.
+ * A theme declares its options in its definition (src/themes/<id>/index.ts); the
+ * Settings tab renders them from the declaration, so a new theme or option needs no
+ * UI code. Each option is applied as a `data-skin-<id>="<value>"` attribute on
+ * <html>, which the theme's stylesheet reads — the same pattern as `data-skin`
+ * itself. Values are stored per theme under the `skinOptions` user preference
+ * (`{ otsr: { dotField: 'faint' } }`), so switching themes keeps each one's
+ * settings, and index.html applies the mirrored values before React mounts, so
+ * there is no flash.
  *
  * Only declared options with a declared value are ever applied or written.
  */
-
-export type SkinOptionChoice = { value: string };
-
-export type SkinOptionDefinition =
-  | { id: string; kind: 'toggle'; default: boolean }
-  | { id: string; kind: 'select'; default: string; choices: readonly SkinOptionChoice[] };
-
-export type SkinOptionValue = string | boolean;
-
-export type SkinOptionValues = Record<string, SkinOptionValue>;
 
 /** `dotField` -> `data-skin-dot-field`; also hard-coded in index.html's boot script. */
 export function skinOptionAttribute(optionId: string): string {
   return `data-skin-${optionId.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
 }
 
-const OTSR_OPTIONS: readonly SkinOptionDefinition[] = [
-  { id: 'dotField', kind: 'select', default: 'faint', choices: [{ value: 'off' }, { value: 'faint' }, { value: 'normal' }, { value: 'strong' }] },
-  { id: 'chamfers', kind: 'toggle', default: true },
-  { id: 'monoLabels', kind: 'toggle', default: true },
-  { id: 'squareMarks', kind: 'toggle', default: true },
-];
-
-const AZTECAN_OPTIONS: readonly SkinOptionDefinition[] = [
-  { id: 'stars', kind: 'select', default: 'animated', choices: [{ value: 'off' }, { value: 'still' }, { value: 'animated' }] },
-  { id: 'glassContrast', kind: 'select', default: 'standard', choices: [{ value: 'subtle' }, { value: 'standard' }, { value: 'strong' }, { value: 'solid' }] },
-  { id: 'grid', kind: 'select', default: 'normal', choices: [{ value: 'off' }, { value: 'faint' }, { value: 'normal' }] },
-  { id: 'halo', kind: 'toggle', default: true },
-  { id: 'pillTabs', kind: 'toggle', default: true },
-];
-
-/** The options each skin declares. A skin with none (stock, night) hides the section. */
-export const SKIN_OPTIONS: Record<SkinId, readonly SkinOptionDefinition[]> = {
-  night: [],
-  default: [],
-  otsr: OTSR_OPTIONS,
-  aztecan: AZTECAN_OPTIONS,
-};
-
-function isValidValue(definition: SkinOptionDefinition, value: unknown): value is SkinOptionValue {
+function isValidValue(definition: ThemeOption, value: unknown): value is ThemeOptionValue {
   if (definition.kind === 'toggle') return typeof value === 'boolean';
   return typeof value === 'string' && definition.choices.some((choice) => choice.value === value);
-}
-
-/** Every option of `skin` with its default. */
-export function defaultSkinOptions(skin: SkinId): SkinOptionValues {
-  return Object.fromEntries(SKIN_OPTIONS[skin].map((definition) => [definition.id, definition.default]));
 }
 
 /**
  * The stored values for `skin`, each falling back to its default when absent or
  * not one of the declared values (an older or newer client, a hand-edited store).
  */
-export function readStoredSkinOptions(skin: SkinId): SkinOptionValues {
+export function readStoredSkinOptions(skin: ThemeId): ThemeOptionValues {
   const all = readUserPreference<unknown>('skinOptions', {});
   const stored = all && typeof all === 'object' && !Array.isArray(all)
     ? (all as Record<string, unknown>)[skin]
@@ -77,17 +40,15 @@ export function readStoredSkinOptions(skin: SkinId): SkinOptionValues {
     ? (stored as Record<string, unknown>)
     : {};
 
-  const resolved: SkinOptionValues = {};
-  for (const definition of SKIN_OPTIONS[skin]) {
+  return Object.fromEntries(themeById(skin).options.map((definition) => {
     const value = values[definition.id];
-    resolved[definition.id] = isValidValue(definition, value) ? value : definition.default;
-  }
-  return resolved;
+    return [definition.id, isValidValue(definition, value) ? value : definition.default];
+  }));
 }
 
-/** Writes one option of `skin`, leaving the other skins' options untouched. */
-export function writeSkinOption(skin: SkinId, optionId: string, value: SkinOptionValue): void {
-  const definition = SKIN_OPTIONS[skin].find((candidate) => candidate.id === optionId);
+/** Writes one option of `skin`, leaving the other themes' options untouched. */
+export function writeSkinOption(skin: ThemeId, optionId: string, value: ThemeOptionValue): void {
+  const definition = themeById(skin).options.find((candidate) => candidate.id === optionId);
   if (!definition || !isValidValue(definition, value)) return;
 
   const all = readUserPreference<unknown>('skinOptions', {});
@@ -97,19 +58,17 @@ export function writeSkinOption(skin: SkinId, optionId: string, value: SkinOptio
 }
 
 /**
- * Applies the options as attributes. Options of other skins are removed, so a
- * skin switch never leaves a stale attribute behind.
+ * Applies the options as attributes. Options of other themes are removed, so a
+ * theme switch never leaves a stale attribute behind.
  */
-export function applySkinOptions(skin: SkinId, values: SkinOptionValues): void {
+export function applySkinOptions(skin: ThemeId, values: ThemeOptionValues): void {
   if (typeof document === 'undefined') return;
   const html = document.documentElement;
 
-  for (const [otherSkin, definitions] of Object.entries(SKIN_OPTIONS)) {
-    if (otherSkin === skin) continue;
-    for (const definition of definitions) html.removeAttribute(skinOptionAttribute(definition.id));
-  }
-  for (const definition of SKIN_OPTIONS[skin]) {
-    const value = values[definition.id] ?? definition.default;
-    html.setAttribute(skinOptionAttribute(definition.id), String(value));
-  }
+  THEMES.filter((theme) => theme.id !== skin)
+    .flatMap((theme) => theme.options)
+    .forEach((definition) => html.removeAttribute(skinOptionAttribute(definition.id)));
+  themeById(skin).options.forEach((definition) => {
+    html.setAttribute(skinOptionAttribute(definition.id), String(values[definition.id] ?? definition.default));
+  });
 }

@@ -15,8 +15,9 @@ import { readUserPreference, resetUserPreferences, writeUserPreference } from '@
 /**
  * [local] The agent-bubble style is the `assistantBubble` user preference, applied
  * as `data-assistant-bubble` on <html>. The stock style (solid) must leave the
- * document attribute-free; unset and unknown values fall back to the active skin's
- * style (SKIN_ASSISTANT_BUBBLE). Most tests run under the stock skin.
+ * document attribute-free; unset and unknown values fall back to the active
+ * theme's style (its definition's `assistantBubble`). Most tests run under the
+ * stock theme.
  */
 
 const wrapper = ({ children }: { children: React.ReactNode }) =>

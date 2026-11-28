@@ -4,15 +4,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { SkinProvider, useSkin } from '@/shared/context/SkinContext';
 import { SKIN_ATTRIBUTE } from '@/shared/skin';
-import {
-  applySkinOptions,
-  defaultSkinOptions,
-  readStoredSkinOptions,
-  SKIN_OPTIONS,
-  skinOptionAttribute,
-  writeSkinOption,
-} from '@/shared/skinOptions';
+import { applySkinOptions, readStoredSkinOptions, skinOptionAttribute, writeSkinOption } from '@/shared/skinOptions';
 import { readUserPreference, resetUserPreferences, writeUserPreference } from '@/shared/userSettings';
+import { THEMES, themeById } from '@/themes/registry';
 
 /**
  * [local] Per-skin options are declared as data, stored per skin under one
@@ -23,12 +17,12 @@ import { readUserPreference, resetUserPreferences, writeUserPreference } from '@
 const wrapper = ({ children }: { children: React.ReactNode }) =>
   React.createElement(SkinProvider, null, children);
 
+const OTSR_DEFAULTS = { dotField: 'faint', chamfers: true, monoLabels: true, squareMarks: true };
+
 const html = () => document.documentElement;
 const clearAttributes = () => {
   html().removeAttribute(SKIN_ATTRIBUTE);
-  for (const definitions of Object.values(SKIN_OPTIONS)) {
-    for (const definition of definitions) html().removeAttribute(skinOptionAttribute(definition.id));
-  }
+  THEMES.flatMap((theme) => theme.options).forEach((definition) => html().removeAttribute(skinOptionAttribute(definition.id)));
 };
 
 beforeEach(() => {
@@ -40,15 +34,15 @@ beforeEach(() => {
 afterEach(clearAttributes);
 
 describe('skin option declarations', () => {
-  it('declares OTSR options and none for the default skin', () => {
-    expect(SKIN_OPTIONS.default).toEqual([]);
-    expect(SKIN_OPTIONS.otsr.map((option) => option.id)).toEqual(['dotField', 'chamfers', 'monoLabels', 'squareMarks']);
-    expect(defaultSkinOptions('otsr')).toEqual({ dotField: 'faint', chamfers: true, monoLabels: true, squareMarks: true });
+  it('declares OTSR options and none for the stock theme', () => {
+    expect(themeById('default').options).toEqual([]);
+    expect(themeById('otsr').options.map((option) => option.id)).toEqual(['dotField', 'chamfers', 'monoLabels', 'squareMarks']);
+    expect(readStoredSkinOptions('otsr')).toEqual(OTSR_DEFAULTS);
   });
 
   it('declares the Aztecan options', () => {
-    expect(SKIN_OPTIONS.aztecan.map((option) => option.id)).toEqual(['stars', 'glassContrast', 'grid', 'halo', 'pillTabs']);
-    expect(defaultSkinOptions('aztecan')).toEqual({ stars: 'animated', glassContrast: 'standard', grid: 'normal', halo: true, pillTabs: true });
+    expect(themeById('aztecan').options.map((option) => option.id)).toEqual(['stars', 'glassContrast', 'grid', 'halo', 'pillTabs']);
+    expect(readStoredSkinOptions('aztecan')).toEqual({ stars: 'animated', glassContrast: 'standard', grid: 'normal', halo: true, pillTabs: true });
     expect(skinOptionAttribute('pillTabs')).toBe('data-skin-pill-tabs');
     expect(skinOptionAttribute('glassContrast')).toBe('data-skin-glass-contrast');
   });
@@ -61,7 +55,7 @@ describe('skin option declarations', () => {
 
 describe('stored skin options', () => {
   it('reads defaults when nothing is stored', () => {
-    expect(readStoredSkinOptions('otsr')).toEqual(defaultSkinOptions('otsr'));
+    expect(readStoredSkinOptions('otsr')).toEqual(OTSR_DEFAULTS);
   });
 
   it('keeps each skin\'s values apart and ignores undeclared or invalid values', () => {
@@ -100,7 +94,7 @@ describe('applySkinOptions', () => {
   });
 
   it('replaces the option attributes of the previous skin', () => {
-    applySkinOptions('otsr', defaultSkinOptions('otsr'));
+    applySkinOptions('otsr', OTSR_DEFAULTS);
     applySkinOptions('aztecan', { stars: 'still', glassContrast: 'solid', grid: 'faint', halo: false, pillTabs: true });
     expect(html().getAttribute('data-skin-glass-contrast')).toBe('solid');
     expect(html().getAttribute('data-skin-stars')).toBe('still');
@@ -116,7 +110,7 @@ describe('SkinProvider options', () => {
   it('exposes the active skin\'s options and applies a change', () => {
     writeUserPreference('skin', 'otsr');
     const { result } = renderHook(() => useSkin(), { wrapper });
-    expect(result.current.skinOptions).toEqual(defaultSkinOptions('otsr'));
+    expect(result.current.skinOptions).toEqual(OTSR_DEFAULTS);
     expect(html().getAttribute('data-skin-dot-field')).toBe('faint');
 
     act(() => result.current.setSkinOption('dotField', 'off'));
