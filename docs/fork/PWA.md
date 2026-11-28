@@ -47,3 +47,17 @@ background-tasks strip (`[data-slot="bg-tasks"]`). Fields (`input`, `textarea`, 
 their selection and callout back even inside chrome. Message bodies, code blocks and file contents are outside
 every chrome selector and stay selectable; `src/shared/tests/touchChromeSelection.test.ts` pins both lists. It is
 one rule set for every skin; a mouse keeps the old behaviour.
+
+## Pull to refresh in the session list
+
+The standalone app has no reload button. In the sidebar's list, a pull down from the very top past 70px of
+finger travel runs the same refresh as the header's "Refresh projects and sessions" button. Both go through
+`refreshAndReconnect` in `Sidebar.tsx`: `reconnect()` from `WebSocketContext` (the path that also runs when the
+page becomes visible again; a no-op for a socket that is open or connecting), then the controller's
+`refreshProjects`.
+
+| Piece | Role |
+| --- | --- |
+| `utils/pullToRefresh.ts` | pure gesture states: `idle`, `pending` (finger down at scrollTop 0), `pulling`, `ignored`. The axis is decided on the first move; down and mostly vertical is a pull, anything else is ignored until the finger lifts, so the swipe-tab and drawer gestures and ordinary scrolling keep the touch. |
+| `hooks/usePullToRefresh.ts` | native touch listeners on the list's scroller; the move listener is non-passive so the list does not bounce under a pull. Touch only, so a mouse never pulls. `touchcancel` never refreshes. |
+| `SidebarPullToRefresh.tsx` | the indicator: a zero-height sticky first row of the scroller (no layout change) holding a 32px round `RefreshCw` in the theme's `card`, `border`, `muted-foreground` and `primary` tokens. Its own component, so a pull re-renders only it. It eases back and spins only when motion is allowed (`motion-reduce:transition-none`, `motion-safe:animate-spin`). |

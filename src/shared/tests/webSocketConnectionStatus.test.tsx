@@ -70,11 +70,13 @@ const { WebSocketProvider, useWebSocket } = await import('@/shared/context/WebSo
 /** Every status the provider rendered, in order, so a one-render flash is caught too. */
 let seen: string[] = [];
 let isConnected: boolean | null = null;
+let reconnect: () => void = () => {};
 
 function RecordStatus() {
   const value = useWebSocket();
   seen.push(String(value.connectionStatus));
   useEffect(() => {
+    reconnect = value.reconnect;
     isConnected = value.isConnected;
   });
   return null;
@@ -228,4 +230,20 @@ test('coming back to the page leaves an open socket alone', () => {
   act(() => { document.dispatchEvent(new Event('visibilitychange')); });
   act(() => { window.dispatchEvent(new Event('online')); });
   assert.equal(FakeWebSocket.instances.length, 1);
+});
+
+test('the UI can reconnect a dropped socket at once, and leaves a live one alone', () => {
+  renderProvider();
+  act(() => socket(0).serverOpens());
+  act(() => reconnect());
+  assert.equal(FakeWebSocket.instances.length, 1, 'an open socket is kept');
+
+  act(() => socket(0).serverDrops());
+  act(() => reconnect());
+  assert.equal(FakeWebSocket.instances.length, 2, 'a new socket right away');
+  act(() => reconnect());
+  assert.equal(FakeWebSocket.instances.length, 2, 'one still connecting is kept');
+
+  act(() => { vi.advanceTimersByTime(3000); });
+  assert.equal(FakeWebSocket.instances.length, 2, 'the queued retry was dropped');
 });

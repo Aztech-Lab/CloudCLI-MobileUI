@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useDeviceSettings } from '@/shared/hooks/useDeviceSettings';
+import { useWebSocket } from '@/shared/context/WebSocketContext';
 import { useVersionCheck } from '@/shared/hooks/useVersionCheck';
 import { PROJECT_REPO_NAME, PROJECT_REPO_OWNER } from '@/shared/constants';
 import { useUiPreferences, useSetUiPreference } from '@/shared/context/UiPreferencesContext';
@@ -179,6 +180,14 @@ function Sidebar({
     document.body.classList.toggle('pwa-mode', isPWA);
   }, [isPWA]);
 
+  // The header's refresh button and the list's pull to refresh. A socket that dropped
+  // reconnects too (a no-op for a live one): the standalone app has no reload.
+  const { reconnect } = useWebSocket();
+  const refreshAndReconnect = useCallback(() => {
+    reconnect();
+    void refreshProjects();
+  }, [reconnect, refreshProjects]);
+
   const handleProjectCreated = () => {
     void paletteOps.refreshProjects();
   };
@@ -338,9 +347,7 @@ function Sidebar({
                 handleSessionClick(sessionObj, projectId ?? '');
               }
             }}
-            onRefresh={() => {
-              void refreshProjects();
-            }}
+            onRefresh={refreshAndReconnect}
             isRefreshing={isRefreshing}
             onCreateProject={() => setShowNewProject(true)}
             onCollapseSidebar={handleCollapseSidebar}

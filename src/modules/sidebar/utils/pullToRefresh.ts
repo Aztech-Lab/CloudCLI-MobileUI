@@ -1,0 +1,63 @@
+/**
+ * [local] Pull to refresh in the sidebar's list (docs/fork/PWA.md): the home-screen app
+ * has no reload button. Pure gesture logic, driven by hooks/usePullToRefresh.ts.
+ *
+ * A pull only starts with the list at its very top, and the axis is decided on the
+ * first move: down and mostly vertical is a pull; anything else (a sideways swipe, an
+ * upward scroll) is left alone for the whole touch, so the swipe-tab and drawer
+ * gestures and normal scrolling never fight it.
+ */
+
+/** Finger travel, in px, past which letting go refreshes. */
+export const PULL_TRIGGER_PX = 70;
+/** The indicator follows the finger at this fraction of its travel, up to the cap. */
+export const PULL_RESISTANCE = 0.6;
+export const PULL_MAX_OFFSET_PX = 72;
+
+export type PullPoint = { x: number; y: number };
+
+export type PullState =
+  | { phase: 'idle' }
+  /** Finger down with the list at its top; the axis is not decided yet. */
+  | { phase: 'pending'; origin: PullPoint }
+  /** A downward pull; `travel` is the finger's distance below where it landed. */
+  | { phase: 'pulling'; origin: PullPoint; travel: number }
+  /** Not a pull: the touch belongs to scrolling or another gesture until it ends. */
+  | { phase: 'ignored' };
+
+export const PULL_IDLE: PullState = { phase: 'idle' };
+
+/** A finger lands on the list. One finger only, and only with the list at its very top. */
+export function startPull(point: PullPoint, scrollTop: number, touchCount: number): PullState {
+  return touchCount === 1 && scrollTop <= 0 ? { phase: 'pending', origin: point } : { phase: 'ignored' };
+}
+
+const MOVE: { [P in PullState['phase']]: (state: Extract<PullState, { phase: P }>, point: PullPoint) => PullState } = {
+  idle: (state) => state,
+  ignored: (state) => state,
+  pending: (state, point) => {
+    const dx = point.x - state.origin.x;
+    const dy = point.y - state.origin.y;
+    if (dx === 0 && dy === 0) return state;
+    return dy > 0 && dy >= Math.abs(dx)
+      ? { phase: 'pulling', origin: state.origin, travel: dy }
+      : { phase: 'ignored' };
+  },
+  pulling: (state, point) => ({ ...state, travel: Math.max(0, point.y - state.origin.y) }),
+};
+
+/** The finger moves: the first move decides the axis, later ones track the pull. */
+export function movePull(state: PullState, point: PullPoint): PullState {
+  return (MOVE[state.phase] as (state: PullState, point: PullPoint) => PullState)(state, point);
+}
+
+const travelOf = (state: PullState) => (state.phase === 'pulling' ? state.travel : 0);
+
+/** How far the indicator has come down, in px. */
+export const pullOffset = (state: PullState) => Math.min(PULL_MAX_OFFSET_PX, travelOf(state) * PULL_RESISTANCE);
+
+/** Letting go now refreshes. */
+export const isPullArmed = (state: PullState) => travelOf(state) >= PULL_TRIGGER_PX;
+
+/** The pull owns the touch: the list must not scroll or bounce under it. */
+export const isPulling = (state: PullState): state is Extract<PullState, { phase: 'pulling' }> => state.phase === 'pulling';

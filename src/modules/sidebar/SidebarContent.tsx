@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { type ReactNode, useRef } from 'react';
 import { Activity, Archive, Folder, MessageSquare, RotateCcw, Search, Trash2 } from 'lucide-react';
 import type { TFunction } from 'i18next';
 
@@ -11,6 +11,7 @@ import SidebarProjectList from '@/modules/sidebar/SidebarProjectList';
 import SidebarRecentConversations from '@/modules/sidebar/SidebarRecentConversations';
 import SidebarPinnedSessions from '@/modules/sidebar/SidebarPinnedSessions';
 import SessionPinButton from '@/modules/sidebar/SessionPinButton';
+import SidebarPullToRefresh from '@/modules/sidebar/SidebarPullToRefresh';
 
 function HighlightedSnippet({ snippet, highlights }: { snippet: string; highlights: { start: number; end: number }[] }) {
   const parts: ReactNode[] = [];
@@ -186,6 +187,7 @@ export default function SidebarContent({
   const groupedArchivedSessions = groupArchivedSessionsByProject(archivedSessions);
   const visibleArchivedItemsCount = archivedProjects.length + archivedSessions.length;
   const isRenamingOnMobile = isMobile && projectListProps.activeRename !== null;
+  const listRef = useRef<HTMLDivElement>(null);
 
   return (
     <div
@@ -213,7 +215,8 @@ export default function SidebarContent({
         t={t}
       />
 
-      <ScrollArea className="flex-1 md:px-1.5 md:py-2">
+      <ScrollArea ref={listRef} className="flex-1 md:px-1.5 md:py-2">
+        <SidebarPullToRefresh scrollerRef={listRef} onRefresh={onRefresh} isRefreshing={isRefreshing} />
         {(showPinsAboveLists || showConversationSearch) && (
           <SidebarPinnedSessions
             showSessions={showPinsAboveLists && searchMode === 'conversations'}

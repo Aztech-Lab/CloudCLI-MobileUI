@@ -37,6 +37,12 @@ type WebSocketContextType = {
    * one opens, never `disconnected`.
    */
   connectionStatus: ConnectionStatus;
+  /**
+   * Reconnects a socket that is down now, skipping the queued retry; a socket that is
+   * open or still connecting is left alone. Coming back to the page calls it, and so
+   * can the UI (the sidebar's pull to refresh).
+   */
+  reconnect: () => void;
 };
 
 const WebSocketContext = createContext<WebSocketContextType | null>(null);
@@ -185,33 +191,31 @@ const useWebSocketProviderState = (): WebSocketContextType => {
     };
   }, [connect, isAuthLoading, user]); // reconnect after authentication or token refresh
 
+  const reconnect = useCallback(() => {
+    if (document.hidden || unmountedRef.current) return;
+    if (!IS_PLATFORM && (isAuthLoading || !user)) return;
+    const socket = wsRef.current;
+    if (socket && socket.readyState <= WebSocket.OPEN) return;
+    if (reconnectTimeoutRef.current) {
+      clearTimeout(reconnectTimeoutRef.current);
+      reconnectTimeoutRef.current = null;
+    }
+    connect();
+  }, [connect, isAuthLoading, user]);
+
   // A phone back from the lock screen or another app finds its socket dead, and
   // the close may only be reported now — with the 3 s reconnect queued behind
-  // it. Coming back to the page (or back online) reconnects at once instead; a
-  // socket that is open or still connecting is left alone.
+  // it. Coming back to the page (or back online) reconnects at once instead.
   useEffect(() => {
-    if (!IS_PLATFORM && (isAuthLoading || !user)) {
-      return undefined;
-    }
-    const reconnectNow = () => {
-      if (document.hidden || unmountedRef.current) return;
-      const socket = wsRef.current;
-      if (socket && socket.readyState <= WebSocket.OPEN) return;
-      if (reconnectTimeoutRef.current) {
-        clearTimeout(reconnectTimeoutRef.current);
-        reconnectTimeoutRef.current = null;
-      }
-      connect();
-    };
-    document.addEventListener('visibilitychange', reconnectNow);
-    window.addEventListener('pageshow', reconnectNow);
-    window.addEventListener('online', reconnectNow);
+    document.addEventListener('visibilitychange', reconnect);
+    window.addEventListener('pageshow', reconnect);
+    window.addEventListener('online', reconnect);
     return () => {
-      document.removeEventListener('visibilitychange', reconnectNow);
-      window.removeEventListener('pageshow', reconnectNow);
-      window.removeEventListener('online', reconnectNow);
+      document.removeEventListener('visibilitychange', reconnect);
+      window.removeEventListener('pageshow', reconnect);
+      window.removeEventListener('online', reconnect);
     };
-  }, [connect, isAuthLoading, user]);
+  }, [reconnect]);
 
   const sendMessage = useCallback((message: unknown) => {
     const socket = wsRef.current;
@@ -236,7 +240,8 @@ const useWebSocketProviderState = (): WebSocketContextType => {
     subscribe,
     isConnected: connectionStatus === 'connected',
     connectionStatus,
-  }), [sendMessage, subscribe, connectionStatus]);
+    reconnect,
+  }), [sendMessage, subscribe, connectionStatus, reconnect]);
 
   return value;
 };
