@@ -195,7 +195,14 @@ html.dark:where([data-skin="bp-night"]) :is(.dark\:bg-gray-800\/50, .dark\:bg-gr
 html.dark:where([data-skin="bp-night"]) :is(.dark\:border-gray-600, .dark\:border-gray-700, .dark\:border-gray-700\/50, .dark\:border-gray-800) { border-color: var(--n-line) !important; }
 html.dark:where([data-skin="bp-night"]) .dark\:text-gray-300 { color: var(--n-text) !important; }
 html.dark:where([data-skin="bp-night"]) :is(.dark\:text-gray-400, .dark\:text-gray-500) { color: var(--n-text-2) !important; }
-html.dark:where([data-skin="bp-night"]) :is(.bg-blue-600, .bg-blue-500, .checked\:bg-blue-600:checked) { background-color: var(--n-rose) !important; }
+/* Blue fills become rose with dark ink on top: white on the macaron rose is 1.9:1, the ink 9.1:1 */
+html.dark:where([data-skin="bp-night"]) :is(.bg-blue-600, .bg-blue-500, .checked\:bg-blue-600:checked) { background-color: var(--n-rose) !important; color: var(--n-rose-ink) !important; }
+html.dark:where([data-skin="bp-night"]) :is(.bg-blue-600, .bg-blue-500) .text-white { color: var(--n-rose-ink) !important; }
+/* A disabled rose fill is a wash with rose text, not a dimmed fill: muddy pink with faint ink is unreadable */
+html.dark:where([data-skin="bp-night"]) button:disabled:is(.bg-primary, .bg-blue-600, .bg-blue-500) {
+  background: var(--n-rose-dim) !important; color: var(--n-rose-2) !important; opacity: 1 !important;
+  box-shadow: inset 0 0 0 var(--n-hair) rgb(255 158 187 / 0.3) !important;
+}
 html.dark:where([data-skin="bp-night"]) :is(.text-blue-600, .text-blue-500, .dark\:text-blue-500, .dark\:text-blue-400) { color: var(--n-rose-2) !important; }
 html.dark:where([data-skin="bp-night"]) [class*="bg-blue-"][class*="/"] { background-color: var(--n-rose-dim) !important; border-color: rgb(255 107 156 / 0.22) !important; }
 html.dark:where([data-skin="bp-night"]) :is(.text-emerald-500, .dark\:text-emerald-400, .text-green-500, .dark\:text-green-400) { color: var(--n-rose-2) !important; }
