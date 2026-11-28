@@ -10,6 +10,8 @@ import type { ServerEvent,
   ProjectSession,IsSessionProcessing } from '@/shared/types';
 import { mergeProjectSelectionMetadata } from '@/modules/project-workspace/utils/projectSelectionMetadata';
 import { readSelectedProvider } from '@/shared/selectedProvider';
+import { useLaunchResume } from '@/modules/project-workspace/hooks/useLaunchResume';
+import { readRememberedTab, rememberTab } from '@/modules/project-workspace/utils/workspaceResume';
 
 type UseProjectsStateArgs = {
   sessionId?: string;
@@ -377,24 +379,6 @@ const renameSessionInProject = (project: Project, sessionIdToRename: string, sum
   return changed ? { ...project, sessions: nextSessions } : project;
 };
 
-const VALID_TABS: Set<string> = new Set(['chat', 'files', 'shell', 'git', 'tasks', 'browser']);
-
-const isValidTab = (tab: string): tab is AppTab => {
-  return VALID_TABS.has(tab) || tab.startsWith('plugin:');
-};
-
-const readPersistedTab = (): AppTab => {
-  try {
-    const stored = localStorage.getItem('activeTab');
-    if (stored && isValidTab(stored)) {
-      return stored as AppTab;
-    }
-  } catch {
-    // localStorage unavailable
-  }
-  return 'chat';
-};
-
 export function useProjectsState({
   sessionId,
   navigate,
@@ -406,14 +390,10 @@ export function useProjectsState({
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
   const [selectedSession, setSelectedSession] = useState<ProjectSession | null>(null);
   const [attentionSessionIds, setAttentionSessionIds] = useState<Set<string>>(new Set());
-  const [activeTab, setActiveTab] = useState<AppTab>(readPersistedTab);
+  const [activeTab, setActiveTab] = useState<AppTab>(readRememberedTab);
 
   useEffect(() => {
-    try {
-      localStorage.setItem('activeTab', activeTab);
-    } catch {
-      // Silently ignore storage errors
-    }
+    rememberTab(activeTab);
   }, [activeTab]);
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -717,6 +697,8 @@ export function useProjectsState({
     mountFetchStartedRef.current = true;
     void fetchProjects();
   }, [fetchProjects]);
+
+  useLaunchResume({ sessionId, projects, isLoadingProjects, navigate });
 
   useEffect(() => {
     if (!selectedProject?.projectId) {

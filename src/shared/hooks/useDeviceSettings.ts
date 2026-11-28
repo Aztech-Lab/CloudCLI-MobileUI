@@ -14,7 +14,8 @@ const getIsMobile = (mobileBreakpoint: number): boolean => {
   return window.innerWidth < mobileBreakpoint;
 };
 
-const getIsPWA = (): boolean => {
+/** Running as an installed home-screen app (display-mode standalone), not in a browser tab. */
+export const getIsPWA = (): boolean => {
   if (typeof window === 'undefined') {
     return false;
   }
