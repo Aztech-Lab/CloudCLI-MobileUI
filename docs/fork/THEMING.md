@@ -204,7 +204,7 @@ against this one, so its header comment (palette by role, contrast ratios) and i
 | `--app-name` + `h1 { font-size: 0 } ::before { content: var(--app-name) }` | `APP_NAME` in `src/shared/constants.ts`: the sidebar wordmark and the default tab title |
 | rewrite `<title>`, `apple-mobile-web-app-title`, `theme-color` in `index.html` | written in `index.html` |
 | rewrite `name`, `short_name`, `background_color`, `theme_color` in `manifest.json` | written in `public/manifest.json` |
-| copy `theme/brand` icons over the stock ones, bust the cache with `?v=` | `public/icons/brand-icon-*.png`, `public/brand-favicon.{svg,png}`: new file names, because the server caches PNG/SVG for a year as immutable. Sources: `public/icons/brand-icon.svg`, `public/brand-favicon.svg`; `scripts/render-brand-icons.sh` renders the PNGs. |
+| copy `theme/brand` icons over the stock ones, bust the cache with `?v=` | `public/icons/brand-icon-*.png`, `public/brand-favicon.{svg,png}`: new file names, because the server caches PNG/SVG for a year as immutable. Sources: `public/icons/brand-icon.svg`, `public/brand-favicon.svg`; `scripts/render-brand-icons.sh` renders the PNGs, and the iOS launch screens (`public/icons/brand-launch-<w>x<h>.png`, black with the icon centred, plus their `apple-touch-startup-image` block in `index.html`) from its `SCREENS` table. |
 | strip the Google Fonts `<link>` | `SKIN_WEB_FONTS`: night requests no fonts; the stock, OTSR and Aztecan skins load theirs |
 
 `src/shared/tests/branding.test.ts` checks that `index.html`, the manifest and `APP_NAME` agree and that every icon

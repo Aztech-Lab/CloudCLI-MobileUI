@@ -22,6 +22,39 @@
     <!-- iOS Safari Icons -->
     <link rel="apple-touch-icon" sizes="152x152" href="/icons/brand-icon-152x152.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/brand-icon-180x180.png" />
+
+    <!-- [local] iOS launch screens: black, the icon centred. Written by
+         scripts/render-brand-icons.sh from its SCREENS table; edit the table, not this block. -->
+    <!-- launch-images:start -->
+    <!-- foldable, outer screen: 466x678 @3x -->
+    <link rel="apple-touch-startup-image" media="(device-width: 466px) and (device-height: 678px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/icons/brand-launch-1398x2034.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 466px) and (device-height: 678px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="/icons/brand-launch-2034x1398.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 678px) and (device-height: 466px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/icons/brand-launch-1398x2034.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 678px) and (device-height: 466px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="/icons/brand-launch-2034x1398.png" />
+    <!-- foldable, unfolded: 626x890 @3x -->
+    <link rel="apple-touch-startup-image" media="(device-width: 626px) and (device-height: 890px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/icons/brand-launch-1878x2670.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 626px) and (device-height: 890px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="/icons/brand-launch-2670x1878.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 890px) and (device-height: 626px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/icons/brand-launch-1878x2670.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 890px) and (device-height: 626px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="/icons/brand-launch-2670x1878.png" />
+    <!-- iPhone 16 Pro Max: 440x956 @3x -->
+    <link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/icons/brand-launch-1320x2868.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="/icons/brand-launch-2868x1320.png" />
+    <!-- iPhone 14 Pro Max to 16 Plus: 430x932 @3x -->
+    <link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/icons/brand-launch-1290x2796.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="/icons/brand-launch-2796x1290.png" />
+    <!-- iPhone 16 Pro: 402x874 @3x -->
+    <link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/icons/brand-launch-1206x2622.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="/icons/brand-launch-2622x1206.png" />
+    <!-- iPhone 14 Pro to 16: 393x852 @3x -->
+    <link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/icons/brand-launch-1179x2556.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="/icons/brand-launch-2556x1179.png" />
+    <!-- iPhone 12 Pro Max to 14 Plus: 428x926 @3x -->
+    <link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/icons/brand-launch-1284x2778.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="/icons/brand-launch-2778x1284.png" />
+    <!-- iPhone 12 to 14: 390x844 @3x -->
+    <link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/icons/brand-launch-1170x2532.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="/icons/brand-launch-2532x1170.png" />
+    <!-- launch-images:end -->
     
     <!-- Theme Color -->
     <meta name="theme-color" content="#000000" />
@@ -29,13 +62,15 @@
     
     <!-- Prevent zoom on iOS -->
     <meta name="format-detection" content="telephone=no" />
-  </head>
-  <body>
-    <div id="root"></div>
+    <!-- [local] The first paint, before the app stylesheet arrives: the night canvas is
+         black (the launch screen is too), so nothing flashes white. -->
+    <style>
+      html.dark[data-skin="night"] { background: #000; color-scheme: dark; }
+    </style>
     <script>
-      /* [local] Apply the chosen skin, its light/dark mode and the agent-bubble style before
-         React mounts, from the localStorage mirror of the user preferences (see
-         src/shared/skin.ts), so the page never flashes another look. An unset or unknown skin
+      /* [local] Apply the chosen skin, its light/dark mode and the agent-bubble style in the
+         head, before the body is parsed or painted, from the localStorage mirror of the user
+         preferences (see src/shared/skin.ts), so the page never flashes another look. An unset or unknown skin
          is the default skin; the stock skin ('default') sets no attribute. The constants mirror
          src/shared; src/shared/tests/bootScript.test.ts runs this script against them. */
       (function () {
@@ -79,6 +114,9 @@
         }
       })();
     </script>
+  </head>
+  <body>
+    <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
     
     <!-- Service Worker Registration -->
