@@ -195,6 +195,8 @@ export const DialogContent = React.forwardRef<HTMLDivElement, DialogContentProps
           }}
           role="dialog"
           aria-modal="true"
+          // Themes skin dialogs by this slot, never by role: a full-screen layer can be a dialog too.
+          data-slot="dialog-content"
           className={cn(
             'fixed left-1/2 top-1/2 z-50 w-full max-w-lg -translate-x-1/2 -translate-y-1/2',
             'rounded-xl border bg-popover text-popover-foreground shadow-lg',

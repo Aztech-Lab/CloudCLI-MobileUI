@@ -280,6 +280,7 @@ function SidebarProjectItem({
                     {isSelected && (
                       <>
                         <button
+                          data-slot="project-action"
                           className="flex h-8 w-8 items-center justify-center rounded-lg border border-red-200 bg-red-500/10 active:scale-90 dark:border-red-800 dark:bg-red-900/30"
                           onClick={(event) => {
                             event.stopPropagation();
@@ -290,6 +291,7 @@ function SidebarProjectItem({
                         </button>
 
                         <button
+                          data-slot="project-action"
                           className="flex h-8 w-8 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 active:scale-90 dark:border-primary/30 dark:bg-primary/20"
                           onClick={(event) => {
                             event.stopPropagation();

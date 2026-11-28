@@ -371,12 +371,12 @@ html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom .sticky.top-0
 html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom .sticky.top-0 .opacity-40 { opacity: 0.25; }
 
 /* Mobile row actions: flat icons */
-html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom :is(button[title*="favorites"], button[class*="bg-red-500/10"], button[class*="bg-primary/10"]) {
+html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom :is(button[title*="favorites"], [data-slot="project-action"]) {
   width: 28px !important; height: 28px !important;
   border: 0 !important; border-radius: var(--n-r-chip) !important;
   background: transparent !important;
 }
-html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom :is(button[title*="favorites"], button[class*="bg-red-500/10"], button[class*="bg-primary/10"]) svg { color: var(--n-text-3) !important; }
+html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom :is(button[title*="favorites"], [data-slot="project-action"]) svg { color: var(--n-text-3) !important; }
 html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom button[title="Remove from favorites"] svg { color: var(--n-rose) !important; fill: var(--n-rose); }
 html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom [class*="rounded-md bg-muted/30"] { background: transparent !important; }
 
@@ -647,11 +647,27 @@ html.dark:where([data-skin="bp-night"]) [class*="border-dashed"][class*="rounded
 html.dark:where([data-skin="bp-night"]) [class*="border-dashed"][class*="rounded-t-none"][class*="chat-content-width"] .uppercase { font-family: var(--n-mono) !important; color: var(--n-rose-2) !important; }
 
 /* ============ Menus, dialogs, popovers ============ */
-html.dark:where([data-skin="bp-night"]) :is([role="dialog"], [role="menu"], [data-radix-popper-content-wrapper] > *) {
+/* Skinned by slot, not by role: the image lightbox is a full-screen dialog layer, Settings is
+   full screen on a phone, and the session sheet is anchored to the bottom edge. */
+html.dark:where([data-skin="bp-night"]) :is([data-slot="dialog-content"], [role="menu"], [data-radix-popper-content-wrapper] > *) {
   background: var(--n-2) !important;
   border: var(--n-hair) solid var(--n-line-2) !important;
   border-radius: var(--n-r-card) !important;
   box-shadow: inset 0 1px 0 var(--n-hi), 0 16px 48px rgb(0 0 0 / 0.65) !important;
+}
+html.dark:where([data-skin="bp-night"]) [data-slot="sheet-content"] {
+  background: var(--n-2) !important;
+  border: 0 !important; border-top: var(--n-hair) solid var(--n-line-2) !important;
+  border-radius: var(--n-r-card) var(--n-r-card) 0 0 !important;
+  box-shadow: inset 0 1px 0 var(--n-hi), 0 -16px 48px rgb(0 0 0 / 0.65) !important;
+}
+html.dark:where([data-skin="bp-night"]) .modal-backdrop > [role="dialog"] { background: var(--n-2) !important; border: 0 !important; }
+@media (min-width: 768px) {
+  html.dark:where([data-skin="bp-night"]) .modal-backdrop > [role="dialog"] {
+    border: var(--n-hair) solid var(--n-line-2) !important;
+    border-radius: var(--n-r-card) !important;
+    box-shadow: inset 0 1px 0 var(--n-hi), 0 16px 48px rgb(0 0 0 / 0.65) !important;
+  }
 }
 html.dark:where([data-skin="bp-night"]) [role="menuitem"] { font-size: 13px; border-radius: var(--n-r-inner) !important; }
 html.dark:where([data-skin="bp-night"]) [role="menuitem"]:focus { background: var(--n-3) !important; }
