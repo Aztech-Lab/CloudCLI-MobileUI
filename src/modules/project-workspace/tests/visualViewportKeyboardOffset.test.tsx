@@ -7,7 +7,9 @@ import { useVisualViewportKeyboardOffset } from '@/modules/project-workspace/hoo
  * The shell is lifted by what the keyboard covers — and only by a keyboard. A
  * home-screen app back from the background reports a status-bar-sized gap
  * with nothing focused; read as a keyboard it lifted the app and left a blank
- * strip at the bottom of the screen.
+ * strip at the bottom of the screen. And a pan of the page (iOS showing the
+ * focused field, or a drag chaining out of a scroller) must neither shrink the
+ * lift nor move the shell: it is undone instead.
  */
 
 class FakeVisualViewport extends EventTarget {
@@ -50,13 +52,30 @@ it('lifts the shell by what the keyboard covers while typing', () => {
   expect(keyboardHeight()).toBe('300px');
 });
 
-it('takes off how far iOS panned the page', () => {
+it('lifts the shell by all the keyboard covers, however far iOS panned, and puts the page back', () => {
+  const scrollTo = vi.fn();
+  vi.stubGlobal('scrollTo', scrollTo);
   const view = render(<Harness />);
   act(() => { (view.getByLabelText('composer') as HTMLTextAreaElement).focus(); });
   viewport.height = 500;
   viewport.offsetTop = 100;
   act(() => { viewport.dispatchEvent(new Event('scroll')); });
-  expect(keyboardHeight()).toBe('200px');
+  expect(keyboardHeight()).toBe('300px');
+  expect(scrollTo).toHaveBeenCalledWith(0, 0);
+});
+
+it('does not move the shell while a drag pans the page with the keyboard up', () => {
+  vi.stubGlobal('scrollTo', vi.fn());
+  const view = render(<Harness />);
+  act(() => { (view.getByLabelText('composer') as HTMLTextAreaElement).focus(); });
+  viewport.height = 500;
+  act(() => { viewport.dispatchEvent(new Event('resize')); });
+  const lifts = [0, 40, 120, 15, 0].map((pan) => {
+    viewport.offsetTop = pan;
+    act(() => { viewport.dispatchEvent(new Event('scroll')); });
+    return keyboardHeight();
+  });
+  expect(new Set(lifts)).toEqual(new Set(['300px']));
 });
 
 it('puts back a page iOS left panned once the keyboard is gone', () => {

@@ -17,13 +17,19 @@ const isTyping = () => {
 /**
  * Keeps the fixed workspace shell above the virtual keyboard in iOS Safari.
  *
- * What the keyboard covers is the layout viewport below the visual one —
- * including how far iOS panned the page to show the focused field — and it
- * only counts while something is being typed into. Without those two rules a
- * home-screen app back from the background read the status bar's height as a
- * keyboard and lifted the whole app, leaving a blank strip at the bottom.
- * Once there is no keyboard, a page iOS left panned (it does not always reset
- * visualViewport.offsetTop after the keyboard closes) is put back.
+ * Two rules, each fixing a bug:
+ * - The shell is lifted by all the keyboard covers (layout viewport height
+ *   minus visual viewport height), and only while something is being typed
+ *   into. A home-screen app back from the background reports a status-bar-sized
+ *   gap with nothing focused; read as a keyboard it left a blank strip at the
+ *   bottom.
+ * - The page itself never stays panned. iOS pans the visual viewport to show a
+ *   focused field, and again whenever a drag chains out of a scroller while the
+ *   keyboard is up. The shell is fixed to the layout viewport, so any pan pushes
+ *   its top off screen; it is undone at once. The lift does not depend on the
+ *   pan, so a drag cannot make the app jump (it once subtracted the pan, which
+ *   left the composer half under the keyboard and moved the shell on every
+ *   scroll event).
  */
 export function useVisualViewportKeyboardOffset() {
   useEffect(() => {
@@ -32,29 +38,25 @@ export function useVisualViewportKeyboardOffset() {
       return undefined;
     }
 
-    const updateKeyboardHeight = () => {
-      const covered = window.innerHeight - visualViewport.height - visualViewport.offsetTop;
+    const update = () => {
+      const covered = window.innerHeight - visualViewport.height;
       const keyboardHeight = isTyping() && covered >= KEYBOARD_MIN_PX ? Math.round(covered) : 0;
       document.documentElement.style.setProperty('--keyboard-height', `${keyboardHeight}px`);
-      if (keyboardHeight === 0 && visualViewport.offsetTop > 0) {
+      if (visualViewport.offsetTop > 0 || window.scrollY > 0) {
         window.scrollTo(0, 0);
       }
     };
 
-    visualViewport.addEventListener('resize', updateKeyboardHeight);
-    visualViewport.addEventListener('scroll', updateKeyboardHeight);
-    document.addEventListener('focusin', updateKeyboardHeight);
-    document.addEventListener('focusout', updateKeyboardHeight);
-    document.addEventListener('visibilitychange', updateKeyboardHeight);
-    window.addEventListener('pageshow', updateKeyboardHeight);
-    updateKeyboardHeight();
+    const viewportEvents = ['resize', 'scroll'] as const;
+    const documentEvents = ['focusin', 'focusout', 'visibilitychange'] as const;
+    viewportEvents.forEach((name) => visualViewport.addEventListener(name, update));
+    documentEvents.forEach((name) => document.addEventListener(name, update));
+    window.addEventListener('pageshow', update);
+    update();
     return () => {
-      visualViewport.removeEventListener('resize', updateKeyboardHeight);
-      visualViewport.removeEventListener('scroll', updateKeyboardHeight);
-      document.removeEventListener('focusin', updateKeyboardHeight);
-      document.removeEventListener('focusout', updateKeyboardHeight);
-      document.removeEventListener('visibilitychange', updateKeyboardHeight);
-      window.removeEventListener('pageshow', updateKeyboardHeight);
+      viewportEvents.forEach((name) => visualViewport.removeEventListener(name, update));
+      documentEvents.forEach((name) => document.removeEventListener(name, update));
+      window.removeEventListener('pageshow', update);
     };
   }, []);
 }
