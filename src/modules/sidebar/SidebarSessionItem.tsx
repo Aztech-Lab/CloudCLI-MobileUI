@@ -3,7 +3,7 @@ import type { KeyboardEvent } from 'react';
 import { Archive, Check, CheckSquare, Edit2, GitBranch, Loader2, MoreHorizontal, Square, Trash2, X } from 'lucide-react';
 import type { TFunction } from 'i18next';
 
-import { Badge, Dialog, DialogContent, DialogTitle, LLMProviderLogo, Tooltip, buttonVariants } from '@/shared/ui';
+import { Badge, Dialog, DialogContent, DialogTitle, LLMProviderLogo, StatusDot, Tooltip, buttonVariants } from '@/shared/ui';
 import { cn } from '@/shared/utils';
 import type { LLMProvider, Project, ProjectSession, SessionWithProvider } from '@/shared/types';
 import { useSessionForkingProviders } from '@/shared/hooks/useProviderCapabilities';
@@ -167,18 +167,17 @@ function SidebarSessionItem({
       {(showAttentionIndicator || showBackgroundIndicator || showRecentIndicator) && (
         <div className="absolute left-0 top-1/2 -translate-x-1 -translate-y-1/2 transform">
           <Tooltip content={indicatorLabel} position="right">
-            <div
-              role="status"
-              aria-label={indicatorLabel}
-              className={cn(
-                'h-2 w-2 animate-pulse rounded-full',
-                showAttentionIndicator
-                  ? 'bg-amber-500'
-                  : showBackgroundIndicator
-                    ? 'bg-purple-500 dark:bg-purple-400'
-                    : 'bg-green-500',
-              )}
-            />
+            {showAttentionIndicator ? (
+              // Waiting for the user: amber in every theme, a meaning of its own.
+              <div role="status" aria-label={indicatorLabel} className="h-2 w-2 animate-pulse rounded-full bg-amber-500" />
+            ) : (
+              <StatusDot
+                tone={showBackgroundIndicator ? 'background' : 'alive'}
+                role="status"
+                aria-label={indicatorLabel}
+                className={cn('block h-2 w-2', showBackgroundIndicator ? 'bg-purple-500 dark:bg-purple-400' : 'bg-green-500')}
+              />
+            )}
           </Tooltip>
         </div>
       )}

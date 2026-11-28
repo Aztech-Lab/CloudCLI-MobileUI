@@ -30,4 +30,5 @@ export { LLMProviderLogo } from '@/shared/ui/LLMProviderLogo';
 export { PillBar, Pill } from '@/shared/ui/PillBar';
 export { ScrollArea } from '@/shared/ui/ScrollArea';
 export { Shimmer } from '@/shared/ui/Shimmer';
+export { StatusDot, type StatusDotTone } from '@/shared/ui/StatusDot';
 export { Tooltip } from '@/shared/ui/Tooltip';

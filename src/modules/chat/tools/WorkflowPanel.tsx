@@ -15,6 +15,7 @@ import type {
 } from '@/shared/types';
 import { api, readApiJson } from '@/shared/api';
 import { cn } from '@/shared/utils';
+import { StatusDot } from '@/shared/ui';
 import { MarkdownContent } from '@/modules/chat/tools/ContentRenderers/MarkdownContent';
 import { SubagentTimeline } from '@/modules/chat/tools/SubagentTimeline';
 import { ToolErrorDisplay } from '@/modules/chat/tools/ToolErrorDisplay';
@@ -113,7 +114,7 @@ const STATUS_STYLES: Record<BackgroundTaskStatus, string> = {
 
 const AGENT_STATUS_STYLES: Record<WorkflowAgentRow['status'], string> = {
   queued: 'border border-muted-foreground/50',
-  running: 'bg-purple-500 dark:bg-purple-400 animate-pulse',
+  running: 'bg-purple-500 dark:bg-purple-400',
   completed: 'bg-green-500 dark:bg-green-400',
   failed: 'bg-red-500 dark:bg-red-400',
   stopped: 'bg-muted-foreground/40',
@@ -310,7 +311,9 @@ const WorkflowAgentRowView = memo(({ agent, timelineAddress, onFileOpen, createD
 
   const summary = (
     <>
-      <span className={cn('h-1.5 w-1.5 flex-shrink-0 rounded-full', AGENT_STATUS_STYLES[agent.status])} />
+      {agent.status === 'running'
+        ? <StatusDot tone="alive" className={cn('h-1.5 w-1.5 flex-shrink-0', AGENT_STATUS_STYLES.running)} />
+        : <span className={cn('h-1.5 w-1.5 flex-shrink-0 rounded-full', AGENT_STATUS_STYLES[agent.status])} />}
       <span className={cn('min-w-0 truncate', agent.status === 'failed' ? 'text-red-600 dark:text-red-400' : 'text-foreground')}>
         {describeWorkflowAgent(agent)}
       </span>
@@ -445,7 +448,7 @@ export const WorkflowPanel = memo(({ toolInput, toolResult, workflow, taskStatus
 
   const statusNode = status === 'running' ? (
     <>
-      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-purple-500 dark:bg-purple-400" />
+      <StatusDot tone="alive" className="h-1.5 w-1.5 bg-purple-500 dark:bg-purple-400" />
       {liveSummary || t('workflow.status.running', 'running')}
     </>
   ) : status === 'failed' ? (

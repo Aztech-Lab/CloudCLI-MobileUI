@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 
-import { Shimmer } from '@/shared/ui';
+import { Shimmer, StatusDot } from '@/shared/ui';
 import type { BackgroundTaskSummary, SessionActivity } from '@/shared/types';
 import { describeBackgroundTask, ownBackgroundTasks } from '@/modules/chat/utils/backgroundTasks';
 
@@ -108,10 +108,9 @@ export default function ActivityIndicator({ activity, onAbort, isInputFocused = 
     >
       <div className="flex items-end justify-between gap-2">
         <div className={`${tabSurfaceClassName} min-w-0 max-w-full gap-2`}>
-          <span
-            className={`h-1.5 w-1.5 shrink-0 animate-pulse rounded-full ${
-              isBackground ? 'bg-purple-500 dark:bg-purple-400' : 'bg-primary'
-            }`}
+          <StatusDot
+            tone={isBackground ? 'background' : 'alive'}
+            className={`h-1.5 w-1.5 shrink-0 ${isBackground ? 'bg-purple-500 dark:bg-purple-400' : 'bg-primary'}`}
             aria-hidden
           />
           <Shimmer className="shrink-0 font-medium">{`${label}…`}</Shimmer>

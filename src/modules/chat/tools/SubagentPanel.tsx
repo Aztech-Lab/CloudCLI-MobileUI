@@ -3,6 +3,7 @@ import { Bot, CircleAlert, CircleCheck, CircleDashed } from 'lucide-react';
 
 import type { DiffLine, LiveTaskStatus, Project, SubagentActivity, SubagentInfo, ToolResult } from '@/shared/types';
 import { cn } from '@/shared/utils';
+import { StatusDot } from '@/shared/ui';
 import { SubagentTimeline } from '@/modules/chat/tools/SubagentTimeline';
 import { useIsExportingTranscript } from '@/modules/chat/context/TranscriptRenderContext';
 import { useDisclosure } from '@/modules/chat/context/TranscriptSessionContext';
@@ -125,7 +126,7 @@ export const SubagentPanel = memo(({
 
   const statusNode = status === 'running' ? (
     <>
-      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-purple-500 dark:bg-purple-400" />
+      <StatusDot tone="alive" className="h-1.5 w-1.5 bg-purple-500 dark:bg-purple-400" />
       running
     </>
   ) : status === 'failed' ? (

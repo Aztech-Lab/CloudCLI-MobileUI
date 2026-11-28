@@ -607,9 +607,6 @@ html.dark:where([data-skin="bp-night"]) .chat-activity-tab {
 }
 html.dark:where([data-skin="bp-night"]) .chat-activity-tab * { font-family: var(--n-mono) !important; }
 html.dark:where([data-skin="bp-night"]) .chat-activity-tab .tabular-nums { letter-spacing: 0.02em; text-transform: none; }
-html.dark:where([data-skin="bp-night"]) .chat-activity-tab .animate-pulse { width: 6px; height: 6px; background: var(--n-mint) !important; animation: n-breathe 2.4s ease-in-out infinite !important; }
-/* background work (turn ended, tasks still running): lavender, slower */
-html.dark:where([data-skin="bp-night"]) .chat-activity-tab .animate-pulse[class*="bg-purple"] { --breathe: 201 184 255; background: var(--n-lavender) !important; animation-duration: 3.6s !important; }
 
 /* background tasks strip, pinned at the top of the transcript: one chip per
    running task (tap = jump to its card, ✕ = stop that task only) */
@@ -628,10 +625,6 @@ html.dark:where([data-skin="bp-night"]) .chat-messages-pane > .sticky [role="sta
 /* the task-kind labels only: the destructive "Stop all background work" keeps its own colour and case */
 html.dark:where([data-skin="bp-night"]) .chat-messages-pane > .sticky [role="status"] .font-medium:not([class*="destructive"]) {
   color: var(--n-lavender) !important; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase;
-}
-html.dark:where([data-skin="bp-night"]) .chat-messages-pane > .sticky [role="status"] .animate-pulse {
-  --breathe: 201 184 255; width: 6px; height: 6px; background: var(--n-lavender) !important;
-  animation: n-breathe 3.6s ease-in-out infinite !important;
 }
 @media (hover: hover) { html.dark:where([data-skin="bp-night"]) .chat-messages-pane > .sticky [role="status"] button[aria-label]:hover { color: var(--n-rose-2) !important; background: var(--n-rose-dim) !important; } }
 
@@ -735,7 +728,7 @@ html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom [data-slot="f
 html.dark:where([data-skin="bp-night"]) .chat-message.assistant .rounded-full.p-1 { filter: drop-shadow(0 0 6px rgb(255 140 90 / 0.35)); }
 
 /* Status dots & badges breathe light instead of color */
-html.dark:where([data-skin="bp-night"]) :is(.animate-pulse, .bg-primary.rounded-full, [class*="rounded-full"][class*="bg-green"], [class*="rounded-full"][class*="bg-emerald"]) { box-shadow: 0 0 8px var(--n-rose-glow); }
+html.dark:where([data-skin="bp-night"]) :is(.bg-primary.rounded-full, [class*="rounded-full"][class*="bg-green"], [class*="rounded-full"][class*="bg-emerald"]) { box-shadow: 0 0 8px var(--n-rose-glow); }
 
 /* Selected session: faint inner light along the top edge */
 html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom :is([class*="mx-3 my-0.5 rounded-md"], a[class*="rounded-md border p-2"])[class*="bg-primary/5"] {
@@ -750,13 +743,6 @@ html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom :is([class*="
 html.dark:where([data-skin="bp-night"]) .chat-message.assistant > .w-full > .mb-2 { margin-bottom: 4px !important; }
 
 
-/* ============ Breathing lights (small elements only) ============ */
-
-html.dark:where([data-skin="bp-night"]) .animate-pulse { animation: n-breathe 2.6s ease-in-out infinite !important; background: var(--n-rose) !important; }
-
-html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom [class*="rounded-full"][class*="bg-green"],
-html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom [class*="rounded-full"][class*="bg-emerald"],
-html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom [class*="rounded-full"][class*="bg-primary"] { background: var(--n-rose) !important; animation: n-breathe 2.6s ease-in-out infinite; }
 
 /* ============ Light & depth ============ */
 /* lit-from-top-left highlight on filled controls */
@@ -799,11 +785,13 @@ html.dark:where([data-skin="bp-night"]) .md\:select-none .flex-shrink-0.gap-1\.5
 /* Lavender for links & inline code, mint for anything "alive" */
 html.dark:where([data-skin="bp-night"]) .prose a { color: var(--n-lavender) !important; border-bottom-color: rgb(201 184 255 / 0.35); }
 html.dark:where([data-skin="bp-night"]) .prose code:not(pre code) { color: var(--n-lavender) !important; background: rgb(201 184 255 / 0.08); border-color: rgb(201 184 255 / 0.18); }
-html.dark:where([data-skin="bp-night"]) .animate-pulse,
-html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom [class*="rounded-full"][class*="bg-green"],
-html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom [class*="rounded-full"][class*="bg-emerald"],
-html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom [class*="rounded-full"][class*="bg-primary"] { background: var(--n-mint) !important; }
-/* glow follows the dot: --breathe is an "r g b" triple, mint by default */
+/* Status dots (StatusDot.tsx) breathe light in the colour of what they mean: mint for
+   running, lavender (slower) for background work, rose for the current step. Keyed on the
+   hook, never on .animate-pulse: loading skeletons and busy icons pulse too, and keep their
+   own colour. The glow follows the dot: --breathe is an "r g b" triple, mint by default. */
+html.dark:where([data-skin="bp-night"]) [data-slot="status-dot"] { --breathe: 163 236 208; background: rgb(var(--breathe)) !important; animation: n-breathe 2.6s ease-in-out infinite !important; }
+html.dark:where([data-skin="bp-night"]) [data-slot="status-dot"][data-tone="background"] { --breathe: 201 184 255; animation-duration: 3.6s !important; }
+html.dark:where([data-skin="bp-night"]) [data-slot="status-dot"][data-tone="active"] { --breathe: 255 158 187; animation-duration: 2.2s !important; }
 @keyframes n-breathe { 0%, 100% { opacity: 0.6; box-shadow: 0 0 4px rgb(var(--breathe, 163 236 208) / 0.4); } 50% { opacity: 1; box-shadow: 0 0 12px rgb(var(--breathe, 163 236 208) / 0.7), 0 0 24px rgb(var(--breathe, 163 236 208) / 0.3); } }
 html.dark:where([data-skin="bp-night"]) :is(.text-emerald-500, .dark\:text-emerald-400, .text-green-500, .dark\:text-green-400) { color: var(--n-mint) !important; }
 html.dark:where([data-skin="bp-night"]) [class*="bg-blue-"][class*="/"] { background-color: rgb(163 236 208 / 0.12) !important; border-color: rgb(163 236 208 / 0.25) !important; color: var(--n-mint) !important; }
@@ -881,8 +869,6 @@ html.dark:where([data-skin="bp-night"]) [data-slot="queue-item-content"] { font-
 /* done: mint check, muted text, no strike-through */
 html.dark:where([data-skin="bp-night"]) [data-slot="queue-item"][data-status="completed"] svg { color: var(--n-mint) !important; }
 html.dark:where([data-skin="bp-night"]) [data-slot="queue-item"][data-status="completed"] [data-slot="queue-item-content"] { text-decoration: none !important; color: var(--n-text-3) !important; }
-/* doing: rose dot that breathes, bright text */
-html.dark:where([data-skin="bp-night"]) [data-slot="queue-item"][data-status="in_progress"] span.animate-pulse { --breathe: 255 158 187; width: 8px; height: 8px; background: var(--n-rose) !important; animation: n-breathe 2.2s ease-in-out infinite !important; }
 html.dark:where([data-skin="bp-night"]) [data-slot="queue-item"][data-status="in_progress"] [data-slot="queue-item-content"] { color: var(--n-text) !important; font-weight: 560 !important; }
 /* next: hollow circle, normal text */
 html.dark:where([data-skin="bp-night"]) [data-slot="queue-item"][data-status="pending"] svg { color: var(--n-text-3) !important; }

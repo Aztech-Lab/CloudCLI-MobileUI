@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 
 import type { PendingSteer } from '@/shared/types';
+import { StatusDot } from '@/shared/ui';
 import { useSendFlightPad } from '@/modules/chat/context/SendFlightContext';
 
 type SteeredMessageCardProps = {
@@ -50,7 +51,7 @@ export default function SteeredMessageCard({ steer, providerLabel, onWithdraw, s
   return (
     <div className="settings-content-enter mx-auto mb-2 chat-content-width rounded-xl rounded-t-none border border-primary/30 bg-primary/[0.06] px-3 py-2">
       <div className="flex items-start gap-2.5">
-        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-primary" aria-hidden />
+        <StatusDot tone="active" className="mt-1.5 h-1.5 w-1.5 shrink-0 bg-primary" aria-hidden />
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-1.5 text-[11px] font-medium uppercase tracking-wide text-primary/80">

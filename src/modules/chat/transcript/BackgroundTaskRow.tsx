@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 
 import type { BackgroundTaskSummary, ChatMessage } from '@/shared/types';
 import { cn } from '@/shared/utils';
+import { StatusDot } from '@/shared/ui';
 import { useToolCardActions } from '@/modules/chat/context/ToolCardActionsContext';
 import { describeWorkflowAgent, findCurrentWorkflowAgent } from '@/modules/chat/utils/backgroundTasks';
 import type { StripTask } from '@/modules/chat/utils/backgroundTasksStrip';
@@ -135,7 +136,7 @@ export function BackgroundTaskRow({ entry, onReveal, onLoadAll, touchSized }: Ba
   const chipClassName = cn('flex min-w-0 max-w-xs items-center gap-1.5 rounded px-1.5 py-0.5', touchSized && TOUCH_ROW);
   const label = (
     <>
-      <span className="h-1.5 w-1.5 flex-shrink-0 animate-pulse rounded-full bg-purple-500 dark:bg-purple-400" />
+      <StatusDot tone="background" className="h-1.5 w-1.5 flex-shrink-0 bg-purple-500 dark:bg-purple-400" />
       <span className="flex-shrink-0 font-medium text-foreground">{kind}</span>
       {name && <span className="min-w-0 truncate">{name}</span>}
       {progress && <span className="min-w-0 truncate text-muted-foreground/70">· {progress}</span>}
