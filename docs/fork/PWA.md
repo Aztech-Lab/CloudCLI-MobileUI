@@ -37,3 +37,13 @@ agent pages, Quick settings, the Git views, the editor, Tasks, plugin tabs, moda
 transcript (`.chat-messages-pane`) and xterm's viewport get it from `index.css`, because their markup belongs to
 other modules. Height-capped scrollers nested in a pane (tool output, diffs, menus) are left alone, so a gesture
 that starts at their end still scrolls the pane, as before. CSS only: no script touches scrolling.
+
+## Long-press on chrome pops nothing
+
+On a touch screen (`pointer: coarse`), `src/index.css` sets `-webkit-touch-callout: none` and `user-select: none`
+on app chrome only: buttons and other controls (`role` button, tab, tablist, menuitem, option), `header`, `nav`,
+the sidebar (`[data-surface="sidebar"]`), the composer's toolbar (`[data-slot="prompt-input-footer"]`) and the
+background-tasks strip (`[data-slot="bg-tasks"]`). Fields (`input`, `textarea`, `select`, editable content) get
+their selection and callout back even inside chrome. Message bodies, code blocks and file contents are outside
+every chrome selector and stay selectable; `src/shared/tests/touchChromeSelection.test.ts` pins both lists. It is
+one rule set for every skin; a mouse keeps the old behaviour.

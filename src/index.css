@@ -169,6 +169,28 @@
     overscroll-behavior: contain;
   }
 
+  /* [local] App chrome on a touch screen: a long-press must not pop the iOS callout or
+     start a text selection (docs/fork/PWA.md). Chrome only: controls, tab bars, the
+     header, the sidebar, the composer's toolbar and the background-tasks strip. Message
+     bodies, code, file contents and every field stay selectable; the second rule hands
+     fields back their selection inside a chrome container. */
+  @media (pointer: coarse) {
+    :is(
+      button, [role="button"], [role="tab"], [role="tablist"], [role="menuitem"], [role="option"],
+      header, nav, [data-surface="sidebar"], [data-slot="prompt-input-footer"], [data-slot="bg-tasks"]
+    ) {
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    :is(input, textarea, select, [contenteditable]:not([contenteditable="false"])) {
+      -webkit-touch-callout: default;
+      -webkit-user-select: text;
+      user-select: text;
+    }
+  }
+
   /* Root element with safe area padding for PWA */
   #root {
     min-height: 100vh;
