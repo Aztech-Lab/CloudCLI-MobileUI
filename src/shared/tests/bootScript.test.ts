@@ -12,22 +12,24 @@ import {
 import { applySkin, readStoredSkin, SKIN_ATTRIBUTE } from '@/shared/skin';
 import { readStoredThemeMode, resolveIsDarkMode } from '@/shared/themeMode';
 import { resetUserPreferences, writeUserPreferences } from '@/shared/userSettings';
+import { renderThemeBoot } from '@/themes/boot';
 import { THEMES } from '@/themes/registry';
 
 /**
- * [local] index.html applies the skin, the light/dark mode and the agent-bubble
- * style from the preference mirror before React mounts, with its own copy of the
- * constants (SKIN_IDS, DEFAULT_SKIN, SKIN_APPEARANCE, SKIN_ASSISTANT_BUBBLE). If
- * the copies drift, the first paint shows one look and React then switches to
- * another. This runs the real boot script and React's own resolution on the same
- * stored preferences and requires the same attributes and `dark` class.
+ * [local] index.html applies the theme, the light/dark mode and the agent-bubble
+ * style from the preference mirror before React mounts, with its own logic and
+ * data generated from the theme registry. If the two resolutions disagree, the
+ * first paint shows one look and React then switches to another. This renders
+ * index.html as the Vite plugin does, runs the real boot script and React's own
+ * resolution on the same stored preferences, and requires the same attributes
+ * and `dark` class.
  */
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const html = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
+const html = renderThemeBoot(fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8'));
 const bootScript = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
   .map((match) => match[1])
-  .find((code) => code.includes('DEFAULT_SKIN'));
+  .find((code) => code.includes('var BOOT ='));
 
 const ATTRIBUTES = [SKIN_ATTRIBUTE, ASSISTANT_BUBBLE_ATTRIBUTE];
 

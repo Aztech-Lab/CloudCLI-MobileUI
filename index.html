@@ -8,8 +8,8 @@
     <!-- [local] The app's name is APP_NAME in src/shared/constants.ts; also public/manifest.json. -->
     <title>996血汗工厂</title>
 
-    <!-- [local] Web fonts are loaded per skin (SKIN_WEB_FONTS in src/shared/skin.ts); the
-         default skin uses system fonts and makes no font request. -->
+    <!-- [local] Web fonts are loaded per theme (its webFonts, src/themes); the default
+         theme uses system fonts and makes no font request. -->
 
     <!-- PWA Manifest -->
     <link rel="manifest" href="/manifest.json" crossorigin="use-credentials"  />
@@ -62,32 +62,33 @@
     
     <!-- Prevent zoom on iOS -->
     <meta name="format-detection" content="telephone=no" />
-    <!-- [local] The first paint, before the app stylesheet arrives: the night canvas is
-         black (the launch screen is too), so nothing flashes white. -->
+    <!-- [local] The first paint, before the app stylesheet arrives: a theme's dark canvas
+         (its firstPaintDark, src/themes), so nothing flashes white between the black launch
+         screen and the first styled frame. Generated from the registry by src/themes/vitePlugin.ts. -->
     <style>
-      html.dark[data-skin="night"] { background: #000; color-scheme: dark; }
+      __THEME_FIRST_PAINT_CSS__
     </style>
     <script>
-      /* [local] Apply the chosen skin, its light/dark mode and the agent-bubble style in the
-         head, before the body is parsed or painted, from the localStorage mirror of the user
-         preferences (see src/shared/skin.ts), so the page never flashes another look. An unset or unknown skin
-         is the default skin; the stock skin ('default') sets no attribute. The constants mirror
-         src/shared; src/shared/tests/bootScript.test.ts runs this script against them. */
+      /* [local] Apply the chosen theme, its options, its light/dark mode and the agent-bubble
+         style in the head, before the body is parsed or painted, from the localStorage mirror of
+         the user preferences, so the page never flashes another look (docs/fork/THEMING.md). An
+         unset or unknown theme is the default theme; the stock theme sets no attribute. BOOT is
+         generated from src/themes/registry.ts (src/themes/boot.ts); bootScript.test.ts runs
+         this script against React's own resolution. */
       (function () {
-        var SKINS = ['night', 'default', 'otsr', 'aztecan']; /* SKIN_IDS, src/shared/skin.ts */
-        var DEFAULT_SKIN = 'night';           /* DEFAULT_SKIN, src/shared/skin.ts */
-        var DARK_ONLY = { night: true };      /* SKIN_APPEARANCE 'dark-only', src/shared/skin.ts */
-        var SKIN_BUBBLE = { night: 'off' };   /* SKIN_ASSISTANT_BUBBLE, src/shared/assistantBubble.ts (solid omitted) */
+        var BOOT = __THEME_BOOT_DATA__;
         var html = document.documentElement;
         var prefs = {};
         try {
           prefs = JSON.parse(localStorage.getItem('user-preferences') || '{}') || {};
         } catch (error) { /* no mirror, or an unreadable one: the defaults */ }
 
-        var skin = SKINS.indexOf(prefs.skin) === -1 ? DEFAULT_SKIN : prefs.skin;
-        if (skin !== 'default') {
+        var skin = typeof prefs.skin === 'string' && Object.prototype.hasOwnProperty.call(BOOT.themes, prefs.skin)
+          ? prefs.skin : BOOT.default;
+        var theme = BOOT.themes[skin];
+        if (skin !== BOOT.stock) {
           html.setAttribute('data-skin', skin);
-          /* The skin's options too (src/shared/skinOptions.ts): data-skin-<kebab-id>.
+          /* The theme's options too (src/shared/skinOptions.ts): data-skin-<kebab-id>.
              Unknown ids/values are harmless — the stylesheet only matches declared ones. */
           var options = prefs.skinOptions && prefs.skinOptions[skin];
           if (options && typeof options === 'object') {
@@ -100,15 +101,15 @@
           }
         }
         /* Light or dark (src/shared/themeMode.ts): an explicit choice wins; otherwise a
-           dark-only skin is dark, and any other follows the OS. */
-        var theme = prefs.theme;
-        var dark = theme === 'dark' || (theme !== 'light'
-          && (DARK_ONLY[skin] === true || Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)));
+           dark-only theme is dark, and any other follows the OS. */
+        var mode = prefs.theme;
+        var dark = mode === 'dark' || (mode !== 'light'
+          && (theme.darkOnly || Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)));
         html.classList.toggle('dark', dark);
         /* The agent-bubble style too (src/shared/assistantBubble.ts): unset or unknown
-           means the skin's; solid is the stock look and sets nothing. */
+           means the theme's; solid is the stock look and sets nothing. */
         var bubble = prefs.assistantBubble;
-        if (bubble !== 'off' && bubble !== 'translucent' && bubble !== 'solid') bubble = SKIN_BUBBLE[skin];
+        if (bubble !== 'off' && bubble !== 'translucent' && bubble !== 'solid') bubble = theme.assistantBubble;
         if (bubble === 'off' || bubble === 'translucent') {
           html.setAttribute('data-assistant-bubble', bubble);
         }

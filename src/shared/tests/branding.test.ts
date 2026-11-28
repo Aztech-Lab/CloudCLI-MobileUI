@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { APP_NAME } from '@/shared/constants';
+import { renderThemeBoot } from '@/themes/boot';
 
 /**
  * [local] The app's name and icons live in three places that cannot import
@@ -15,7 +16,8 @@ import { APP_NAME } from '@/shared/constants';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const PUBLIC_DIR = path.join(REPO_ROOT, 'public');
-const html = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
+/** index.html as served: the theme registry's data inlined by src/themes/vitePlugin.ts. */
+const html = renderThemeBoot(fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8'));
 const manifest = JSON.parse(fs.readFileSync(path.join(PUBLIC_DIR, 'manifest.json'), 'utf8')) as {
   name: string;
   short_name: string;
@@ -79,7 +81,7 @@ describe('branding', () => {
     const head = html.slice(0, html.indexOf('</head>'));
     expect(head).toMatch(/html\.dark\[data-skin="night"\] \{ background: #000;/);
     // The boot script that sets data-skin and .dark runs in the head, before anything paints.
-    expect(head).toContain("var DEFAULT_SKIN = 'night';");
+    expect(head).toContain('var BOOT = {"default":"night"');
   });
 
   it('loads no web font from index.html: fonts follow the skin', () => {
