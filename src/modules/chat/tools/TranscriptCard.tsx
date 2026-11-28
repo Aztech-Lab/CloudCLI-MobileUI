@@ -42,10 +42,16 @@ export function useCardPaddingX(): string {
  * shell command. `overflow: hidden` clips the header's and body's square corners and
  * their press wash to the card's radius, so the shape never changes as it opens.
  */
-export function TranscriptCard({ className, children, ...props }: HTMLAttributes<HTMLDivElement>) {
+export function TranscriptCard({ tone, className, children, ...props }: HTMLAttributes<HTMLDivElement> & { tone?: 'error' }) {
   const placement = useCardPlacement();
   return (
-    <div data-slot="transcript-card" data-placement={placement} className={cn(FRAME[placement], className)} {...props}>
+    <div
+      data-slot="transcript-card"
+      data-placement={placement}
+      data-tone={tone}
+      className={cn(FRAME[placement], tone === 'error' && 'border-red-500/30', className)}
+      {...props}
+    >
       {children}
     </div>
   );
@@ -88,7 +94,7 @@ export function TranscriptCardHeader({ open, onToggle, icon, label, description,
           aria-hidden
           className={cn('h-3.5 w-3.5 flex-shrink-0 transition-transform duration-200 ease-out', open && 'rotate-90')}
         />
-        <span className="flex h-3.5 w-3.5 flex-shrink-0 items-center justify-center">{icon}</span>
+        <span data-slot="transcript-card-icon" className="flex h-3.5 w-3.5 flex-shrink-0 items-center justify-center">{icon}</span>
         <span data-slot="transcript-card-label" className="min-w-0 flex-1 truncate font-medium leading-6 text-foreground sm:flex-initial">
           {label}
         </span>

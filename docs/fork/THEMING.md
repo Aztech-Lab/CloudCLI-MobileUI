@@ -269,6 +269,25 @@ so prefer a class or a `data-slot` when a rule is rewritten.
 BP Night has no `themes/` package: a package describes a design for any UI, and BP Night was designed directly
 against this one, so its header comment (palette by role, contrast ratios) and its rules are the source.
 
+### BP Night radii
+
+One radius per level, as tokens at the top of `bp-night.css`; no literal radius elsewhere in the
+file (the scrollbar thumb aside). A surface keeps its radius while it opens, closes or is pressed:
+the press wash in the transcript takes the element's own shape, and a card's `overflow: hidden`
+clips its square header and body.
+
+| Token | Value | Surface |
+|---|---|---|
+| `--n-r-surface` | 20px | user bubble, composer |
+| `--n-r-card` | 12px | transcript card, code block, menu, dialog, steps card, activity tab |
+| — | 0 | card header and body, clipped by the card |
+| `--n-r-inner` | 8px | box inside a card (task, result, nested command), list row, icon button, field |
+| `--n-r-chip` | 6px | inline code, badge, small tile, segmented thumb |
+| `--n-r-pill` | 999px | composer pills, send key, strip chips |
+
+`--radius` (Tailwind's `rounded-lg/md/sm`) stays at 10px: it shapes every component that has no
+slot, and moving it would reshape them all at once.
+
 ### What became of apply-theme.sh
 
 | apply-theme.sh did | now |

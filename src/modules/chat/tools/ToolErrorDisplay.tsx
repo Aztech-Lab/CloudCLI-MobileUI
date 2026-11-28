@@ -34,8 +34,9 @@ export const ToolErrorDisplay: React.FC<ToolErrorDisplayProps> = ({ content, lab
 
   return (
     <TranscriptCard
+      tone="error"
       className={cn(
-        'mt-2 border-red-500/30 bg-red-50/50 transition-all duration-200 dark:bg-red-950/10',
+        'mt-2 bg-red-50/50 transition-all duration-200 dark:bg-red-950/10',
         open && 'shadow-sm',
       )}
     >
