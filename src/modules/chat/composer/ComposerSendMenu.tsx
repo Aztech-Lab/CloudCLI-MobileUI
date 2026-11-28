@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { ChevronUpIcon } from 'lucide-react';
+import { SendHorizonalIcon } from 'lucide-react';
 
 import { useComposerMenuAnchor } from '@/modules/chat/hooks/useComposerMenuAnchor';
 import { usePressAndHold } from '@/modules/chat/hooks/usePressAndHold';
@@ -70,8 +70,10 @@ function ShortcutHint({ children }: { children: string }) {
  * background-send dialog, so a tap on the first row can never stop or
  * override anything.
  *
- * [local] While the turn can be steered, the trigger itself is the send key: a
- * tap steers and a long-press or right-click opens the menu.
+ * [local] The trigger is the send key: a tap sends exactly as Enter does (it
+ * submits the composer's form, so steering, joining background work or asking
+ * first all follow the same rules), and a long-press or right-click opens the
+ * menu for the other choices.
  */
 export default function ComposerSendMenu({ state, hasInput, hasText = hasInput, supportsSideQuestions = false, supportsSteering = false, sendNowInterruptsTurn = false, adoptsBackground = false, canAbortSession = true, sendByCtrlEnter = false, onSelect }: ComposerSendMenuProps) {
   const { t } = useTranslation('chat');
@@ -87,10 +89,6 @@ export default function ComposerSendMenu({ state, hasInput, hasText = hasInput, 
   const openMenu = () => {
     updateAnchor();
     setIsOpen(true);
-  };
-  const toggleMenu = () => {
-    updateAnchor();
-    setIsOpen((current) => !current);
   };
 
   // [local] Over background work, a send that joins the running process stops
@@ -125,13 +123,10 @@ export default function ComposerSendMenu({ state, hasInput, hasText = hasInput, 
   // so the last row's hint follows the same gate as Queue's.
   // [local] A send that keeps the work running is what Enter does there.
   const lastShortcut = state === 'responding' ? 'esc' : sendKeepsBackgroundWork ? enterShortcut : null;
-  // [local] A tap does what Enter does: while a turn can be steered, it sends into
-  // the turn, like the Claude Code CLI, and the menu is a long-press or a
-  // right-click away. Otherwise (background work, a provider that cannot steer,
-  // nothing to send) a tap opens the menu, and so does a hold.
-  const tapSteers = steersByDefault && hasInput;
+  // [local] A tap is the plain send, the composer's own submit (what Enter does);
+  // the menu is a long-press or a right-click away.
   const press = usePressAndHold({
-    onTap: tapSteers ? () => select('steer') : toggleMenu,
+    onTap: () => triggerRef.current!.form!.requestSubmit(),
     onHold: openMenu,
   });
 
@@ -143,13 +138,16 @@ export default function ComposerSendMenu({ state, hasInput, hasText = hasInput, 
         variant="default"
         size="icon"
         {...press}
+        // Keeps the focus (and the keyboard) in the composer: a blur here would
+        // drop the lifted composer under the finger before the click lands.
+        onMouseDown={(event) => event.preventDefault()}
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-label={triggerLabel}
-        title={tapSteers ? t('sendMenu.triggerSteers', { defaultValue: 'Send · hold or right-click for more' }) : triggerLabel}
+        title={t('sendMenu.triggerSteers', { defaultValue: 'Send · hold or right-click for more' })}
         className="h-10 w-10 shrink-0 select-none rounded-lg [-webkit-touch-callout:none]"
       >
-        <ChevronUpIcon className="h-5 w-5" />
+        <SendHorizonalIcon className="h-4 w-4" />
       </Button>
 
       {isOpen && anchor && createPortal(

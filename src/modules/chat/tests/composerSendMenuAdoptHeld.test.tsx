@@ -25,7 +25,7 @@ type ComposerProps = ComponentProps<typeof ChatComposer>;
 const BACKGROUND: SessionActivity = { statusText: null, canInterrupt: false, startedAt: 1, background: true, tasks: [] };
 
 const open = () => {
-  fireEvent.click(screen.getByRole('button', { name: 'Send options' }));
+  fireEvent.contextMenu(screen.getByRole('button', { name: 'Send options' }));
   return screen.getByRole('menu');
 };
 const items = (menu: HTMLElement) => Array.from(menu.querySelectorAll<HTMLElement>('[role^="menuitem"]'));

@@ -12,8 +12,8 @@ import ComposerSendMenu from '@/modules/chat/composer/ComposerSendMenu';
  * gated by the capability like the side-question row, and only a turn being
  * written has anything to steer — background-only work does not.
  *
- * [local] Where steering is what a send does, the trigger itself steers on a tap
- * (as steer-by-default.js did on top of the build) and the menu opens on a
+ * [local] The trigger itself is the send key: a tap submits the composer's form,
+ * exactly what Enter does (which steers during a turn), and the menu opens on a
  * long-press or a right-click.
  */
 
@@ -22,16 +22,19 @@ const renderMenu = (
   { supportsSteering = true, hasInput = true }: { supportsSteering?: boolean; hasInput?: boolean } = {},
 ) => {
   const onSelect = vi.fn<(choice: string) => void>();
+  const onSubmit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
   render(
-    <ComposerSendMenu
-      state={state}
-      hasInput={hasInput}
-      supportsSideQuestions
-      supportsSteering={supportsSteering}
-      onSelect={onSelect}
-    />,
+    <form onSubmit={onSubmit}>
+      <ComposerSendMenu
+        state={state}
+        hasInput={hasInput}
+        supportsSideQuestions
+        supportsSteering={supportsSteering}
+        onSelect={onSelect}
+      />
+    </form>,
   );
-  return { onSelect };
+  return { onSelect, onSubmit };
 };
 
 const trigger = () => screen.getByRole('button', { name: 'Send options' });
@@ -118,22 +121,23 @@ test('without input, Send and Send now are disabled like Queue', () => {
   assert.equal(onSelect.mock.calls.length, 0);
 });
 
-test('while a turn can be steered, a tap on the trigger steers and opens nothing', () => {
+test('a tap on the trigger submits the composer, as Enter does, and opens nothing', () => {
   vi.useFakeTimers();
-  const { onSelect } = renderMenu('responding');
+  const { onSelect, onSubmit } = renderMenu('responding');
 
   press(120);
 
-  assert.deepEqual(onSelect.mock.calls, [['steer']]);
+  assert.equal(onSubmit.mock.calls.length, 1);
+  assert.equal(onSelect.mock.calls.length, 0);
   assert.equal(screen.queryByRole('menu'), null);
 });
 
-test('Enter or Space on the focused trigger steers too', () => {
-  const { onSelect } = renderMenu('responding');
+test('Enter or Space on the focused trigger submits too', () => {
+  const { onSubmit } = renderMenu('responding');
 
   fireEvent.click(trigger(), { detail: 0 });
 
-  assert.deepEqual(onSelect.mock.calls, [['steer']]);
+  assert.equal(onSubmit.mock.calls.length, 1);
 });
 
 test('a long-press opens the menu while the finger is down, and lifting it sends nothing', () => {
@@ -160,15 +164,15 @@ test('a long-press opens the menu while the finger is down, and lifting it sends
   assert.deepEqual(onSelect.mock.calls, [['queue']]);
 });
 
-test('the next tap after a long-press steers again', () => {
+test('the next tap after a long-press submits again', () => {
   vi.useFakeTimers();
-  const { onSelect } = renderMenu('responding');
+  const { onSubmit } = renderMenu('responding');
 
   press(600);
-  assert.equal(onSelect.mock.calls.length, 0);
+  assert.equal(onSubmit.mock.calls.length, 0);
   press(100);
 
-  assert.deepEqual(onSelect.mock.calls, [['steer']]);
+  assert.equal(onSubmit.mock.calls.length, 1);
 });
 
 test('a right-click opens the menu and keeps the browser menu away', () => {
@@ -182,18 +186,25 @@ test('a right-click opens the menu and keeps the browser menu away', () => {
   assert.equal(onSelect.mock.calls.length, 0);
 });
 
-test('a tap opens the menu where there is nothing to steer', () => {
+test('a tap submits in every state: over background work and without steering too', () => {
   for (const [state, options] of [
     ['background', {}],
     ['responding', { supportsSteering: false }],
-    ['responding', { hasInput: false }],
   ] as const) {
-    const { onSelect } = renderMenu(state, options);
+    const { onSelect, onSubmit } = renderMenu(state, options);
     fireEvent.click(trigger(), { detail: 1 });
-    assert.ok(screen.getByRole('menu'), `${state} ${JSON.stringify(options)} opens the menu`);
+    assert.equal(onSubmit.mock.calls.length, 1, `${state} ${JSON.stringify(options)} submits`);
+    assert.equal(screen.queryByRole('menu'), null);
     assert.equal(onSelect.mock.calls.length, 0);
     cleanup();
   }
+});
+
+test('pressing the trigger keeps the focus, and the keyboard, in the composer', () => {
+  renderMenu('responding');
+  const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+  fireEvent(trigger(), event);
+  assert.ok(event.defaultPrevented);
 });
 
 test('a hold on the trigger never brings up the iOS callout or a text selection', () => {

@@ -255,7 +255,7 @@ test('an edit sent over background work offers Send anyway, which stops the work
       onSelect={() => undefined}
     />,
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Send options' }));
+  fireEvent.contextMenu(screen.getByRole('button', { name: 'Send options' }));
   const rows = Array.from(screen.getByRole('menu').querySelectorAll<HTMLElement>('[role^="menuitem"]'));
   const last = rows[rows.length - 1];
   assert.match(last.textContent ?? '', /^Send anyway/);

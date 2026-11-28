@@ -207,6 +207,9 @@ export const PromptInputSubmit = React.forwardRef<HTMLButtonElement, PromptInput
         variant="default"
         size="icon"
         className={cn('h-8 w-8 shrink-0 rounded-lg', className)}
+        // Keeps the focus (and the keyboard) in the composer: on iOS the blur
+        // would drop the lifted composer under the finger and the click would miss.
+        onMouseDown={(event) => event.preventDefault()}
         {...props}
       >
         {children ?? (isActive ? (

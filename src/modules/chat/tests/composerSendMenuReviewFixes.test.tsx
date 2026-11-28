@@ -20,7 +20,7 @@ type SendMenuState = 'responding' | 'background';
 type SendMenuChoice = 'queue' | 'steer' | 'sendNow' | 'sideQuestion' | 'stop' | 'send';
 
 const open = () => {
-  fireEvent.click(screen.getByRole('button', { name: 'Send options' }));
+  fireEvent.contextMenu(screen.getByRole('button', { name: 'Send options' }));
   return screen.getByRole('menu');
 };
 

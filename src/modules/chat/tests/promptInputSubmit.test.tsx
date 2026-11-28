@@ -42,3 +42,12 @@ test('the button cannot be rendered outside PromptInput', () => {
     /within PromptInput/,
   );
 });
+
+test('pressing the button keeps the focus, and the iOS keyboard, in the composer', () => {
+  // A blur on press drops the keyboard-lifted composer under the finger, so the
+  // click that follows lands elsewhere and the first tap sends nothing.
+  const { getByLabelText } = renderSubmit('ready');
+  const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+  getByLabelText('submit').dispatchEvent(press);
+  assert.ok(press.defaultPrevented);
+});

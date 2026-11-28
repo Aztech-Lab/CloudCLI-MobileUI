@@ -43,7 +43,7 @@ const renderMenu = (
 };
 
 const open = () => {
-  fireEvent.click(screen.getByRole('button', { name: 'Send options' }));
+  fireEvent.contextMenu(screen.getByRole('button', { name: 'Send options' }));
   return screen.getByRole('menu');
 };
 

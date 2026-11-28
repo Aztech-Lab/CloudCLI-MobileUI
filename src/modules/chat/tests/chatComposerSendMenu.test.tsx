@@ -179,7 +179,7 @@ test('while a turn is written the send button is the menu, and its Stop is the e
   assert.ok(trigger !== null, 'the menu replaces the send button');
   assert.equal(onAbortSession.mock.calls.length, 0);
 
-  fireEvent.click(trigger);
+  fireEvent.contextMenu(trigger);
   const stop = Array.from(screen.getByRole('menu').querySelectorAll<HTMLElement>('[role^="menuitem"]'))
     .find((row) => (row.textContent ?? '').startsWith('Stop'));
   assert.ok(stop, 'the menu has a Stop row');
@@ -198,7 +198,7 @@ test('turn running, cannot be interrupted: the menu Stop row is disabled', () =>
   render(<UiPreferencesProvider><ChatComposer {...props({ isLoading: true, onAbortSession, canAbortSession: false })} /></UiPreferencesProvider>);
 
   const trigger = screen.getByRole('button', { name: 'Send options' });
-  fireEvent.click(trigger);
+  fireEvent.contextMenu(trigger);
   const stop = Array.from(screen.getByRole('menu').querySelectorAll<HTMLElement>('[role^="menuitem"]'))
     .find((row) => (row.textContent ?? '').startsWith('Stop'));
   assert.ok(stop, 'the menu has a Stop row');
@@ -213,7 +213,7 @@ test('while only background work runs the send button is the menu, ending in Sen
 
   const trigger = screen.queryByRole('button', { name: 'Send options' });
   assert.ok(trigger !== null, 'the menu replaces the send button');
-  fireEvent.click(trigger);
+  fireEvent.contextMenu(trigger);
 
   const labels = Array.from(screen.getByRole('menu').querySelectorAll<HTMLElement>('[role^="menuitem"]'))
     .map((row) => row.textContent ?? '');
@@ -224,7 +224,7 @@ test('turn running, input present: the menu offers Queue, Side question, Stop in
   render(<UiPreferencesProvider><ChatComposer {...props({ isLoading: true, supportsSideQuestions: true })} /></UiPreferencesProvider>);
 
   const trigger = screen.getByRole('button', { name: 'Send options' });
-  fireEvent.click(trigger);
+  fireEvent.contextMenu(trigger);
 
   const labels = Array.from(screen.getByRole('menu').querySelectorAll<HTMLElement>('[role^="menuitem"]'))
     .map((row) => row.textContent ?? '');
@@ -239,7 +239,7 @@ test('the side-question shortcut hint shows for a fine pointer with hover, not b
   // fine pointer, so the hint must gate on `(hover: hover) and (pointer: fine)`
   // rather than a breakpoint.
   render(<UiPreferencesProvider><ChatComposer {...props({ isLoading: true, supportsSideQuestions: true })} /></UiPreferencesProvider>);
-  fireEvent.click(screen.getByRole('button', { name: 'Send options' }));
+  fireEvent.contextMenu(screen.getByRole('button', { name: 'Send options' }));
 
   const hint = screen.getByText(/⌥↵|Alt\+↵/);
   assert.ok(
@@ -253,7 +253,7 @@ test('background work, input present: the menu offers Queue, Side question, Send
   render(<UiPreferencesProvider><ChatComposer {...props({ activity: BACKGROUND, supportsSideQuestions: true })} /></UiPreferencesProvider>);
 
   const trigger = screen.getByRole('button', { name: 'Send options' });
-  fireEvent.click(trigger);
+  fireEvent.contextMenu(trigger);
 
   const labels = Array.from(screen.getByRole('menu').querySelectorAll<HTMLElement>('[role^="menuitem"]'))
     .map((row) => row.textContent ?? '');
@@ -278,14 +278,14 @@ for (const [state, overrides] of [
 ] as const) {
   test(`${state}, supportsSideQuestions true reaches the menu as a side-question row`, () => {
     render(<UiPreferencesProvider><ChatComposer {...props({ ...overrides, supportsSideQuestions: true })} /></UiPreferencesProvider>);
-    fireEvent.click(screen.getByRole('button', { name: 'Send options' }));
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Send options' }));
 
     assert.ok(menuLabels().some((label) => label.startsWith('Side question')), `got: ${menuLabels().join(' | ')}`);
   });
 
   test(`${state}, supportsSideQuestions false leaves the side-question row out of the menu`, () => {
     render(<UiPreferencesProvider><ChatComposer {...props({ ...overrides, supportsSideQuestions: false })} /></UiPreferencesProvider>);
-    fireEvent.click(screen.getByRole('button', { name: 'Send options' }));
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Send options' }));
 
     assert.equal(menuLabels().length, 2, `only the two session choices, got: ${menuLabels().join(' | ')}`);
     assert.ok(!menuLabels().some((label) => label.startsWith('Side question')));
