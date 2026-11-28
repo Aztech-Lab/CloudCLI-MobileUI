@@ -133,7 +133,7 @@ test('a stream tick re-renders the growing row, not the collapsed tool groups ab
 
   const view = render(pane([...history, streaming]));
   assert.equal(
-    view.container.querySelectorAll('.chat-message.tool > button[aria-expanded]').length,
+    view.container.querySelectorAll('.chat-message.tool [data-slot="transcript-card-header"] > button[aria-expanded]').length,
     TOOL_GROUP_COUNT,
     'the fixture must actually collapse its tool runs into groups',
   );

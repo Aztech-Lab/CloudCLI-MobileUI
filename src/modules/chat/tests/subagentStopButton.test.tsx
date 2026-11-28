@@ -89,6 +89,8 @@ it('a running foreground agent offers stop in its header and Move to background 
   const stop = screen.getByRole('button', { name: 'Stop agent' });
   const toggle = screen.getByRole('button', { expanded: false });
   const move = screen.getByRole('button', { name: 'Move to background' });
-  expect(stop.parentElement).toBe(toggle.parentElement);
-  expect(move.closest('[class*="border-l-purple"]')).toBeNull();
+  const header = (element: HTMLElement) => element.closest('[data-slot="transcript-card-header"]');
+  expect(header(stop)).not.toBeNull();
+  expect(header(stop)).toBe(header(toggle));
+  expect(move.closest('[data-slot="transcript-card"]')).toBeNull();
 });
