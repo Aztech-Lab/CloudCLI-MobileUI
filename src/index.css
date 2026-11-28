@@ -675,6 +675,46 @@
     clip-path: inset(-8px -8px 0 -8px);
   }
 
+  /* [local] The mobile drawer (ProjectSidebarRegion, docs/fork/GESTURES.md). One owner per
+     motion: the panel's transform and the dim's opacity transition here, keyed on the
+     overlay's data-state; a swipe writes them inline while the finger is down. Closing
+     keeps the overlay visible until the slide out ends, then hides it; it stops taking
+     touches at once. Themes set the duration and curve through the two variables. */
+  [data-surface="sidebar-overlay"] {
+    --drawer-duration: 150ms;
+    --drawer-ease: cubic-bezier(0, 0, 0.2, 1);
+    /* Vertical pans scroll the list; a sideways drag is the swipe to close. */
+    touch-action: pan-y;
+  }
+
+  [data-surface="sidebar-overlay"][data-state="closed"] {
+    visibility: hidden;
+    pointer-events: none;
+    transition: visibility 0s linear var(--drawer-duration);
+  }
+
+  [data-surface="sidebar-overlay"] > [data-slot="sidebar-backdrop"] {
+    transition: opacity var(--drawer-duration) var(--drawer-ease);
+  }
+
+  [data-surface="sidebar-overlay"][data-state="closed"] > [data-slot="sidebar-backdrop"] {
+    opacity: 0;
+  }
+
+  [data-surface="sidebar-overlay"] > [data-surface="sidebar-drawer"] {
+    transition: transform var(--drawer-duration) var(--drawer-ease);
+  }
+
+  [data-surface="sidebar-overlay"][data-state="closed"] > [data-surface="sidebar-drawer"] {
+    transform: translateX(-100%);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-surface="sidebar-overlay"] {
+      --drawer-duration: 0s;
+    }
+  }
+
   /* Mobile touch optimization and safe areas */
   @media (max-width: 768px) {
     * {

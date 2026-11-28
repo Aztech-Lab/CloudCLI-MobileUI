@@ -906,3 +906,16 @@ html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl > .mt-1,
 html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl > .mt-1 * { color: rgb(255 179 200 / 0.75) !important; font-family: var(--n-mono) !important; font-size: 10.5px !important; font-weight: 500 !important; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
 html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl > .mt-1 svg { width: 12px; height: 12px; }
 html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl > .mt-1 :is(.font-semibold, .font-bold) { display: none; }
+
+/* ============ Interaction (wip/interact): motion variables, kept apart for clean merges ============
+   The drawer's slide and dim are owned by index.css ([data-surface="sidebar-overlay"]); BP Night
+   only sets their timing, the iOS sheet curve. Reduced motion keeps them instant. */
+@media (prefers-reduced-motion: no-preference) {
+  html.dark:where([data-skin="bp-night"]) [data-surface="sidebar-overlay"] {
+    --drawer-duration: 0.32s;
+    --drawer-ease: var(--n-spring);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.dark:where([data-skin="bp-night"]) :is([data-surface="sidebar-drawer"], button[data-slot="sidebar-backdrop"]) { transition-duration: 0s !important; }
+}
