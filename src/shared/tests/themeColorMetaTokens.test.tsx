@@ -37,6 +37,8 @@ describe('theme-color meta tokens', () => {
   beforeEach(() => {
     localStorage.clear();
     resetUserPreferences();
+    // [local] Light and dark both: the stock theme has both looks (the default, BP Night, is dark only).
+    writeUserPreference('skin', 'default');
     document.documentElement.classList.remove('dark');
     const meta = document.createElement('meta');
     meta.name = 'theme-color';

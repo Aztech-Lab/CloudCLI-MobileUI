@@ -234,7 +234,8 @@
       "description": "选择浅色或深色外观，或跟随操作系统设置",
       "light": "浅色",
       "dark": "深色",
-      "system": "跟随系统外观"
+      "system": "跟随系统外观",
+      "darkOnly": "{{theme}} 只有深色"
     },
     "assistantBubble": {
       "label": "Agent 回复气泡",
@@ -245,7 +246,7 @@
     },
     "skin": {
       "label": "皮肤",
-      "description": "界面的视觉风格。BP Night 只有深色；其他皮肤有浅色和深色",
+      "description": "界面的视觉风格",
       "bpNight": "BP Night",
       "default": "原版",
       "otsr": "OTSR",

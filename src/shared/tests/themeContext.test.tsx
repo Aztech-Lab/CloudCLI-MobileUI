@@ -203,7 +203,7 @@ test('a stored value written by a newer client falls back to following the syste
 
 // [local] pin-dark.js became BP Night's `appearance: 'dark-only'` (src/themes/bp-night).
 
-test('under a dark-only skin, "system" resolves to dark whatever the OS says', () => {
+test('under a dark-only theme, "system" resolves to dark whatever the OS says', () => {
   writeUserPreference('skin', 'bp-night');
 
   const { result } = renderHook(() => useTheme(), { wrapper });
@@ -218,8 +218,20 @@ test('under a dark-only skin, "system" resolves to dark whatever the OS says', (
   assert.equal(result.current.isDarkMode, true, 'the OS turning light changes nothing');
 });
 
-test('under a dark-only skin, an explicit Light still wins', () => {
+test('under a dark-only theme, an explicit Light is ignored: BP Night stays dark', () => {
   writeUserPreference('skin', 'bp-night');
+  writeUserPreference('theme', 'light');
+
+  const { result } = renderHook(() => useTheme(), { wrapper });
+
+  assert.equal(result.current.themeMode, 'light', 'the choice itself is kept');
+  assert.equal(result.current.isDarkMode, true);
+  assert.ok(document.documentElement.classList.contains('dark'));
+});
+
+test('under a theme with a light look, an explicit Light is light', () => {
+  emulateSystemDarkAppearance(true);
+  writeUserPreference('skin', 'otsr');
   writeUserPreference('theme', 'light');
 
   const { result } = renderHook(() => useTheme(), { wrapper });
@@ -228,7 +240,32 @@ test('under a dark-only skin, an explicit Light still wins', () => {
   assert.ok(!document.documentElement.classList.contains('dark'));
 });
 
-test('a user who never chose a skin gets the dark-only default', () => {
+test('under a dark-only theme, the light/dark switch stores the choice but stays dark', () => {
+  writeUserPreference('skin', 'bp-night');
+  const { result } = renderHook(() => useTheme(), { wrapper });
+
+  act(() => {
+    result.current.toggleDarkMode();
+  });
+
+  assert.equal(readUserPreference('theme', null), 'light');
+  assert.equal(result.current.isDarkMode, true);
+});
+
+test('leaving the dark-only theme gives back the stored Light', () => {
+  writeUserPreference('skin', 'bp-night');
+  writeUserPreference('theme', 'light');
+  const { result } = renderHook(() => useTheme(), { wrapper });
+  assert.equal(result.current.isDarkMode, true);
+
+  act(() => {
+    writeUserPreference('skin', 'otsr');
+  });
+
+  assert.equal(result.current.isDarkMode, false);
+});
+
+test('a user who never chose a theme gets the dark-only default', () => {
   resetUserPreferences();
 
   const { result } = renderHook(() => useTheme(), { wrapper });
@@ -236,7 +273,7 @@ test('a user who never chose a skin gets the dark-only default', () => {
   assert.equal(result.current.isDarkMode, true);
 });
 
-test('leaving the dark-only skin hands "system" back to the OS', () => {
+test('leaving the dark-only theme hands "system" back to the OS', () => {
   writeUserPreference('skin', 'bp-night');
   const { result } = renderHook(() => useTheme(), { wrapper });
   assert.equal(result.current.isDarkMode, true);

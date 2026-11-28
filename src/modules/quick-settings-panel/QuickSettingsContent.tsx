@@ -12,9 +12,11 @@ import { useTranslation } from 'react-i18next';
 import { DarkModeToggle } from '@/shared/ui';
 import { LanguageSelector } from '@/modules/i18n';
 import { SETTING_ROW_CLASS } from '@/shared/constants';
+import { useSkin } from '@/shared/context/SkinContext';
 import type { PreferenceToggleKey, QuickSettingsPreferences } from '@/shared/types';
 import QuickSettingsSection from '@/modules/quick-settings-panel/QuickSettingsSection';
 import QuickSettingsToggleRow from '@/modules/quick-settings-panel/QuickSettingsToggleRow';
+import { themeById } from '@/themes/registry';
 
 /** Declarative description of one quick settings toggle row - its preference key, translation key and icon - so the rows can be rendered from a list instead of hand-written. */
 type PreferenceToggleItem = {
@@ -62,6 +64,9 @@ export default function QuickSettingsContent({
   onPreferenceChange,
 }: QuickSettingsContentProps) {
   const { t } = useTranslation('settings');
+  // [local] A dark-only theme ignores the light/dark setting, so there is no switch to offer.
+  const { skin } = useSkin();
+  const offersDarkModeSwitch = themeById(skin).appearance !== 'dark-only';
   const inputSettingToggles = preferences.voiceEnabled
     ? INPUT_SETTING_TOGGLES
     : INPUT_SETTING_TOGGLES.filter(({ key }) => key !== 'voiceEnabled');
@@ -81,17 +86,19 @@ export default function QuickSettingsContent({
   return (
     <div data-surface="quick-settings-body" className="flex-1 space-y-6 overflow-y-auto overscroll-contain overflow-x-hidden bg-background p-4">
       <QuickSettingsSection title={t('quickSettings.sections.appearance')}>
-        <div className={SETTING_ROW_CLASS}>
-          <span className="flex items-center gap-2 text-sm text-foreground">
-            {isDarkMode ? (
-              <Moon className="h-4 w-4 text-muted-foreground" />
-            ) : (
-              <Sun className="h-4 w-4 text-muted-foreground" />
-            )}
-            {t('quickSettings.darkMode')}
-          </span>
-          <DarkModeToggle />
-        </div>
+        {offersDarkModeSwitch && (
+          <div className={SETTING_ROW_CLASS}>
+            <span className="flex items-center gap-2 text-sm text-foreground">
+              {isDarkMode ? (
+                <Moon className="h-4 w-4 text-muted-foreground" />
+              ) : (
+                <Sun className="h-4 w-4 text-muted-foreground" />
+              )}
+              {t('quickSettings.darkMode')}
+            </span>
+            <DarkModeToggle />
+          </div>
+        )}
         <LanguageSelector compact />
       </QuickSettingsSection>
 

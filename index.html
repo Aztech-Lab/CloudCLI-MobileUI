@@ -100,11 +100,11 @@
             });
           }
         }
-        /* Light or dark (src/shared/themeMode.ts): an explicit choice wins; otherwise a
-           dark-only theme is dark, and any other follows the OS. */
+        /* Light or dark (src/shared/themeMode.ts): a dark-only theme is always dark; otherwise
+           an explicit choice wins, and "system" (or anything else) follows the OS. */
         var mode = prefs.theme;
-        var dark = mode === 'dark' || (mode !== 'light'
-          && (theme.darkOnly || Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)));
+        var dark = theme.darkOnly || mode === 'dark' || (mode !== 'light'
+          && Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches));
         html.classList.toggle('dark', dark);
         /* The agent-bubble style too (src/shared/assistantBubble.ts): unset or unknown
            means the theme's; solid is the stock look and sets nothing. */

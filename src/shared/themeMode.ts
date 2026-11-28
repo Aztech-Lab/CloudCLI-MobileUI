@@ -26,9 +26,13 @@ export const readStoredThemeMode = (): ThemeMode => {
 const prefersDarkAppearance = (): boolean =>
   Boolean(window.matchMedia?.('(prefers-color-scheme: dark)').matches);
 
-/** [local] Whether the active theme has no light look, so "system" means dark. */
-export const skinIsDarkOnly = (): boolean => themeById(readStoredSkin()).appearance === 'dark-only';
+/** [local] Whether the active theme has no light look, so the light/dark setting is ignored. */
+export const themeIsDarkOnly = (): boolean => themeById(readStoredSkin()).appearance === 'dark-only';
 
-/** The colour a mode resolves to right now. */
+/**
+ * The colour a mode resolves to right now. [local] A dark-only theme is dark
+ * whatever the mode, an explicit Light included; the mode itself is kept, so a
+ * theme with a light look gets the user's choice back.
+ */
 export const resolveIsDarkMode = (mode: ThemeMode): boolean =>
-  mode === 'system' ? skinIsDarkOnly() || prefersDarkAppearance() : mode === 'dark';
+  themeIsDarkOnly() || (mode === 'system' ? prefersDarkAppearance() : mode === 'dark');

@@ -208,7 +208,8 @@
       "description": "選擇淺色或深色外觀，或跟隨作業系統設定",
       "light": "淺色",
       "dark": "深色",
-      "system": "跟隨系統外觀"
+      "system": "跟隨系統外觀",
+      "darkOnly": "{{theme}} 只有深色"
     },
     "assistantBubble": {
       "label": "Agent 回覆氣泡",
@@ -219,7 +220,7 @@
     },
     "skin": {
       "label": "外觀皮膚",
-      "description": "介面的視覺風格。BP Night 只有深色；其他皮膚有淺色與深色",
+      "description": "介面的視覺風格",
       "bpNight": "BP Night",
       "default": "原版",
       "otsr": "OTSR",

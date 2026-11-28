@@ -181,6 +181,8 @@ beforeEach(() => {
   localStorage.clear();
   // The preference store is a module-level singleton that outlives localStorage.clear().
   resetUserPreferences();
+  // [local] Light and dark both: the stock theme has both looks (the default, BP Night, is dark only).
+  writeUserPreference('skin', 'default');
   document.documentElement.classList.remove('dark');
   document.body.innerHTML = '';
   terminals.length = 0;

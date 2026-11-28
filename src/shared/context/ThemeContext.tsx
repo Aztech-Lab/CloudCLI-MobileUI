@@ -7,7 +7,7 @@ import {
   writeAssistantBubble,
   type AssistantBubbleStyle,
 } from '@/shared/assistantBubble';
-import { readStoredThemeMode, resolveIsDarkMode, skinIsDarkOnly } from '@/shared/themeMode';
+import { readStoredThemeMode, resolveIsDarkMode, themeIsDarkOnly } from '@/shared/themeMode';
 import { readThemeToken } from '@/shared/utils';
 import type { ThemeMode } from '@/shared/types';
 import { subscribeToUserPreferences, writeUserPreference } from '@/shared/userSettings';
@@ -48,8 +48,8 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
 
   // The theme now lives in auth.db, so a change made on another device (or in
   // another tab) arrives through the preference store rather than a re-render.
-  // [local] So does a skin change, which can change what "system" and an unset
-  // bubble style resolve to.
+  // [local] So does a theme (skin) change, which can change what the mode and an
+  // unset bubble style resolve to.
   useEffect(() => subscribeToUserPreferences(() => {
     const storedMode = readStoredThemeMode();
     setThemeModeState(storedMode);
@@ -106,7 +106,7 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
       // Re-read rather than close over `themeMode`: a change that arrived from
       // another device lands in the store first, and only `system` follows the OS.
       if (readStoredThemeMode() === 'system') {
-        setIsDarkMode(skinIsDarkOnly() || e.matches);
+        setIsDarkMode(themeIsDarkOnly() || e.matches);
       }
     };
 
@@ -129,12 +129,14 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
 
   // Kept for the callers that only offer a light/dark switch: choosing either
   // one is an explicit choice, so it leaves `system` behind exactly as before.
+  // [local] The colour still goes through resolveIsDarkMode, so a dark-only
+  // theme stays dark.
   const toggleDarkMode = useCallback(() => {
     setIsDarkMode((previous) => {
-      const next = !previous;
-      writeUserPreference('theme', next ? 'dark' : 'light');
-      setThemeModeState(next ? 'dark' : 'light');
-      return next;
+      const next: ThemeMode = previous ? 'light' : 'dark';
+      writeUserPreference('theme', next);
+      setThemeModeState(next);
+      return resolveIsDarkMode(next);
     });
   }, []);
 

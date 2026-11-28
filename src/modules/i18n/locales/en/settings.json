@@ -234,7 +234,8 @@
       "description": "Choose a light or dark appearance, or follow your operating system",
       "light": "Light",
       "dark": "Dark",
-      "system": "Follow the system appearance"
+      "system": "Follow the system appearance",
+      "darkOnly": "{{theme}} is dark only"
     },
     "assistantBubble": {
       "label": "Agent reply bubble",
@@ -245,7 +246,7 @@
     },
     "skin": {
       "label": "Skin",
-      "description": "The visual style of the interface. BP Night is dark only; the others have a light and a dark look",
+      "description": "The visual style of the interface",
       "bpNight": "BP Night",
       "default": "Original",
       "otsr": "OTSR",

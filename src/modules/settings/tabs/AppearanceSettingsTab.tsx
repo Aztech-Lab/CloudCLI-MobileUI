@@ -35,8 +35,10 @@ export default function AppearanceSettingsTab({
   const { t } = useTranslation('settings');
   const { themeMode, setThemeMode, assistantBubble, setAssistantBubble } = useTheme();
   const { skin, setSkin, skinOptions, setSkinOption } = useSkin();
-  // [local] The active theme's own dials, rendered from its definition (src/themes).
-  const skinOptionDefinitions = themeById(skin).options;
+  // [local] The active theme's definition (src/themes): its own dials, rendered from
+  // the declaration, and whether it has a light look at all.
+  const activeTheme = themeById(skin);
+  const skinOptionDefinitions = activeTheme.options;
   const preferences = useUiPreferences();
   const setPreference = useSetUiPreference();
 
@@ -44,21 +46,32 @@ export default function AppearanceSettingsTab({
     <div className="space-y-8">
       <SettingsSection title={t('appearanceSettings.theme.label')}>
         <SettingsCard>
-          <SettingsRow
-            label={t('appearanceSettings.theme.label')}
-            description={t('appearanceSettings.theme.description')}
-          >
-            <select
-              value={themeMode}
-              onChange={(event) => setThemeMode(event.target.value as ThemeMode)}
-              aria-label={t('appearanceSettings.theme.label')}
-              className="w-full touch-manipulation rounded-lg border border-input bg-card p-2.5 text-sm text-foreground focus:border-primary focus:ring-1 focus:ring-primary sm:w-36"
+          {/* [local] A dark-only theme ignores the light/dark setting, so it shows a note instead. */}
+          {activeTheme.appearance === 'dark-only' ? (
+            <SettingsRow
+              label={t('appearanceSettings.theme.label')}
+              description={t('appearanceSettings.theme.darkOnly', {
+                theme: t(activeTheme.labelKey, { defaultValue: activeTheme.id }),
+                defaultValue: '{{theme}} is dark only',
+              })}
+            />
+          ) : (
+            <SettingsRow
+              label={t('appearanceSettings.theme.label')}
+              description={t('appearanceSettings.theme.description')}
             >
-              <option value="light">{t('appearanceSettings.theme.light')}</option>
-              <option value="dark">{t('appearanceSettings.theme.dark')}</option>
-              <option value="system">{t('appearanceSettings.theme.system')}</option>
-            </select>
-          </SettingsRow>
+              <select
+                value={themeMode}
+                onChange={(event) => setThemeMode(event.target.value as ThemeMode)}
+                aria-label={t('appearanceSettings.theme.label')}
+                className="w-full touch-manipulation rounded-lg border border-input bg-card p-2.5 text-sm text-foreground focus:border-primary focus:ring-1 focus:ring-primary sm:w-36"
+              >
+                <option value="light">{t('appearanceSettings.theme.light')}</option>
+                <option value="dark">{t('appearanceSettings.theme.dark')}</option>
+                <option value="system">{t('appearanceSettings.theme.system')}</option>
+              </select>
+            </SettingsRow>
+          )}
           {/* [local] How the agent's spoken replies are framed (src/shared/assistantBubble.ts). */}
           <SettingsRow
             label={t('appearanceSettings.assistantBubble.label', { defaultValue: 'Agent reply bubble' })}
@@ -83,7 +96,7 @@ export default function AppearanceSettingsTab({
         <SettingsCard>
           <SettingsRow
             label={t('appearanceSettings.skin.label', { defaultValue: 'Skin' })}
-            description={t('appearanceSettings.skin.description', { defaultValue: 'The visual style of the interface. Night is dark only; the others have a light and a dark look' })}
+            description={t('appearanceSettings.skin.description', { defaultValue: 'The visual style of the interface' })}
           >
             <select
               value={skin}

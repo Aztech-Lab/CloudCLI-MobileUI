@@ -114,6 +114,17 @@ describe('index.html boot script', () => {
     expect(boot).toEqual(['bp-night', 'off', true]);
   });
 
+  it.each([
+    [{ skin: 'bp-night', theme: 'light' }, true],
+    [{ skin: 'bp-night', theme: 'dark' }, true],
+    [{ skin: 'otsr', theme: 'light' }, false],
+    [{ skin: 'default', theme: 'light' }, false],
+  ])('makes %j dark: %s, as React does (a dark-only theme ignores Light)', (stored, dark) => {
+    const { boot, react } = bothResolutions(stored);
+    expect(boot).toEqual(react);
+    expect(boot[2]).toBe(dark);
+  });
+
   it('applies the defaults when the mirror is unreadable', () => {
     localStorage.setItem('user-preferences', '{not json');
     clearAttributes();

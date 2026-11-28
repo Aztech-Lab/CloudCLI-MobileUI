@@ -5,7 +5,8 @@ import { cn } from '@/shared/utils';
 type SettingsRowProps = {
   label: string;
   description?: string;
-  children: ReactNode;
+  /** The control; a row without one only informs. */
+  children?: ReactNode;
   className?: string;
 };
 
@@ -19,7 +20,7 @@ export default function SettingsRow({ label, description, children, className }:
           <div className="mt-0.5 text-sm text-muted-foreground">{description}</div>
         )}
       </div>
-      <div className="flex-shrink-0">{children}</div>
+      {children && <div className="flex-shrink-0">{children}</div>}
     </div>
   );
 }
