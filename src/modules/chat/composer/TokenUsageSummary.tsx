@@ -58,9 +58,14 @@ function TokenUsageSummary({ usage, onClick }: TokenUsageSummaryProps) {
       <span className="hidden h-5 w-5 place-items-center rounded-md bg-primary/10 text-primary sm:grid">
         <ActivityIcon className="h-3.5 w-3.5" />
       </span>
-      <span className="font-medium text-foreground">{formatTokenCount(usedTokens)}</span>
-      <span className="hidden text-muted-foreground/70 sm:inline">
-        {t('chat:misc.tokensLabel', { count: usedTokens })}
+      {/* One text run, so the space before the unit is a real space: a flex gap between
+          two items is layout, and a theme that tightens the gap glued "1.5Ktokens". */}
+      <span>
+        <span className="font-medium text-foreground">{formatTokenCount(usedTokens)}</span>
+        <span className="hidden text-muted-foreground/70 sm:inline">
+          {' '}
+          {t('chat:misc.tokensLabel', { count: usedTokens })}
+        </span>
       </span>
     </button>
   );
