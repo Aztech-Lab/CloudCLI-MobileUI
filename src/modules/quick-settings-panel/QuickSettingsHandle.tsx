@@ -48,13 +48,16 @@ export default function QuickSettingsHandle({
     ? t('quickSettings.dragHandle.draggingStatus')
     : t('quickSettings.dragHandle.toggleAndMove');
 
+  // z-40: above the workspace, below every modal layer (the drawer, dialogs, Settings
+  // and this panel's own overlay are z-50 and up), so a tap on their dim never lands
+  // on the handle.
   return (
     <button
       type="button"
       onClick={onClick}
       onMouseDown={onMouseDown}
       onTouchStart={onTouchStart}
-      className={`fixed ${placementClass} z-50 ${transitionClass} border bg-white dark:bg-gray-800 ${borderClass} rounded-l-md p-2 shadow-lg transition-colors hover:bg-gray-100 dark:hover:bg-gray-700 ${cursorClass} touch-none`}
+      className={`fixed ${placementClass} z-40 ${transitionClass} border bg-white dark:bg-gray-800 ${borderClass} rounded-l-md p-2 shadow-lg transition-colors hover:bg-gray-100 dark:hover:bg-gray-700 ${cursorClass} touch-none`}
       style={{
         ...style,
         touchAction: 'none',
