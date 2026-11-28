@@ -7,8 +7,8 @@ import type { ScrollRestoreState } from '@/modules/chat/utils/scrollAnchor';
 /** How long scrolling must pause before the reading position is taken again. */
 const SETTLE_MS = 150;
 
-/** The width the transcript was last laid out at, and where the reader was in that layout. */
-type TrackedLayout = { width: number; reading: ScrollRestoreState | null };
+/** The size the transcript was last laid out at, and where the reader was in that layout. */
+type TrackedLayout = { width: number; height: number; reading: ScrollRestoreState | null };
 
 /**
  * [local] Keeps the reader's place when the transcript changes width: folding or
@@ -20,8 +20,10 @@ type TrackedLayout = { width: number; reading: ScrollRestoreState | null };
  * The message at the top of the pane is taken whenever scrolling settles (not
  * on every scroll event: that would measure rows during a fling) and put back
  * where it was the moment the width changes, before the frame paints. A pane
- * pinned to the bottom stays pinned. Height-only changes (the keyboard, the
- * toolbar) need nothing: the top of the pane does not move.
+ * pinned to the bottom stays pinned, through height changes too: the keyboard
+ * opening shrinks the pane from below, and without this the newest messages
+ * went under it. For a reader elsewhere a height-only change needs nothing:
+ * the top of the pane does not move.
  *
  * A hidden tab (`display: none`, as the workspace tabs hide the chat) has zero
  * width. That is neither a resize nor a position worth taking: the layout and
@@ -35,7 +37,7 @@ export function useReadingPositionOnResize(
 ): void {
   // Outlives the effect, which re-runs on every tab switch to pick up the
   // current scroll container.
-  const trackedRef = useRef<TrackedLayout>({ width: 0, reading: null });
+  const trackedRef = useRef<TrackedLayout>({ width: 0, height: 0, reading: null });
 
   useEffect(() => {
     const container = scrollContainerRef.current;
@@ -50,16 +52,18 @@ export function useReadingPositionOnResize(
         tracked.reading = captureScrollRestoreState(container);
       }
     };
-    const followWidth = () => {
-      const width = container.clientWidth;
-      if (width === 0 || width === tracked.width) return;
+    const followSize = () => {
+      const { clientWidth: width, clientHeight: height } = container;
+      if (width === 0 || (width === tracked.width && height === tracked.height)) return;
       const isFirstLayout = tracked.width === 0;
+      const widthChanged = width !== tracked.width;
       tracked.width = width;
+      tracked.height = height;
       if (isFirstLayout) {
         takeReadingPosition();
       } else if (isPinnedToBottom()) {
         container.scrollTop = container.scrollHeight;
-      } else if (tracked.reading) {
+      } else if (widthChanged && tracked.reading) {
         restoreAnchor(container, tracked.reading);
       }
     };
@@ -67,9 +71,9 @@ export function useReadingPositionOnResize(
       if (settleTimer) clearTimeout(settleTimer);
       settleTimer = setTimeout(takeReadingPosition, SETTLE_MS);
     };
-    const observer = new ResizeObserver(followWidth);
+    const observer = new ResizeObserver(followSize);
 
-    followWidth();
+    followSize();
     takeReadingPosition();
     container.addEventListener('scroll', onScroll, { passive: true });
     observer.observe(container);

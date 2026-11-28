@@ -39,9 +39,10 @@ const LAYOUTS: Record<number, Array<{ top: number; height: number }>> = {
 const rect = (top: number, height: number) => ({ top, height, bottom: top + height }) as DOMRect;
 
 function transcript() {
-  const pane = { width: 400 };
+  const pane = { width: 400, height: 600 };
   const container = document.createElement('div');
   Object.defineProperty(container, 'clientWidth', { get: () => pane.width });
+  Object.defineProperty(container, 'clientHeight', { get: () => (pane.width ? pane.height : 0) });
   Object.defineProperty(container, 'scrollHeight', { get: () => 2000 });
   container.getBoundingClientRect = () => (pane.width ? rect(0, 600) : rect(0, 0));
   [0, 1].forEach((index) => {
@@ -127,4 +128,24 @@ it('keeps a pane pinned to the bottom pinned', () => {
   pane.width = 800;
   notifyResize();
   expect(container.scrollTop).toBe(2000);
+});
+
+it('keeps a pane pinned to the bottom there when the keyboard shrinks it from below', () => {
+  const { container, ref, pane } = transcript();
+  renderHook(() => useReadingPositionOnResize(ref, () => true, true));
+  scrollTo(container, 1400);
+
+  pane.height = 300;
+  notifyResize();
+  expect(container.scrollTop).toBe(2000);
+});
+
+it('leaves a reader elsewhere where they are on a height-only change', () => {
+  const { container, ref, pane } = transcript();
+  renderHook(() => useReadingPositionOnResize(ref, notPinned, true));
+  scrollTo(container, 1100);
+
+  pane.height = 300;
+  notifyResize();
+  expect(container.scrollTop).toBe(1100);
 });
