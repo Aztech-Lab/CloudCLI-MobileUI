@@ -1,5 +1,4 @@
 import { memo, useMemo } from 'react';
-import { ChevronRight } from 'lucide-react';
 
 import type { ChatMessage, ClaudePermissionSuggestion, PermissionGrantResult, LLMProvider,DiffLine,DiffStats,Project,ToolGroupItem } from '@/shared/types';
 import { getToolConfig } from '@/modules/chat/tools';
@@ -7,6 +6,7 @@ import MessageComponent from '@/modules/chat/transcript/MessageComponent';
 import { useIsExportingTranscript } from '@/modules/chat/context/TranscriptRenderContext';
 import { useDisclosure } from '@/modules/chat/context/TranscriptSessionContext';
 import { DiffStatsBadge } from '@/modules/chat/tools/DiffStatsBadge';
+import { TranscriptCard, TranscriptCardBody, TranscriptCardHeader, TranscriptCardRows } from '@/modules/chat/tools/TranscriptCard';
 import { parseToolPayload, summarizeDiff } from '@/modules/chat/utils/messageTransforms';
 
 type ToolGroupContainerProps = {
@@ -96,7 +96,6 @@ function ToolGroupContainer({
   const showChildren = isExpanded || isExporting;
   const config = getToolConfig(group.toolName).input;
   const label = config.label || group.toolName;
-  const borderClass = config.colorScheme?.border || 'border-border';
   const iconClass = config.colorScheme?.icon || 'text-muted-foreground';
   const icon = getToolGroupIcon(config.icon, group.toolName);
 
@@ -117,51 +116,45 @@ function ToolGroupContainer({
 
   return (
     <div className="chat-message tool px-3 sm:px-0" data-message-timestamp={group.timestamp || undefined}>
-      <button
-        type="button"
-        className={`group flex w-full items-center gap-2 border-l-2 ${borderClass} rounded-r-md bg-muted/25 px-3 py-2 text-left transition-colors hover:bg-muted/40 dark:bg-muted/10 dark:hover:bg-muted/20`}
-        onClick={() => setIsExpanded((current) => !current)}
-        aria-expanded={isExpanded}
-      >
-        <ChevronRight
-          className={`h-3.5 w-3.5 flex-shrink-0 text-muted-foreground transition-transform ${isExpanded ? 'rotate-90' : ''}`}
-          aria-hidden
+      <TranscriptCard>
+        <TranscriptCardHeader
+          open={isExpanded}
+          onToggle={() => setIsExpanded((current) => !current)}
+          icon={<span className={`${iconClass} text-xs font-medium`}>{icon}</span>}
+          label={(
+            <>
+              {label}
+              <span className="ml-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                x{group.messages.length}
+              </span>
+            </>
+          )}
+          description={preview && <span className="font-mono">{preview}</span>}
+          status={groupDiffStats && <DiffStatsBadge stats={groupDiffStats} />}
         />
-        <span className={`${iconClass} flex h-5 w-5 flex-shrink-0 items-center justify-center rounded bg-background/80 text-xs font-medium`}>
-          {icon}
-        </span>
-        <span className="min-w-0 flex-shrink-0 text-xs font-medium text-foreground">{label}</span>
-        <span className="flex-shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-          x{group.messages.length}
-        </span>
-        {preview && (
-          <>
-            <span className="text-[10px] text-muted-foreground/40">/</span>
-            <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">{preview}</span>
-          </>
-        )}
-        {groupDiffStats && <DiffStatsBadge stats={groupDiffStats} className="ml-auto pl-2" />}
-      </button>
 
-      {showChildren && (
-        <div className="settings-content-enter mt-2 space-y-3 sm:space-y-4">
-          {group.messages.map((message, index) => (
-            <MessageComponent
-              key={messageKeys[index]}
-              message={message}
-              prevMessage={index > 0 ? group.messages[index - 1] : prevMessage}
-              createDiff={createDiff}
-              onFileOpen={onFileOpen}
-              onShowSettings={onShowSettings}
-              onGrantToolPermission={onGrantToolPermission}
-              showRawParameters={showRawParameters}
-              showThinking={showThinking}
-              selectedProject={selectedProject}
-              provider={provider}
-            />
-          ))}
-        </div>
-      )}
+        {showChildren && (
+          <TranscriptCardBody>
+            <TranscriptCardRows>
+              {group.messages.map((message, index) => (
+                <MessageComponent
+                  key={messageKeys[index]}
+                  message={message}
+                  prevMessage={index > 0 ? group.messages[index - 1] : prevMessage}
+                  createDiff={createDiff}
+                  onFileOpen={onFileOpen}
+                  onShowSettings={onShowSettings}
+                  onGrantToolPermission={onGrantToolPermission}
+                  showRawParameters={showRawParameters}
+                  showThinking={showThinking}
+                  selectedProject={selectedProject}
+                  provider={provider}
+                />
+              ))}
+            </TranscriptCardRows>
+          </TranscriptCardBody>
+        )}
+      </TranscriptCard>
     </div>
   );
 }

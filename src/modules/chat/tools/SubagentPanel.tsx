@@ -1,5 +1,5 @@
 import { memo, useMemo } from 'react';
-import { Bot, ChevronRight, CircleAlert, CircleCheck, CircleDashed } from 'lucide-react';
+import { Bot, CircleAlert, CircleCheck, CircleDashed } from 'lucide-react';
 
 import type { DiffLine, LiveTaskStatus, Project, SubagentActivity, SubagentInfo, ToolResult } from '@/shared/types';
 import { cn } from '@/shared/utils';
@@ -7,6 +7,7 @@ import { SubagentTimeline } from '@/modules/chat/tools/SubagentTimeline';
 import { useIsExportingTranscript } from '@/modules/chat/context/TranscriptRenderContext';
 import { useDisclosure } from '@/modules/chat/context/TranscriptSessionContext';
 import { StopTaskButton } from '@/modules/chat/tools/StopTaskButton';
+import { TranscriptCard, TranscriptCardBody, TranscriptCardHeader, TranscriptCardInset } from '@/modules/chat/tools/TranscriptCard';
 import { MarkdownContent } from '@/modules/chat/tools/ContentRenderers/MarkdownContent';
 import { readBackgroundTaskId, resolveBackgroundTaskStatus } from '@/modules/chat/utils/backgroundTasks';
 
@@ -122,69 +123,59 @@ export const SubagentPanel = memo(({
   // request can address.
   const taskId = readBackgroundTaskId({ taskStatus, toolResult });
 
+  const statusNode = status === 'running' ? (
+    <>
+      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-purple-500 dark:bg-purple-400" />
+      running
+    </>
+  ) : status === 'failed' ? (
+    <>
+      <CircleAlert className="h-3 w-3" />
+      failed
+    </>
+  ) : status === 'stopped' ? (
+    // Neither a spinner nor a check mark: the agent never reported and
+    // the process it ran in is gone, so there is no outcome to draw.
+    <span title="The run ended before this agent reported back" className="flex items-center gap-1">
+      <CircleDashed className="h-3 w-3" />
+      no result
+    </span>
+  ) : (
+    <>
+      <CircleCheck className="h-3 w-3" />
+      {toolCount > 0 ? `${toolCount} ${toolCount === 1 ? 'tool' : 'tools'}` : 'done'}
+    </>
+  );
+
   return (
-    <div className="my-1 border-l-2 border-l-purple-500 py-0.5 pl-3 dark:border-l-purple-400">
-      <div className="flex items-center gap-1">
-        <button
-          type="button"
-          aria-expanded={isOpen}
-          onClick={() => setIsOpen((previous) => !previous)}
-          className="flex min-w-0 flex-1 select-none items-center gap-1.5 py-0.5 text-left text-xs text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <ChevronRight className={cn('h-3 w-3 flex-shrink-0 transition-transform duration-150', isOpen && 'rotate-90')} />
-          <Bot className="h-3.5 w-3.5 flex-shrink-0 text-purple-500 dark:text-purple-400" />
-          <span className="flex-shrink-0 font-medium text-foreground">{label || 'Agent'}</span>
-          {description && (
-            <>
-              <span className="flex-shrink-0 text-[10px] text-muted-foreground/40">/</span>
-              <span className="min-w-0 flex-1 truncate">{description}</span>
-            </>
-          )}
-          {nickname && (
-            <span className="flex-shrink-0 rounded bg-muted px-1 text-[10px] text-muted-foreground/70">{nickname}</span>
-          )}
-          <span className={cn('ml-auto flex flex-shrink-0 items-center gap-1 text-[11px]', STATUS_STYLES[status])}>
-            {status === 'running' ? (
-              <>
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-purple-500 dark:bg-purple-400" />
-                running
-              </>
-            ) : status === 'failed' ? (
-              <>
-                <CircleAlert className="h-3 w-3" />
-                failed
-              </>
-            ) : status === 'stopped' ? (
-              // Neither a spinner nor a check mark: the agent never reported and
-              // the process it ran in is gone, so there is no outcome to draw.
-              <span title="The run ended before this agent reported back" className="flex items-center gap-1">
-                <CircleDashed className="h-3 w-3" />
-                no result
-              </span>
-            ) : (
-              <>
-                <CircleCheck className="h-3 w-3" />
-                {toolCount > 0 ? `${toolCount} ${toolCount === 1 ? 'tool' : 'tools'}` : 'done'}
-              </>
+    <TranscriptCard className="my-1">
+      <TranscriptCardHeader
+        open={isOpen}
+        onToggle={() => setIsOpen((previous) => !previous)}
+        icon={<Bot className="h-3.5 w-3.5 text-purple-500 dark:text-purple-400" />}
+        label={(
+          <>
+            {label || 'Agent'}
+            {nickname && (
+              <span className="ml-1.5 rounded bg-muted px-1 text-[10px] font-normal text-muted-foreground/70">{nickname}</span>
             )}
-          </span>
-        </button>
-        {status === 'running' && taskId && !isExporting && (
-          <StopTaskButton taskId={taskId} kind="agent" />
+          </>
         )}
-      </div>
+        description={description}
+        status={<span className={cn('flex items-center gap-1', STATUS_STYLES[status])}>{statusNode}</span>}
+        actions={status === 'running' && taskId && !isExporting ? <StopTaskButton taskId={taskId} kind="agent" /> : undefined}
+      />
 
       {showTimeline && (
-        <div className="settings-content-enter mt-1.5 space-y-2 pl-[18px]">
+        <TranscriptCardBody className="space-y-2 px-2.5 py-2 text-xs">
           {subagent?.model && (
             <div className="text-[10px] uppercase tracking-wide text-muted-foreground/50">{subagent.model}</div>
           )}
 
           {prompt && (
-            <div className="rounded border border-border/40 bg-muted/40 p-2 text-xs text-muted-foreground">
-              <div className="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground/60">Task</div>
+            <TranscriptCardInset label="Task" className="text-muted-foreground">
               <div className="line-clamp-6 whitespace-pre-wrap break-words">{prompt}</div>
-            </div>
+            </TranscriptCardInset>
           )}
 
           <SubagentTimeline
@@ -196,14 +187,13 @@ export const SubagentPanel = memo(({
           />
 
           {resultText && (
-            <div className="rounded border border-border/40 bg-muted/30 p-2">
-              <div className="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground/60">Result</div>
+            <TranscriptCardInset label="Result" className="bg-muted/30">
               <MarkdownContent content={resultText} className="prose prose-sm max-w-none dark:prose-invert" />
-            </div>
+            </TranscriptCardInset>
           )}
-        </div>
+        </TranscriptCardBody>
       )}
-    </div>
+    </TranscriptCard>
   );
 });
 SubagentPanel.displayName = 'SubagentPanel';

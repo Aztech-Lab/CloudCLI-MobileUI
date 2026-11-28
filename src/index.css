@@ -987,6 +987,22 @@
     animation: settings-fade-in 150ms ease-out;
   }
 
+  /* A transcript card's body (TranscriptCard.tsx) grows from nothing as it mounts:
+     the thinking row's grid-rows reveal, started by @starting-style because the body
+     only exists while open. The height follows its content, so no frame shows empty
+     space; the card's overflow clips the rest. */
+  .transcript-card-reveal {
+    display: grid;
+    grid-template-rows: 1fr;
+    transition: grid-template-rows 200ms ease-out;
+  }
+
+  @starting-style {
+    .transcript-card-reveal {
+      grid-template-rows: 0fr;
+    }
+  }
+
   @keyframes chat-activity-enter {
     0% {
       opacity: 0;

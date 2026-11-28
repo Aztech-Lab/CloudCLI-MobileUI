@@ -50,6 +50,23 @@ A message sent from this tab is thrown up out of the composer into its place, as
 
 Queued messages do not fly: the server's dispatcher sends them, and their row arrives with a history refresh, long after the card left.
 
+## Cards
+
+Every expandable transcript item is one card, `tools/TranscriptCard.tsx`: the agent (`SubagentPanel`), the workflow (`WorkflowPanel`), the tool group (`transcript/ToolGroupContainer`), the shell command (`BashCommandDisplay`) and the failed tool result (`ToolErrorDisplay`).
+
+| Part | Markup | Shape |
+|---|---|---|
+| `TranscriptCard` | `data-slot="transcript-card"`, `data-placement` | framed, `overflow: hidden`, exactly as wide as the prose column |
+| `TranscriptCardHeader` | `data-slot="transcript-card-header"` | chevron · icon · label · description · status, then the actions (stop) beside the toggle; square, clipped by the card |
+| `TranscriptCardBody` | `data-slot="transcript-card-body"` | below a hairline, square; grows from nothing as it mounts (`.transcript-card-reveal`, index.css) |
+| `TranscriptCardInset` | `data-slot="transcript-card-inset"` | a box inside a body: task, result, phases, script |
+| `TranscriptCardRows` | `data-slot="transcript-card-rows"` | a group's children as rows divided by hairlines |
+
+- **Placement.** A card's frame follows where it sits, carried by context (`useCardPlacement`): `card` in the transcript, `inset` inside another card's body (a shell command in an agent's timeline), `row` inside a group (no frame; the row container pads it, and `MessageComponent` drops its gutter there). A tool renderer never needs to be told.
+- **Header on a phone.** Below 640px the description takes a second line, indented to the label, so the label and the status keep the first line and the 24px stop circle always fits beside them. From 640px it is one line.
+- **Reveal.** The body only exists while the card is open, so the thinking row's `grid-template-rows` reveal is started from `@starting-style` (0fr) instead of a class toggle. The height grows with the content: no frame shows the reserved space empty, which the old opacity fade (`settings-content-enter`) did. Closing is immediate, since the body unmounts.
+- **Themes** style the slots, never the component's Tailwind classes. The stock look is `rounded-lg` card and `rounded-md` inset (the theme's `--radius`); BP Night sets its own radius scale on the slots (THEMING.md, "BP Night radii").
+
 ## Card open state: `useDisclosure`
 
 `context/TranscriptSessionContext.ts` carries the session id and a `disclosures` map, created fresh per session in `ChatInterface`. `useDisclosure(key)` is `useState` for a card's open state that survives the row unmounting and remounting. Keys name the card by its tool call or message: `agent:`, `workflow:`, `group:`, `bash:` + tool id; `thinking:` / `reasoning:` + timestamp. Without a key (an export, a bare render) it is plain local state.

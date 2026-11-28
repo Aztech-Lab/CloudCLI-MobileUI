@@ -20,6 +20,7 @@ import { MemoryCitations } from '@/modules/chat/transcript/MemoryCitations';
 import { useDismissSideQuestion } from '@/modules/chat/hooks/useSideQuestions';
 import { useSendFlightLanding } from '@/modules/chat/context/SendFlightContext';
 import { MoveToBackgroundButton } from '@/modules/chat/tools/MoveToBackgroundButton';
+import { useCardPlacement } from '@/modules/chat/tools/TranscriptCard';
 import { parseToolPayload } from '@/modules/chat/utils/messageTransforms';
 
 type MessageComponentProps = {
@@ -93,6 +94,8 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
       (prevMessage?.type === 'tool') ||
       (prevMessage?.type === 'error'));
   const messageRef = useRef<HTMLDivElement | null>(null);
+  // A row of a tool group sits inside the group's card, which already keeps the transcript's gutter.
+  const gutter = useCardPlacement() === 'row' ? '' : 'px-3 sm:px-0';
   // [local] A message sent from this tab flies in from the composer as its bubble mounts.
   const landSendFlight = useSendFlightLanding(message.type === 'user' ? message.rowId : undefined);
   const dismissSideQuestion = useDismissSideQuestion();
@@ -216,7 +219,7 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
     <div
       ref={messageRef}
       data-message-timestamp={message.timestamp || undefined}
-      className={`chat-message ${message.type} ${isGrouped ? 'grouped' : ''} ${message.type === 'user' ? 'flex justify-end px-3 sm:px-0' : 'px-3 sm:px-0'}`}
+      className={`chat-message ${message.type} ${isGrouped ? 'grouped' : ''} ${message.type === 'user' ? 'flex justify-end' : ''} ${gutter}`}
     >
       {message.type === 'user' ? (
         /* User turn on the right: claude.ai-style attachment cards above the bubble */

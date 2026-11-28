@@ -88,7 +88,7 @@ const renderPanel = (
 const openCard = () => fireEvent.click(screen.getByRole('button', { expanded: false }));
 
 /** The rows of the card's agent list, as text. */
-const agentRows = () => [...(screen.getByText('Agents').parentElement?.parentElement?.querySelectorAll('li') ?? [])];
+const agentRows = () => [...(screen.getByText('Agents').closest('[data-slot="transcript-card-inset"]')?.querySelectorAll('li') ?? [])];
 
 /** The stream's word on the three agents partway through the run: one done, one working, one queued. */
 const liveAgents: WorkflowAgentProgress[] = [
