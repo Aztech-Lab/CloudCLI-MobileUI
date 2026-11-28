@@ -28,6 +28,15 @@ loaded asks the pure `resolveLaunchSession` whether to go back. It does only whe
 It then navigates to `/session/<id>` with `replace`, so Back does not return to an empty home screen. The
 transcript opens at the bottom, as for any session opened from the list; there is no stored scroll position.
 
+## Full-screen layers reach the top of the screen
+
+`#root` pads the status bar, but fixed layers never see that padding. Every `.fixed.inset-0` layer
+(the app shell, Settings, dialog scrims, the image viewer) covers the whole screen, status bar
+included, and pads its content below it (`padding-top: var(--header-total-padding)` in
+`src/index.css`). They used to be moved down by that amount instead, which left a band of undimmed
+header above every scrim and sheet. The drawer is the one exception: its dim covers the whole
+overlay and its panel pads itself, so the panel's background also runs to the top.
+
 ## No whole-app rubber band
 
 `html` and `body` have `overscroll-behavior: none` (`src/index.css`, every skin): the page never bounces, so a

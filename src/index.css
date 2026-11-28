@@ -218,10 +218,12 @@
     overflow: hidden;
   }
 
-  /* Adjust fixed inset positioning in PWA mode */
-  body.pwa-mode .fixed.inset-0 {
-    top: var(--header-total-padding);
-    bottom: 0;
+  /* Full-screen layers (the app shell, the drawer, Settings, dialog scrims) cover the
+     whole screen in the home-screen app, status bar included, and pad their content
+     below it. They are fixed, so #root's safe-area padding never reaches them. The
+     drawer's backdrop dims everything; its panel pads itself (see the drawer below). */
+  body.pwa-mode .fixed.inset-0:not([data-surface="sidebar-overlay"]) {
+    padding-top: var(--header-total-padding);
   }
 
   /* Full-bleed surfaces pad themselves by the side insets, so their backgrounds
@@ -618,6 +620,10 @@
 
   [data-surface="sidebar-overlay"][data-state="closed"] > [data-surface="sidebar-drawer"] {
     transform: translateX(-100%);
+  }
+
+  body.pwa-mode [data-surface="sidebar-drawer"] {
+    padding-top: var(--header-total-padding);
   }
 
   @media (prefers-reduced-motion: reduce) {
