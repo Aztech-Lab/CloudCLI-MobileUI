@@ -385,11 +385,14 @@ html.dark:where([data-skin="night"]) .pb-safe-area-inset-bottom [class*="ml-1.5 
 html.dark:where([data-skin="night"]) .pb-safe-area-inset-bottom [class*="ml-1.5 space-y-1 border-l"] > :first-child > button:active { background: var(--n-rose-dim) !important; }
 html.dark:where([data-skin="night"]) .pb-safe-area-inset-bottom :is([class*="mx-3 my-0.5 rounded-md"], a[class*="rounded-md border p-2"]) {
   margin: 1px 8px 1px 0 !important;
-  padding: 6px 8px !important;
+  padding-block: 6px !important; padding-left: 8px !important;
   border: 0 !important;
   border-radius: 7px !important;
   background: transparent !important;
 }
+/* The phone card keeps its actions inside the row. The desktop row's actions sit on top of
+   it, in the right padding the component reserves (pr-11, pr-[4.5rem]), so that is its own. */
+html.dark:where([data-skin="night"]) .pb-safe-area-inset-bottom [class*="mx-3 my-0.5 rounded-md"] { padding-right: 8px !important; }
 html.dark:where([data-skin="night"]) .pb-safe-area-inset-bottom :is([class*="mx-3 my-0.5 rounded-md"], a[class*="rounded-md border p-2"]):active { background: var(--n-3) !important; }
 html.dark:where([data-skin="night"]) .pb-safe-area-inset-bottom :is([class*="mx-3 my-0.5 rounded-md"], a[class*="rounded-md border p-2"])[class*="bg-primary/5"] {
   background: var(--n-rose-dim) !important;
