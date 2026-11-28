@@ -148,9 +148,13 @@
     /* The app shell is a fixed inset-0 container (see ProjectWorkspaceShell), so the
        document itself never needs to scroll. Clipping it removes the phantom
        full-height page scrollbar and disables the browser pull-to-refresh
-       gesture that reloads the page when scrolling up on mobile. */
+       gesture that reloads the page when scrolling up on mobile.
+       [local] `none`, not `contain`: the page itself must never rubber-band either,
+       or an overscroll that reaches it drags the whole home-screen app and shows the
+       backdrop. Pane scrollers carry `overscroll-contain` and bounce on their own;
+       nested, height-capped scrollers still hand a gesture on to their pane. */
     overflow: hidden;
-    overscroll-behavior-y: contain;
+    overscroll-behavior: none;
     /* iOS enlarges text when the phone turns landscape (and on an iPhone Duo's
        wider screen) unless told not to; that re-lays out the whole transcript
        at a new size mid-rotation. The viewport already sizes the page. */
@@ -158,6 +162,13 @@
     text-size-adjust: 100%;
   }
   
+  /* [local] Pane scrollers whose markup another module owns: the chat transcript
+     (docs/fork/TRANSCRIPT.md; CSS only, its anchoring is untouched) and xterm's viewport. */
+  .chat-messages-pane,
+  .xterm .xterm-viewport {
+    overscroll-behavior: contain;
+  }
+
   /* Root element with safe area padding for PWA */
   #root {
     min-height: 100vh;

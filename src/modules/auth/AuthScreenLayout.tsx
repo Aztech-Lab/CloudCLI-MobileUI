@@ -22,7 +22,7 @@ export default function AuthScreenLayout({
 }: AuthScreenLayoutProps) {
   const { t } = useTranslation('auth');
   return (
-    <div className="relative h-screen overflow-y-auto bg-background">
+    <div className="relative h-screen overflow-y-auto overscroll-contain bg-background">
       {/* Ambient, on-brand backdrop that gives the screen depth without
           competing with the card content. Fixed so it stays put while the
           form scrolls on short viewports. */}

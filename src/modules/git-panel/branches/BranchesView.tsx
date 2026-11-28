@@ -228,7 +228,7 @@ export default function BranchesView({
       </div>
 
       {/* Branch list */}
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto overscroll-contain">
         {filteredLocalBranches.length > 0 && (
           <>
             <SectionHeader label={t('git:branches.localSection')} count={filteredLocalBranches.length} />

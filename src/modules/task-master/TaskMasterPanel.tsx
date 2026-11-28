@@ -86,7 +86,7 @@ export default function TaskMasterPanel({ isVisible }: TaskMasterPanelProps) {
             tasks={tasks}
             onTaskClick={handleTaskClick}
             showParentTasks
-            className="flex-1 overflow-y-auto p-4"
+            className="flex-1 overflow-y-auto overscroll-contain p-4"
             currentProject={currentProject}
             onTaskCreated={refreshTasks}
             onShowPRDEditor={(prd) => {

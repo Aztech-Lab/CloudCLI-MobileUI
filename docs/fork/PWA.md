@@ -27,3 +27,13 @@ loaded asks the pure `resolveLaunchSession` whether to go back. It does only whe
 
 It then navigates to `/session/<id>` with `replace`, so Back does not return to an empty home screen. The
 transcript opens at the bottom, as for any session opened from the list; there is no stored scroll position.
+
+## No whole-app rubber band
+
+`html` and `body` have `overscroll-behavior: none` (`src/index.css`, every skin): the page never bounces, so a
+pull past the end of a list cannot drag the app and show the backdrop. Every pane scroller has
+`overscroll-behavior: contain` and bounces on its own: `ScrollArea` (sidebar list, file tree), Settings and its
+agent pages, Quick settings, the Git views, the editor, Tasks, plugin tabs, modals with a scrolling body; the
+transcript (`.chat-messages-pane`) and xterm's viewport get it from `index.css`, because their markup belongs to
+other modules. Height-capped scrollers nested in a pane (tool output, diffs, menus) are left alone, so a gesture
+that starts at their end still scrolls the pane, as before. CSS only: no script touches scrolling.

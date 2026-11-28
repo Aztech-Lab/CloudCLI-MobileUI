@@ -582,7 +582,7 @@ export default function BrowserUsePanel({ isVisible, onShowSettings }: BrowserUs
           {sessions.length === 0 ? (
             renderEmptyState()
           ) : (
-            <div className="min-h-0 flex-1 overflow-auto bg-muted/20 p-4">
+            <div className="min-h-0 flex-1 overflow-auto overscroll-contain bg-muted/20 p-4">
               <div className="mx-auto flex min-h-[500px] max-w-7xl flex-col overflow-hidden rounded-md border border-border bg-background shadow-sm">
                 <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2">
                   <Badge variant="outline" className={selectedSession ? cn('text-[10px]', getStatusTone(selectedSession.status)) : 'text-[10px]'}>
@@ -627,7 +627,7 @@ export default function BrowserUsePanel({ isVisible, onShowSettings }: BrowserUs
             </div>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto p-3">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3">
             {sessions.length > 0 ? (
               <div className="space-y-2">{sessions.map(renderSessionItem)}</div>
             ) : (

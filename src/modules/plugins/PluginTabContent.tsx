@@ -138,7 +138,7 @@ export default function PluginTabContent({
   }, [pluginName, plugin?.entry, plugin?.enabled]); // re-mount when plugin or enabled state changes
 
   return (
-    <div className="relative h-full w-full overflow-auto">
+    <div className="relative h-full w-full overflow-auto overscroll-contain">
       <div ref={containerRef} className="h-full w-full overflow-auto" />
       {loadError && (
         <div className="absolute inset-0 p-4 text-[13px] text-red-600">

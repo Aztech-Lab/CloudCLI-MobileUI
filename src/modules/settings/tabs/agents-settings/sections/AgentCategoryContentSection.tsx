@@ -31,7 +31,7 @@ export default function AgentCategoryContentSection({
   projects,
 }: AgentCategoryContentSectionProps) {
   return (
-    <div className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-3 md:p-4">
+    <div className="min-w-0 flex-1 overflow-y-auto overscroll-contain overflow-x-hidden p-3 md:p-4">
       {selectedCategory === 'account' && (
         <AccountContent
           agent={selectedAgent}

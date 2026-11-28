@@ -153,7 +153,7 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
 
   return (
     <>
-      <div className="relative h-screen overflow-y-auto bg-background">
+      <div className="relative h-screen overflow-y-auto overscroll-contain bg-background">
         <div aria-hidden className="pointer-events-none fixed inset-0">
           <div className="absolute -top-40 left-1/2 h-[36rem] w-[36rem] -translate-x-1/2 rounded-full bg-primary/10 blur-3xl" />
           <div className="absolute -bottom-32 -left-24 h-[26rem] w-[26rem] rounded-full bg-primary/5 blur-3xl" />

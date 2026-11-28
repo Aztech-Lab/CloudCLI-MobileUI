@@ -85,7 +85,7 @@ html.dark:where([data-skin="night"]) {
 @media (-webkit-min-device-pixel-ratio: 2), (min-resolution: 2dppx) {
   html.dark:where([data-skin="night"]) { --n-hair: 0.5px; }
 }
-html.dark:where([data-skin="night"]) body { background: var(--n-0); color: var(--n-text); overscroll-behavior: none; }
+html.dark:where([data-skin="night"]) body { background: var(--n-0); color: var(--n-text); }
 
 /* ============ No backdrop blur ============
  * Blur recomputes every frame while content scrolls underneath (2.6x paints in the

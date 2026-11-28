@@ -44,7 +44,7 @@ export default function WorkspaceStateView({ mode, isMobile, onMenuClick }: Work
       ) : (
         // [local] Home screen: recent conversations and projects when there are any,
         // the original "choose a project" intro otherwise.
-        <div className="flex min-h-0 flex-1 overflow-y-auto">
+        <div className="flex min-h-0 flex-1 overflow-y-auto overscroll-contain">
           <div className="m-auto w-full max-w-md px-6 py-8">
             <WorkspaceHomeRecents
               fallback={(
