@@ -178,7 +178,7 @@ test('with the capability, Enter over background work sends chat.send with adopt
   assert.equal(appendQueuedMessage.mock.calls.length, 0, 'nothing is queued');
   // A normal send otherwise: the optimistic row and the processing mark.
   assert.equal(added.length, 1);
-  assert.equal(added[0].optimisticId, `local_adopt_${String(options.messageId)}`, 'the row can be withdrawn by the message id');
+  assert.equal(added[0].rowId, `local_adopt_${String(options.messageId)}`, 'the row can be withdrawn by the message id');
   assert.deepEqual(processing, ['session-1']);
   assert.equal(view.result.current.input, '', 'the composer is cleared');
 });
@@ -220,7 +220,7 @@ test('without the capability, the dialog asks as before and its send carries no 
   const options = sends()[0].options ?? {};
   assert.equal('adoptHeld' in options, false, 'the frame is exactly as before');
   assert.equal('messageId' in options, false);
-  assert.equal(added[0].optimisticId, undefined);
+  assert.match(String(added[0].rowId), /^local_send_/, 'its echo is a plain local row, not one adoption can withdraw');
 });
 
 test('an edit sent over background work still asks, and its edit-send carries no adoption', async () => {

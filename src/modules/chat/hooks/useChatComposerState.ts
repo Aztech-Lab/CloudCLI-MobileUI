@@ -1551,9 +1551,10 @@ export function useChatComposerState({
 
       // [local] A send that asks to join the running process carries its own
       // id, which a refusal names; its echo is stored under an id derived
-      // from it, so the refusal can take the row back.
+      // from it, so the refusal can take the row back. Any other echo gets a
+      // fresh local id.
       const adoptMessageId = adoptHeld ? createSteerMessageId() : null;
-      const adoptRowId = adoptMessageId ? `local_adopt_${adoptMessageId}` : null;
+      const rowId = adoptMessageId ? `local_adopt_${adoptMessageId}` : `local_send_${createSteerMessageId()}`;
 
       const attachmentRecords = uploadedAttachments as ChatAttachment[];
       const userMessage: ChatMessage = {
@@ -1566,10 +1567,10 @@ export function useChatComposerState({
         // broadcasts a moment later cuts the turns being replaced without
         // taking the message the user just sent with them.
         ...(editingAnchorId ? { replacesAnchorId: editingAnchorId } : {}),
-        ...(adoptRowId ? { optimisticId: adoptRowId } : {}),
+        rowId,
       };
 
-      if (adoptMessageId && adoptRowId) {
+      if (adoptMessageId) {
         const now = Date.now();
         for (const [id, pending] of pendingAdoptedSendsRef.current) {
           if (now - pending.sentAt > PENDING_ADOPT_TTL_MS) {
@@ -1581,7 +1582,7 @@ export function useChatComposerState({
           content: currentInput,
           attachments: currentAttachments,
           uploadedAttachments,
-          rowId: adoptRowId,
+          rowId,
           tasks: backgroundActivity?.tasks ?? [],
           sentAt: now,
         });

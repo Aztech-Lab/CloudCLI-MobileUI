@@ -388,12 +388,13 @@ export type ChatMessage = {
    */
   replacesAnchorId?: string;
   /**
-   * [local] The id to store the optimistic echo of a sent message under, set
-   * when the composer may have to withdraw that row again: a send the server
-   * can refuse before it becomes a turn. Starts with `local_`, like every
+   * [local] The session-store id of the row behind a user message. The
+   * composer picks it for the optimistic echo of everything it sends, so it
+   * can address that row later, e.g. withdraw it (a send the server refuses
+   * before it becomes a turn); such an id starts with `local_`, like every
    * optimistic row, so the history reconciliation still replaces it.
    */
-  optimisticId?: string;
+  rowId?: string;
   /**
    * The model that produced this assistant turn, as the provider reported it
    * on the transcript row. Absent on user turns and on rows the provider
