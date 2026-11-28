@@ -147,6 +147,7 @@ function ComposerPermissionMenu({
         aria-expanded={isOpen}
         // The mode name leads the accessible name, so what a screen reader
         // announces starts with what the button shows.
+        data-slot="composer-mode-pill"
         aria-label={t('composer.permissionTriggerLabel', {
           mode: activeModeLabel,
           heading,

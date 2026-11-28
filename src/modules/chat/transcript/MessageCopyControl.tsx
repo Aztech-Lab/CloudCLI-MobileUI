@@ -180,6 +180,7 @@ const MessageCopyControl = ({
         onClick={handleCopyClick}
         title={copyTitle}
         aria-label={copyTitle}
+        data-slot="copy-message"
         className={`inline-flex items-center gap-1 rounded px-1 py-0.5 transition-colors ${toneClass}`}
       >
         {copied ? (
@@ -215,6 +216,7 @@ const MessageCopyControl = ({
             onClick={() => (isDropdownOpen ? setIsDropdownOpen(false) : openDropdown())}
             className={`rounded px-1 py-0.5 transition-colors ${toneClass}`}
             aria-label={t('copyMessage.selectFormat', { defaultValue: 'Select copy format' })}
+            data-slot="copy-format"
             title={t('copyMessage.selectFormat', { defaultValue: 'Select copy format' })}
           >
             <svg

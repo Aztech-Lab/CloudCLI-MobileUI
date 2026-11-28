@@ -194,6 +194,8 @@ function SidebarProjectItem({
                     toggleStarProject();
                   }}
                   title={isStarred ? t('tooltips.removeFromFavorites') : t('tooltips.addToFavorites')}
+                  data-slot="favorite-toggle"
+                  data-state={isStarred ? 'on' : 'off'}
                 >
                   <Star
                     className={cn(
@@ -347,6 +349,8 @@ function SidebarProjectItem({
                 toggleStarProject();
               }}
               title={isStarred ? t('tooltips.removeFromFavorites') : t('tooltips.addToFavorites')}
+              data-slot="favorite-toggle"
+              data-state={isStarred ? 'on' : 'off'}
             >
               <Star
                 className={cn(

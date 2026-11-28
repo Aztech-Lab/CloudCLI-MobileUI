@@ -260,11 +260,28 @@ The theme was called `night` until it was renamed BP Night (`bp-night`). A store
 registered id, so it resolves to the default theme, which is BP Night: no migration is needed (tested in
 `skin.test.tsx` and `bootScript.test.ts`). The `--n-*` custom properties keep their prefix; they are internal.
 
-BP Night is written against the components' markup (Tailwind classes, aria labels, `data-slot`s), not only tokens,
-because it reshapes the composer toolbar, the sidebar rows and the header. When a component's markup changes, check
-the rules that name it. Many rules match on English aria labels and titles ("Attach files", "Copy message", "Search
-projects..."), which come from the locale files: with the interface in another language those rules do not apply,
-so prefer a class or a `data-slot` when a rule is rewritten.
+BP Night is written against the components' markup (Tailwind classes and `data-slot` hooks), not only tokens,
+because it reshapes the composer toolbar, the sidebar rows and the header. When a component's markup changes,
+check the rules that name it. No rule keys on an aria label, title or placeholder: those are translated, and a
+rule on the English text stopped applying in zh-CN (`registry.test.ts` checks every theme for it). A control a
+theme needs to reach carries a `data-slot` instead, and keeps its aria label for accessibility:
+
+| Slot | Control |
+|---|---|
+| `composer-send` (`data-state` `send`, `stop`, `options`) | the send key: send, stop, or the send menu while a turn runs |
+| `composer-attach`, `composer-clear`, `composer-schedule` | composer icon buttons |
+| `composer-model-pill`, `composer-mode-pill`, `composer-token-pill` | composer status pills |
+| `activity-stop` | Stop on the activity tab above the composer |
+| `stop-task` | the stop circle on a running agent or workflow card |
+| `copy-message`, `copy-format` | a message's copy control |
+| `header-tabs` | the workspace tabs (Chat, Files, …) |
+| `sidebar-search`, `sidebar-mode-tabs`, `sidebar-refresh`, `sidebar-new-project`, `sidebar-hide`, `sidebar-backdrop` | the sidebar and its mobile drawer |
+| `favorite-toggle` (`data-state` `on`, `off`), `project-action`, `session-pin` | project and session rows |
+| `dialog-content`, `sheet-content` | a centred dialog, the bottom sheet |
+| `transcript-card` and its parts | transcript cards (TRANSCRIPT.md, "Cards") |
+
+`<html lang>` follows the interface language (`src/modules/i18n/config.ts`), so the browser picks Chinese glyphs
+and line breaking by it.
 
 BP Night has no `themes/` package: a package describes a design for any UI, and BP Night was designed directly
 against this one, so its header comment (palette by role, contrast ratios) and its rules are the source.

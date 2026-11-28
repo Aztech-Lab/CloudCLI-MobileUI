@@ -369,9 +369,16 @@ git: enGit,
     },
   });
 
+/** `<html lang>` follows the interface language: the browser picks CJK glyphs and line breaks by it. */
+const applyDocumentLanguage = (lng: string): void => {
+  document.documentElement.lang = lng;
+};
+applyDocumentLanguage(getSavedLanguage());
+
 // Save language preference when it changes
 i18n.on('languageChanged', (lng: string) => {
   writeUserPreference('userLanguage', lng);
+  applyDocumentLanguage(lng);
 });
 
 // A language chosen on another device arrives with the hydrated preferences,

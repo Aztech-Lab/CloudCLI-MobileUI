@@ -169,6 +169,7 @@ function ProjectSidebarRegion({
         className="absolute inset-0 bg-background/60 backdrop-blur-sm"
         onClick={handleBackdropClick}
         aria-label={t('versionUpdate.ariaLabels.closeSidebar')}
+        data-slot="sidebar-backdrop"
       />
       <div
         ref={panelRef}

@@ -13,8 +13,9 @@
  * file was injected after the bundle as plain `html.dark` rules. Bundled after the
  * app's CSS and KaTeX (virtual:theme-stylesheets in src/main.tsx) for the same reason.
  *
- * Many selectors key on Tailwind classes and aria labels of the components; when a
- * component's markup changes, check the rules that name it here.
+ * Selectors key on the components' Tailwind classes and data-slot hooks, never on visible
+ * or translated text (aria labels, titles, placeholders), which changes with the language.
+ * When a component's markup changes, check the rules that name it here.
  */
 
 /* ============ Palette ============ */
@@ -215,7 +216,7 @@ html.dark:where([data-skin="bp-night"]) header .pwa-menu-button:active { backgro
 
 /* Workspace views -> iOS segmented control */
 html.dark:where([data-skin="bp-night"]) header .ml-auto.w-fit > div { padding: 6px 0 !important; margin-block: -6px; }   /* room for the tabs' tap areas (see Touch targets) */
-html.dark:where([data-skin="bp-night"]) header [aria-label="Workspace views"] {
+html.dark:where([data-skin="bp-night"]) header [data-slot="header-tabs"] {
   gap: 2px !important;
   padding: 2px !important;
   border: var(--n-hair) solid var(--n-line) !important;
@@ -223,7 +224,7 @@ html.dark:where([data-skin="bp-night"]) header [aria-label="Workspace views"] {
   background: rgb(255 255 255 / 0.04) !important;
   box-shadow: none !important;
 }
-html.dark:where([data-skin="bp-night"]) header [aria-label="Workspace views"] button {
+html.dark:where([data-skin="bp-night"]) header [data-slot="header-tabs"] button {
   height: 26px !important;
   min-width: 32px;
   justify-content: center;
@@ -234,12 +235,12 @@ html.dark:where([data-skin="bp-night"]) header [aria-label="Workspace views"] bu
   background: transparent !important;
   --tw-ring-shadow: 0 0 #0000 !important;
 }
-html.dark:where([data-skin="bp-night"]) header [aria-label="Workspace views"] button[aria-selected="true"] {
+html.dark:where([data-skin="bp-night"]) header [data-slot="header-tabs"] button[aria-selected="true"] {
   background: var(--n-4) !important;
   color: var(--n-text) !important;
   box-shadow: inset 0 1px 0 var(--n-hi), 0 1px 3px rgb(0 0 0 / 0.5) !important;
 }
-html.dark:where([data-skin="bp-night"]) header [aria-label="Workspace views"] button svg { width: 14px; height: 14px; }
+html.dark:where([data-skin="bp-night"]) header [data-slot="header-tabs"] button svg { width: 14px; height: 14px; }
 
 /* Edge handles */
 /* Quick-settings handle: a slim tab on the edge instead of a 38px block over the content.
@@ -272,7 +273,7 @@ html.dark:where([data-skin="bp-night"]) [data-surface="sidebar-drawer"] {
   transition-duration: 0.32s !important;
   transition-timing-function: var(--n-spring) !important;
 }
-html.dark:where([data-skin="bp-night"]) button[aria-label="Close sidebar"] { background: rgb(0 0 0 / 0.6) !important; }
+html.dark:where([data-skin="bp-night"]) [data-slot="sidebar-backdrop"] { background: rgb(0 0 0 / 0.6) !important; }
 html.dark:where([data-skin="bp-night"]) .nav-divider { background: var(--n-line) !important; height: var(--n-hair); opacity: 1; }
 
 html.dark:where([data-skin="bp-night"]) .md\:select-none h1 { font-size: 15px !important; font-weight: 600 !important; letter-spacing: -0.012em; color: var(--n-text) !important; }
@@ -332,7 +333,7 @@ html.dark:where([data-skin="bp-night"]) .md\:select-none .rounded-lg.bg-muted\/5
 html.dark:where([data-skin="bp-night"]) .md\:select-none .rounded-lg.bg-muted\/50.p-0\.5 button[class*="bg-background"] { background: var(--n-4) !important; box-shadow: inset 0 1px 0 var(--n-hi), 0 1px 3px rgb(0 0 0 / 0.5) !important; }
 
 /* Search */
-html.dark:where([data-skin="bp-night"]) input[placeholder="Search projects..."] {
+html.dark:where([data-skin="bp-night"]) input[data-slot="sidebar-search"] {
   height: 32px !important;
   border: var(--n-hair) solid var(--n-line) !important;
   border-radius: var(--n-r-inner) !important;
@@ -342,9 +343,9 @@ html.dark:where([data-skin="bp-night"]) input[placeholder="Search projects..."] 
   padding-left: 30px !important;
   color: var(--n-text) !important;
 }
-html.dark:where([data-skin="bp-night"]) input[placeholder="Search projects..."]:focus { border-color: var(--n-rose) !important; box-shadow: 0 0 0 3px var(--n-rose-dim) !important; }
-html.dark:where([data-skin="bp-night"]) input[placeholder="Search projects..."]::placeholder { color: var(--n-text-3); }
-html.dark:where([data-skin="bp-night"]) input[placeholder="Search projects..."] ~ kbd { display: none; }
+html.dark:where([data-skin="bp-night"]) input[data-slot="sidebar-search"]:focus { border-color: var(--n-rose) !important; box-shadow: 0 0 0 3px var(--n-rose-dim) !important; }
+html.dark:where([data-skin="bp-night"]) input[data-slot="sidebar-search"]::placeholder { color: var(--n-text-3); }
+html.dark:where([data-skin="bp-night"]) input[data-slot="sidebar-search"] ~ kbd { display: none; }
 
 /* Project rows */
 html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom .sticky.top-0 > .bg-background { background: var(--n-1) !important; }
@@ -371,13 +372,13 @@ html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom .sticky.top-0
 html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom .sticky.top-0 .opacity-40 { opacity: 0.25; }
 
 /* Mobile row actions: flat icons */
-html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom :is(button[title*="favorites"], [data-slot="project-action"]) {
+html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom :is([data-slot="favorite-toggle"], [data-slot="project-action"]) {
   width: 28px !important; height: 28px !important;
   border: 0 !important; border-radius: var(--n-r-chip) !important;
   background: transparent !important;
 }
-html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom :is(button[title*="favorites"], [data-slot="project-action"]) svg { color: var(--n-text-3) !important; }
-html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom button[title="Remove from favorites"] svg { color: var(--n-rose) !important; fill: var(--n-rose); }
+html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom :is([data-slot="favorite-toggle"], [data-slot="project-action"]) svg { color: var(--n-text-3) !important; }
+html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom [data-slot="favorite-toggle"][data-state="on"] svg { color: var(--n-rose) !important; fill: var(--n-rose); }
 html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom [class*="rounded-md bg-muted/30"] { background: transparent !important; }
 
 /* Sessions under a project */
@@ -513,8 +514,8 @@ html.dark:where([data-skin="bp-night"]) .chat-composer-shell form:focus-within {
 }
 @keyframes n-sweep { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
 /* the activity tab offers its own Stop only for an interruptible turn started from this UI */
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell:has(button.chat-activity-tab[aria-label="Stop"]) form { border-color: rgb(255 158 187 / 0.3) !important; }
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell:has(button.chat-activity-tab[aria-label="Stop"]) form::after {
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell:has([data-slot="activity-stop"]) form { border-color: rgb(255 158 187 / 0.3) !important; }
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell:has([data-slot="activity-stop"]) form::after {
   content: ""; position: absolute; top: 0; left: 0; width: 38%; height: 1px; pointer-events: none;
   background: linear-gradient(90deg, transparent, rgb(255 179 200 / 0.9), transparent);
   animation: n-sweep 2.4s var(--n-ease) infinite; will-change: transform;
@@ -527,16 +528,16 @@ html.dark:where([data-skin="bp-night"]) .chat-input-placeholder::placeholder { c
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t { flex-wrap: nowrap !important; align-items: center !important; gap: 6px !important; padding: 4px 8px 8px !important; border-top: 0 !important; }
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t > :is(.min-w-0, .ml-auto) { display: contents !important; }
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t > .basis-full,
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :is(button[aria-label="Schedule this message"], :has(> button[aria-label="Clear context"])),
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :is([data-slot="composer-schedule"], :has(> [data-slot="composer-clear"])),
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t .absolute.-right-1.-top-1 { display: none !important; }
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t > * > * { order: 5; }
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :has(> button[aria-label="Attach files"]) { order: 0; }
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :has(> [data-slot="composer-attach"]) { order: 0; }
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :has(> button > svg.lucide-message-square) { order: 1; }
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t button[aria-label="Select model and reasoning effort"] { order: 10; margin-left: auto !important; }
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t button[aria-label*="Mode"] { order: 11; }
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t button[aria-label="Show token usage"] { order: 12; }
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t [data-slot="composer-model-pill"] { order: 10; margin-left: auto !important; }
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t [data-slot="composer-mode-pill"] { order: 11; }
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t [data-slot="composer-token-pill"] { order: 12; }
 /* send stands apart from the pills, so a tap meant for one never lands on the other */
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :is(button[aria-label="Send"], button[aria-label="Stop"], button[aria-label="Send options"]) { order: 20; margin-left: 14px !important; }
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t [data-slot="composer-send"] { order: 20; margin-left: 14px !important; }
 
 /* quiet round icon buttons (attach, commands, voice, clear input) */
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t .relative.inline-block > button {
@@ -550,7 +551,7 @@ html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t .r
 
 /* status-line pills: tinted macaron — pastel text on a 14% wash of the same hue (7.2–9.6:1).
    Text only: no leading glyphs, so the row fits the 5.4" outer screen with "Opus 5.5 · High". */
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :is(button[aria-label="Select model and reasoning effort"], button[aria-label*="Mode"], button[aria-label="Show token usage"]) {
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :is([data-slot="composer-model-pill"], [data-slot="composer-mode-pill"], [data-slot="composer-token-pill"]) {
   --pill: 255 255 255;
   height: 24px !important; min-width: 24px !important; max-width: none !important;
   padding: 0 8px !important; gap: 0 !important;
@@ -560,41 +561,41 @@ html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :i
   font-family: var(--n-mono) !important; font-size: 11.5px !important; font-weight: 500 !important; letter-spacing: 0.01em;
   color: rgb(var(--pill)) !important;
 }
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :is(button[aria-label="Select model and reasoning effort"], button[aria-label*="Mode"], button[aria-label="Show token usage"]) * { color: rgb(var(--pill)) !important; }
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t button[aria-label="Select model and reasoning effort"] { --pill: 201 184 255; }   /* lavender */
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t button[aria-label="Select model and reasoning effort"] > span + span { margin-left: 0.4em; }   /* "Opus 5.5 · High" */
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t button[aria-label*="Mode"] { --pill: 163 236 208; }   /* mint */
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t button[aria-label="Show token usage"] { --pill: 255 207 168; }   /* peach */
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t button[aria-label*="Mode"] > svg,
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t button[aria-label="Show token usage"] > span:first-child { display: none !important; }
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :is([data-slot="composer-model-pill"], [data-slot="composer-mode-pill"], [data-slot="composer-token-pill"]) * { color: rgb(var(--pill)) !important; }
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t [data-slot="composer-model-pill"] { --pill: 201 184 255; }   /* lavender */
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t [data-slot="composer-model-pill"] > span + span { margin-left: 0.4em; }   /* "Opus 5.5 · High" */
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t [data-slot="composer-mode-pill"] { --pill: 163 236 208; }   /* mint */
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t [data-slot="composer-token-pill"] { --pill: 255 207 168; }   /* peach */
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t [data-slot="composer-mode-pill"] > svg,
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t [data-slot="composer-token-pill"] > span:first-child { display: none !important; }
 /* If the row still runs out of room (send options, voice button), only the model and mode
    pills give way, ending in an ellipsis; icon buttons, tokens and send keep their size. */
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :is(button[aria-label="Select model and reasoning effort"], button[aria-label*="Mode"]) { flex: 0 1 auto !important; min-width: 0 !important; }
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :is(button[aria-label="Select model and reasoning effort"], button[aria-label*="Mode"]) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :is(.relative.inline-block, button[aria-label="Show token usage"], button[aria-label="Send"], button[aria-label="Stop"], button[aria-label="Send options"]) { flex-shrink: 0 !important; }
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :is(button[aria-label="Select model and reasoning effort"], button[aria-label*="Mode"], button[aria-label="Show token usage"]):active { background: rgb(var(--pill) / 0.22) !important; }
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :is([data-slot="composer-model-pill"], [data-slot="composer-mode-pill"]) { flex: 0 1 auto !important; min-width: 0 !important; }
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :is([data-slot="composer-model-pill"], [data-slot="composer-mode-pill"]) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :is(.relative.inline-block, [data-slot="composer-token-pill"], [data-slot="composer-send"]) { flex-shrink: 0 !important; }
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :is([data-slot="composer-model-pill"], [data-slot="composer-mode-pill"], [data-slot="composer-token-pill"]):active { background: rgb(var(--pill) / 0.22) !important; }
 
 /* send / stop: the only filled control — rose macaron, dark ink glyph (9.1:1).
    "Send options" replaces Send when you type while Claude is still working. */
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form :is(button[aria-label="Send"], button[aria-label="Stop"], button[aria-label="Send options"]) {
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form [data-slot="composer-send"] {
   width: 40px !important; height: 40px !important; min-width: 40px !important; padding: 0 !important;
   border-radius: var(--n-r-pill) !important; border: 0 !important;
 }
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form :is(button[aria-label="Send"]:not(:disabled), button[aria-label="Stop"], button[aria-label="Send options"]) {
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form [data-slot="composer-send"]:is([data-state="send"]:not(:disabled), [data-state="stop"], [data-state="options"]) {
   background: linear-gradient(180deg, #ffc9d8, var(--n-rose)) !important;
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 2px 10px var(--n-rose-glow) !important;
   opacity: 1 !important;
 }
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form button[aria-label="Send"]:not(:disabled) { animation: n-send-arm 0.36s var(--n-pop) both; }
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form :is(button[aria-label="Send"]:not(:disabled), button[aria-label="Stop"], button[aria-label="Send options"]) svg { color: var(--n-rose-ink) !important; }
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form [data-slot="composer-send"][data-state="send"]:not(:disabled) { animation: n-send-arm 0.36s var(--n-pop) both; }
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form [data-slot="composer-send"]:is([data-state="send"]:not(:disabled), [data-state="stop"], [data-state="options"]) svg { color: var(--n-rose-ink) !important; }
 /* nothing to send yet: the same rose as a wash, so it still reads as the send key */
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form button[aria-label="Send"]:disabled {
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form [data-slot="composer-send"][data-state="send"]:disabled {
   background: rgb(255 158 187 / 0.13) !important;
   box-shadow: inset 0 0 0 var(--n-hair) rgb(255 158 187 / 0.32) !important;
   opacity: 1 !important;
 }
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form button[aria-label="Send"]:disabled svg { color: var(--n-rose-2) !important; opacity: 0.75; }
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form :is(button[aria-label="Send"], button[aria-label="Stop"], button[aria-label="Send options"]) svg { width: 18px; height: 18px; }
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form [data-slot="composer-send"][data-state="send"]:disabled svg { color: var(--n-rose-2) !important; opacity: 0.75; }
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form [data-slot="composer-send"] svg { width: 18px; height: 18px; }
 
 /* activity tab above the composer: "REASONING…  45s" */
 html.dark:where([data-skin="bp-night"]) .chat-activity-enter { animation: n-sheet-in 0.3s var(--n-spring) both; }
@@ -635,8 +636,8 @@ html.dark:where([data-skin="bp-night"]) .chat-messages-pane > .sticky [role="sta
 @media (hover: hover) { html.dark:where([data-skin="bp-night"]) .chat-messages-pane > .sticky [role="status"] button[aria-label]:hover { color: var(--n-rose-2) !important; background: var(--n-rose-dim) !important; } }
 
 /* stop one running agent / workflow from its card: a quiet rose square, so it reads as tappable on touch */
-html.dark:where([data-skin="bp-night"]) :is(button[aria-label="Stop agent"], button[aria-label="Stop workflow"]) { color: rgb(255 179 200 / 0.75) !important; }
-html.dark:where([data-skin="bp-night"]) :is(button[aria-label="Stop agent"], button[aria-label="Stop workflow"]):active { background: var(--n-rose-dim) !important; color: var(--n-rose-2) !important; }
+html.dark:where([data-skin="bp-night"]) [data-slot="stop-task"] { color: rgb(255 179 200 / 0.75) !important; }
+html.dark:where([data-skin="bp-night"]) [data-slot="stop-task"]:active { background: var(--n-rose-dim) !important; color: var(--n-rose-2) !important; }
 
 /* queued message card: solid hairline, not dashed */
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell [class*="border-dashed"][class*="rounded-t-none"],
@@ -672,7 +673,7 @@ html.dark:where([data-skin="bp-night"]) .modal-backdrop > [role="dialog"] { back
 html.dark:where([data-skin="bp-night"]) [role="menuitem"] { font-size: 13px; border-radius: var(--n-r-inner) !important; }
 html.dark:where([data-skin="bp-night"]) [role="menuitem"]:focus { background: var(--n-3) !important; }
 @media (hover: hover) { html.dark:where([data-skin="bp-night"]) [role="menuitem"]:hover { background: var(--n-3) !important; } }
-html.dark:where([data-skin="bp-night"]) :is(input:not([type="checkbox"]), textarea, select):not(.chat-input-placeholder):not([placeholder="Search projects..."]) {
+html.dark:where([data-skin="bp-night"]) :is(input:not([type="checkbox"]), textarea, select):not(.chat-input-placeholder):not([data-slot="sidebar-search"]) {
   background: var(--n-2) !important;
   border-color: var(--n-line) !important;
   color: var(--n-text) !important;
@@ -699,14 +700,14 @@ html.dark:where([data-skin="bp-night"]) button:not(:disabled) { transition: tran
 html.dark:where([data-skin="bp-night"]) :is(header.pwa-header-safe, .chat-composer-shell, .md\:select-none > .flex-shrink-0:first-child) button:not(:disabled):active { transform: translateY(1px) scale(0.96); transition-duration: 0.08s; }
 
 /* Segmented controls: selected thumb settles with a spring */
-html.dark:where([data-skin="bp-night"]) header [aria-label="Workspace views"] button,
+html.dark:where([data-skin="bp-night"]) header [data-slot="header-tabs"] button,
 html.dark:where([data-skin="bp-night"]) .md\:select-none .rounded-lg.bg-muted\/50.p-0\.5 button { transition: background-color 0.25s var(--n-spring), box-shadow 0.25s var(--n-spring), color 0.2s var(--n-ease), transform 0.28s var(--n-pop); }
 
 /* Chevrons turn without overshoot (project groups; the cards' own rule is with the cards) */
 html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom svg.lucide-chevron-down { transition: transform 0.2s var(--n-ease) !important; }
 
 /* Sidebar sheet: spring slide, dimmer fades */
-html.dark:where([data-skin="bp-night"]) button[aria-label="Close sidebar"] { transition: opacity 0.3s var(--n-ease) !important; }
+html.dark:where([data-skin="bp-night"]) [data-slot="sidebar-backdrop"] { transition: opacity 0.3s var(--n-ease) !important; }
 
 /* Menus and popovers pop in. Dialogs keep their own entrance: it carries their centring
    translate, which a theme keyframe ending at `transform: none` would erase. */
@@ -724,12 +725,12 @@ html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom [class*="ml-1
 
 /* ============ Icons: finer strokes, soft glows on what matters ============ */
 html.dark:where([data-skin="bp-night"]) svg.lucide { stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-html.dark:where([data-skin="bp-night"]) header [aria-label="Workspace views"] button[aria-selected="true"] svg { color: var(--n-rose-2); filter: drop-shadow(0 0 5px rgb(255 107 156 / 0.55)); }
+html.dark:where([data-skin="bp-night"]) header [data-slot="header-tabs"] button[aria-selected="true"] svg { color: var(--n-rose-2); filter: drop-shadow(0 0 5px rgb(255 107 156 / 0.55)); }
 html.dark:where([data-skin="bp-night"]) header .pwa-menu-button:active svg { color: var(--n-rose-2); }
 html.dark:where([data-skin="bp-night"]) .md\:select-none .rounded-lg.bg-muted\/50.p-0\.5 button[class*="bg-background"] svg { color: var(--n-rose-2); filter: drop-shadow(0 0 4px rgb(255 107 156 / 0.5)); }
 html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom [class*="ml-1.5 space-y-1 border-l"] > :first-child > button svg { filter: drop-shadow(0 0 5px rgb(255 107 156 / 0.5)); }
 html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom :is([class*="mx-3 my-0.5 rounded-md"], a[class*="rounded-md border p-2"])[class*="bg-primary/5"] svg { color: var(--n-rose-2); }
-html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom button[title="Remove from favorites"] svg { filter: drop-shadow(0 0 5px rgb(255 107 156 / 0.6)); }
+html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom [data-slot="favorite-toggle"][data-state="on"] svg { filter: drop-shadow(0 0 5px rgb(255 107 156 / 0.6)); }
 
 html.dark:where([data-skin="bp-night"]) .chat-message.assistant .rounded-full.p-1 { filter: drop-shadow(0 0 6px rgb(255 140 90 / 0.35)); }
 
@@ -765,7 +766,7 @@ html.dark:where([data-skin="bp-night"]) .md\:select-none .flex-shrink-0.gap-1\.5
 }
 
 /* raised thumbs and pills */
-html.dark:where([data-skin="bp-night"]) header [aria-label="Workspace views"] button[aria-selected="true"],
+html.dark:where([data-skin="bp-night"]) header [data-slot="header-tabs"] button[aria-selected="true"],
 html.dark:where([data-skin="bp-night"]) .md\:select-none .rounded-lg.bg-muted\/50.p-0\.5 button[class*="bg-background"] {
   background-image: linear-gradient(180deg, rgb(255 255 255 / 0.05), transparent) !important;
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 1px 2px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.35) !important;
@@ -811,7 +812,7 @@ html.dark:where([data-skin="bp-night"]) :is(.text-amber-500, .text-yellow-500, .
 /* Selected session / tab: rose tint with rose text */
 html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom :is([class*="mx-3 my-0.5 rounded-md"], a[class*="rounded-md border p-2"])[class*="bg-primary/5"] { background: rgb(255 158 187 / 0.12) !important; box-shadow: inset 0 0 0 var(--n-hair) rgb(255 158 187 / 0.3) !important; }
 html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom :is([class*="mx-3 my-0.5 rounded-md"], a[class*="rounded-md border p-2"])[class*="bg-primary/5"] :is(.text-sm, svg) { color: var(--n-rose-2) !important; }
-html.dark:where([data-skin="bp-night"]) header [aria-label="Workspace views"] button[aria-selected="true"] svg { color: var(--n-rose-2); filter: drop-shadow(0 0 5px rgb(255 158 187 / 0.5)); }
+html.dark:where([data-skin="bp-night"]) header [data-slot="header-tabs"] button[aria-selected="true"] svg { color: var(--n-rose-2); filter: drop-shadow(0 0 5px rgb(255 158 187 / 0.5)); }
 html.dark:where([data-skin="bp-night"]) ::selection { background: rgb(255 158 187 / 0.35); color: var(--n-rose-ink); }
 
 /* ============ Press feedback in the transcript ============
@@ -829,35 +830,35 @@ html.dark:where([data-skin="bp-night"]) .chat-messages-pane button:not(:disabled
    its look and gets an invisible ::after that widens where a tap lands — up
    and down mostly, so neighbours side by side do not steal each other's taps. */
 html.dark:where([data-skin="bp-night"]) :is(
-  .chat-composer-shell form > .border-t :is(button[aria-label="Select model and reasoning effort"], button[aria-label*="Mode"], button[aria-label="Show token usage"]),
+  .chat-composer-shell form > .border-t :is([data-slot="composer-model-pill"], [data-slot="composer-mode-pill"], [data-slot="composer-token-pill"]),
   header .touch-manipulation.shrink-0.rounded-md,
-  .chat-messages-pane :is(button[aria-label="Copy message"], button[aria-label="Select copy format"]),
-  button[title="Refresh projects and sessions (Ctrl+R)"], button[title="Create new project"], button[title="Hide sidebar"],
+  .chat-messages-pane :is([data-slot="copy-message"], [data-slot="copy-format"]),
+  [data-slot="sidebar-refresh"], [data-slot="sidebar-new-project"], [data-slot="sidebar-hide"],
   button.rounded-md.py-1\.5.min-w-0,
-  button[aria-label="Add to favorites"], button[aria-label^="Pin session"],
+  [data-slot="favorite-toggle"], [data-slot="session-pin"],
   button.h-8.w-8.rounded-lg,
-  button[aria-label="More"], button[title="More"]
+  [data-slot="sidebar-mode-tabs"] button[aria-haspopup="menu"]
 ) { position: relative; }
 html.dark:where([data-skin="bp-night"]) :is(
-  .chat-composer-shell form > .border-t :is(button[aria-label="Select model and reasoning effort"], button[aria-label*="Mode"], button[aria-label="Show token usage"]),
+  .chat-composer-shell form > .border-t :is([data-slot="composer-model-pill"], [data-slot="composer-mode-pill"], [data-slot="composer-token-pill"]),
   header .touch-manipulation.shrink-0.rounded-md,
-  .chat-messages-pane :is(button[aria-label="Copy message"], button[aria-label="Select copy format"]),
-  button[title="Refresh projects and sessions (Ctrl+R)"], button[title="Create new project"], button[title="Hide sidebar"],
+  .chat-messages-pane :is([data-slot="copy-message"], [data-slot="copy-format"]),
+  [data-slot="sidebar-refresh"], [data-slot="sidebar-new-project"], [data-slot="sidebar-hide"],
   button.rounded-md.py-1\.5.min-w-0,
-  button[aria-label="Add to favorites"], button[aria-label^="Pin session"],
+  [data-slot="favorite-toggle"], [data-slot="session-pin"],
   button.h-8.w-8.rounded-lg,
-  button[aria-label="More"], button[title="More"]
+  [data-slot="sidebar-mode-tabs"] button[aria-haspopup="menu"]
 )::after { content: ""; position: absolute; inset: -9px -2px; }
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :is(button[aria-label="Select model and reasoning effort"], button[aria-label*="Mode"], button[aria-label="Show token usage"])::after { inset: -10px -3px; }
-html.dark:where([data-skin="bp-night"]) .chat-messages-pane :is(button[aria-label="Copy message"], button[aria-label="Select copy format"])::after { inset: -12px -4px; }
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :is([data-slot="composer-model-pill"], [data-slot="composer-mode-pill"], [data-slot="composer-token-pill"])::after { inset: -10px -3px; }
+html.dark:where([data-skin="bp-night"]) .chat-messages-pane :is([data-slot="copy-message"], [data-slot="copy-format"])::after { inset: -12px -4px; }
 /* composer icons (attach, commands) and the menu button: a few px more each way */
-html.dark:where([data-skin="bp-night"]) :is(.chat-composer-shell form > .border-t button[aria-label="Attach files"], .chat-composer-shell form > .border-t .relative.inline-block > button, header button[aria-label="Open menu"]) { position: relative; }
-html.dark:where([data-skin="bp-night"]) :is(.chat-composer-shell form > .border-t button[aria-label="Attach files"], .chat-composer-shell form > .border-t .relative.inline-block > button, header button[aria-label="Open menu"])::after { content: ""; position: absolute; inset: -6px -2px; }
+html.dark:where([data-skin="bp-night"]) :is(.chat-composer-shell form > .border-t [data-slot="composer-attach"], .chat-composer-shell form > .border-t .relative.inline-block > button, header .pwa-menu-button) { position: relative; }
+html.dark:where([data-skin="bp-night"]) :is(.chat-composer-shell form > .border-t [data-slot="composer-attach"], .chat-composer-shell form > .border-t .relative.inline-block > button, header .pwa-menu-button)::after { content: ""; position: absolute; inset: -6px -2px; }
 /* the workspace tabs sit in a horizontal scroller, which clips vertically too:
    it gets 6px of room above and below, given back with a negative margin so
    nothing moves (rule at "Workspace views") */
 /* the settings handle on the right edge: reach further into the page */
-html.dark:where([data-skin="bp-night"]) button[aria-label="Open settings panel"]::after { content: ""; position: absolute; inset: 0 0 0 -14px; }
+html.dark:where([data-skin="bp-night"]) .fixed.right-0.z-50.rounded-l-md::after { content: ""; position: absolute; inset: 0 0 0 -14px; }
 
 /* ============ Composer tools: phone layout ============ */
 

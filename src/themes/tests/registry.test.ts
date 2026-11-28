@@ -60,6 +60,19 @@ describe('theme registry', () => {
       .map((file) => path.relative(SRC, file));
     expect(offenders).toEqual([]);
   });
+
+  // Labels, titles and placeholders are translated: a rule keyed on the English text stops applying
+  // in every other language. Brand names (aria-label="Claude") are the same in every locale.
+  it.each(THEMES.filter((theme) => theme.stylesheet !== null).map((theme) => [theme.id, theme.stylesheet as string]))(
+    'keys %s on stable hooks, never on translated text',
+    (id, stylesheet) => {
+      const css = fs.readFileSync(path.join(THEMES_DIR, id, stylesheet), 'utf8');
+      const textKeys = [...css.matchAll(/\[(aria-label|title|placeholder)[\^*$|~]?="([^"]*)"\]/g)]
+        .map((match) => match[0])
+        .filter((selector) => selector !== '[aria-label="Claude"]');
+      expect(textKeys).toEqual([]);
+    },
+  );
 });
 
 describe('theme boot data', () => {

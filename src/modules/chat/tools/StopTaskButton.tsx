@@ -44,6 +44,7 @@ export function StopTaskButton({ taskId, kind }: StopTaskButtonProps) {
         stopTask(taskId);
       }}
       aria-label={label}
+      data-slot="stop-task"
       title={requested ? t('workflow.stopping', { defaultValue: 'Stopping…' }) : label}
       className="relative flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground/70 transition-colors before:absolute before:-inset-2 hover:bg-muted hover:text-destructive disabled:opacity-40"
     >

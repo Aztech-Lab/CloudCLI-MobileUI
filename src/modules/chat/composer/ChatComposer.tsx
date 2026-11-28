@@ -313,8 +313,8 @@ export default function ChatComposer({
       : t('input.hintText.enter');
   // With an empty composer during a turn the green button is the one-tap Stop,
   // so it says so to screen readers as it did before the send menu existed.
-  const submitAriaLabel =
-    isLoading && !hasAnyInput && !isRecording && !isTranscribing ? t('input.stop') : t('input.send');
+  const submitIsStop = isLoading && !hasAnyInput && !isRecording && !isTranscribing;
+  const submitAriaLabel = submitIsStop ? t('input.stop') : t('input.send');
 
   return (
     <div className="chat-composer-shell relative flex-shrink-0 px-2 pt-0 sm:px-4 md:px-4">
@@ -518,6 +518,7 @@ export default function ChatComposer({
               tooltip={{ content: t('input.attachFiles') }}
               onClick={openAttachmentPicker}
               aria-label={t('input.attachFiles')}
+              data-slot="composer-attach"
             >
               <PaperclipIcon />
             </PromptInputButton>
@@ -535,6 +536,7 @@ export default function ChatComposer({
                 // A running turn is still writing to the context being cleared.
                 disabled={isLoading}
                 aria-label={t('misc.clearContext')}
+                data-slot="composer-clear"
               >
                 <EraserIcon />
               </PromptInputButton>
@@ -645,6 +647,8 @@ export default function ChatComposer({
                         : !hasAnyInput
                 }
                 aria-label={submitAriaLabel}
+                data-slot="composer-send"
+                data-state={submitIsStop ? 'stop' : 'send'}
                 title={submitAriaLabel}
                 className="h-10 w-10 sm:h-10 sm:w-10"
               >

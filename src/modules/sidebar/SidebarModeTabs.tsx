@@ -111,7 +111,7 @@ export default function SidebarModeTabs({
   );
 
   return (
-    <div className="rounded-lg bg-muted/50 p-0.5">
+    <div data-slot="sidebar-mode-tabs" className="rounded-lg bg-muted/50 p-0.5">
       <div ref={rowRef} className="relative flex">
         {visibleIndexes.map((index) => (
           <Fragment key={tabs[index].mode}>{renderTab(tabs[index], true)}</Fragment>

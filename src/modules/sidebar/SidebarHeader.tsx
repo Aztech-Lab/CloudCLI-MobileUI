@@ -107,6 +107,7 @@ export default function SidebarHeader({
               onClick={onRefresh}
               disabled={isRefreshing}
               title={t('tooltips.refresh')}
+              data-slot="sidebar-refresh"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${
@@ -120,6 +121,7 @@ export default function SidebarHeader({
               className="h-7 w-7 rounded-lg p-0 text-muted-foreground hover:bg-accent/80 hover:text-foreground"
               onClick={onCreateProject}
               title={t('tooltips.createProject')}
+              data-slot="sidebar-new-project"
             >
               <Plus className="h-3.5 w-3.5" />
             </Button>
@@ -129,6 +131,7 @@ export default function SidebarHeader({
               className="h-7 w-7 rounded-lg p-0 text-muted-foreground hover:bg-accent/80 hover:text-foreground"
               onClick={onCollapseSidebar}
               title={t('tooltips.hideSidebar')}
+              data-slot="sidebar-hide"
             >
               <PanelLeftClose className="h-3.5 w-3.5" />
             </Button>
@@ -152,6 +155,7 @@ export default function SidebarHeader({
               <Input
                 type="text"
                 placeholder={searchPlaceholder}
+                data-slot="sidebar-search"
                 value={searchFilter}
                 onChange={(event) => onSearchFilterChange(event.target.value)}
                 className="nav-search-input h-9 rounded-xl border-0 pl-9 pr-14 text-sm transition-all duration-200 placeholder:text-muted-foreground/40 focus-visible:ring-0 focus-visible:ring-offset-0"
@@ -231,6 +235,7 @@ export default function SidebarHeader({
               <Input
                 type="text"
                 placeholder={searchPlaceholder}
+                data-slot="sidebar-search"
                 value={searchFilter}
                 onChange={(event) => onSearchFilterChange(event.target.value)}
                 className="nav-search-input h-10 rounded-xl border-0 pl-10 pr-9 text-sm transition-all duration-200 placeholder:text-muted-foreground/40 focus-visible:ring-0 focus-visible:ring-offset-0"

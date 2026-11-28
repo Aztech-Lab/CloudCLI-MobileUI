@@ -144,6 +144,8 @@ export default function ComposerSendMenu({ state, hasInput, hasText = hasInput, 
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-label={triggerLabel}
+        data-slot="composer-send"
+        data-state="options"
         title={t('sendMenu.triggerSteers', { defaultValue: 'Send · hold or right-click for more' })}
         className="h-10 w-10 shrink-0 select-none rounded-lg [-webkit-touch-callout:none]"
       >

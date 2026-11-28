@@ -94,6 +94,7 @@ function ComposerModelMenu({
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-label={ariaLabel}
+        data-slot="composer-model-pill"
         title={ariaLabel}
       >
         <span className="truncate">{triggerLabel}</span>
