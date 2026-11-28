@@ -679,6 +679,12 @@ html.dark:where([data-skin="bp-night"]) :is(input:not([type="checkbox"]), textar
   border-color: var(--n-line) !important;
   color: var(--n-text) !important;
 }
+/* One accent for every control: native checkboxes, radios and ranges, and every switch is rose with
+   a white knob. index.css sets the checkboxes' accent to blue on the element, hence the weight. */
+html.dark:where([data-skin="bp-night"]) input:is([type="checkbox"], [type="radio"], [type="range"]) { accent-color: var(--n-rose) !important; }
+html.dark:where([data-skin="bp-night"]) [role="switch"][aria-checked="true"] { background-color: var(--n-rose) !important; border-color: var(--n-rose) !important; }
+html.dark:where([data-skin="bp-night"]) [role="switch"][aria-checked="true"] > span:not(.sr-only) { background-color: #fff !important; color: var(--n-rose-ink) !important; }
+html.dark:where([data-skin="bp-night"]) .peer:checked ~ .peer-checked\:bg-emerald-500 { background-color: var(--n-rose) !important; }
 html.dark:where([data-skin="bp-night"]) :is(input, textarea, select):not(.chat-input-placeholder):focus-visible {  /* the composer form draws its own focus glow */ outline: none; border-color: var(--n-rose) !important; box-shadow: 0 0 0 3px var(--n-rose-dim) !important; }
 
 /* ============ Unfolded (sidebar + chat) ============ */
