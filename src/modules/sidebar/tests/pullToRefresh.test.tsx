@@ -71,8 +71,9 @@ function Harness({ onRefresh, isRefreshing = false }: { onRefresh: () => void; i
   const ref = useRef<HTMLDivElement>(null);
   return (
     <div ref={ref} data-testid="list" style={{ overflow: 'auto' }}>
-      <SidebarPullToRefresh scrollerRef={ref} onRefresh={onRefresh} isRefreshing={isRefreshing} />
-      <p>rows</p>
+      <SidebarPullToRefresh scrollerRef={ref} onRefresh={onRefresh} isRefreshing={isRefreshing}>
+        <p>rows</p>
+      </SidebarPullToRefresh>
     </div>
   );
 }
@@ -123,5 +124,28 @@ describe('SidebarPullToRefresh', () => {
     rerender(<Harness onRefresh={onRefresh} isRefreshing />);
     pull();
     expect(onRefresh).not.toHaveBeenCalled();
+  });
+
+  it('moves the list down with the pull, keeps the gap open while refreshing, and closes it after', () => {
+    const { getByTestId, container, rerender } = render(<Harness onRefresh={vi.fn()} />);
+    const list = getByTestId('list');
+    const content = () => container.querySelector<HTMLElement>('[data-slot="pull-to-refresh-content"]')!;
+    const indicator = () => container.querySelector<HTMLElement>('[data-slot="pull-to-refresh"]')!;
+    expect(content().style.transform).toBe('');
+
+    act(() => {
+      fireEvent.touchStart(list, touch(100, 100));
+      fireEvent.touchMove(list, touch(100, 160));
+    });
+    const gap = pullOffset(movePull(startPull({ x: 100, y: 100 }, 0, 1), { x: 100, y: 160 }));
+    expect(content().style.transform).toBe(`translateY(${gap}px)`);
+    // The indicator sits centred in the gap, above the first row.
+    expect(indicator().style.transform).toBe(`translateY(${(gap - 32) / 2}px)`);
+
+    act(() => { fireEvent.touchEnd(list, { touches: [] }); });
+    rerender(<Harness onRefresh={vi.fn()} isRefreshing />);
+    expect(content().style.transform).toBe('translateY(48px)');
+    rerender(<Harness onRefresh={vi.fn()} />);
+    expect(content().style.transform).toBe('');
   });
 });
