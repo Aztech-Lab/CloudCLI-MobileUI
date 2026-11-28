@@ -204,9 +204,10 @@ html.dark:where([data-skin="bp-night"]) button:disabled:is(.bg-primary, .bg-blue
   box-shadow: inset 0 0 0 var(--n-hair) rgb(255 158 187 / 0.3) !important;
 }
 html.dark:where([data-skin="bp-night"]) :is(.text-blue-600, .text-blue-500, .dark\:text-blue-500, .dark\:text-blue-400) { color: var(--n-rose-2) !important; }
-html.dark:where([data-skin="bp-night"]) [class*="bg-blue-"][class*="/"] { background-color: var(--n-rose-dim) !important; border-color: rgb(255 107 156 / 0.22) !important; }
 html.dark:where([data-skin="bp-night"]) :is(.text-emerald-500, .dark\:text-emerald-400, .text-green-500, .dark\:text-green-400) { color: var(--n-rose-2) !important; }
-html.dark:where([data-skin="bp-night"]) :is(.bg-emerald-500, .border-green-500, .dark\:border-green-400) { background-color: var(--n-rose) !important; border-color: var(--n-rose) !important; }
+/* each class maps only what it names: a border class never sets a background */
+html.dark:where([data-skin="bp-night"]) .bg-emerald-500 { background-color: var(--n-rose) !important; }
+html.dark:where([data-skin="bp-night"]) :is(.border-green-500, .dark\:border-green-400) { border-color: var(--n-rose) !important; }
 html.dark:where([data-skin="bp-night"]) .text-muted-foreground { color: var(--n-text-2) !important; }
 
 /* ============ Top bar: solid, one row ============ */
@@ -801,8 +802,8 @@ html.dark:where([data-skin="bp-night"]) [data-slot="status-dot"][data-tone="back
 html.dark:where([data-skin="bp-night"]) [data-slot="status-dot"][data-tone="active"] { --breathe: 255 158 187; animation-duration: 2.2s !important; }
 @keyframes n-breathe { 0%, 100% { opacity: 0.6; box-shadow: 0 0 4px rgb(var(--breathe, 163 236 208) / 0.4); } 50% { opacity: 1; box-shadow: 0 0 12px rgb(var(--breathe, 163 236 208) / 0.7), 0 0 24px rgb(var(--breathe, 163 236 208) / 0.3); } }
 html.dark:where([data-skin="bp-night"]) :is(.text-emerald-500, .dark\:text-emerald-400, .text-green-500, .dark\:text-green-400) { color: var(--n-mint) !important; }
+/* a tinted blue box: the box only, its children keep their own colours (an error inside stays an error) */
 html.dark:where([data-skin="bp-night"]) [class*="bg-blue-"][class*="/"] { background-color: rgb(163 236 208 / 0.12) !important; border-color: rgb(163 236 208 / 0.25) !important; color: var(--n-mint) !important; }
-html.dark:where([data-skin="bp-night"]) [class*="bg-blue-"][class*="/"] * { color: var(--n-mint) !important; }
 html.dark:where([data-skin="bp-night"]) :is(.text-amber-500, .text-yellow-500, .text-orange-500, .dark\:text-amber-400, .dark\:text-yellow-400) { color: var(--n-peach) !important; }
 /* Selected session / tab: rose tint with rose text */
 html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom :is([class*="mx-3 my-0.5 rounded-md"], a[class*="rounded-md border p-2"])[class*="bg-primary/5"] { background: rgb(255 158 187 / 0.12) !important; box-shadow: inset 0 0 0 var(--n-hair) rgb(255 158 187 / 0.3) !important; }
