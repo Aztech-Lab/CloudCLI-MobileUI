@@ -69,6 +69,34 @@ test('live events are remapped to the app session id and sequenced', async () =>
   });
 });
 
+test('a long run keeps a bounded replay buffer of its newest events', async () => {
+  await withIsolatedDatabase(() => {
+    sessionsDb.createAppSession('app-run-long', 'claude', '/workspace/demo');
+    const run = chatRunRegistry.startRun({
+      appSessionId: 'app-run-long',
+      provider: 'claude',
+      providerSessionId: null,
+      connection: null,
+      userId: null,
+    });
+    assert.ok(run);
+
+    for (let index = 1; index <= 12_000; index += 1) {
+      run.writer.send({ kind: 'text', provider: 'claude', sessionId: 'p', content: `event ${index}` });
+      assert.ok(run.events.length <= 5500, `the buffer grew to ${run.events.length}`);
+    }
+
+    // The newest events are the ones kept, in order, and a client that saw
+    // the last 100 of them replays exactly the rest.
+    assert.ok(run.events.length >= 5000);
+    assert.equal(run.events.at(-1)?.seq, 12_000);
+    assert.deepEqual(
+      chatRunRegistry.replayEvents('app-run-long', 11_900).map((event) => event.seq),
+      Array.from({ length: 100 }, (_, index) => 11_901 + index),
+    );
+  });
+});
+
 test('session_created is swallowed and persisted as the provider-id mapping', async () => {
   await withIsolatedDatabase(async () => {
     sessionsDb.createAppSession('app-run-2', 'cursor', '/workspace/demo');

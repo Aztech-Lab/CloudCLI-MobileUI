@@ -71,6 +71,14 @@ const COMPLETED_RUN_RETENTION_MS = 5 * 60 * 1000;
 const MAX_BUFFERED_EVENTS_PER_RUN = 5000;
 
 /**
+ * How far the buffer may run past its bound before it is trimmed back. Taking
+ * the oldest events off one at a time moved the whole buffer on every event
+ * of a long run (about 30 µs each at 5000); trimming in batches makes it
+ * nothing per event.
+ */
+const BUFFER_TRIM_SLACK = 500;
+
+/**
  * Active and recently-completed runs keyed by app session id.
  *
  * This map is the single in-memory source of truth for "is something running
@@ -174,7 +182,7 @@ function decorateAndRecordEvent(run: ChatRun, message: NormalizedMessage): Norma
   }
 
   run.events.push(outbound);
-  if (run.events.length > MAX_BUFFERED_EVENTS_PER_RUN) {
+  if (run.events.length > MAX_BUFFERED_EVENTS_PER_RUN + BUFFER_TRIM_SLACK) {
     run.events.splice(0, run.events.length - MAX_BUFFERED_EVENTS_PER_RUN);
   }
 
