@@ -160,7 +160,12 @@ export const ReasoningTrigger = React.memo<ReasoningTriggerProps>(
           {isStreaming ? t('reasoning.thinking', 'Thinking') : t('reasoning.thought', 'Thought')}
           {duration !== undefined && <span className="reasoning-seconds"> {duration}s</span>}
         </span>
-        {!isOpen && summary && <span className="reasoning-summary min-w-0 flex-1 truncate">{summary}</span>}
+        {/* Hidden, not removed, while open: the row keeps its height and the chevron its place */}
+        {summary && (
+          <span className={cn('reasoning-summary min-w-0 flex-1 truncate', isOpen && 'invisible')} aria-hidden={isOpen}>
+            {summary}
+          </span>
+        )}
         <ChevronRightIcon
           className={cn('ml-auto h-3.5 w-3.5 flex-shrink-0 self-center transition-transform', isOpen && 'rotate-90')}
         />

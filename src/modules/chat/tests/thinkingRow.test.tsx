@@ -35,12 +35,11 @@ it('shows label, seconds and summary in one line, and the whole text once opened
       <ReasoningContent>check the config first, then run the tests</ReasoningContent>
     </Reasoning>,
   );
-  const trigger = screen.getByRole('button');
-  expect(trigger.textContent).toContain('Thought');
-  expect(trigger.textContent).toContain('14s');
-  expect(trigger.textContent).toContain('check the config first');
+  const trigger = screen.getByRole('button', { name: 'Thought 14s check the config first' });
 
   fireEvent.click(trigger);
-  expect(trigger.textContent).not.toContain('check the config first');
+  // The summary line stays in the row, hidden, so opening moves neither the row's height nor the chevron
+  expect(screen.getByRole('button', { name: 'Thought 14s' })).toBe(trigger);
+  expect(trigger.querySelector('.reasoning-summary')?.classList.contains('invisible')).toBe(true);
   expect(screen.getByText('check the config first, then run the tests')).toBeTruthy();
 });
