@@ -136,6 +136,27 @@ test('subscribing sends the current value at once, and every event is broadcast'
   assert.equal(service.current()?.fiveHour?.utilization, 60);
 });
 
+test('events and usage answers merge into one window, the latest observation winning', async () => {
+  const time = clock();
+  const { query } = liveQueryAnswering(usageAnswer({ utilization: 52, resets_at: RESET_ISO }));
+  let live = false;
+  const service = createPlanUsageService({ liveQuery: () => (live ? query : null), now: time.now });
+  const socket = subscriber();
+  service.subscribe(socket);
+  live = true;
+  await service.refresh();
+  assert.deepEqual(service.current(), { fiveHour: { utilization: 52, resetsAt: RESET_S * 1000 }, observedAt: time.now() });
+
+  time.advance(1000);
+  service.observeRateLimit({ status: 'allowed', rateLimitType: 'five_hour', utilization: 0.25, resetsAt: RESET_S });
+  assert.deepEqual(service.current(), { fiveHour: { utilization: 25, resetsAt: RESET_S * 1000 }, observedAt: time.now() });
+
+  service.observeRateLimit({ status: 'allowed', rateLimitType: 'seven_day', utilization: 0.9, resetsAt: RESET_S + 86_400 });
+  assert.equal(service.current()?.fiveHour?.utilization, 25, 'another window leaves the 5-hour one as it was');
+  assert.deepEqual(socket.frames.map((frame) => frame.usage?.fiveHour?.utilization ?? null), [null, 52, 25]);
+  service.unsubscribe(socket);
+});
+
 test('the usage request is throttled to once a minute and never overlaps', async () => {
   const time = clock();
   let resolve: (value: unknown) => void = () => {};
