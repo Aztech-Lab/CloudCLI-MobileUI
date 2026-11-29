@@ -199,7 +199,7 @@ html.dark:where([data-skin="bp-night"]) :is(.dark\:text-gray-400, .dark\:text-gr
 html.dark:where([data-skin="bp-night"]) :is(.bg-blue-600, .bg-blue-500, .checked\:bg-blue-600:checked) { background-color: var(--n-rose) !important; color: var(--n-rose-ink) !important; }
 html.dark:where([data-skin="bp-night"]) :is(.bg-blue-600, .bg-blue-500) .text-white { color: var(--n-rose-ink) !important; }
 /* A disabled rose fill is a wash with rose text, not a dimmed fill: muddy pink with faint ink is unreadable */
-html.dark:where([data-skin="bp-night"]) button:disabled:is(.bg-primary, .bg-blue-600, .bg-blue-500) {
+html.dark:where([data-skin="bp-night"]) button:disabled:is(.bg-primary, .bg-blue-600, .bg-blue-500, .bg-foreground) {
   background: var(--n-rose-dim) !important; color: var(--n-rose-2) !important; opacity: 1 !important;
   box-shadow: inset 0 0 0 var(--n-hair) rgb(255 158 187 / 0.3) !important;
 }
@@ -209,6 +209,14 @@ html.dark:where([data-skin="bp-night"]) :is(.text-emerald-500, .dark\:text-emera
 html.dark:where([data-skin="bp-night"]) .bg-emerald-500 { background-color: var(--n-rose) !important; }
 html.dark:where([data-skin="bp-night"]) :is(.border-green-500, .dark\:border-green-400) { border-color: var(--n-rose) !important; }
 html.dark:where([data-skin="bp-night"]) .text-muted-foreground { color: var(--n-text-2) !important; }
+/* A destructive button is a red outline, as on iOS, not a red slab with white text (2.6:1 on --n-red) */
+html.dark:where([data-skin="bp-night"]) button:is(.bg-red-600, .bg-red-500, .bg-destructive) {
+  background: transparent !important; color: var(--n-red) !important;
+  box-shadow: inset 0 0 0 var(--n-hair) rgb(255 107 107 / 0.55) !important;
+}
+html.dark:where([data-skin="bp-night"]) button:is(.bg-red-600, .bg-red-500, .bg-destructive):not(:disabled):active { background: rgb(255 107 107 / 0.12) !important; }
+/* A white fill (the plugin Install buttons) is the primary fill: rose with dark ink */
+html.dark:where([data-skin="bp-night"]) button.bg-foreground { background: var(--n-rose) !important; color: var(--n-rose-ink) !important; }
 
 /* ============ Top bar: solid, one row ============ */
 html.dark:where([data-skin="bp-night"]) header.pwa-header-safe {
@@ -295,6 +303,15 @@ html.dark:where([data-skin="bp-night"]) .md\:select-none div.h-7.w-7.rounded-lg.
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 2px 10px var(--n-rose-glow) !important;
 }
 html.dark:where([data-skin="bp-night"]) .md\:select-none div.h-7.w-7.rounded-lg.bg-primary\/90 > svg { display: none; }
+
+/* The Claude mark anywhere else (Home recents, the new-session picker, settings): its tile in
+   the palette's lavender instead of the brand orange. */
+html.dark:where([data-skin="bp-night"]) svg[aria-label="Claude"] > path:first-child { fill: rgb(201 184 255 / 0.16); }
+html.dark:where([data-skin="bp-night"]) svg[aria-label="Claude"] > path:nth-child(2) { fill: var(--n-lavender); }
+/* The login card's mark: the app's factory in rose ink, like the sidebar tile, instead of the stock blue glyph */
+html.dark:where([data-skin="bp-night"]) img[data-slot="brand-mark"] {
+  content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%232b1020' d='M2.5 21.5v-9.7l4.7 3v-3l4.7 3v-3l4.6 3V5h4v16.5z'/%3E%3C/svg%3E");
+}
 
 /* Session and header icon: a terminal prompt instead of the Claude mark.
    Lavender wash like the toolbar pills; rose for the open session. */
@@ -810,7 +827,11 @@ html.dark:where([data-skin="bp-night"]) [data-slot="status-dot"][data-tone="acti
 html.dark:where([data-skin="bp-night"]) :is(.text-emerald-500, .dark\:text-emerald-400, .text-green-500, .dark\:text-green-400) { color: var(--n-mint) !important; }
 /* a tinted blue box: the box only, its children keep their own colours (an error inside stays an error) */
 html.dark:where([data-skin="bp-night"]) [class*="bg-blue-"][class*="/"] { background-color: rgb(163 236 208 / 0.12) !important; border-color: rgb(163 236 208 / 0.25) !important; color: var(--n-mint) !important; }
-html.dark:where([data-skin="bp-night"]) :is(.text-amber-500, .text-yellow-500, .text-orange-500, .dark\:text-amber-400, .dark\:text-yellow-400) { color: var(--n-peach) !important; }
+/* Status tones in the palette: blue (info) lavender, teal and green (done, safe) mint, amber and
+   orange (caution) peach. The permission modes read through these: auto, accept edits, bypass. */
+html.dark:where([data-skin="bp-night"]) .dark\:text-blue-300 { color: var(--n-lavender) !important; }
+html.dark:where([data-skin="bp-night"]) :is(.dark\:text-teal-300, .dark\:text-green-300) { color: var(--n-mint) !important; }
+html.dark:where([data-skin="bp-night"]) :is(.text-amber-500, .text-yellow-500, .text-orange-500, .dark\:text-amber-400, .dark\:text-yellow-400, .dark\:text-orange-400) { color: var(--n-peach) !important; }
 /* Selected session / tab: rose tint with rose text */
 html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom :is([class*="mx-3 my-0.5 rounded-md"], a[class*="rounded-md border p-2"])[class*="bg-primary/5"] { background: rgb(255 158 187 / 0.12) !important; box-shadow: inset 0 0 0 var(--n-hair) rgb(255 158 187 / 0.3) !important; }
 html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom :is([class*="mx-3 my-0.5 rounded-md"], a[class*="rounded-md border p-2"])[class*="bg-primary/5"] :is(.text-sm, svg) { color: var(--n-rose-2) !important; }

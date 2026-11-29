@@ -279,6 +279,12 @@ theme needs to reach carries a `data-slot` instead, and keeps its aria label for
 | `favorite-toggle` (`data-state` `on`, `off`), `project-action`, `session-pin` | project and session rows |
 | `dialog-content`, `sheet-content` | a centred dialog, the bottom sheet |
 | `transcript-card` and its parts | transcript cards (TRANSCRIPT.md, "Cards") |
+| `brand-mark` | the app mark on the login card |
+
+Colours outside the palette are brought into it by role, not one by one: status tones
+(blue info text lavender, green and teal mint, amber and orange peach), destructive buttons as a
+red outline, a white fill as the rose primary fill, and the Claude mark, wherever the sidebar's
+`›_` tile does not replace it, as a lavender mark on a lavender wash instead of the brand orange.
 
 `<html lang>` follows the interface language (`src/modules/i18n/config.ts`), so the browser picks Chinese glyphs
 and line breaking by it.
