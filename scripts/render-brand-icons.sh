@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # [local] Render the app's PNG icons from their SVG sources with headless Chrome:
-#   public/icons/brand-icon.svg -> public/icons/brand-icon-<size>x<size>.png (home screen, manifest)
-#   public/brand-favicon.svg    -> public/brand-favicon.png                  (browser tab)
-#   public/icons/brand-icon.svg -> public/icons/brand-launch-<w>x<h>.png     (iOS launch screens)
-# and write the launch screens' <link rel="apple-touch-startup-image"> block into
-# index.html, between its launch-images markers.
-# Run after editing an SVG or the SCREENS table. The server caches PNGs for a year as
-# immutable, so a changed icon needs a new file name (and the new name in index.html
-# and public/manifest.json), not just new pixels.
+#   public/icons/brand-icon.svg     -> public/icons/brand-icon-<REV>-<size>x<size>.png (home screen, manifest)
+#   public/brand-favicon-<REV>.svg  -> public/brand-favicon-<REV>.png                  (browser tab)
+#   public/icons/brand-icon.svg     -> public/icons/brand-launch-<REV>-<w>x<h>.png     (iOS launch screens)
+# delete the previous revision's renders, write the launch screens'
+# <link rel="apple-touch-startup-image"> block into index.html between its launch-images
+# markers, and point index.html's icon links and public/manifest.json at this revision.
+# Run after editing an SVG or the SCREENS table. The server caches PNGs and SVGs for a year
+# as immutable (and iOS keeps home-screen icons and launch images), so changed pixels need new
+# file names: bump REV, and `git mv` the favicon SVG, the one source that is served by name.
 # Needs google-chrome, and python3 with Pillow for the launch screens' palette PNGs.
 set -euo pipefail
 
@@ -15,6 +16,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PUBLIC="$ROOT/public"
 PROFILE="$(mktemp -d)"
 trap 'rm -rf "$PROFILE"' EXIT
+REV=v2   # v2: pink on black (BP Night's two colours); v1 (unnamed): dark ink on a rose tile
+rm -f "$PUBLIC"/icons/brand-icon-*.png "$PUBLIC"/icons/brand-launch-*.png "$PUBLIC"/brand-favicon*.png
 
 render() {   # <url> <width> <height> <out.png> [pixel ratio]
   google-chrome --headless=new --disable-gpu --hide-scrollbars --no-first-run \
@@ -23,9 +26,9 @@ render() {   # <url> <width> <height> <out.png> [pixel ratio]
 }
 
 for size in 72 96 128 144 152 180 192 384 512; do
-  render "file://$PUBLIC/icons/brand-icon.svg" "$size" "$size" "$PUBLIC/icons/brand-icon-${size}x${size}.png"
+  render "file://$PUBLIC/icons/brand-icon.svg" "$size" "$size" "$PUBLIC/icons/brand-icon-$REV-${size}x${size}.png"
 done
-render "file://$PUBLIC/brand-favicon.svg" 64 64 "$PUBLIC/brand-favicon.png"
+render "file://$PUBLIC/brand-favicon-$REV.svg" 64 64 "$PUBLIC/brand-favicon-$REV.png"
 
 # ---- iOS launch screens ---------------------------------------------------------------
 # iOS shows an apple-touch-startup-image only when its media query matches the screen
@@ -64,8 +67,8 @@ link() {   # <device-width> <device-height> <pixel ratio> <orientation> <href>
 
 for screen in "${SCREENS[@]}"; do
   read -r w h ratio either label <<<"$screen"
-  portrait="/icons/brand-launch-$((w * ratio))x$((h * ratio)).png"
-  landscape="/icons/brand-launch-$((h * ratio))x$((w * ratio)).png"
+  portrait="/icons/brand-launch-$REV-$((w * ratio))x$((h * ratio)).png"
+  landscape="/icons/brand-launch-$REV-$((h * ratio))x$((w * ratio)).png"
   render "file://$LAUNCH_HTML" "$w" "$h" "$PUBLIC$portrait" "$ratio"
   render "file://$LAUNCH_HTML" "$h" "$w" "$PUBLIC$landscape" "$ratio"
   printf '    <!-- %s: %sx%s @%sx -->\n' "$label" "$w" "$h" "$ratio" >>"$LINKS"
@@ -77,12 +80,13 @@ for screen in "${SCREENS[@]}"; do
   fi
 done
 
-python3 -I - "$PUBLIC/icons" "$ROOT/index.html" "$LINKS" <<'PY'
+python3 -I - "$PUBLIC/icons" "$ROOT/index.html" "$PUBLIC/manifest.json" "$LINKS" "$REV" <<'PY'
 import pathlib, re, sys
 from PIL import Image
 
-icons, index_html, links = map(pathlib.Path, sys.argv[1:])
-# Mostly black: a 128-colour palette keeps the icon's gradient smooth at a few KB a file.
+icons, index_html, manifest, links = map(pathlib.Path, sys.argv[1:5])
+rev = sys.argv[5]
+# Mostly black: a 128-colour palette keeps the icon's antialiased edges smooth at a few KB a file.
 for png in sorted(icons.glob('brand-launch-*.png')):
     Image.open(png).convert('RGB').quantize(colors=128, dither=Image.Dither.NONE).save(png, optimize=True)
 
@@ -93,4 +97,13 @@ updated, count = re.subn(re.escape(start) + '.*?' + re.escape(end), lambda _: bl
 if count != 1:
     sys.exit(f'{index_html}: expected one {start} ... {end} block, found {count}')
 index_html.write_text(updated)
+
+# Every link to an icon names this revision (the first one had none in its names).
+LINKED = [(r'/icons/brand-icon(?:-v\d+)?-(\d+x\d+)\.png', rf'/icons/brand-icon-{rev}-\1.png'),
+          (r'/brand-favicon(?:-v\d+)?\.(svg|png)', rf'/brand-favicon-{rev}.\1')]
+for page in (index_html, manifest):
+    text = page.read_text()
+    for pattern, name in LINKED:
+        text = re.sub(pattern, name, text)
+    page.write_text(text)
 PY
