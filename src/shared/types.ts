@@ -547,6 +547,18 @@ export type SideQuestion = {
   finishedAt: string | null;
 };
 
+/** The claude.ai plan's 5-hour window as the server last saw it: `utilization` in percent (can pass 100), `resetsAt` epoch ms. */
+export type PlanUsageWindow = {
+  utilization: number;
+  resetsAt: number;
+};
+
+/** The `plan_usage` frame's value: the 5-hour window (null while unknown) and when it was observed, epoch ms. */
+export type PlanUsageSnapshot = {
+  fiveHour: PlanUsageWindow | null;
+  observedAt: number;
+};
+
 /** One `side_question` chat socket event broadcast to every connected chat client as a side question's fork progresses, so another tab or a reconnected one sees it too. */
 export type SideQuestionEvent = {
   kind: 'side_question';

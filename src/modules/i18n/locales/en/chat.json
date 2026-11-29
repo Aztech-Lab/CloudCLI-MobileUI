@@ -155,6 +155,14 @@
       "bypassPermissions": "Bypass Permissions",
       "plan": "Plan Mode"
     },
+    "modesShort": {
+      "default": "Ask",
+      "auto": "Auto",
+      "approveForMe": "Approve",
+      "acceptEdits": "Edits",
+      "bypassPermissions": "Bypass",
+      "plan": "Plan"
+    },
     "descriptions": {
       "default": "Only trusted commands (ls, cat, grep, git status, etc.) run automatically. Other commands are skipped. Can write to workspace.",
       "auto": "A model classifier decides per tool call whether to approve or deny. Hands-off, but safer than Bypass — denials still happen.",
@@ -247,6 +255,9 @@
       "memory": "Open CLAUDE.md memory file for editing",
       "config": "Open settings and configuration",
       "status": "Show system status and version information"
+    },
+    "planUsage": {
+      "label": "5-hour plan usage: {{percent}}%, resets in {{countdown}}"
     }
   },
   "providerSelection": {
@@ -481,7 +492,6 @@
     "modelDeleteFailed": "Unable to delete this model.",
     "cancelEditing": "Cancel editing",
     "userDeniedTool": "User denied tool use",
-    "showTokenUsage": "Show token usage",
     "fallbackCommands": {
       "models": "Browse available models for the active provider.",
       "cost": "Review token usage for the active session.",
@@ -507,8 +517,6 @@
     },
     "choiceSavedSession": "Your choice is saved for this session and becomes the default for new chats.",
     "choiceSavedDefault": "Your choice becomes the default model for new chats.",
-    "tokensUsed_one": "{{count}} token used",
-    "tokensUsed_other": "{{count}} tokens used",
     "compacted": "Compacted",
     "contextCleared": "Context cleared",
     "clearContext": "Clear context",
@@ -518,8 +526,6 @@
     "clearContextUnsupported": "Clearing context is not available for this provider.",
     "compactionSummary": "full summary",
     "expandImage": "Expand {{name}}",
-    "tokensLabel_one": "token",
-    "tokensLabel_other": "tokens",
     "escClosesModal": "Esc closes the modal.",
     "close": "Close"
   },

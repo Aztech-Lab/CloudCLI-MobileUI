@@ -42,8 +42,6 @@ const props = (overrides: Partial<Props>): Props => ({
   availableModelOptions: [],
   onSelectModel: () => undefined,
   modelsLoading: false,
-  tokenBudget: null,
-  onShowTokenUsage: () => undefined,
   slashCommandsCount: 0,
   onToggleCommandMenu: () => undefined,
   hasInput: true,

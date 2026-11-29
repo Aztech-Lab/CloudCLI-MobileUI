@@ -155,6 +155,14 @@
       "bypassPermissions": "无限制模式",
       "plan": "计划模式"
     },
+    "modesShort": {
+      "default": "默认",
+      "auto": "自动",
+      "approveForMe": "替我审批",
+      "acceptEdits": "编辑",
+      "bypassPermissions": "无限制",
+      "plan": "计划"
+    },
     "descriptions": {
       "default": "只有受信任的命令（ls、cat、grep、git status 等）自动运行。其他命令将被跳过。可以写入工作区。",
       "auto": "由模型分类器针对每次工具调用决定批准或拒绝。无需手动操作，但比无限制模式更安全——仍可能被拒绝。",
@@ -247,6 +255,9 @@
       "memory": "打开 CLAUDE.md 记忆文件进行编辑",
       "config": "打开设置与配置",
       "status": "显示系统状态与版本信息"
+    },
+    "planUsage": {
+      "label": "5小时额度：已用 {{percent}}%，{{countdown}} 后重置"
     }
   },
   "providerSelection": {
@@ -481,7 +492,6 @@
     "modelDeleteFailed": "无法删除此模型。",
     "cancelEditing": "取消编辑",
     "userDeniedTool": "用户拒绝了工具调用",
-    "showTokenUsage": "显示 Token 用量",
     "fallbackCommands": {
       "models": "浏览当前供应商的可用模型。",
       "cost": "查看当前会话的 Token 用量。",
@@ -507,8 +517,6 @@
     },
     "choiceSavedSession": "您的选择已在当前会话中保存，并将作为新对话的默认设置。",
     "choiceSavedDefault": "您的选择将作为新对话的默认模型。",
-    "tokensUsed_one": "已使用 {{count}} 个 Token",
-    "tokensUsed_other": "已使用 {{count}} 个 Token",
     "compacted": "已压缩",
     "contextCleared": "上下文已清空",
     "clearContext": "清空上下文",
@@ -518,8 +526,6 @@
     "clearContextUnsupported": "此供应商不支持清空上下文。",
     "compactionSummary": "完整摘要",
     "expandImage": "展开 {{name}}",
-    "tokensLabel_one": "个 Token",
-    "tokensLabel_other": "个 Token",
     "escClosesModal": "按 Esc 关闭窗口。",
     "close": "关闭"
   },

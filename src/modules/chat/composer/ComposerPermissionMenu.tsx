@@ -15,6 +15,7 @@ import {
 import type { PermissionMode } from '@/shared/types';
 import { useComposerMenuAnchor } from '@/modules/chat/hooks/useComposerMenuAnchor';
 import { usePermissionNameFit } from '@/modules/chat/hooks/usePermissionNameFit';
+import { useNarrowComposer } from '@/modules/chat/hooks/useNarrowComposer';
 import {
   ComposerMenuHeading,
   ComposerMenuItem,
@@ -112,13 +113,19 @@ function ComposerPermissionMenu({
   const modeLabel = (mode: PermissionMode) =>
     t(`codex.modes.${mode}`, { defaultValue: getAppearance(mode).label || mode });
   const activeModeLabel = modeLabel(permissionMode);
+  // [local] A phone's toolbar shows the short name ("Ask" for "Default
+  // Mode") where the language has one; never another language's.
+  const isNarrow = useNarrowComposer();
+  const triggerName = isNarrow
+    ? t(`codex.modesShort.${permissionMode}`, { fallbackLng: false, defaultValue: activeModeLabel })
+    : activeModeLabel;
   // The name is shown only where the composer has room for it, so it never
   // pushes the model menu and the send button onto a second row. Plan mode,
   // the one that changes nothing, keeps its name wherever it fits inside the
   // composer, even when that gives the controls a row of their own.
   const isNameShown = usePermissionNameFit(
     triggerRef,
-    permissionModes.length > 0 ? activeModeLabel : null,
+    permissionModes.length > 0 ? triggerName : null,
     permissionMode === 'plan',
   );
 
@@ -157,7 +164,7 @@ function ComposerPermissionMenu({
       >
         <ActiveIcon className="h-4 w-4 shrink-0" />
         {/* Named, not just drawn: the mode decides what the next message may change. */}
-        {isNameShown && <span className="truncate">{activeModeLabel}</span>}
+        {isNameShown && <span className="truncate">{triggerName}</span>}
       </button>
 
       {isOpen && anchor && createPortal(

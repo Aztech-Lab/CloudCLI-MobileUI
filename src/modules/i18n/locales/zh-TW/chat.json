@@ -116,6 +116,14 @@
       "bypassPermissions": "無限制模式",
       "plan": "計畫模式"
     },
+    "modesShort": {
+      "default": "預設",
+      "auto": "自動",
+      "approveForMe": "替我核准",
+      "acceptEdits": "編輯",
+      "bypassPermissions": "無限制",
+      "plan": "計畫"
+    },
     "descriptions": {
       "default": "只有受信任的指令（ls、cat、grep、git status 等）自動執行。其他指令將被略過。可以寫入工作區。",
       "auto": "由模型分類器針對每次工具呼叫決定核准或拒絕。免手動操作，但比 Bypass 安全——仍可能發生拒絕。",
@@ -326,6 +334,9 @@
       "title": "正在取代先前的訊息",
       "filesNotReverted": "已修改的檔案不會還原",
       "cancel": "取消"
+    },
+    "planUsage": {
+      "label": "5小時額度：已用 {{percent}}%，{{countdown}} 後重置"
     }
   },
   "export": {

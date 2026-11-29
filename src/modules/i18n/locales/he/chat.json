@@ -353,7 +353,6 @@
     "modelDeleteFailed": "לא ניתן למחוק את המודל.",
     "cancelEditing": "ביטול העריכה",
     "userDeniedTool": "המשתמש דחה את השימוש בכלי",
-    "showTokenUsage": "הצגת השימוש בטוקנים",
     "fallbackCommands": {
       "models": "עיון במודלים הזמינים לספק הפעיל.",
       "cost": "סקירת השימוש בטוקנים בסשן הפעיל.",
@@ -379,15 +378,9 @@
     },
     "choiceSavedSession": "הבחירה נשמרת לסשן הזה והופכת לברירת המחדל לצ'אטים חדשים.",
     "choiceSavedDefault": "הבחירה הופכת למודל ברירת המחדל לצ'אטים חדשים.",
-    "tokensUsed_one": "נוצל טוקן אחד",
-    "tokensUsed_two": "נוצלו שני טוקנים",
-    "tokensUsed_other": "נוצלו {{count}} טוקנים",
     "compacted": "נדחס",
     "compactionSummary": "סיכום מלא",
     "expandImage": "הגדלת {{name}}",
-    "tokensLabel_one": "טוקן",
-    "tokensLabel_two": "טוקנים",
-    "tokensLabel_other": "טוקנים",
     "escClosesModal": "Esc סוגר את החלון.",
     "close": "סגירה"
   },

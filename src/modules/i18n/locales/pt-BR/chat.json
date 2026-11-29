@@ -370,7 +370,6 @@
     "modelDeleteFailed": "Não foi possível excluir este modelo.",
     "cancelEditing": "Cancelar edição",
     "userDeniedTool": "Usuário negou uso de tool",
-    "showTokenUsage": "Mostrar uso de tokens",
     "fallbackCommands": {
       "models": "Navegar modelos disponíveis para o provedor ativo.",
       "cost": "Revisar uso de tokens para a sessão ativa.",
@@ -396,15 +395,9 @@
     },
     "choiceSavedSession": "Sua escolha é salva para esta sessão e vira o padrão para novos chats.",
     "choiceSavedDefault": "Sua escolha vira o modelo padrão para novos chats.",
-    "tokensUsed_one": "{{count}} token usado",
-    "tokensUsed_other": "{{count}} tokens usados",
-    "tokensUsed_many": "{{count}} de tokens usados",
     "compacted": "Compactado",
     "compactionSummary": "resumo completo",
     "expandImage": "Expandir {{name}}",
-    "tokensLabel_one": "token",
-    "tokensLabel_other": "tokens",
-    "tokensLabel_many": "tokens",
     "escClosesModal": "Esc fecha o modal.",
     "close": "Fechar"
   },

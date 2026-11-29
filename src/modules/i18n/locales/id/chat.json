@@ -353,7 +353,6 @@
     "modelDeleteFailed": "Model ini tidak dapat dihapus.",
     "cancelEditing": "Batalkan edit",
     "userDeniedTool": "Pengguna menolak penggunaan tool",
-    "showTokenUsage": "Tampilkan penggunaan token",
     "fallbackCommands": {
       "models": "Telusuri model yang tersedia untuk provider aktif.",
       "cost": "Tinjau penggunaan token untuk sesi aktif.",
@@ -379,11 +378,7 @@
     },
     "choiceSavedSession": "Pilihan disimpan untuk sesi ini dan menjadi default untuk chat baru.",
     "choiceSavedDefault": "Pilihan menjadi model default untuk chat baru.",
-    "tokensUsed_one": "{{count}} token digunakan",
-    "tokensUsed_other": "{{count}} token digunakan",
     "expandImage": "Perbesar {{name}}",
-    "tokensLabel_one": "token",
-    "tokensLabel_other": "token",
     "escClosesModal": "Esc menutup modal.",
     "close": "Tutup"
   },

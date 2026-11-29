@@ -437,7 +437,6 @@
     "modelDeleteFailed": "Bu model silinemedi.",
     "cancelEditing": "Düzenlemeyi iptal et",
     "userDeniedTool": "Kullanıcı araç kullanımını reddetti",
-    "showTokenUsage": "Token kullanımını göster",
     "fallbackCommands": {
       "models": "Etkin sağlayıcının kullanılabilir modellerine göz atın.",
       "cost": "Etkin oturumun token kullanımını inceleyin.",
@@ -463,13 +462,9 @@
     },
     "choiceSavedSession": "Seçiminiz bu oturum için kaydedildi ve yeni sohbetlerde varsayılan olacak.",
     "choiceSavedDefault": "Seçiminiz yeni sohbetler için varsayılan model olacak.",
-    "tokensUsed_one": "{{count}} token kullanıldı",
-    "tokensUsed_other": "{{count}} token kullanıldı",
     "compacted": "Özetlendi",
     "compactionSummary": "tam özet",
     "expandImage": "{{name}} görselini büyüt",
-    "tokensLabel_one": "token",
-    "tokensLabel_other": "token",
     "escClosesModal": "Esc pencereyi kapatır.",
     "close": "Kapat"
   },

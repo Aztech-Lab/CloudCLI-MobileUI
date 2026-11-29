@@ -32,7 +32,7 @@ import ComposerAttachment from '@/modules/chat/composer/ComposerAttachment';
 import AttachmentRejectionNotice from '@/modules/chat/composer/AttachmentRejectionNotice';
 import VoiceInputButton from '@/modules/chat/composer/VoiceInputButton';
 import PermissionRequestsBanner from '@/modules/chat/composer/PermissionRequestsBanner';
-import TokenUsageSummary from '@/modules/chat/composer/TokenUsageSummary';
+import PlanUsagePill from '@/modules/chat/composer/PlanUsagePill';
 import QueuedMessageCard from '@/modules/chat/composer/QueuedMessageCard';
 import { queuedDeliveryOf } from '@/modules/chat/composer/queuedDelivery';
 import SteeredMessageCard from '@/modules/chat/composer/SteeredMessageCard';
@@ -75,8 +75,6 @@ type ChatComposerProps = {
   availableModelOptions: ProviderModelOption[];
   onSelectModel: (model: string) => void;
   modelsLoading: boolean;
-  tokenBudget: Record<string, unknown> | null;
-  onShowTokenUsage: () => void;
   /** Clears the session's context; absent when the session cannot be cleared. */
   onClearContext?: () => void;
   slashCommandsCount: number;
@@ -103,6 +101,8 @@ type ChatComposerProps = {
   onWithdrawSteer?: (messageId: string) => void;
   /** False until the capability matrix has loaded, or for a provider it does not list; passed through to the send menu and the background-send dialog so neither offers a side question that would be refused. */
   supportsSideQuestions?: boolean;
+  /** [local] Shows the claude.ai plan's 5-hour usage pill (Claude only). */
+  showPlanUsage?: boolean;
   /** Whether the provider can take a message into a running turn; gates the send menu's Steer row the same way `supportsSideQuestions` gates its row. */
   supportsSteering?: boolean;
   /** [local] "Send now" stops the current step and starts a new turn (Codex) instead of being read inside the turn. */
@@ -176,9 +176,7 @@ export default function ChatComposer({
   availableModelOptions,
   onSelectModel,
   modelsLoading,
-  tokenBudget,
   onClearContext,
-  onShowTokenUsage,
   slashCommandsCount,
   onToggleCommandMenu,
   hasInput,
@@ -197,6 +195,7 @@ export default function ChatComposer({
   onDeleteQueuedDraft,
   onSendMenuChoice,
   supportsSideQuestions,
+  showPlanUsage = false,
   supportsSteering = false,
   sendNowInterruptsTurn = false,
   adoptsBackground = false,
@@ -390,14 +389,6 @@ export default function ChatComposer({
         />
       )}
 
-      {/* The question panel replaces the input, but how to answer often depends on
-          how much context is left, so the token usage stays reachable below it. */}
-      {hasQuestionPanel && (
-        <div className="mx-auto flex chat-content-width justify-end">
-          <TokenUsageSummary usage={tokenBudget} onClick={onShowTokenUsage} />
-        </div>
-      )}
-
       {!hasQuestionPanel && <div className="relative mx-auto chat-content-width">
         {showFileDropdown && filteredFiles.length > 0 && (
           <div
@@ -527,8 +518,6 @@ export default function ChatComposer({
               <VoiceInputButton state={voiceState} onToggle={voiceToggle} errorMsg={voiceError} />
             )}
 
-            <TokenUsageSummary usage={tokenBudget} onClick={onShowTokenUsage} />
-
             {onClearContext && (
               <PromptInputButton
                 tooltip={{ content: t('misc.clearContext') }}
@@ -591,6 +580,8 @@ export default function ChatComposer({
               onSelectPermissionMode={onSelectPermissionMode}
               providerLabel={providerLabel}
             />
+
+            {showPlanUsage && <PlanUsagePill />}
 
             {(isLoading || activity?.background) && hasAnyInput && !isRecording && !isTranscribing ? (
               // The caret-trigger menu only replaces the plain button when there is

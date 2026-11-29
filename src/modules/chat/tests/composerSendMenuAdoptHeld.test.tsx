@@ -112,8 +112,6 @@ const composerProps = (overrides: Partial<ComposerProps>): ComposerProps => ({
   availableModelOptions: [],
   onSelectModel: () => undefined,
   modelsLoading: false,
-  tokenBudget: null,
-  onShowTokenUsage: () => undefined,
   slashCommandsCount: 0,
   onToggleCommandMenu: () => undefined,
   hasInput: true,
