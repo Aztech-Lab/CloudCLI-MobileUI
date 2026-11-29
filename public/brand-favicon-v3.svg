@@ -4,6 +4,6 @@
        (see scripts/render-brand-icons.sh). -->
   <rect width="64" height="64" rx="15" fill="#000"/>
   <svg x="13" y="9" width="38" height="38" viewBox="0 0 24 24">
-    <path fill="#f5428d" d="M2.5 21.5v-9.7l4.7 3v-3l4.7 3v-3l4.6 3V5h4v16.5z"/>
+    <path fill="#edaac1" d="M2.5 21.5v-9.7l4.7 3v-3l4.7 3v-3l4.6 3V5h4v16.5z"/>
   </svg>
 </svg>

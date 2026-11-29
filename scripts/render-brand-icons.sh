@@ -16,7 +16,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PUBLIC="$ROOT/public"
 PROFILE="$(mktemp -d)"
 trap 'rm -rf "$PROFILE"' EXIT
-REV=v2   # v2: pink on black (BP Night's two colours); v1 (unnamed): dark ink on a rose tile
+REV=v3   # v3: soft neon pink on black; v2: hot pink on black; v1 (unnamed): dark ink on a rose tile
 rm -f "$PUBLIC"/icons/brand-icon-*.png "$PUBLIC"/icons/brand-launch-*.png "$PUBLIC"/brand-favicon*.png
 
 render() {   # <url> <width> <height> <out.png> [pixel ratio]
