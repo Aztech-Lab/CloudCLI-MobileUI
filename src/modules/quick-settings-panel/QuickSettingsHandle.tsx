@@ -54,6 +54,8 @@ export default function QuickSettingsHandle({
   return (
     <button
       type="button"
+      data-slot="quick-settings-handle"
+      data-state={isOpen ? 'open' : 'closed'}
       onClick={onClick}
       onMouseDown={onMouseDown}
       onTouchStart={onTouchStart}

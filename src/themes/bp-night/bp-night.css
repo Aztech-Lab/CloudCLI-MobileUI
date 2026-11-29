@@ -277,7 +277,7 @@ html.dark:where([data-skin="bp-night"]) header [data-slot="header-tabs"] button 
 /* Edge handles */
 /* Quick-settings handle: a slim tab on the edge instead of a 38px block over the content.
    The visible tab is 18px wide; ::before widens the touch target to 44px without covering anything visually. */
-html.dark:where([data-skin="bp-night"]) .fixed.right-0.z-50.rounded-l-md {
+html.dark:where([data-skin="bp-night"]) [data-slot="quick-settings-handle"][data-state="closed"] {
   width: 18px !important; height: 44px !important; padding: 0 !important;
   display: flex !important; align-items: center; justify-content: center;
   background: var(--n-0) !important;
@@ -286,8 +286,8 @@ html.dark:where([data-skin="bp-night"]) .fixed.right-0.z-50.rounded-l-md {
   box-shadow: none !important;
   color: var(--n-text-3) !important;
 }
-html.dark:where([data-skin="bp-night"]) .fixed.right-0.z-50.rounded-l-md::before { content: ""; position: absolute; inset: 0 0 0 -26px; }
-html.dark:where([data-skin="bp-night"]) .fixed.right-0.z-50.rounded-l-md svg { width: 12px !important; height: 12px !important; }
+html.dark:where([data-skin="bp-night"]) [data-slot="quick-settings-handle"][data-state="closed"]::before { content: ""; position: absolute; inset: 0 0 0 -26px; }
+html.dark:where([data-skin="bp-night"]) [data-slot="quick-settings-handle"][data-state="closed"] svg { width: 12px !important; height: 12px !important; }
 html.dark:where([data-skin="bp-night"]) .chat-messages-pane { padding-right: 8px; }
 
 /* ============ Sidebar ============ */
@@ -866,7 +866,7 @@ html.dark:where([data-skin="bp-night"]) :is(.chat-composer-shell form > .border-
    it gets 6px of room above and below, given back with a negative margin so
    nothing moves (rule at "Workspace views") */
 /* the settings handle on the right edge: reach further into the page */
-html.dark:where([data-skin="bp-night"]) .fixed.right-0.z-50.rounded-l-md::after { content: ""; position: absolute; inset: 0 0 0 -14px; }
+html.dark:where([data-skin="bp-night"]) [data-slot="quick-settings-handle"][data-state="closed"]::after { content: ""; position: absolute; inset: 0 0 0 -14px; }
 
 /* ============ Footer ============ */
 html.dark:where([data-skin="bp-night"]) .md\:select-none > .flex-shrink-0:last-child > .text-center { display: none !important; }  /* "CloudCLI vX – Open Source" line */
