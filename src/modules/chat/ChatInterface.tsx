@@ -637,12 +637,11 @@ function ChatInterface({
 
         <div className="relative flex-shrink-0">
           {isUserScrolledUp && chatMessages.length > 0 && (
-            // The arrow sits in a band of its own over the transcript's bottom edge: the
-            // text fades out under it instead of running beneath it. It clears the
-            // activity tab (32px) when that is showing.
+            // Just the round button, floating over the transcript's bottom edge (no
+            // band behind it). It clears the activity tab (32px) when that is showing.
             <div
               data-slot="scroll-to-bottom"
-              className={`pointer-events-none absolute inset-x-0 bottom-full z-20 flex justify-center bg-[linear-gradient(to_bottom,transparent,hsl(var(--background))_55%)] pb-3 pt-6 ${
+              className={`pointer-events-none absolute inset-x-0 bottom-full z-20 flex justify-center pb-3 ${
                 hasActivityIndicator ? 'mb-8' : ''
               }`}
             >
@@ -650,7 +649,7 @@ function ChatInterface({
                 type="button"
                 onClick={scrollToBottomAndReset}
                 aria-label={t('input.scrollToBottom', { defaultValue: 'Scroll to bottom' })}
-                className="pointer-events-auto flex h-8 w-8 items-center justify-center rounded-full border border-border/50 bg-card text-muted-foreground shadow-sm transition-all duration-200 hover:bg-accent hover:text-foreground"
+                className="pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full border border-border/60 bg-card text-muted-foreground shadow-lg transition-colors duration-200 hover:bg-accent hover:text-foreground"
                 title={t('input.scrollToBottom', { defaultValue: 'Scroll to bottom' })}
               >
                 <ArrowDownIcon className="h-4 w-4" aria-hidden />

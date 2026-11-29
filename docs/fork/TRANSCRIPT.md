@@ -34,7 +34,7 @@ Nothing floats over message text. Each layer takes room of its own:
 |---|---|---|
 | Top bar: the background-tasks strip and Export | a sticky band (`[data-slot="transcript-top-bar"]`, theme background) leading the pane; the text scrolls under the band, not around the pills. Its height is the pane's `scroll-padding-top` (`--transcript-top-inset`), so a message scrolled into view lands below it. With the keyboard up (`html[data-keyboard-open]`, set by `useVisualViewportKeyboardOffset`) it drops Export, and goes away entirely unless background work runs. | `transcript/ChatMessagesPane.tsx`, `hooks/useTranscriptTopBar.ts`, `src/index.css` |
 | Activity tab | the pane pads its bottom by the tab's height while it shows | `ChatMessagesPane` |
-| Scroll-to-bottom arrow | a band over the pane's bottom edge that fades the text out under the arrow; it sits above the activity tab when that shows. Only its place is a layer concern: the tap runs the follower above | `ChatInterface` (`[data-slot="scroll-to-bottom"]`) |
+| Scroll-to-bottom arrow | a round button floating over the pane's bottom edge, with no band behind it; it sits above the activity tab when that shows. Only its place is a layer concern: the tap runs the follower above | `ChatInterface` (`[data-slot="scroll-to-bottom"]`) |
 
 The band is in flow at the top of the pane, so when it grows (a task starts, the strip opens) the text below it moves down with it, as the strip always pushed the transcript down: nothing slides under it. A reader pinned to the bottom stays at the bottom through every one of these changes (the bar's height, the activity tab's padding, the keyboard).
 
