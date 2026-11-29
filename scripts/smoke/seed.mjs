@@ -1,0 +1,110 @@
+// Synthetic data for one smoke run: a project with two Claude Code sessions (JSONL transcripts
+// in the shape the CLI writes) and a local test user registered through the first-run API.
+import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+export const PROJECT_NAME = 'smoke-app';
+export const LOGIN = { username: 'smoke', password: 'smoke-check-pass-1' };
+
+/**
+ * The two sessions, newest first. `expect` is the text the transcript must show once opened,
+ * one string per kind of row: a user turn, a tool call and the assistant's final answer.
+ */
+export const SESSIONS = [
+  {
+    id: '5a0c0000-0000-4000-8000-000000000001',
+    title: 'Stream the CSV exporter',
+    start: '2026-11-28T14:00:00Z',
+    expect: ['Please make the CSV exporter stream its rows.', 'wc -l src/export.ts', 'exportCsv now yields one line per row'],
+    rows: ({ user, assistant, thinking, toolUse, toolResult }) => [
+      user('Please make the CSV exporter stream its rows.'),
+      thinking('It joins every row into one string; an async generator keeps memory flat on large tables.'),
+      assistant("I'll check the file's size first."),
+      toolUse('toolu_smoke_1', 'Bash', { command: 'wc -l src/export.ts', description: 'Count lines' }),
+      toolResult('toolu_smoke_1', '4 src/export.ts'),
+      assistant('Done: exportCsv now yields one line per row, and all 6 tests pass.'),
+    ],
+  },
+  {
+    id: '5a0c0000-0000-4000-8000-000000000002',
+    title: 'Keep the login button above the keyboard',
+    start: '2026-11-27T09:30:00Z',
+    expect: ['The login button hides behind the keyboard on phones.', 'switched the form from 100vh to 100dvh'],
+    rows: ({ user, assistant }) => [
+      user('The login button hides behind the keyboard on phones.'),
+      assistant('I switched the form from 100vh to 100dvh, so the button stays above the keyboard.'),
+    ],
+  },
+];
+
+/** Claude Code's project folder name: the cwd with every non-alphanumeric character as '-'. */
+const encodeProject = (cwd) => cwd.replace(/[^a-zA-Z0-9]/g, '-');
+
+const rowBuilders = () => {
+  const message = (role, content) => ({ type: role, message: { role, content } });
+  let messageSeq = 0;
+  const assistantMessage = (content) => {
+    messageSeq += 1;
+    return {
+      type: 'assistant',
+      requestId: `req_smoke_${messageSeq}`,
+      message: { id: `msg_smoke_${messageSeq}`, type: 'message', role: 'assistant', model: 'claude-opus-4-5', content, stop_reason: null, usage: { input_tokens: 1200, output_tokens: 300 } },
+    };
+  };
+  return {
+    user: (text) => message('user', text),
+    assistant: (text) => assistantMessage([{ type: 'text', text }]),
+    thinking: (text) => assistantMessage([{ type: 'thinking', thinking: text, signature: 'c21va2U=' }]),
+    toolUse: (id, name, input) => assistantMessage([{ type: 'tool_use', id, name, input }]),
+    toolResult: (id, content) => ({ ...message('user', [{ type: 'tool_result', tool_use_id: id, content }]), toolUseResult: { stdout: content, stderr: '', interrupted: false } }),
+  };
+};
+
+/** The JSONL lines of one session: rows chained by parentUuid, six seconds apart, then its title. */
+const transcriptLines = (session, cwd) => {
+  const startMs = Date.parse(session.start);
+  const rows = session.rows(rowBuilders()).map((row, index) => ({
+    ...row,
+    uuid: `${session.id.slice(0, 24)}${String(index + 1).padStart(12, '0')}`,
+    timestamp: new Date(startMs + (index + 1) * 6000).toISOString(),
+  }));
+  const base = { isSidechain: false, userType: 'external', cwd, sessionId: session.id, version: '2.1.40', gitBranch: 'main' };
+  return {
+    lines: [
+      ...rows.map((row, index) => ({ parentUuid: rows[index - 1]?.uuid ?? null, ...base, ...row })),
+      { type: 'ai-title', aiTitle: session.title, sessionId: session.id },
+    ],
+    endMs: startMs + rows.length * 6000,
+  };
+};
+
+/** Writes the project folder and both transcripts; each file's mtime is its last row's time. */
+export const writeTranscripts = ({ claudeDir, workspaces }) => {
+  const cwd = path.join(workspaces, PROJECT_NAME);
+  mkdirSync(cwd, { recursive: true });
+  const projectDir = path.join(claudeDir, 'projects', encodeProject(cwd));
+  mkdirSync(projectDir, { recursive: true });
+  SESSIONS.forEach((session) => {
+    const { lines, endMs } = transcriptLines(session, cwd);
+    const file = path.join(projectDir, `${session.id}.jsonl`);
+    writeFileSync(file, `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`);
+    utimesSync(file, new Date(endMs), new Date(endMs));
+  });
+};
+
+const postJson = async (url, body, token) => {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`POST ${new URL(url).pathname} answered ${response.status}: ${await response.text()}`);
+  return response.json();
+};
+
+/** Registers the test user on the fresh server and marks its onboarding done. */
+export const registerUser = async (origin) => {
+  const { token } = await postJson(`${origin}/api/auth/register`, LOGIN);
+  if (typeof token !== 'string') throw new Error('register returned no token');
+  await postJson(`${origin}/api/user/complete-onboarding`, {}, token);
+};

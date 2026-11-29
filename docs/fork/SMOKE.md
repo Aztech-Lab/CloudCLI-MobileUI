@@ -1,0 +1,73 @@
+# Smoke check
+
+An end-to-end check of a **built** CloudCLI, run after `npm run build` and before anything is
+installed. Unit tests check pieces; this checks that the assembled app still shows a transcript.
+It exists because a deploy nearly shipped a client that stored a new WebSocket frame as a
+transcript row, which left every Claude session empty while all unit tests passed.
+
+```bash
+npm run smoke                                 # checks this checkout's dist/ and dist-server/
+node scripts/smoke/run.mjs --app <checkout>   # checks another built checkout
+```
+
+It prints one PASS/FAIL line per step and exits 0 only when every step passed (2 when the app is
+not built). A passing run takes about 11 seconds; a check that waits in vain fails after 10.
+Requirements: Node 22 (its built-in `WebSocket` drives Chrome), `/usr/bin/google-chrome` and a
+systemd user manager. No dependencies.
+
+## Isolation
+
+Everything lives in one temp root (`$TMPDIR/cloudcli-smoke-*`), removed at the end, also after a
+failure or Ctrl-C:
+
+- The server runs `dist-server/server/index.js` with a fresh `HOME` and `DATABASE_PATH`,
+  `CLAUDE_CONFIG_DIR`, `WORKSPACES_ROOT` and the writable `XDG_*` directories inside it, on a
+  random free `127.0.0.1` port. It never sees `~/.cloudcli`, `~/.claude`, port 3001 or the
+  production unit. Its `PATH` holds only Node and `/usr/bin:/bin`, so it finds no Claude CLI and
+  no credentials: a sent message ends at once in an error row.
+- Chrome runs headless on its own profile and HOME, with `--password-store=basic` and no session
+  bus, and picks its own DevTools port.
+- Both run as transient `systemd-run --user` units named `cloudcli-smoke-<id>-server|chrome`, each
+  with `MemoryMax=2G`, `MemorySwapMax=0` and `CPUQuota=100%`, and are stopped at the end.
+
+## Steps
+
+`scripts/smoke/steps.mjs` holds the steps as data (a name and a check); `run.mjs` runs them in
+order and stops at the first failure.
+
+| Step | Checks |
+|---|---|
+| synthetic project is written | two Claude sessions as JSONL (user and assistant turns, a thinking block, a Bash call and its result), before the server starts |
+| server starts in isolation | the server answers `/api/auth/status` within 30 s; its unit is still alive |
+| test user registers | a user registered and onboarded through the first-run API |
+| headless chrome starts | Chrome is up; a 466×678 touch page (the folded Surface Duo) is open |
+| home: login, the sidebar lists both sessions | the login form signs in; both session titles are shown in the sidebar (the drawer on a phone) |
+| open a session: its transcript renders | tapping a session shows its user turn, tool call and final answer; no `[SessionStore]` error; no "Continue your conversation" empty state |
+| reload: the session renders on a fresh load | the same, loading `/session/<id>` as a new document (a reload, a PWA resume): the socket's first frames arrive while the session is in view |
+| send: the user row appears, earlier rows stay | a message typed and sent appears as a row, the run ends (with its error row) and the composer is idle; every row from before is still there |
+| spanned 890×626: the session renders | the same session, loaded in a second page at 890×626, shows its rows |
+
+The reload step is the one that catches the bug this check was written for (2ea8e8d1: the plan
+usage frame stored as a row of the viewed session): opened from the sidebar the session rendered,
+because that frame had arrived before any session was in view.
+
+Throughout, every uncaught exception, `console.error`/`console.assert` and error-level log entry
+the browser reports fails the step it happened in, unless `ALLOWED_ERRORS` in `steps.mjs` names it
+for that step; a comment above each entry says why it is expected. Today that is only the two
+requests the app makes once on its first, logged-out load (plugin list, TaskMaster status), which
+answer 401.
+
+## Files
+
+| File | Role |
+|---|---|
+| `scripts/smoke/run.mjs` | Entry point and runner: step loop, per-step timeout and error check, report, cleanup. |
+| `scripts/smoke/steps.mjs` | The steps and the allow-list of expected browser errors. |
+| `scripts/smoke/sandbox.mjs` | The temp root, the two systemd units, the free port. |
+| `scripts/smoke/seed.mjs` | The synthetic transcripts and the test user. |
+| `scripts/smoke/cdp.mjs` | A minimal CDP client (page, tap, type, poll) and the browser error log. |
+
+## In the deploy
+
+`fork/build.sh` runs it from the repository root after `npm run build` and installs nothing when it
+fails. It needs no extra limits around it: the server and Chrome carry their own.
