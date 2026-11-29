@@ -79,10 +79,12 @@ test('a session row reserves its pin\'s width on touch only when the pin shows',
   assert.equal(pinRowPadding(true, true), 'pr-[4.5rem] touch:pr-11');
 });
 
-test('BP Night leaves the desktop session row its reserved right padding', () => {
+test('BP Night leaves the desktop session row its geometry: padding, border, margin', () => {
   // Rules that style the desktop session anchor (`a.rounded-md.border.p-2`, see SidebarSessionItem).
   // Its pin and options sit on top of it, in the right padding the component sets (pr-11 or
-  // pr-[4.5rem]); a skin that overrides that padding puts them over the title and age.
+  // pr-[4.5rem]); a skin that overrides that padding puts them over the title and age. The
+  // selector matches only the selected row, so any geometry here would also make the selected
+  // row a different size from the others: it may only take colours.
   const rules = nightCss
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .split('}')
@@ -92,6 +94,6 @@ test('BP Night leaves the desktop session row its reserved right padding', () =>
 
   assert.ok(rules.length > 0, 'bp-night.css no longer styles the desktop session row; update this test');
   for (const declarations of rules) {
-    assert.doesNotMatch(declarations, /(^|[;\s])padding(-right|-inline(-end)?)?\s*:/, declarations.trim());
+    assert.doesNotMatch(declarations, /(^|[;\s])(padding|margin|border(?!-color)(?!-radius))[\w-]*\s*:/, declarations.trim());
   }
 });
