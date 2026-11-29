@@ -9,6 +9,24 @@ import { normalizedToChatMessages } from '@/modules/chat/hooks/useChatMessages';
 import { sideQuestionStore } from '@/modules/chat/hooks/useSideQuestions';
 import { collectRunningBackgroundTasks, listRunningBackgroundLaunches, readBackgroundTaskId, readBackgroundTaskStatus } from '@/modules/chat/utils/backgroundTasks';
 
+/**
+ * The frames that are transcript rows, stored in the session's slot. Every
+ * other frame is a control event (run state, permissions, token budget) or
+ * belongs to another listener (the plan usage pill, the sidebar), and some of
+ * those carry no session id or row id at all: storing them by default put an
+ * id-less row into the viewed session, which broke the merge of live and
+ * persisted rows.
+ */
+const TRANSCRIPT_ROW_KINDS: ReadonlySet<string> = new Set([
+  'text',
+  'tool_use',
+  'tool_result',
+  'thinking',
+  'error',
+  'task_notification',
+  'task_status',
+]);
+
 const isActionablePermissionRequest = (request: { toolName?: unknown } | null | undefined): boolean => {
   return request?.toolName !== 'ExitPlanMode' && request?.toolName !== 'exit_plan_mode';
 };
@@ -389,15 +407,8 @@ export function useChatRealtimeHandlers({
         return;
       }
 
-      // --- All other messages: route to store ---
-      const shouldPersist =
-        msg.kind !== 'complete'
-        && msg.kind !== 'status'
-        && msg.kind !== 'permission_request'
-        && msg.kind !== 'permission_resolved'
-        && msg.kind !== 'permission_cancelled';
-
-      if (sid && shouldPersist) {
+      // --- Transcript rows: route to store ---
+      if (sid && TRANSCRIPT_ROW_KINDS.has(msg.kind)) {
         sessionStore.appendRealtime(sid, msg as unknown as NormalizedMessage);
       }
 
