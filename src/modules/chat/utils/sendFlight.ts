@@ -18,6 +18,8 @@
  *
  * The motion is split by axis, as in Messages: across and scale settle fast
  * and never overshoot; up rises on a soft spring that overshoots slightly.
+ * The rows above, which the send's scroll moved up to make room, glide up on
+ * the same spring from where they were drawn instead of jumping (`Glide`).
  * See docs/fork/TRANSCRIPT.md.
  */
 
@@ -42,6 +44,9 @@ const STEP_MS = 8;
 
 /** A launch the transcript has not landed by then never will (another chat is open now). */
 const LAUNCH_TTL_MS = 2000;
+
+/** Input that hands the transcript to the reader: a glide in progress stops for it. */
+const READER_INPUT = ['pointerdown', 'wheel'] as const;
 
 /** The smallest the copy leaves at, for a word or two in the composer. */
 const MIN_SCALE = 0.5;
@@ -132,6 +137,14 @@ export function sampleCurve(curve: Curve, { settleMs, durationMs, stepMs }: {
   });
 }
 
+/** Linear between samples spread evenly over [0, 1], as a keyframe animation with linear easing plays them. */
+export function progressAt(samples: readonly number[], fraction: number): number {
+  const position = clamp(fraction, 0, 1) * (samples.length - 1);
+  const below = Math.floor(position);
+  const above = Math.min(below + 1, samples.length - 1);
+  return samples[below] + (samples[above] - samples[below]) * (position - below);
+}
+
 /** The flight's progress on each axis, sampled on one time grid over FLIGHT_MS. */
 export type FlightAxes = {
   /** Across and scale: at rest by ACROSS_MS, without overshoot. */
@@ -159,6 +172,11 @@ export function flightKeyframes(from: Flip, { across, up }: FlightAxes): Keyfram
       scale: from.scale + (IDENTITY.scale - from.scale) * across[i],
     }),
   }));
+}
+
+/** Rows drawn `delta` below their place, rising into it on the flight's vertical spring. */
+export function glideKeyframes(delta: number, up: readonly number[]): Keyframe[] {
+  return up.map((u) => ({ transform: `translateY(${delta * (1 - u)}px)` }));
 }
 
 /** Whether a bubble at `final` comes to rest where the reader sees it: its bottom edge, which it hangs from, is in the pane. */
@@ -244,15 +262,106 @@ type Launch = {
   origin: Box;
   /** The send scrolls the transcript to its end, whether or not the reader followed it. */
   toEnd: boolean;
+  /** Where the transcript was scrolled to as the reader sent: the rows above glide from there. */
+  scrollTop: number;
   at: number;
 };
 
-/** One copy in the air. */
+/** The viewport y where the pane's scrollable area ends: a box drawn past it would grow the area. */
+function scrollEndOf(pane: HTMLElement): number {
+  return pane.getBoundingClientRect().top + pane.clientTop + pane.scrollHeight - pane.scrollTop;
+}
+
+/** How far below its place each row was drawn when a glide stopped, for the next to carry on from. */
+type Carried = (row: Element) => number;
+
+const NOTHING_CARRIED: Carried = () => 0;
+
+/** The rows above `row`, nearest first, as far up as one drawn `startOf(it)` lower shows in the pane. */
+function rowsAbove(row: Element, paneTop: number, startOf: (row: Element) => number): HTMLElement[] {
+  const rows: HTMLElement[] = [];
+  for (
+    let above = row.previousElementSibling;
+    above && above.getBoundingClientRect().bottom + startOf(above) > paneTop;
+    above = above.previousElementSibling
+  ) {
+    rows.push(above as HTMLElement);
+  }
+  return rows;
+}
+
+/**
+ * The rows above a landed bubble, which the send's scroll just moved up,
+ * glide up into place from where they were drawn instead of jumping. Only the
+ * rows the reader can see move, by a transform, so layout, the scroll
+ * position, the scroll anchor and the lazy rows' measurements stay as they
+ * are; the landing bubble's own row stays put, so the copy still lands on it.
+ *
+ * Nothing glides when a row would be drawn past the end of the scrollable
+ * area: a transformed box counts towards it, so the area would grow, and a
+ * pinned pane would no longer read as pinned. That is a send from far up the
+ * transcript, which jumps to the end as before.
+ */
+class Glide {
+  private readonly stopForReader = () => {
+    this.stop();
+  };
+
+  private constructor(
+    private readonly pane: HTMLElement,
+    /** Each row's distance below its place as the glide starts. */
+    private readonly starts: Map<Element, number>,
+    private readonly animations: Animation[],
+  ) {
+    READER_INPUT.forEach((type) => pane.addEventListener(type, this.stopForReader, { passive: true }));
+    animations[0].addEventListener('finish', () => this.detach());
+  }
+
+  /**
+   * Starts the glide of the rows above `bubble`'s row, which the send's scroll
+   * moved up by `delta` (on top of what a glide it ended still `carried`), or
+   * null when nothing would glide.
+   */
+  static start(bubble: HTMLElement, pane: HTMLElement, delta: number, carried: Carried): Glide | null {
+    const row = bubble.closest('[data-slot="transcript-rows"] > *');
+    const startOf = (each: Element): number => delta + carried(each);
+    const rows = row && delta >= 0 ? rowsAbove(row, pane.getBoundingClientRect().top, startOf) : [];
+    const end = scrollEndOf(pane);
+    if (!rows.some((each) => startOf(each) > 0) || rows.some((each) => each.getBoundingClientRect().bottom + startOf(each) > end)) {
+      return null;
+    }
+    return new Glide(pane, new Map(rows.map((each) => [each, startOf(each)])), rows.map((each) => (
+      each.animate(glideKeyframes(startOf(each), AXES.up), { duration: FLIGHT_MS, easing: 'linear', fill: 'backwards' })
+    )));
+  }
+
+  /** Puts the rows in their place at once; returns how far below it each was drawn. */
+  stop(): Carried {
+    const [lead] = this.animations;
+    const left = lead.playState === 'running' ? 1 - progressAt(AXES.up, Number(lead.currentTime) / FLIGHT_MS) : 0;
+    this.animations.forEach((animation) => animation.cancel());
+    this.detach();
+    return (row) => (this.starts.get(row) ?? 0) * left;
+  }
+
+  private detach(): void {
+    READER_INPUT.forEach((type) => this.pane.removeEventListener(type, this.stopForReader));
+  }
+}
+
+/** One copy in the air, and the glide of the rows above its bubble. */
 class Flight {
   private readonly animations: Animation[];
   private readonly end: () => void;
+  private readonly glideFrame: number;
+  private glide: Glide | null = null;
 
-  constructor(bubble: HTMLElement, pane: HTMLElement, from: Flip) {
+  /**
+   * The rows above glide from the next frame, before it paints: by then every
+   * scroll the send makes (the landing's, the activity row's) is done, and
+   * `startGlide` measures how far they moved.
+   */
+  constructor(bubble: HTMLElement, pane: HTMLElement, from: Flip, startGlide: () => Glide | null) {
     const copy = flyingCopyOf(bubble);
     document.body.append(copy);
     const follow = () => placeOver(copy, bubble.getBoundingClientRect());
@@ -267,12 +376,21 @@ class Flight {
     const flight = copy.animate(flightKeyframes(from, AXES), { duration: FLIGHT_MS, easing: 'linear', fill: 'backwards' });
     flight.addEventListener('finish', this.end);
     this.animations = [flight, bubble.animate([{ opacity: 0 }, { opacity: 0 }], { duration: FLIGHT_MS })];
+    this.glideFrame = requestAnimationFrame(() => {
+      this.glide = startGlide();
+    });
   }
 
-  /** The bubble went away mid-flight (its row unmounted). */
-  cancel(): void {
+  /**
+   * Ends it at once: the bubble went away mid-flight (its row unmounted, the
+   * session changed), or another send landed. Returns how far below their
+   * places the rows above were still drawn, for the next glide to carry on from.
+   */
+  cancel(): Carried {
+    cancelAnimationFrame(this.glideFrame);
     this.animations.forEach((animation) => animation.cancel());
     this.end();
+    return this.glide?.stop() ?? NOTHING_CARRIED;
   }
 }
 
@@ -305,19 +423,22 @@ function flyingCopyOf(bubble: HTMLElement): HTMLElement {
 export class SendFlights {
   private readonly launches = new Map<string, Launch>();
   private readonly pads = new Map<string, HTMLElement>();
+  /** The latest flight: a new landing ends it, since both would move the same rows. */
+  private latest: Flight | null = null;
 
   constructor(private readonly transcript: TranscriptPane) {}
 
   /** The message stored under `rowId` leaves from `origin`. Nothing flies under reduced motion. */
   launch(rowId: string, origin: Box, { toEnd }: { toEnd: boolean }): void {
-    if (prefersReducedMotion()) {
+    const pane = this.transcript.pane.current;
+    if (!pane || prefersReducedMotion()) {
       return;
     }
     const now = performance.now();
     this.launches.forEach((launch, id) => {
       if (now - launch.at > LAUNCH_TTL_MS) this.launches.delete(id);
     });
-    this.launches.set(rowId, { origin, toEnd, at: now });
+    this.launches.set(rowId, { origin, toEnd, scrollTop: pane.scrollTop, at: now });
   }
 
   /** The message stored under `rowId` leaves from the text of the pad named `padKey`, if it is on screen. */
@@ -357,9 +478,18 @@ export class SendFlights {
     if (!landsInView(final, pane.getBoundingClientRect())) {
       return null;
     }
+    // A send landing while the last one still flies: that one lands now, and
+    // the rows glide on from where they are drawn.
+    const carried = this.latest?.cancel() ?? NOTHING_CARRIED;
     // The bubble's padding around the composer's text, so its own text starts
     // about where the typed text was.
-    return new Flight(bubble, pane, flipFrom(inflate(launch.origin, paddingOf(bubble)), final));
+    this.latest = new Flight(
+      bubble,
+      pane,
+      flipFrom(inflate(launch.origin, paddingOf(bubble)), final),
+      () => Glide.start(bubble, pane, pane.scrollTop - launch.scrollTop, carried),
+    );
+    return this.latest;
   }
 
   private take(rowId: string): Launch | null {

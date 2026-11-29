@@ -10,9 +10,11 @@ import {
   criticallyDampedSpring,
   flightKeyframes,
   flipFrom,
+  glideKeyframes,
   inflate,
   intersect,
   landsInView,
+  progressAt,
   sampleCurve,
   SendFlights,
   underdampedSpring,
@@ -86,6 +88,13 @@ describe('send flight geometry', () => {
     expect(across[12]! - up[12]!).toBeGreaterThan(0.1);
   });
 
+  it('plays samples linearly, as keyframes with linear easing do', () => {
+    expect(progressAt([0, 0.5, 1], 0.25)).toBe(0.25);
+    expect(progressAt([0, 1.2, 1], 0.75)).toBeCloseTo(1.1);
+    expect(progressAt([0, 1.2, 1], 1.5)).toBe(1);
+    expect(progressAt([0, 1.2, 1], 0)).toBe(0);
+  });
+
   it('builds each keyframe from the across, up and scale progress of its sample, solid all the way', () => {
     const frames = flightKeyframes({ dx: -300, dy: 90, scale: 0.8 }, { across: [0, 0.5, 1, 1], up: [0, 0.25, 1.04, 1] });
     expect(frames).toEqual([
@@ -95,23 +104,59 @@ describe('send flight geometry', () => {
       { transform: 'translate(0px, 0px) scale(1)' },
     ]);
   });
+
+  it('glides rows from where they were drawn to their place, overshooting with the spring', () => {
+    expect(glideKeyframes(120, [0, 0.5, 1.04, 1])).toEqual([
+      { transform: 'translateY(120px)' },
+      { transform: 'translateY(60px)' },
+      { transform: expect.stringMatching(/^translateY\(-4\.8\d*px\)$/) },
+      { transform: 'translateY(0px)' },
+    ]);
+  });
 });
 
-type FakeAnimation = { cancel: ReturnType<typeof vi.fn>; addEventListener: ReturnType<typeof vi.fn> };
+type FakeAnimation = {
+  cancel: ReturnType<typeof vi.fn>;
+  addEventListener: ReturnType<typeof vi.fn>;
+  playState: AnimationPlayState;
+  currentTime: number;
+};
 type AnimateCall = { element: Element; keyframes: Keyframe[]; options: KeyframeAnimationOptions; animation: FakeAnimation };
 
 let animateCalls: AnimateCall[];
 let reducedMotion: boolean;
+let frames: Map<number, FrameRequestCallback>;
+
+/** Runs the callbacks waiting for the next frame. */
+const nextFrame = () => {
+  const due = [...frames.values()];
+  frames.clear();
+  due.forEach((callback) => callback(performance.now()));
+};
 
 beforeEach(() => {
   animateCalls = [];
   reducedMotion = false;
+  frames = new Map();
   // jsdom has no Web Animations; record what would have run.
   Element.prototype.animate = vi.fn(function animate(this: Element, keyframes: Keyframe[], options: KeyframeAnimationOptions) {
-    const animation: FakeAnimation = { cancel: vi.fn(), addEventListener: vi.fn() };
+    const animation: FakeAnimation = {
+      cancel: vi.fn(() => { animation.playState = 'idle'; }),
+      addEventListener: vi.fn(),
+      playState: 'running',
+      currentTime: 0,
+    };
     animateCalls.push({ element: this, keyframes, options, animation });
     return animation as unknown as Animation;
   }) as unknown as Element['animate'];
+  let frameId = 0;
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+    frames.set(++frameId, callback);
+    return frameId;
+  });
+  vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+    frames.delete(id);
+  });
   vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
     matches: query === '(prefers-reduced-motion: reduce)' && reducedMotion,
     media: query,
@@ -227,6 +272,125 @@ describe('SendFlights', () => {
     rectOf(bubble, box(300, 380, 150, 60));
     pane.dispatchEvent(new Event('scroll'));
     expect(flyingCopies()[0]?.getAttribute('style')).toContain('top: 380px');
+  });
+});
+
+/**
+ * A transcript in a 466x500 pane: rows 100px tall and 12px apart inside the
+ * rows wrapper, placed by the pane's scroll position, which starts at the end.
+ */
+function transcript(rowCount: number) {
+  const pane = document.body.appendChild(document.createElement('div'));
+  rectOf(pane, box(0, 0, 466, 500));
+  const wrapper = pane.appendChild(document.createElement('div'));
+  wrapper.dataset.slot = 'transcript-rows';
+  let scrollTop = 0;
+  let height = 0;
+  Object.defineProperty(pane, 'scrollTop', { get: () => scrollTop, set: (value: number) => { scrollTop = value; } });
+  Object.defineProperty(pane, 'scrollHeight', { get: () => height });
+  const placed = (element: Element, top: number, rect: (top: number) => ReturnType<typeof box>) => {
+    vi.spyOn(element, 'getBoundingClientRect').mockImplementation(() => {
+      const { left, top: y, width, height: h } = rect(top - scrollTop);
+      return DOMRect.fromRect({ x: left, y, width, height: h });
+    });
+  };
+  const addRow = () => {
+    const row = wrapper.appendChild(document.createElement('div'));
+    placed(row, height, (top) => box(0, top, 466, 100));
+    height += 112;
+    return row;
+  };
+  const scrollToEnd = vi.fn(() => { scrollTop = height - 500; });
+  Array.from({ length: rowCount }, addRow);
+  scrollToEnd();
+  const flights = new SendFlights({ pane: { current: pane }, followsEnd: () => true, scrollToEnd });
+  /** Sends a message: it launches, its row is added, its bubble lands. */
+  const send = (rowId: string) => {
+    flights.launch(rowId, box(20, 560, 80, 22), { toEnd: true });
+    const top = height;
+    const row = addRow();
+    const bubble = row.appendChild(document.createElement('div'));
+    placed(bubble, top, (y) => box(300, y + 20, 150, 60));
+    return { row, flight: flights.land(rowId, bubble) };
+  };
+  return { pane, rows: [...wrapper.children], send, scroll: (to: number) => { scrollTop = to; } };
+}
+
+const glidesOn = (rows: Element[]) => animateCalls.filter(({ element }) => rows.includes(element));
+
+describe('the glide of the rows above a landed bubble', () => {
+  it('starts the rows the reader sees where they were drawn and ends them in place, from the next frame', () => {
+    const { rows, send } = transcript(10);
+    const { row } = send('local_send_1');
+    expect(glidesOn([...rows, row])).toHaveLength(0);
+
+    nextFrame();
+
+    // The send scrolled the pane by one row (112px). Rows 5 to 9 show in the pane once drawn 112px lower;
+    // rows 0 to 4 do not, and the landing bubble's own row stays put.
+    const glides = glidesOn([...rows, row]);
+    expect(glides.map(({ element }) => rows.indexOf(element))).toEqual([9, 8, 7, 6, 5]);
+    glides.forEach(({ keyframes, options }) => {
+      expect(keyframes[0]).toEqual({ transform: 'translateY(112px)' });
+      expect(keyframes.at(-1)).toEqual({ transform: 'translateY(0px)' });
+      expect(options).toMatchObject({ duration: 480, easing: 'linear' });
+    });
+  });
+
+  it('stops, rows in place, when the reader touches the transcript', () => {
+    const { pane, rows, send } = transcript(10);
+    send('local_send_1');
+    nextFrame();
+    const glides = glidesOn(rows);
+    expect(glides).toHaveLength(5);
+
+    pane.dispatchEvent(new Event('pointerdown'));
+
+    glides.forEach(({ animation }) => expect(animation.cancel).toHaveBeenCalledTimes(1));
+  });
+
+  it('glides nothing under reduced motion', () => {
+    reducedMotion = true;
+    const { rows, send } = transcript(10);
+    send('local_send_1');
+    nextFrame();
+    expect(glidesOn(rows)).toHaveLength(0);
+  });
+
+  it('jumps as before for a send from far up the transcript, which would grow the scrollable area', () => {
+    const { rows, send, scroll } = transcript(10);
+    scroll(100);
+    send('local_send_1');
+    nextFrame();
+    expect(glidesOn(rows)).toHaveLength(0);
+  });
+
+  it('starts nothing when the bubble goes away before the frame (the session changed)', () => {
+    const { rows, send } = transcript(10);
+    const { flight } = send('local_send_1');
+    flight?.cancel();
+    nextFrame();
+    expect(glidesOn(rows)).toHaveLength(0);
+  });
+
+  it('carries the rows on from where they are drawn when another send lands mid-glide', () => {
+    const { rows, send } = transcript(10);
+    const first = send('local_send_1');
+    nextFrame();
+    const firstGlides = glidesOn(rows);
+    // 96 ms in, the rows have 46% of the way still to go: 112 x 0.4611 = 51.6px below their place.
+    firstGlides.forEach(({ animation }) => { animation.currentTime = 96; });
+
+    send('local_send_2');
+    firstGlides.forEach(({ animation }) => expect(animation.cancel).toHaveBeenCalled());
+    nextFrame();
+
+    const glides = glidesOn([first.row, ...rows]).filter(({ animation }) => animation.playState === 'running');
+    // The first send's row starts one row lower; the rows above it also by what was left of their glide.
+    expect(glides[0]?.element).toBe(first.row);
+    expect(glides[0]?.keyframes[0]).toEqual({ transform: 'translateY(112px)' });
+    expect(glides[1]?.element).toBe(rows[9]);
+    expect(glides[1]?.keyframes[0]?.transform).toMatch(/^translateY\(163\.6\d*px\)$/);
   });
 });
 
