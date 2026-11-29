@@ -46,6 +46,8 @@ html.dark:where([data-skin="bp-night"]) {
   --n-pink-line: rgb(var(--n-pink-rgb) / 0.3);    /* the faint hairline around black surfaces */
   --n-pink-glow: rgb(var(--n-pink-rgb) / 0.35);   /* the neon halo */
   --n-pink-ink: #1a0b11;                    /* near-black ink on a pink fill: 10:1 */
+  --n-blush-rgb: 246 213 224;               /* #f6d5e0, a pale blush for names: the model pill, agent card labels; 15:1 */
+  --n-blush: rgb(var(--n-blush-rgb));
   /* Red, for errors only: warmer than the pink (hue 3), same weight; 6.8:1 on black */
   --n-red-rgb: 255 90 82;
   --n-red: rgb(var(--n-red-rgb));
@@ -531,7 +533,7 @@ html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card-inset"] {
 html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card"][data-placement="row"] { background: transparent !important; box-shadow: none !important; }
 html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card"][data-tone="error"]:not([data-placement="row"]) { border-color: rgb(var(--n-red-rgb) / 0.4) !important; }
 html.dark:where([data-skin="bp-night"]) :is([data-slot="transcript-card-body"], [data-slot="transcript-card-rows"] > *) { border-color: var(--n-line) !important; }
-html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card-label"] { font-family: var(--n-mono) !important; font-size: 12.5px; color: var(--n-text) !important; }
+html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card-label"] { font-family: var(--n-mono) !important; font-size: 12.5px; color: var(--n-blush) !important; }
 html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card-description"] { font-size: 12.5px; color: var(--n-text-2); }
 html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card-status"] { font-family: var(--n-mono); font-size: 11px; letter-spacing: 0.02em; }
 html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card-icon"] > * { color: var(--n-pink) !important; }
@@ -619,7 +621,7 @@ html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :i
   color: rgb(var(--pill)) !important;
 }
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :is([data-slot="composer-model-pill"], [data-slot="composer-mode-pill"], [data-slot="composer-plan-usage-pill"]) * { color: rgb(var(--pill)) !important; }
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t [data-slot="composer-model-pill"] { --pill: 242 242 243; }   /* white, --n-text */
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t [data-slot="composer-model-pill"] { --pill: var(--n-blush-rgb); }   /* pale blush */
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t [data-slot="composer-model-pill"] > span + span { margin-left: 0.4em; }   /* "Opus 5.5 · High" */
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :is([data-slot="composer-mode-pill"], [data-slot="composer-plan-usage-pill"][data-level="high"]) { --pill: var(--n-pink-rgb); }
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t [data-slot="composer-mode-pill"] > svg { display: none !important; }
