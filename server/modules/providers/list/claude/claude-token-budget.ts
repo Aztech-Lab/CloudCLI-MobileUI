@@ -20,6 +20,18 @@ export type TokenBudget = {
   breakdown: { input: number; output: number };
 };
 
+// Every reading a budget carries; `breakdown` restates two of them.
+const BUDGET_READINGS = ['used', 'total', 'inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheCreationTokens', 'cacheTokens'] as const;
+
+/**
+ * Whether two budgets say the same. The CLI sends one assistant message per
+ * content block, each with its request's usage, so most readings repeat the
+ * one before.
+ */
+export function isSameTokenBudget(previous: TokenBudget | null, next: TokenBudget): boolean {
+  return previous !== null && BUDGET_READINGS.every((reading) => previous[reading] === next[reading]);
+}
+
 function readNumber(value: unknown) {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : 0;

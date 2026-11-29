@@ -29,6 +29,7 @@ import {
 import {
   extractCumulativeTokenBudget,
   extractTokenBudget,
+  isSameTokenBudget,
   readReportedContextWindow,
   type TokenBudget,
 } from '@/modules/providers/list/claude/claude-token-budget.js';
@@ -1571,6 +1572,11 @@ export class HeldClaudeProcess {
     if (tokenBudgetData && !this.doomedTurnActive) {
       if (message.type === 'assistant') {
         this.assistantBudgetSent = true;
+      }
+      // A reading the client already has is not sent again: every frame
+      // replaces the client's budget state.
+      if (isSameTokenBudget(this.lastSentTokenBudget, tokenBudgetData)) {
+        return;
       }
       this.lastSentTokenBudget = tokenBudgetData;
       this.writer.send(createNormalizedMessage({ kind: 'status', text: 'token_budget', tokenBudget: tokenBudgetData, sessionId: this.eventSessionId(), provider: 'claude' }));

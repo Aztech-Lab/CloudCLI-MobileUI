@@ -240,3 +240,27 @@ test('a resumed session measures its first reading against the window it last re
     assert.deepEqual(budgets.map((budget) => budget.total), [1_000_000]);
   });
 });
+
+test('a reading the client already has is not sent again', async () => {
+  await withContextWindowEnv(undefined, async () => {
+    const nativeId = 'native-repeat';
+    const bigger = { ...usage, output_tokens: 900 };
+    const sent = await runScripted('app-repeat', [
+      { type: 'system', subtype: 'init', session_id: nativeId },
+      // One request answered in three content blocks: one reading, three times.
+      assistant(nativeId, 'claude-sonnet-5-5'),
+      assistant(nativeId, 'claude-sonnet-5-5'),
+      assistant(nativeId, 'claude-sonnet-5-5'),
+      // The next request reads more.
+      assistant(nativeId, 'claude-sonnet-5-5', { message: { role: 'assistant', model: 'claude-sonnet-5-5', content: [{ type: 'text', text: 'ok' }], usage: bigger } }),
+      // The window the result states changes the total, so that is sent too.
+      result(nativeId, { 'claude-sonnet-5-5': modelUsageEntry(1_000_000) }),
+    ]);
+
+    assert.deepEqual(tokenBudgets(sent).map(({ used, total }) => [used, total]), [
+      [42_512, 160_000],
+      [42_912, 160_000],
+      [42_912, 1_000_000],
+    ]);
+  });
+});
