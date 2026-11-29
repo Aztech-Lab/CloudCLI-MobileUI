@@ -118,13 +118,6 @@ function toElicitationResult(decision: ToolApprovalDecision, mode: ElicitationRe
   return { action: 'accept', content: fields };
 }
 
-function createRequestId() {
-  if (typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-  return crypto.randomBytes(16).toString('hex');
-}
-
 type ToolApprovalWaitOptions = {
   timeoutMs?: number;
   signal?: AbortSignal;
@@ -292,14 +285,6 @@ function removeSession(sessionId: string) {
  */
 function getSession(sessionId: string) {
   return activeSessions.get(sessionId);
-}
-
-/**
- * Gets all active session IDs
- * @returns {Array<string>} Array of active session IDs
- */
-function getAllSessions() {
-  return Array.from(activeSessions.keys());
 }
 
 /** What each live process needs from this runtime. */
@@ -487,7 +472,7 @@ async function askPerson(
   held: HeldClaudeProcess,
   { toolName, input, notification, timeoutMs, signal }: PersonRequest,
 ): Promise<ToolApprovalDecision> {
-  const requestId = createRequestId();
+  const requestId = crypto.randomUUID();
   held.writer.send(createNormalizedMessage({ kind: 'permission_request', requestId, toolName, input, sessionId: held.eventSessionId(), provider: 'claude' }));
   held.emitNotification(notificationEvent({
     provider: 'claude',
@@ -968,14 +953,6 @@ function holdsClaudeSDKSession(sessionId: string) {
 }
 
 /**
- * Gets all active SDK session IDs
- * @returns {Array<string>} Array of active session IDs
- */
-function getActiveClaudeSDKSessions() {
-  return getAllSessions();
-}
-
-/**
  * Get pending tool approvals for a specific session.
  * @param {string} sessionId - The session ID
  * @returns {Array} Array of pending permission request objects
@@ -995,21 +972,6 @@ function getPendingApprovalsForSession(sessionId: string) {
     }
   }
   return pending;
-}
-
-/**
- * Reconnect a session's WebSocketWriter to a new raw WebSocket.
- * Called when client reconnects (e.g. page refresh) while SDK is still running.
- * @param {string} sessionId - The session ID
- * @param {Object} newRawWs - The new raw WebSocket connection
- * @returns {boolean} True if writer was successfully reconnected
- */
-function reconnectSessionWriter(sessionId: string, newRawWs: unknown) {
-  const session = getSession(sessionId);
-  if (!session?.writer?.updateWebSocket) return false;
-  session.writer.updateWebSocket(newRawWs);
-  console.log(`[RECONNECT] Writer swapped for session ${sessionId}`);
-  return true;
 }
 
 /**
@@ -1159,9 +1121,7 @@ export {
   isClaudeSDKSessionActive,
   holdsClaudeSDKSession,
   getClaudeSDKSessionStartTime,
-  getActiveClaudeSDKSessions,
   resolveToolApproval,
   getPendingApprovalsForSession,
-  reconnectSessionWriter,
   planUsage as claudePlanUsage,
 };

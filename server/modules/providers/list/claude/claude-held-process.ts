@@ -62,12 +62,11 @@ const notifyRunStopped = notifications.notifyRunStopped as Notify;
 const notifyUserIfEnabled = notifications.notifyUserIfEnabled as Notify;
 
 /**
- * The run's writer: the WebSocket writer adds a socket swap for reconnects, and
- * [local] the chat gateway's writer can take over the sockets of the writer a
- * held process was streaming to when a new send adopts that process.
+ * The run's writer. [local] The chat gateway's writer can take over the
+ * sockets of the writer a held process was streaming to when a new send
+ * adopts that process.
  */
 export type ClaudeRuntimeWriter = ProviderRuntimeWriter & {
-  updateWebSocket?(rawWs: unknown): void;
   adoptConnectionsFrom?(previous: ClaudeRuntimeWriter): void;
 };
 
