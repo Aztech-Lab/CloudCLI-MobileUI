@@ -1,4 +1,8 @@
 import { useTranslation } from 'react-i18next';
+import { ArrowUp, Check, Loader2 } from 'lucide-react';
+
+/** A quiet floating pill in the theme's own surface colours, like the background-tasks strip. */
+const PILL = 'flex items-center gap-1.5 rounded-full border border-border bg-card/95 px-3 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur-sm';
 
 const loadAllOverlayAnimationStyle = `
 @keyframes loadAllOverlayAutoFade {
@@ -45,21 +49,21 @@ export default function LoadAllMessagesOverlay({
     >
       <style>{loadAllOverlayAnimationStyle}</style>
       {loadAllJustFinished ? (
-        <div className="flex items-center space-x-2 rounded-full bg-green-600 px-4 py-1.5 text-xs font-medium text-white shadow-lg dark:bg-green-500">
-          <svg className="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-          </svg>
+        <div data-slot="load-all-pill" className={PILL}>
+          <Check className="h-3 w-3 text-primary" aria-hidden />
           <span>{t('session.messages.allLoaded')}</span>
         </div>
       ) : (
         <button
-          className="pointer-events-auto flex items-center space-x-2 rounded-full bg-blue-600 px-4 py-1.5 text-xs font-medium text-white shadow-lg transition-all duration-200 hover:scale-105 hover:bg-blue-700 disabled:cursor-wait disabled:opacity-75 dark:bg-blue-500 dark:hover:bg-blue-600"
+          type="button"
+          data-slot="load-all-pill"
+          className={`${PILL} pointer-events-auto hover:text-foreground disabled:cursor-wait`}
           onClick={onLoadAllMessages}
           disabled={isLoadingAllMessages}
         >
-          {isLoadingAllMessages && (
-            <div className="h-3 w-3 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-          )}
+          {isLoadingAllMessages
+            ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
+            : <ArrowUp className="h-3 w-3" aria-hidden />}
           <span>
             {isLoadingAllMessages
               ? t('session.messages.loadingAll')
