@@ -1,9 +1,15 @@
 /*
- * BP Night · Rose — black & rose theme for CloudCLI UI.
- * Apple-grade surfaces on a true-black OLED canvas: solid bars (no blur),
- * 0.5px hairlines on Retina, inner highlights, one rose accent used with
- * restraint. Motion is limited to presses and the sidebar slide; nothing runs
- * continuously. Sized for iPhone Duo outer (single column) and unfolded (split).
+ * BP Night — black & pink theme for CloudCLI UI.
+ * Two colours: a true-black OLED canvas and one saturated, slightly cool hot pink,
+ * with white and a few greys between them. Bold and confident, never candy: large
+ * surfaces stay black, cards, the composer, menus and dialogs are black with a faint
+ * pink hairline, and pink is spent only where it means something (the send key, the
+ * selected session, links, the caret and selection, focus, key accents). States differ
+ * by pink intensity and white, not by hue; only errors keep a red. Solid bars (no
+ * blur), 0.5px hairlines on Retina. Small labels are poster type (bold, uppercase,
+ * tracked SF Pro); machine information stays SF Mono. Motion is limited to presses
+ * and the sidebar slide; nothing runs continuously. Sized for iPhone Duo outer
+ * (single column) and unfolded (split).
  *
  * [local] The default theme (src/themes/registry.ts, docs/fork/THEMING.md). Dark only:
  * every rule needs `data-skin="bp-night"` and the `.dark` class on <html>, and the theme's
@@ -20,27 +26,28 @@
 
 /* ============ Palette ============ */
 html.dark:where([data-skin="bp-night"]) {
-  --n-0: #000000;                           /* canvas: pixels off */
-  --n-1: #0b0b0c;                           /* bars, sidebar */
-  --n-2: #151517;                           /* cards, inputs */
-  --n-3: #1e1e21;                           /* pressed / selected */
-  --n-4: #2a2a2e;                           /* elevated thumb */
-  --n-line: rgb(255 255 255 / 0.10);        /* hairline */
+  /* Black: the canvas and every surface on it (bars, sidebar, cards, composer, menus,
+     dialogs, fields). Surfaces are drawn by hairlines, not by grey fills. */
+  --n-0: #000000;                           /* pixels off */
+  --n-3: #1e1e21;                           /* press wash (neutral) */
+  --n-4: #2a2a2e;                           /* segmented-control thumb */
+  --n-line: rgb(255 255 255 / 0.10);        /* divider hairline */
   --n-line-2: rgb(255 255 255 / 0.18);
-  --n-hi: rgb(255 255 255 / 0.06);          /* inner top highlight */
-  --n-text: #f2f2f3;                        /* 18:1 on black */
-  --n-text-2: #b4b4b9;                      /* 9.3:1 */
-  --n-text-3: #8b8b91;                      /* 5.6:1 — smallest text only */
-  --n-rose: #ff9ebb;                        /* macaron rose: fills, dark ink on top */
-  --n-rose-2: #ffb3c8;                      /* rose as text on black: 12:1 */
-  --n-rose-ink: #2b1020;
-  --n-mint: #a3ecd0;                        /* running / success */
-  --n-lavender: #c9b8ff;                    /* links, inline code */
-  --n-peach: #ffcfa8;                       /* warnings, badges */
-  --n-mint-ink: #0d2a1e;
-  --n-rose-dim: rgb(255 158 187 / 0.14);
-  --n-rose-glow: rgb(255 158 187 / 0.35);
-  --n-red: #ff6b6b;
+  /* White and greys */
+  --n-text: #f2f2f3;                        /* 18.8:1 on black */
+  --n-text-2: #b4b4b9;                      /* 10.2:1 */
+  --n-text-3: #8b8b91;                      /* 6.2:1, smallest text only */
+  /* Pink: the one accent. #f5428d, hue 335, vivid but not neon on OLED; 6.1:1 as text on black */
+  --n-pink-rgb: 245 66 141;
+  --n-pink: rgb(var(--n-pink-rgb));
+  --n-pink-strong: #d92a74;                 /* pressed pink fill */
+  --n-pink-tint: rgb(var(--n-pink-rgb) / 0.14);   /* washes: selected row, disabled key, inline code */
+  --n-pink-line: rgb(var(--n-pink-rgb) / 0.28);   /* the faint hairline around black surfaces */
+  --n-pink-glow: rgb(var(--n-pink-rgb) / 0.4);
+  --n-pink-ink: #14040c;                    /* near-black ink on a pink fill: 5.8:1 */
+  /* Red, for errors only: warmer than the pink (hue 3), same weight; 6.8:1 on black */
+  --n-red-rgb: 255 90 82;
+  --n-red: rgb(var(--n-red-rgb));
   --n-font: -apple-system, BlinkMacSystemFont, system-ui, "SF Pro Text", "PingFang SC",
     "Hiragino Sans GB", "Helvetica Neue", "Noto Sans CJK SC", "Segoe UI", Roboto, sans-serif;  /* SF Pro + PingFang on Apple devices */
   --n-mono: ui-monospace, "SF Mono", Menlo, "JetBrains Mono", Consolas, monospace;  /* SF Mono on Apple devices */
@@ -57,34 +64,34 @@ html.dark:where([data-skin="bp-night"]) {
 
   --background: 0 0% 0%;
   --foreground: 240 2% 95%;
-  --card: 240 4% 8%;
+  --card: 0 0% 0%;
   --card-foreground: 240 2% 95%;
-  --popover: 240 4% 8%;
+  --popover: 0 0% 0%;
   --popover-foreground: 240 2% 95%;
-  --primary: 342 100% 81%;
-  --primary-foreground: 336 46% 12%;
+  --primary: 335 90% 61%;
+  --primary-foreground: 330 67% 5%;
   --secondary: 240 5% 12%;
   --secondary-foreground: 240 2% 95%;
   --muted: 240 4% 8%;
   --muted-foreground: 240 2% 71%;
   --accent: 240 5% 12%;
   --accent-foreground: 240 2% 95%;
-  --destructive: 0 100% 71%;
-  --destructive-foreground: 0 0% 100%;
+  --destructive: 3 100% 66%;
+  --destructive-foreground: 330 67% 5%;
   --border: 240 4% 16%;
   --input: 240 4% 20%;
-  --ring: 342 100% 81%;
+  --ring: 335 90% 61%;
   --radius: 0.625rem;
-  --nav-glass-bg: 240 4% 4% / 0.72;
+  --nav-glass-bg: 0 0% 0% / 0.72;
   --nav-glass-blur: 20px;
   --nav-glass-saturate: 1.4;
-  --nav-tab-glow: 342 100% 81% / 0.14;
-  --nav-tab-ring: 342 100% 81% / 0.1;
+  --nav-tab-glow: 335 90% 61% / 0.14;
+  --nav-tab-ring: 335 90% 61% / 0.1;
   --nav-float-shadow: 0 0% 0% / 0.5;
   --nav-float-ring: 0 0% 100% / 0.1;
   --nav-divider-color: 0 0% 100% / 0.1;
-  --nav-input-bg: 240 4% 8% / 1;
-  --nav-input-focus-ring: 342 100% 81% / 0.25;
+  --nav-input-bg: 0 0% 0% / 1;
+  --nav-input-focus-ring: 335 90% 61% / 0.3;
   --app-theme-color-dark: #000000;          /* <meta name="theme-color">: the canvas, under the status bar */
   color-scheme: dark;
   background: var(--n-0);
@@ -109,13 +116,13 @@ html.dark:where([data-skin="bp-night"]) [class*="backdrop-blur"] { -webkit-backd
 /* "Load all messages" pill: sticky, so it would take flow space when it appears; float it instead
    (the list's 12px gap would still push everything below it down, so no margin either) */
 html.dark:where([data-skin="bp-night"]) .chat-messages-pane > .chat-content-width > .sticky.top-2.z-20 { height: 0; margin: 0 !important; overflow: visible; }
-/* the pill itself: the strip's look (near-black, lavender hairline, mono caption), no blue or green */
+/* the pill itself: the strip's look (black, pink hairline, mono caption), no blue or green */
 html.dark:where([data-skin="bp-night"]) [data-slot="load-all-pill"] {
-  background: var(--n-1) !important; border: var(--n-hair) solid rgb(201 184 255 / 0.28) !important;
-  box-shadow: inset 0 1px 0 var(--n-hi), 0 4px 16px rgb(0 0 0 / 0.6) !important;
+  background: var(--n-0) !important; border: var(--n-hair) solid var(--n-pink-line) !important;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.6) !important;
   font-family: var(--n-mono) !important; font-size: 11px !important; letter-spacing: 0.04em; color: var(--n-text-2) !important;
 }
-html.dark:where([data-skin="bp-night"]) [data-slot="load-all-pill"] svg { color: var(--n-lavender) !important; }
+html.dark:where([data-skin="bp-night"]) [data-slot="load-all-pill"] svg { color: var(--n-pink) !important; }
 /* "Showing X of Y · scroll up" and "Loading older messages…" swap while history loads:
    same fixed height, so the swap moves nothing */
 html.dark:where([data-skin="bp-night"]) .chat-messages-pane > .chat-content-width > :is(div.border-b.py-2.text-center, div.py-3.text-center) {
@@ -172,14 +179,14 @@ html.dark:where([data-skin="bp-night"]) .chat-message.assistant [class*="gap-2 t
 html.dark:where([data-skin="bp-night"]) .reasoning-trigger { font-size: 13.5px !important; line-height: 1.5; color: var(--n-text-2) !important; }
 html.dark:where([data-skin="bp-night"]) .reasoning-label {
   font-family: var(--n-mono); font-size: 10.5px; font-weight: 600;
-  letter-spacing: 0.1em; text-transform: uppercase; color: var(--n-lavender);
+  letter-spacing: 0.1em; text-transform: uppercase; color: var(--n-pink);
 }
 html.dark:where([data-skin="bp-night"]) .reasoning-seconds { color: var(--n-text-3); font-weight: 500; letter-spacing: 0.02em; text-transform: none; }
 html.dark:where([data-skin="bp-night"]) .reasoning-summary { color: var(--n-text-2); }
 html.dark:where([data-skin="bp-night"]) .reasoning-trigger svg { color: var(--n-text-3); }
 html.dark:where([data-skin="bp-night"]) .reasoning-trigger + * {
   margin-top: 6px !important; padding-left: 12px;
-  border-left: var(--n-hair) solid rgb(201 184 255 / 0.35);
+  border-left: var(--n-hair) solid var(--n-pink-line);
   font-size: 13.5px !important; line-height: 1.6 !important; color: var(--n-text-2) !important;
 }
 html.dark:where([data-skin="bp-night"]) .reasoning-trigger + * :is(p, li, span) { font-family: var(--n-font) !important; color: var(--n-text-2) !important; }
@@ -189,38 +196,39 @@ html.dark:where([data-skin="bp-night"]) .mb-1\.5.text-xs.font-medium.text-muted-
 html.dark:where([data-skin="bp-night"]) .mb-1\.5.text-xs.font-medium.text-muted-foreground { text-transform: uppercase; letter-spacing: 0.12em; font-size: 10.5px !important; }
 
 /* ============ Hard-coded Tailwind colors -> palette ============ */
-html.dark:where([data-skin="bp-night"]) :is(.dark\:bg-gray-800, .dark\:bg-gray-900, .bg-white) { background-color: var(--n-2) !important; }
-html.dark:where([data-skin="bp-night"]) :is(.dark\:bg-gray-800\/50, .dark\:bg-gray-800\/60, .dark\:bg-gray-900\/30) { background-color: var(--n-2) !important; }
+html.dark:where([data-skin="bp-night"]) :is(.dark\:bg-gray-800, .dark\:bg-gray-900, .bg-white) { background-color: var(--n-0) !important; }
+html.dark:where([data-skin="bp-night"]) :is(.dark\:bg-gray-800\/50, .dark\:bg-gray-800\/60, .dark\:bg-gray-900\/30) { background-color: var(--n-0) !important; }
 html.dark:where([data-skin="bp-night"]) :is(.dark\:border-gray-600, .dark\:border-gray-700, .dark\:border-gray-700\/50, .dark\:border-gray-800) { border-color: var(--n-line) !important; }
 html.dark:where([data-skin="bp-night"]) .dark\:text-gray-300 { color: var(--n-text) !important; }
 html.dark:where([data-skin="bp-night"]) :is(.dark\:text-gray-400, .dark\:text-gray-500) { color: var(--n-text-2) !important; }
-/* Blue fills become rose with dark ink on top: white on the macaron rose is 1.9:1, the ink 9.1:1 */
-html.dark:where([data-skin="bp-night"]) :is(.bg-blue-600, .bg-blue-500, .checked\:bg-blue-600:checked) { background-color: var(--n-rose) !important; color: var(--n-rose-ink) !important; }
-html.dark:where([data-skin="bp-night"]) :is(.bg-blue-600, .bg-blue-500) .text-white { color: var(--n-rose-ink) !important; }
-/* A disabled rose fill is a wash with rose text, not a dimmed fill: muddy pink with faint ink is unreadable */
+/* Blue fills become pink with near-black ink on top: white on the pink is 3.5:1, the ink 5.8:1 */
+html.dark:where([data-skin="bp-night"]) :is(.bg-blue-600, .bg-blue-500, .checked\:bg-blue-600:checked) { background-color: var(--n-pink) !important; color: var(--n-pink-ink) !important; }
+html.dark:where([data-skin="bp-night"]) :is(.bg-blue-600, .bg-blue-500) .text-white { color: var(--n-pink-ink) !important; }
+/* A disabled pink fill is a wash with pink text, not a dimmed fill: muddy pink with faint ink is unreadable */
 html.dark:where([data-skin="bp-night"]) button:disabled:is(.bg-primary, .bg-blue-600, .bg-blue-500, .bg-foreground) {
-  background: var(--n-rose-dim) !important; color: var(--n-rose-2) !important; opacity: 1 !important;
-  box-shadow: inset 0 0 0 var(--n-hair) rgb(255 158 187 / 0.3) !important;
+  background: var(--n-pink-tint) !important; color: var(--n-pink) !important; opacity: 1 !important;
+  box-shadow: inset 0 0 0 var(--n-hair) var(--n-pink-line) !important;
 }
-html.dark:where([data-skin="bp-night"]) :is(.text-blue-600, .text-blue-500, .dark\:text-blue-500, .dark\:text-blue-400) { color: var(--n-rose-2) !important; }
+html.dark:where([data-skin="bp-night"]) :is(.text-blue-600, .text-blue-500, .dark\:text-blue-500, .dark\:text-blue-400) { color: var(--n-pink) !important; }
 /* each class maps only what it names: a border class never sets a background */
-html.dark:where([data-skin="bp-night"]) .bg-emerald-500 { background-color: var(--n-rose) !important; }
-html.dark:where([data-skin="bp-night"]) :is(.border-green-500, .dark\:border-green-400) { border-color: var(--n-rose) !important; }
+html.dark:where([data-skin="bp-night"]) .bg-emerald-500 { background-color: var(--n-pink) !important; }
+html.dark:where([data-skin="bp-night"]) :is(.border-green-500, .dark\:border-green-400) { border-color: var(--n-pink) !important; }
 html.dark:where([data-skin="bp-night"]) .text-muted-foreground { color: var(--n-text-2) !important; }
-/* A destructive button is a red outline, as on iOS, not a red slab with white text (2.6:1 on --n-red) */
+/* A destructive button is a red outline, as on iOS, not a red slab with white text (3.1:1 on --n-red) */
 html.dark:where([data-skin="bp-night"]) button:is(.bg-red-600, .bg-red-500, .bg-destructive) {
   background: transparent !important; color: var(--n-red) !important;
-  box-shadow: inset 0 0 0 var(--n-hair) rgb(255 107 107 / 0.55) !important;
+  box-shadow: inset 0 0 0 var(--n-hair) rgb(var(--n-red-rgb) / 0.55) !important;
 }
-html.dark:where([data-skin="bp-night"]) button:is(.bg-red-600, .bg-red-500, .bg-destructive):not(:disabled):active { background: rgb(255 107 107 / 0.12) !important; }
-/* A white fill (the plugin Install buttons) is the primary fill: rose with dark ink */
-html.dark:where([data-skin="bp-night"]) button.bg-foreground { background: var(--n-rose) !important; color: var(--n-rose-ink) !important; }
+html.dark:where([data-skin="bp-night"]) button:is(.bg-red-600, .bg-red-500, .bg-destructive):not(:disabled):active { background: rgb(var(--n-red-rgb) / 0.12) !important; }
+/* Error text in the theme's red, not the stock one */
+html.dark:where([data-skin="bp-night"]) :is(.text-red-500, .text-red-600, .dark\:text-red-400, .dark\:text-red-300) { color: var(--n-red) !important; }
+/* A white fill (the plugin Install buttons) is the primary fill: pink with near-black ink */
+html.dark:where([data-skin="bp-night"]) button.bg-foreground { background: var(--n-pink) !important; color: var(--n-pink-ink) !important; }
 
 /* ============ Top bar: solid, one row ============ */
 html.dark:where([data-skin="bp-night"]) header.pwa-header-safe {
-  background: var(--n-1) !important;
+  background: var(--n-0) !important;
   border-bottom: var(--n-hair) solid var(--n-line) !important;
-  box-shadow: inset 0 1px 0 var(--n-hi);
   padding: 6px 10px !important;
 }
 html.dark:where([data-skin="bp-night"]) header.pwa-header-safe h2 { font-size: 14px !important; font-weight: 600 !important; letter-spacing: -0.012em; color: var(--n-text) !important; }
@@ -263,7 +271,7 @@ html.dark:where([data-skin="bp-night"]) header [data-slot="header-tabs"] button 
 html.dark:where([data-skin="bp-night"]) .fixed.right-0.z-50.rounded-l-md {
   width: 18px !important; height: 44px !important; padding: 0 !important;
   display: flex !important; align-items: center; justify-content: center;
-  background: var(--n-2) !important;
+  background: var(--n-0) !important;
   border: var(--n-hair) solid var(--n-line) !important; border-right: 0 !important;
   border-radius: var(--n-r-inner) 0 0 var(--n-r-inner) !important;
   box-shadow: none !important;
@@ -274,12 +282,12 @@ html.dark:where([data-skin="bp-night"]) .fixed.right-0.z-50.rounded-l-md svg { w
 html.dark:where([data-skin="bp-night"]) .chat-messages-pane { padding-right: 8px; }
 
 /* ============ Sidebar ============ */
-html.dark:where([data-skin="bp-night"]) .md\:select-none { background: var(--n-1) !important; }
+html.dark:where([data-skin="bp-night"]) .md\:select-none { background: var(--n-0) !important; }
 html.dark:where([data-skin="bp-night"]) .relative.h-full.flex-shrink-0.border-r { border-right: var(--n-hair) solid var(--n-line) !important; }
 html.dark:where([data-skin="bp-night"]) [class*="w-[85vw]"] {
   width: 82vw !important; max-width: 340px !important;
   border-right: var(--n-hair) solid var(--n-line-2) !important;
-  background: var(--n-1) !important;
+  background: var(--n-0) !important;
   box-shadow: 12px 0 48px rgb(0 0 0 / 0.6);
 }
 /* The drawer's slide is its own transform transition; only its curve changes here, to the
@@ -293,45 +301,58 @@ html.dark:where([data-skin="bp-night"]) .nav-divider { background: var(--n-line)
 
 html.dark:where([data-skin="bp-night"]) .md\:select-none h1 { font-size: 15px !important; font-weight: 600 !important; letter-spacing: -0.012em; color: var(--n-text) !important; }
 
-/* App logo tile: the 996 factory, simplified for 22px (no windows / smoke), on rose macaron */
+/* App logo tile: the 996 factory, simplified for 22px (no windows / smoke), pink on black like
+   the home-screen icon (the glyph's fill is --n-pink, written out: a data URI cannot read a variable) */
 html.dark:where([data-skin="bp-night"]) .md\:select-none div.h-7.w-7.rounded-lg.bg-primary\/90 {
   width: 22px !important; height: 22px !important; border-radius: var(--n-r-chip) !important;
   background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%232b1020' d='M2.5 21.5v-9.7l4.7 3v-3l4.7 3v-3l4.6 3V5h4v16.5z'/%3E%3C/svg%3E") center 42% / 14px 14px no-repeat,
-    linear-gradient(180deg, #ffc9d8, var(--n-rose)) !important;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 2px 10px var(--n-rose-glow) !important;
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23f5428d' d='M2.5 21.5v-9.7l4.7 3v-3l4.7 3v-3l4.6 3V5h4v16.5z'/%3E%3C/svg%3E") center 42% / 14px 14px no-repeat,
+    var(--n-0) !important;
+  box-shadow: inset 0 0 0 var(--n-hair) var(--n-pink-line) !important;
 }
 html.dark:where([data-skin="bp-night"]) .md\:select-none div.h-7.w-7.rounded-lg.bg-primary\/90 > svg { display: none; }
 
-/* The Claude mark anywhere else (Home recents, the new-session picker, settings): its tile in
-   the palette's lavender instead of the brand orange. */
-html.dark:where([data-skin="bp-night"]) svg[aria-label="Claude"] > path:first-child { fill: rgb(201 184 255 / 0.16); }
-html.dark:where([data-skin="bp-night"]) svg[aria-label="Claude"] > path:nth-child(2) { fill: var(--n-lavender); }
-/* The login card's mark: the app's factory in rose ink, like the sidebar tile, instead of the stock blue glyph */
+/* The Claude mark anywhere else (Home recents, the new-session picker, settings): a white mark on
+   a faint white tile instead of the brand orange. */
+html.dark:where([data-skin="bp-night"]) svg[aria-label="Claude"] > path:first-child { fill: rgb(255 255 255 / 0.08); }
+html.dark:where([data-skin="bp-night"]) svg[aria-label="Claude"] > path:nth-child(2) { fill: var(--n-text); }
+/* The login card's mark: the app's factory in pink on a black tile, like the sidebar tile and the
+   home-screen icon, instead of the stock glyph on a solid primary tile */
+html.dark:where([data-skin="bp-night"]) :has(> img[data-slot="brand-mark"]) {
+  background: var(--n-0) !important;
+  box-shadow: inset 0 0 0 var(--n-hair) var(--n-pink-line) !important;
+}
 html.dark:where([data-skin="bp-night"]) img[data-slot="brand-mark"] {
-  content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%232b1020' d='M2.5 21.5v-9.7l4.7 3v-3l4.7 3v-3l4.6 3V5h4v16.5z'/%3E%3C/svg%3E");
+  content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23f5428d' d='M2.5 21.5v-9.7l4.7 3v-3l4.7 3v-3l4.6 3V5h4v16.5z'/%3E%3C/svg%3E");
+}
+/* The login screen stays black: no pink haze behind the card, and the card is black with the
+   faint pink hairline like every other card */
+html.dark:where([data-skin="bp-night"]) .pointer-events-none.fixed.inset-0 > .rounded-full.blur-3xl { display: none; }
+html.dark:where([data-skin="bp-night"]) .rounded-2xl:has(> .text-center img[data-slot="brand-mark"]) {
+  background: var(--n-0) !important; border-color: var(--n-pink-line) !important;
+  box-shadow: none !important; --tw-ring-shadow: 0 0 #0000 !important;
 }
 
 /* Session and header icon: a terminal prompt instead of the Claude mark.
-   Lavender wash like the toolbar pills; rose for the open session. */
+   A faint white tile; pink for the open session. */
 html.dark:where([data-skin="bp-night"]) :is(.pb-safe-area-inset-bottom, header.pwa-header-safe) :has(> svg[aria-label="Claude"]) {
   width: 20px !important; height: 20px !important; border-radius: var(--n-r-chip) !important;
-  background: rgb(201 184 255 / 0.13) !important;
-  box-shadow: inset 0 0 0 var(--n-hair) rgb(201 184 255 / 0.32);
+  background: rgb(255 255 255 / 0.06) !important;
+  box-shadow: inset 0 0 0 var(--n-hair) var(--n-line-2);
 }
 html.dark:where([data-skin="bp-night"]) :is(.pb-safe-area-inset-bottom, header.pwa-header-safe) svg[aria-label="Claude"] { display: none; }
 html.dark:where([data-skin="bp-night"]) :is(.pb-safe-area-inset-bottom, header.pwa-header-safe) :has(> svg[aria-label="Claude"])::before {
   content: "›_";
   font-family: var(--n-mono); font-size: 10.5px; font-weight: 600; line-height: 1; letter-spacing: -0.04em;
-  color: var(--n-lavender);
+  color: var(--n-text-2);
 }
 html.dark:where([data-skin="bp-night"]) header.pwa-header-safe :has(> svg[aria-label="Claude"]),
 html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom [class*="bg-primary/5"] :has(> svg[aria-label="Claude"]) {
-  background: rgb(255 158 187 / 0.16) !important;
-  box-shadow: inset 0 0 0 var(--n-hair) rgb(255 158 187 / 0.4);
+  background: var(--n-pink-tint) !important;
+  box-shadow: inset 0 0 0 var(--n-hair) var(--n-pink-line);
 }
 html.dark:where([data-skin="bp-night"]) header.pwa-header-safe :has(> svg[aria-label="Claude"])::before,
-html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom [class*="bg-primary/5"] :has(> svg[aria-label="Claude"])::before { color: var(--n-rose-2); }
+html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom [class*="bg-primary/5"] :has(> svg[aria-label="Claude"])::before { color: var(--n-pink); }
 
 html.dark:where([data-skin="bp-night"]) .md\:select-none h1 ~ div button,
 html.dark:where([data-skin="bp-night"]) .md\:select-none .flex-shrink-0.gap-1\.5 > button {
@@ -341,10 +362,10 @@ html.dark:where([data-skin="bp-night"]) .md\:select-none .flex-shrink-0.gap-1\.5
   color: var(--n-text-2) !important;
 }
 html.dark:where([data-skin="bp-night"]) .md\:select-none :is(h1 ~ div button, .flex-shrink-0.gap-1\.5 > button):active { background: var(--n-3) !important; transform: scale(0.94); }
-html.dark:where([data-skin="bp-night"]) .md\:select-none .flex-shrink-0.gap-1\.5 > button.bg-primary\/90 {
-  background: linear-gradient(180deg, #ffc9d8, var(--n-rose)) !important;
-  color: var(--n-rose-ink) !important;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 2px 10px var(--n-rose-glow) !important;
+html.dark:where([data-skin="bp-night"]) .md\:select-none .flex-shrink-0.gap-1\.5 > button.bg-primary\/90 {  /* new session: a pink wash; the send key stays the only solid block */
+  background: var(--n-pink-tint) !important;
+  color: var(--n-pink) !important;
+  box-shadow: inset 0 0 0 var(--n-hair) var(--n-pink-line) !important;
 }
 html.dark:where([data-skin="bp-night"]) .md\:select-none :is(a[href*="/issues/new"], a[href*="discord.gg"], .group\/star) { display: none !important; }
 html.dark:where([data-skin="bp-night"]) .md\:select-none > .flex-shrink-0:last-child :is(a, button) { border-radius: var(--n-r-inner) !important; background: transparent !important; border: 0 !important; }
@@ -371,12 +392,12 @@ html.dark:where([data-skin="bp-night"]) input[data-slot="sidebar-search"] {
   padding-left: 30px !important;
   color: var(--n-text) !important;
 }
-html.dark:where([data-skin="bp-night"]) input[data-slot="sidebar-search"]:focus { border-color: var(--n-rose) !important; box-shadow: 0 0 0 3px var(--n-rose-dim) !important; }
+html.dark:where([data-skin="bp-night"]) input[data-slot="sidebar-search"]:focus { border-color: var(--n-pink) !important; box-shadow: 0 0 0 3px var(--n-pink-tint) !important; }
 html.dark:where([data-skin="bp-night"]) input[data-slot="sidebar-search"]::placeholder { color: var(--n-text-3); }
 html.dark:where([data-skin="bp-night"]) input[data-slot="sidebar-search"] ~ kbd { display: none; }
 
 /* Project rows */
-html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom .sticky.top-0 > .bg-background { background: var(--n-1) !important; }
+html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom .sticky.top-0 > .bg-background { background: var(--n-0) !important; }
 html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom :is([class*="p-3 mx-3 my-1 rounded-lg"], .sticky.top-0 > button) {
   margin: 1px 8px !important;
   padding: 8px 10px !important;
@@ -388,7 +409,7 @@ html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom :is([class*="
 html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom :is([class*="p-3 mx-3 my-1 rounded-lg"], .sticky.top-0 > button):active { background: var(--n-3) !important; }
 html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom .sticky.top-0 > button.bg-accent,
 html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom [class*="p-3 mx-3 my-1 rounded-lg"][class*="bg-primary/5"] {
-  background: var(--n-2) !important;
+  background: var(--n-0) !important;
   box-shadow: inset 0 0 0 var(--n-hair) var(--n-line) !important;
 }
 html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom :is(h3, .sticky.top-0 > button .text-sm.text-foreground) {
@@ -406,7 +427,7 @@ html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom :is([data-slo
   background: transparent !important;
 }
 html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom :is([data-slot="favorite-toggle"], [data-slot="project-action"]) svg { color: var(--n-text-3) !important; }
-html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom [data-slot="favorite-toggle"][data-state="on"] svg { color: var(--n-rose) !important; fill: var(--n-rose); }
+html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom [data-slot="favorite-toggle"][data-state="on"] svg { color: var(--n-pink) !important; fill: var(--n-pink); }
 html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom [class*="rounded-md bg-muted/30"] { background: transparent !important; }
 
 /* Sessions under a project */
@@ -426,10 +447,10 @@ html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom [class*="ml-1
   font-size: 12.5px !important;
   font-weight: 500 !important;
   background: transparent !important;
-  color: var(--n-rose-2) !important;
+  color: var(--n-pink) !important;
   box-shadow: none !important;
 }
-html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom [class*="ml-1.5 space-y-1 border-l"] > :first-child > button:active { background: var(--n-rose-dim) !important; }
+html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom [class*="ml-1.5 space-y-1 border-l"] > :first-child > button:active { background: var(--n-pink-tint) !important; }
 /* Geometry for the phone's session cards only. The desktop row matches
    `rounded-md border p-2` only while selected (tailwind-merge drops bg-card
    then), so giving it geometry here made the selected row 4px shorter and
@@ -444,9 +465,9 @@ html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom [class*="mx-3
 /* The phone card keeps its actions inside the row. */
 html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom [class*="mx-3 my-0.5 rounded-md"] { padding-right: 8px !important; }
 html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom :is([class*="mx-3 my-0.5 rounded-md"], a[class*="rounded-md border p-2"]):active { background: var(--n-3) !important; }
-/* the open session: rose tint, rose title and icon */
-html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom :is([class*="mx-3 my-0.5 rounded-md"], a[class*="rounded-md border p-2"])[class*="bg-primary/5"] { background: rgb(255 158 187 / 0.12) !important; box-shadow: inset 0 0 0 var(--n-hair) rgb(255 158 187 / 0.3) !important; }
-html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom :is([class*="mx-3 my-0.5 rounded-md"], a[class*="rounded-md border p-2"])[class*="bg-primary/5"] :is(.text-sm, svg) { color: var(--n-rose-2) !important; }
+/* the open session: pink wash and hairline, pink title and icon */
+html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom :is([class*="mx-3 my-0.5 rounded-md"], a[class*="rounded-md border p-2"])[class*="bg-primary/5"] { background: var(--n-pink-tint) !important; box-shadow: inset 0 0 0 var(--n-hair) var(--n-pink-line) !important; }
+html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom :is([class*="mx-3 my-0.5 rounded-md"], a[class*="rounded-md border p-2"])[class*="bg-primary/5"] :is(.text-sm, svg) { color: var(--n-pink) !important; }
 html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom :is([class*="mx-3 my-0.5 rounded-md"], a[class*="rounded-md border p-2"]) .text-sm { font-size: 13px !important; }
 html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom :is([class*="mx-3 my-0.5 rounded-md"], a[class*="rounded-md border p-2"]) .text-xs { font-size: 11.5px !important; color: var(--n-text-3) !important; }
 
@@ -458,42 +479,40 @@ html.dark:where([data-skin="bp-night"]) .chat-content-width { max-width: min(100
 html.dark:where([data-skin="bp-night"]) .chat-message.assistant .prose:not([data-slot="transcript-card"] .prose) { font-size: 15px !important; line-height: 1.62 !important; color: var(--n-text) !important; }
 html.dark:where([data-skin="bp-night"]) .chat-message.assistant .prose :is(h1, h2, h3, h4, strong) { color: #fff !important; }
 html.dark:where([data-skin="bp-night"]) .chat-message.assistant .prose :is(h1, h2, h3) { font-size: 1.05em !important; margin: 1.1em 0 0.4em; letter-spacing: -0.012em; }
-html.dark:where([data-skin="bp-night"]) .chat-message.assistant .prose li::marker { color: var(--n-rose); }
+html.dark:where([data-skin="bp-night"]) .chat-message.assistant .prose li::marker { color: var(--n-pink); }
 
-html.dark:where([data-skin="bp-night"]) .chat-message.assistant .rounded-full.p-1 { box-shadow: 0 0 0 var(--n-hair) var(--n-line); }
-html.dark:where([data-skin="bp-night"]) .prose a { color: var(--n-lavender) !important; text-decoration: none !important; border-bottom: var(--n-hair) solid rgb(201 184 255 / 0.35); }
+html.dark:where([data-skin="bp-night"]) .prose a { color: var(--n-pink) !important; text-decoration: none !important; border-bottom: var(--n-hair) solid rgb(var(--n-pink-rgb) / 0.45); }
 html.dark:where([data-skin="bp-night"]) .prose code:not(pre code) {
-  background: rgb(201 184 255 / 0.08);
-  border: var(--n-hair) solid rgb(201 184 255 / 0.18);
+  background: rgb(var(--n-pink-rgb) / 0.08);
+  border: var(--n-hair) solid var(--n-pink-line);
   border-radius: var(--n-r-chip);
   padding: 0.08em 0.36em;
   font-size: 0.86em;
-  color: var(--n-lavender) !important;
+  color: var(--n-text) !important;   /* white on a pink-edged chip: a link is the pink text */
 }
 html.dark:where([data-skin="bp-night"]) .prose code:not(pre code)::before,
 html.dark:where([data-skin="bp-night"]) .prose code:not(pre code)::after { content: none; }
 html.dark:where([data-skin="bp-night"]) .prose pre {
-  background: var(--n-1) !important;
+  background: var(--n-0) !important;
   border: var(--n-hair) solid var(--n-line) !important;
   border-radius: var(--n-r-card) !important;
-  box-shadow: inset 0 1px 0 var(--n-hi);
   font-size: 12.5px !important;
   line-height: 1.55 !important;
 }
 html.dark:where([data-skin="bp-night"]) .prose :is(th, td) { border-color: var(--n-line) !important; }
-html.dark:where([data-skin="bp-night"]) .prose thead { background: var(--n-1); }
+html.dark:where([data-skin="bp-night"]) .prose thead { background: var(--n-0); }
 html.dark:where([data-skin="bp-night"]) .prose hr { border-color: var(--n-line); }
-html.dark:where([data-skin="bp-night"]) .prose blockquote { border-left: 2px solid var(--n-rose); color: var(--n-text-2); font-style: normal; }
+html.dark:where([data-skin="bp-night"]) .prose blockquote { border-left: 2px solid var(--n-pink); color: var(--n-text-2); font-style: normal; }
 
 /* Transcript cards (TranscriptCard.tsx): agent, workflow, tool group, shell command, failed
-   result. One 12px frame whose overflow clips the square header and body, so the shape never
+   result. One 12px black frame with a faint pink hairline, whose overflow clips the square header and body, so the shape never
    changes as a card opens or is pressed; insets inside a body are 8px; a group's rows have no
    frame. Body text is 13px, labels SF Mono. */
 html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card"][data-placement="card"] {
-  background: var(--n-1) !important;
-  border: var(--n-hair) solid var(--n-line) !important;
+  background: var(--n-0) !important;
+  border: var(--n-hair) solid var(--n-pink-line) !important;
   border-radius: var(--n-r-card) !important;
-  box-shadow: inset 0 1px 0 var(--n-hi) !important;
+  box-shadow: none !important;
 }
 html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card"][data-placement="inset"],
 html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card-inset"] {
@@ -503,13 +522,13 @@ html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card-inset"] {
   box-shadow: none !important;
 }
 html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card"][data-placement="row"] { background: transparent !important; box-shadow: none !important; }
-html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card"][data-tone="error"]:not([data-placement="row"]) { border-color: rgb(255 107 107 / 0.35) !important; }
+html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card"][data-tone="error"]:not([data-placement="row"]) { border-color: rgb(var(--n-red-rgb) / 0.4) !important; }
 html.dark:where([data-skin="bp-night"]) :is([data-slot="transcript-card-body"], [data-slot="transcript-card-rows"] > *) { border-color: var(--n-line) !important; }
 html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card-label"] { font-family: var(--n-mono) !important; font-size: 12.5px; color: var(--n-text) !important; }
 html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card-description"] { font-size: 12.5px; color: var(--n-text-2); }
 html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card-status"] { font-family: var(--n-mono); font-size: 11px; letter-spacing: 0.02em; }
-html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card-icon"] > * { color: var(--n-lavender) !important; filter: drop-shadow(0 0 4px rgb(201 184 255 / 0.4)); }
-html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card-chevron"] { color: var(--n-lavender) !important; transition: transform 0.2s var(--n-ease) !important; }
+html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card-icon"] > * { color: var(--n-pink) !important; }
+html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card-chevron"] { color: var(--n-text-3) !important; transition: transform 0.2s var(--n-ease) !important; }
 html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card-body"] { font-size: 13px; line-height: 1.5; color: var(--n-text-2); }
 html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card-body"] :is(.text-xs, .prose):not(.font-mono) { font-size: 13px !important; line-height: 1.5 !important; }
 html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card-body"] .prose { color: var(--n-text) !important; }
@@ -518,9 +537,9 @@ html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card-inset-label"
 html.dark:where([data-skin="bp-night"]) .chat-message [class*="border-l-2"] { border-left-color: var(--n-line-2) !important; }
 
 /* ============ Composer ============
- * Solid tray; tools flattened into one row like the CLI status line, in macaron tints:
- *   [attach] [commands] ...... [✱ model·lavender] [mode·mint] [§ tokens·peach] [send·rose]
- * While a turn started here is responding, a thin rose light sweeps the top edge
+ * Black tray with a pink hairline; tools flattened into one row like the CLI status line:
+ *   [attach] [commands] ...... [model·white] [mode·pink] [tokens·grey] [send·solid pink]
+ * While a turn started here is responding, a thin pink light sweeps the top edge
  * (transform only). Sessions running in the CLI and background tasks stay still.
  */
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell {
@@ -532,22 +551,22 @@ html.dark:where([data-skin="bp-night"]) .chat-composer-shell {
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form {
   position: relative;
   border-radius: var(--n-r-surface) !important;
-  background: var(--n-2) !important;
-  border: var(--n-hair) solid var(--n-line) !important;
-  box-shadow: inset 0 1px 0 var(--n-hi), 0 10px 30px rgb(0 0 0 / 0.5) !important;
+  background: var(--n-0) !important;
+  border: var(--n-hair) solid var(--n-pink-line) !important;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.5) !important;
   transition: border-color 0.25s var(--n-ease), box-shadow 0.3s var(--n-spring);
 }
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form:focus-within {
-  border-color: rgb(255 158 187 / 0.45) !important;
-  box-shadow: inset 0 1px 0 var(--n-hi), 0 0 0 3px rgb(255 158 187 / 0.1), 0 10px 30px rgb(0 0 0 / 0.5) !important;
+  border-color: rgb(var(--n-pink-rgb) / 0.45) !important;
+  box-shadow: 0 0 0 3px rgb(var(--n-pink-rgb) / 0.1), 0 10px 30px rgb(0 0 0 / 0.5) !important;
   --tw-ring-shadow: 0 0 #0000 !important;
 }
 @keyframes n-sweep { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
 /* the activity tab offers its own Stop only for an interruptible turn started from this UI */
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell:has([data-slot="activity-stop"]) form { border-color: rgb(255 158 187 / 0.3) !important; }
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell:has([data-slot="activity-stop"]) form { border-color: rgb(var(--n-pink-rgb) / 0.45) !important; }
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell:has([data-slot="activity-stop"]) form::after {
   content: ""; position: absolute; top: 0; left: 0; width: 38%; height: 1px; pointer-events: none;
-  background: linear-gradient(90deg, transparent, rgb(255 179 200 / 0.9), transparent);
+  background: linear-gradient(90deg, transparent, var(--n-pink), transparent);
   animation: n-sweep 2.4s var(--n-ease) infinite; will-change: transform;
 }
 
@@ -579,7 +598,8 @@ html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t .r
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t .relative.inline-block > button:active { background: var(--n-3) !important; }
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t .relative.inline-block > button svg { width: 17px; height: 17px; }
 
-/* status-line pills: tinted macaron — pastel text on a 14% wash of the same hue (7.2–9.6:1).
+/* status-line pills, told apart by white and pink, not by hue: text on a 13% wash of its own
+   colour with a hairline. Model white (14.7:1), mode pink (5.6:1), tokens grey (8.6:1).
    Text only: no leading glyphs, so the row fits the 5.4" outer screen with "Opus 5.5 · High". */
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :is([data-slot="composer-model-pill"], [data-slot="composer-mode-pill"], [data-slot="composer-token-pill"]) {
   --pill: 255 255 255;
@@ -592,10 +612,10 @@ html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :i
   color: rgb(var(--pill)) !important;
 }
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :is([data-slot="composer-model-pill"], [data-slot="composer-mode-pill"], [data-slot="composer-token-pill"]) * { color: rgb(var(--pill)) !important; }
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t [data-slot="composer-model-pill"] { --pill: 201 184 255; }   /* lavender */
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t [data-slot="composer-model-pill"] { --pill: 242 242 243; }   /* white, --n-text */
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t [data-slot="composer-model-pill"] > span + span { margin-left: 0.4em; }   /* "Opus 5.5 · High" */
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t [data-slot="composer-mode-pill"] { --pill: 163 236 208; }   /* mint */
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t [data-slot="composer-token-pill"] { --pill: 255 207 168; }   /* peach */
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t [data-slot="composer-mode-pill"] { --pill: var(--n-pink-rgb); }
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t [data-slot="composer-token-pill"] { --pill: 180 180 185; }   /* grey, --n-text-2 */
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t [data-slot="composer-mode-pill"] > svg,
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t [data-slot="composer-token-pill"] > span:first-child { display: none !important; }
 /* If the row still runs out of room (send options, voice button), only the model and mode
@@ -605,32 +625,34 @@ html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :i
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :is(.relative.inline-block, [data-slot="composer-token-pill"], [data-slot="composer-send"]) { flex-shrink: 0 !important; }
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :is([data-slot="composer-model-pill"], [data-slot="composer-mode-pill"], [data-slot="composer-token-pill"]):active { background: rgb(var(--pill) / 0.22) !important; }
 
-/* send / stop: the only filled control — rose macaron, dark ink glyph (9.1:1).
+/* send / stop: the only solid colour block on screen — flat pink, near-black glyph (5.8:1),
+   a deeper pink while pressed.
    "Send options" replaces Send when you type while Claude is still working. */
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form [data-slot="composer-send"] {
   width: 40px !important; height: 40px !important; min-width: 40px !important; padding: 0 !important;
   border-radius: var(--n-r-pill) !important; border: 0 !important;
 }
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form [data-slot="composer-send"]:is([data-state="send"]:not(:disabled), [data-state="stop"], [data-state="options"]) {
-  background: linear-gradient(180deg, #ffc9d8, var(--n-rose)) !important;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 2px 10px var(--n-rose-glow) !important;
+  background: var(--n-pink) !important;
+  box-shadow: 0 2px 14px rgb(var(--n-pink-rgb) / 0.3) !important;
   opacity: 1 !important;
 }
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form [data-slot="composer-send"]:is([data-state="send"]:not(:disabled), [data-state="stop"], [data-state="options"]):active { background: var(--n-pink-strong) !important; }
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form [data-slot="composer-send"][data-state="send"]:not(:disabled) { animation: n-send-arm 0.36s var(--n-pop) both; }
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form [data-slot="composer-send"]:is([data-state="send"]:not(:disabled), [data-state="stop"], [data-state="options"]) svg { color: var(--n-rose-ink) !important; }
-/* nothing to send yet: the same rose as a wash, so it still reads as the send key */
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form [data-slot="composer-send"]:is([data-state="send"]:not(:disabled), [data-state="stop"], [data-state="options"]) svg { color: var(--n-pink-ink) !important; }
+/* nothing to send yet: the same pink as a wash, so it still reads as the send key */
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form [data-slot="composer-send"][data-state="send"]:disabled {
-  background: rgb(255 158 187 / 0.13) !important;
-  box-shadow: inset 0 0 0 var(--n-hair) rgb(255 158 187 / 0.32) !important;
+  background: var(--n-pink-tint) !important;
+  box-shadow: inset 0 0 0 var(--n-hair) rgb(var(--n-pink-rgb) / 0.4) !important;
   opacity: 1 !important;
 }
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell form [data-slot="composer-send"][data-state="send"]:disabled svg { color: var(--n-rose-2) !important; opacity: 0.75; }
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell form [data-slot="composer-send"][data-state="send"]:disabled svg { color: var(--n-pink) !important; opacity: 0.75; }
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form [data-slot="composer-send"] svg { width: 18px; height: 18px; }
 
 /* activity tab above the composer: "REASONING…  45s" */
 html.dark:where([data-skin="bp-night"]) .chat-activity-enter { animation: n-sheet-in 0.3s var(--n-spring) both; }
 html.dark:where([data-skin="bp-night"]) .chat-activity-tab {
-  background: var(--n-1) !important; border-color: var(--n-line) !important;
+  background: var(--n-0) !important; border-color: var(--n-pink-line) !important;
   border-radius: var(--n-r-card) var(--n-r-card) 0 0 !important;
   font-family: var(--n-mono) !important; font-size: 11px !important;
   letter-spacing: 0.1em; text-transform: uppercase;
@@ -641,8 +663,8 @@ html.dark:where([data-skin="bp-night"]) .chat-activity-tab .tabular-nums { lette
 /* background tasks strip, pinned at the top of the transcript: one chip per
    running task (tap = jump to its card, ✕ = stop that task only) */
 html.dark:where([data-skin="bp-night"]) .chat-messages-pane > .sticky [role="status"] {
-  background: var(--n-1) !important; border: var(--n-hair) solid rgb(201 184 255 / 0.28) !important;
-  border-radius: var(--n-r-pill) !important; box-shadow: inset 0 1px 0 var(--n-hi), 0 4px 16px rgb(0 0 0 / 0.6) !important;
+  background: var(--n-0) !important; border: var(--n-hair) solid var(--n-pink-line) !important;
+  border-radius: var(--n-r-pill) !important; box-shadow: 0 4px 16px rgb(0 0 0 / 0.6) !important;
   transition: border-radius 200ms ease-out, padding 200ms ease-out;
   padding: 2px 4px !important; gap: 2px !important;
   font-family: var(--n-mono) !important; font-size: 11px !important; color: var(--n-text-2) !important;
@@ -654,60 +676,61 @@ html.dark:where([data-skin="bp-night"]) .chat-messages-pane > .sticky [role="sta
 }
 /* the task-kind labels only: the destructive "Stop all background work" keeps its own colour and case */
 html.dark:where([data-skin="bp-night"]) .chat-messages-pane > .sticky [role="status"] .font-medium:not([class*="destructive"]) {
-  color: var(--n-lavender) !important; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--n-text) !important; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase;
 }
-@media (hover: hover) { html.dark:where([data-skin="bp-night"]) .chat-messages-pane > .sticky [role="status"] button[aria-label]:hover { color: var(--n-rose-2) !important; background: var(--n-rose-dim) !important; } }
+@media (hover: hover) { html.dark:where([data-skin="bp-night"]) .chat-messages-pane > .sticky [role="status"] button[aria-label]:hover { color: var(--n-pink) !important; background: var(--n-pink-tint) !important; } }
 
-/* stop one running agent / workflow from its card: a quiet rose square, so it reads as tappable on touch */
-html.dark:where([data-skin="bp-night"]) [data-slot="stop-task"] { color: rgb(255 179 200 / 0.75) !important; }
-html.dark:where([data-skin="bp-night"]) [data-slot="stop-task"]:active { background: var(--n-rose-dim) !important; color: var(--n-rose-2) !important; }
+/* stop one running agent / workflow from its card: a pink square, so it reads as tappable on touch */
+html.dark:where([data-skin="bp-night"]) [data-slot="stop-task"] { color: var(--n-pink) !important; }
+html.dark:where([data-skin="bp-night"]) [data-slot="stop-task"]:active { background: var(--n-pink-tint) !important; color: var(--n-pink) !important; }
 
 /* queued message card: solid hairline, not dashed */
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell [class*="border-dashed"][class*="rounded-t-none"],
 html.dark:where([data-skin="bp-night"]) [class*="border-dashed"][class*="rounded-t-none"][class*="chat-content-width"] {
-  border-style: solid !important; border-color: rgb(255 158 187 / 0.22) !important;
-  background: var(--n-1) !important;
+  border-style: solid !important; border-color: var(--n-pink-line) !important;
+  background: var(--n-0) !important;
 }
-html.dark:where([data-skin="bp-night"]) [class*="border-dashed"][class*="rounded-t-none"][class*="chat-content-width"] .uppercase { font-family: var(--n-mono) !important; color: var(--n-rose-2) !important; }
+html.dark:where([data-skin="bp-night"]) [class*="border-dashed"][class*="rounded-t-none"][class*="chat-content-width"] .uppercase { font-family: var(--n-mono) !important; color: var(--n-pink) !important; }
 
 /* ============ Menus, dialogs, popovers ============ */
-/* Skinned by slot, not by role: the image lightbox is a full-screen dialog layer, Settings is
+/* Black with the faint pink hairline, like the cards and the composer.
+   Skinned by slot, not by role: the image lightbox is a full-screen dialog layer, Settings is
    full screen on a phone, and the session sheet is anchored to the bottom edge. */
 html.dark:where([data-skin="bp-night"]) :is([data-slot="dialog-content"], [role="menu"]) {
-  background: var(--n-2) !important;
-  border: var(--n-hair) solid var(--n-line-2) !important;
+  background: var(--n-0) !important;
+  border: var(--n-hair) solid var(--n-pink-line) !important;
   border-radius: var(--n-r-card) !important;
-  box-shadow: inset 0 1px 0 var(--n-hi), 0 16px 48px rgb(0 0 0 / 0.65) !important;
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.65) !important;
 }
 html.dark:where([data-skin="bp-night"]) [data-slot="sheet-content"] {
-  background: var(--n-2) !important;
-  border: 0 !important; border-top: var(--n-hair) solid var(--n-line-2) !important;
+  background: var(--n-0) !important;
+  border: 0 !important; border-top: var(--n-hair) solid var(--n-pink-line) !important;
   border-radius: var(--n-r-card) var(--n-r-card) 0 0 !important;
-  box-shadow: inset 0 1px 0 var(--n-hi), 0 -16px 48px rgb(0 0 0 / 0.65) !important;
+  box-shadow: 0 -16px 48px rgb(0 0 0 / 0.65) !important;
 }
-html.dark:where([data-skin="bp-night"]) .modal-backdrop > [role="dialog"] { background: var(--n-2) !important; border: 0 !important; }
+html.dark:where([data-skin="bp-night"]) .modal-backdrop > [role="dialog"] { background: var(--n-0) !important; border: 0 !important; }
 @media (min-width: 768px) {
   html.dark:where([data-skin="bp-night"]) .modal-backdrop > [role="dialog"] {
-    border: var(--n-hair) solid var(--n-line-2) !important;
+    border: var(--n-hair) solid var(--n-pink-line) !important;
     border-radius: var(--n-r-card) !important;
-    box-shadow: inset 0 1px 0 var(--n-hi), 0 16px 48px rgb(0 0 0 / 0.65) !important;
+    box-shadow: 0 16px 48px rgb(0 0 0 / 0.65) !important;
   }
 }
 html.dark:where([data-skin="bp-night"]) [role="menuitem"] { font-size: 13px; border-radius: var(--n-r-inner) !important; }
 html.dark:where([data-skin="bp-night"]) [role="menuitem"]:focus { background: var(--n-3) !important; }
 @media (hover: hover) { html.dark:where([data-skin="bp-night"]) [role="menuitem"]:hover { background: var(--n-3) !important; } }
 html.dark:where([data-skin="bp-night"]) :is(input:not([type="checkbox"]), textarea, select):not(.chat-input-placeholder):not([data-slot="sidebar-search"]) {
-  background: var(--n-2) !important;
+  background: var(--n-0) !important;
   border-color: var(--n-line) !important;
   color: var(--n-text) !important;
 }
-/* One accent for every control: native checkboxes, radios and ranges, and every switch is rose with
+/* One accent for every control: native checkboxes, radios and ranges, and every switch is pink with
    a white knob. index.css sets the checkboxes' accent to blue on the element, hence the weight. */
-html.dark:where([data-skin="bp-night"]) input:is([type="checkbox"], [type="radio"], [type="range"]) { accent-color: var(--n-rose) !important; }
-html.dark:where([data-skin="bp-night"]) [role="switch"][aria-checked="true"] { background-color: var(--n-rose) !important; border-color: var(--n-rose) !important; }
-html.dark:where([data-skin="bp-night"]) [role="switch"][aria-checked="true"] > span:not(.sr-only) { background-color: #fff !important; color: var(--n-rose-ink) !important; }
-html.dark:where([data-skin="bp-night"]) .peer:checked ~ .peer-checked\:bg-emerald-500 { background-color: var(--n-rose) !important; }
-html.dark:where([data-skin="bp-night"]) :is(input, textarea, select):not(.chat-input-placeholder):focus-visible {  /* the composer form draws its own focus glow */ outline: none; border-color: var(--n-rose) !important; box-shadow: 0 0 0 3px var(--n-rose-dim) !important; }
+html.dark:where([data-skin="bp-night"]) input:is([type="checkbox"], [type="radio"], [type="range"]) { accent-color: var(--n-pink) !important; }
+html.dark:where([data-skin="bp-night"]) [role="switch"][aria-checked="true"] { background-color: var(--n-pink) !important; border-color: var(--n-pink) !important; }
+html.dark:where([data-skin="bp-night"]) [role="switch"][aria-checked="true"] > span:not(.sr-only) { background-color: #fff !important; color: var(--n-pink-ink) !important; }
+html.dark:where([data-skin="bp-night"]) .peer:checked ~ .peer-checked\:bg-emerald-500 { background-color: var(--n-pink) !important; }
+html.dark:where([data-skin="bp-night"]) :is(input, textarea, select):not(.chat-input-placeholder):focus-visible {  /* the composer form draws its own focus glow */ outline: none; border-color: var(--n-pink) !important; box-shadow: 0 0 0 3px var(--n-pink-tint) !important; }
 
 /* ============ Unfolded (sidebar + chat) ============ */
 @media (min-width: 768px) {
@@ -751,17 +774,13 @@ html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom [class*="ml-1
 @media (hover: hover) { html.dark:where([data-skin="bp-night"]) .chat-messages-pane ~ * button.rounded-full:not(:disabled):hover { transform: translateY(-2px); } }
 
 
-/* ============ Icons: finer strokes, soft glows on what matters ============ */
+/* ============ Icons: finer strokes ============ */
 html.dark:where([data-skin="bp-night"]) svg.lucide { stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-html.dark:where([data-skin="bp-night"]) header .pwa-menu-button:active svg { color: var(--n-rose-2); }
-html.dark:where([data-skin="bp-night"]) .md\:select-none .rounded-lg.bg-muted\/50.p-0\.5 button[class*="bg-background"] svg { color: var(--n-rose-2); filter: drop-shadow(0 0 4px rgb(255 107 156 / 0.5)); }
-html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom [class*="ml-1.5 space-y-1 border-l"] > :first-child > button svg { filter: drop-shadow(0 0 5px rgb(255 107 156 / 0.5)); }
-html.dark:where([data-skin="bp-night"]) .pb-safe-area-inset-bottom [data-slot="favorite-toggle"][data-state="on"] svg { filter: drop-shadow(0 0 5px rgb(255 107 156 / 0.6)); }
-
-html.dark:where([data-skin="bp-night"]) .chat-message.assistant .rounded-full.p-1 { filter: drop-shadow(0 0 6px rgb(255 140 90 / 0.35)); }
+html.dark:where([data-skin="bp-night"]) header .pwa-menu-button:active svg { color: var(--n-pink); }
+html.dark:where([data-skin="bp-night"]) .md\:select-none .rounded-lg.bg-muted\/50.p-0\.5 button[class*="bg-background"] svg { color: var(--n-pink); }
 
 /* Status dots & badges breathe light instead of color */
-html.dark:where([data-skin="bp-night"]) :is(.bg-primary.rounded-full, [class*="rounded-full"][class*="bg-green"], [class*="rounded-full"][class*="bg-emerald"]) { box-shadow: 0 0 8px var(--n-rose-glow); }
+html.dark:where([data-skin="bp-night"]) :is(.bg-primary.rounded-full, [class*="rounded-full"][class*="bg-green"], [class*="rounded-full"][class*="bg-emerald"]) { box-shadow: 0 0 8px var(--n-pink-glow); }
 
 /* ============ Readability pass (WCAG AA everywhere) ============ */
 
@@ -769,27 +788,27 @@ html.dark:where([data-skin="bp-night"]) :is(.bg-primary.rounded-full, [class*="r
 html.dark:where([data-skin="bp-night"]) .group\/cmd :is(.text-muted-foreground, .italic) { color: var(--n-text-2) !important; }
 html.dark:where([data-skin="bp-night"]) .group\/cmd .font-mono { color: var(--n-text) !important; }
 
-/* ============ Macaron pass: pastel accents, dark ink on pastel fills ============ */
+/* ============ States: pink intensity and white, not hue ============ */
 
-/* Status dots (StatusDot.tsx) breathe light in the colour of what they mean: mint for
-   running, lavender (slower) for background work, rose for the current step. Keyed on the
-   hook, never on .animate-pulse: loading skeletons and busy icons pulse too, and keep their
-   own colour. The glow follows the dot: --breathe is an "r g b" triple, mint by default. */
-html.dark:where([data-skin="bp-night"]) [data-slot="status-dot"] { --breathe: 163 236 208; background: rgb(var(--breathe)) !important; animation: n-breathe 2.6s ease-in-out infinite !important; }
-html.dark:where([data-skin="bp-night"]) [data-slot="status-dot"][data-tone="background"] { --breathe: 201 184 255; animation-duration: 3.6s !important; }
-html.dark:where([data-skin="bp-night"]) [data-slot="status-dot"][data-tone="active"] { --breathe: 255 158 187; animation-duration: 2.2s !important; }
-@keyframes n-breathe { 0%, 100% { opacity: 0.6; box-shadow: 0 0 4px rgb(var(--breathe, 163 236 208) / 0.4); } 50% { opacity: 1; box-shadow: 0 0 12px rgb(var(--breathe, 163 236 208) / 0.7), 0 0 24px rgb(var(--breathe, 163 236 208) / 0.3); } }
-html.dark:where([data-skin="bp-night"]) :is(.text-emerald-500, .dark\:text-emerald-400, .text-green-500, .dark\:text-green-400) { color: var(--n-mint) !important; }
+/* Status dots (StatusDot.tsx) breathe light by what they mean: pink for running, a quicker
+   pink for the current step, white (slower) for background work. Keyed on the hook, never on
+   .animate-pulse: loading skeletons and busy icons pulse too, and keep their own colour. The
+   glow follows the dot: --breathe is an "r g b" triple, pink by default. */
+html.dark:where([data-skin="bp-night"]) [data-slot="status-dot"] { --breathe: var(--n-pink-rgb); background: rgb(var(--breathe)) !important; animation: n-breathe 2.6s ease-in-out infinite !important; }
+html.dark:where([data-skin="bp-night"]) [data-slot="status-dot"][data-tone="background"] { --breathe: 242 242 243; animation-duration: 3.6s !important; }
+html.dark:where([data-skin="bp-night"]) [data-slot="status-dot"][data-tone="active"] { animation-duration: 2.2s !important; }
+@keyframes n-breathe { 0%, 100% { opacity: 0.6; box-shadow: 0 0 4px rgb(var(--breathe) / 0.4); } 50% { opacity: 1; box-shadow: 0 0 12px rgb(var(--breathe) / 0.7), 0 0 24px rgb(var(--breathe) / 0.3); } }
+html.dark:where([data-skin="bp-night"]) :is(.text-emerald-500, .dark\:text-emerald-400, .text-green-500, .dark\:text-green-400) { color: var(--n-text) !important; }   /* done, success: white */
 /* a tinted blue box: the box only, its children keep their own colours (an error inside stays an error) */
-html.dark:where([data-skin="bp-night"]) [class*="bg-blue-"][class*="/"] { background-color: rgb(163 236 208 / 0.12) !important; border-color: rgb(163 236 208 / 0.25) !important; color: var(--n-mint) !important; }
-/* Status tones in the palette: blue (info) lavender, teal and green (done, safe) mint, amber and
-   orange (caution) peach. The permission modes read through these: auto, accept edits, bypass. */
-html.dark:where([data-skin="bp-night"]) .dark\:text-blue-300 { color: var(--n-lavender) !important; }
-html.dark:where([data-skin="bp-night"]) :is(.dark\:text-teal-300, .dark\:text-green-300) { color: var(--n-mint) !important; }
-html.dark:where([data-skin="bp-night"]) :is(.text-amber-500, .text-yellow-500, .text-orange-500, .dark\:text-amber-400, .dark\:text-yellow-400, .dark\:text-orange-400) { color: var(--n-peach) !important; }
+html.dark:where([data-skin="bp-night"]) [class*="bg-blue-"][class*="/"] { background-color: rgb(var(--n-pink-rgb) / 0.08) !important; border-color: var(--n-pink-line) !important; color: var(--n-text) !important; }
+/* Status tones in two colours: blue (info) and amber, yellow, orange (caution) pink; teal and
+   green (done, safe) white. The permission modes read through these: auto, accept edits, bypass. */
+html.dark:where([data-skin="bp-night"]) .dark\:text-blue-300 { color: var(--n-pink) !important; }
+html.dark:where([data-skin="bp-night"]) :is(.dark\:text-teal-300, .dark\:text-green-300) { color: var(--n-text) !important; }
+html.dark:where([data-skin="bp-night"]) :is(.text-amber-500, .text-yellow-500, .text-orange-500, .dark\:text-amber-400, .dark\:text-yellow-400, .dark\:text-orange-400) { color: var(--n-pink) !important; }
 /* Selected tab */
-html.dark:where([data-skin="bp-night"]) header [data-slot="header-tabs"] button[aria-selected="true"] svg { color: var(--n-rose-2); filter: drop-shadow(0 0 5px rgb(255 158 187 / 0.5)); }
-html.dark:where([data-skin="bp-night"]) ::selection { background: rgb(255 158 187 / 0.35); color: var(--n-rose-ink); }
+html.dark:where([data-skin="bp-night"]) header [data-slot="header-tabs"] button[aria-selected="true"] svg { color: var(--n-pink); }
+html.dark:where([data-skin="bp-night"]) ::selection { background: rgb(var(--n-pink-rgb) / 0.45); color: #fff; }   /* white on it: 12:1 */
 
 /* ============ Press feedback in the transcript ============
    Touch has no hover (Tailwind's hover: is pointer-only now), so a tap on a card
@@ -843,25 +862,24 @@ html.dark:where([data-skin="bp-night"]) .md\:select-none > .flex-shrink-0:last-c
 html.dark:where([data-skin="bp-night"]) [data-slot="queue"] {
   margin-top: 2px;
   padding: 8px 10px;
-  border: var(--n-hair) solid var(--n-line);
+  border: var(--n-hair) solid var(--n-pink-line);
   border-radius: var(--n-r-card);
-  background: var(--n-1);
-  box-shadow: inset 0 1px 0 var(--n-hi);
+  background: var(--n-0);
 }
 html.dark:where([data-skin="bp-night"]) [data-slot="queue-item"] { gap: 10px; padding: 4px 0; align-items: center; }
 html.dark:where([data-skin="bp-night"]) [data-slot="queue-item"] + [data-slot="queue-item"] { border-top: var(--n-hair) solid var(--n-line); }
 html.dark:where([data-skin="bp-night"]) [data-slot="queue-item-indicator"] { margin-top: 0; width: 16px; height: 16px; }
 html.dark:where([data-skin="bp-night"]) [data-slot="queue-item-content"] { font-size: 13.5px; line-height: 1.4; }
-/* done: mint check, muted text, no strike-through */
-html.dark:where([data-skin="bp-night"]) [data-slot="queue-item"][data-status="completed"] svg { color: var(--n-mint) !important; }
+/* done: white check, muted text, no strike-through */
+html.dark:where([data-skin="bp-night"]) [data-slot="queue-item"][data-status="completed"] svg { color: var(--n-text) !important; }
 html.dark:where([data-skin="bp-night"]) [data-slot="queue-item"][data-status="completed"] [data-slot="queue-item-content"] { text-decoration: none !important; color: var(--n-text-3) !important; }
 html.dark:where([data-skin="bp-night"]) [data-slot="queue-item"][data-status="in_progress"] [data-slot="queue-item-content"] { color: var(--n-text) !important; font-weight: 560 !important; }
 /* next: hollow circle, normal text */
 html.dark:where([data-skin="bp-night"]) [data-slot="queue-item"][data-status="pending"] svg { color: var(--n-text-3) !important; }
 html.dark:where([data-skin="bp-night"]) [data-slot="queue-item"][data-status="pending"] [data-slot="queue-item-content"] { color: var(--n-text-2) !important; }
-/* progress bar in rose */
+/* progress bar in pink */
 html.dark:where([data-skin="bp-night"]) .h-0\.5.overflow-hidden.rounded-full.bg-muted { height: 3px; background: var(--n-3) !important; margin-bottom: 8px; }
-html.dark:where([data-skin="bp-night"]) .h-0\.5.overflow-hidden.rounded-full.bg-muted > div { background: linear-gradient(90deg, var(--n-rose-2), var(--n-rose)) !important; }
+html.dark:where([data-skin="bp-night"]) .h-0\.5.overflow-hidden.rounded-full.bg-muted > div { background: var(--n-pink) !important; }
 
 /* ============ No avatars: neither yours nor Claude's ============ */
 html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-full { display: none !important; }
@@ -869,9 +887,9 @@ html.dark:where([data-skin="bp-night"]) .chat-message.user > div { gap: 0 !impor
 html.dark:where([data-skin="bp-night"]) .chat-message.assistant > .w-full > .mb-2 > .rounded-full { display: none !important; }
 html.dark:where([data-skin="bp-night"]) .chat-message.assistant > .w-full > .mb-2 { gap: 0 !important; margin-bottom: 2px !important; }
 
-/* ============ Your messages: rose outline ============
- * Black inside, a 1px rose line around it — the OLED stays off under the
- * bubble and the rose only draws the edge. Text #f2f2f3 is 18.8:1.
+/* ============ Your messages: pink outline ============
+ * Black inside, a 1px pink line around it — the OLED stays off under the
+ * bubble and the pink only draws the edge. Text #f2f2f3 is 18.8:1.
  * (Chosen by the user from bubble-options on 2026-11-26.) No avatar.
  */
 html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl {
@@ -881,20 +899,19 @@ html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl {
   border-radius: var(--n-r-surface) var(--n-r-surface) var(--n-r-chip) var(--n-r-surface) !important;
   color: var(--n-text) !important;
   background: transparent !important;
-  box-shadow: inset 0 0 0 1px rgb(255 158 187 / 0.45) !important;
+  box-shadow: inset 0 0 0 1px rgb(var(--n-pink-rgb) / 0.6) !important;
 }
 html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl :is(.break-words, .prose, .prose :is(p, li, strong, em, h1, h2, h3, h4, blockquote, td, th, span)) {
   color: var(--n-text) !important;
   font-size: 15px !important;
   line-height: 1.5 !important;
 }
-html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl :is(a, .prose a) { color: var(--n-rose-2) !important; }
-html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl :is(code, .prose code):not(pre code) { color: var(--n-rose-2) !important; background: rgb(0 0 0 / 0.3); border: var(--n-hair) solid rgb(255 140 185 / 0.2); }
-html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl .prose pre { background: rgb(0 0 0 / 0.4) !important; border: var(--n-hair) solid rgb(255 140 185 / 0.15) !important; }
+html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl :is(a, .prose a) { color: var(--n-pink) !important; }
+html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl :is(code, .prose code):not(pre code) { color: var(--n-pink) !important; background: rgb(0 0 0 / 0.3); border: var(--n-hair) solid var(--n-pink-line); }
+html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl .prose pre { background: rgb(0 0 0 / 0.4) !important; border: var(--n-hair) solid rgb(var(--n-pink-rgb) / 0.2) !important; }
 html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl .prose pre * { color: var(--n-text) !important; }
-html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl .prose li::marker { color: rgb(255 179 200 / 0.6); }
-html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl ::selection { background: rgb(255 122 168 / 0.35); color: #fff; }
-/* The bubble's width cap: on the phone the row is full width, so 82% of it.
+html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl .prose li::marker { color: var(--n-pink); }
+html.dark:where([data-skin="bp-night"]) /* The bubble's width cap: on the phone the row is full width, so 82% of it.
    From sm up the row shrinks to fit the bubble and caps itself (85%, then
    max-w-md/lg/xl); a percentage of a row that fits its own content would
    always be narrower than the text, wrapping even a one-line message. */
@@ -904,7 +921,7 @@ html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl ::select
 /* meta line: time + copy, no "TXT" badge */
 html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl > .mt-1 { margin-top: 4px !important; gap: 6px !important; opacity: 1 !important; flex-wrap: nowrap !important; white-space: nowrap; }  /* short bubbles must not fold the time */
 html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl > .mt-1,
-html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl > .mt-1 * { color: rgb(255 179 200 / 0.75) !important; font-family: var(--n-mono) !important; font-size: 10.5px !important; font-weight: 500 !important; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl > .mt-1 * { color: var(--n-text-3) !important; font-family: var(--n-mono) !important; font-size: 10.5px !important; font-weight: 500 !important; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
 html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl > .mt-1 svg { width: 12px; height: 12px; }
 html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl > .mt-1 :is(.font-semibold, .font-bold) { display: none; }
 
