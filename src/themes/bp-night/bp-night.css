@@ -153,9 +153,12 @@ html.dark:where([data-skin="bp-night"]) :is(body, .font-sans, .font-serif, .pros
 }
 html.dark:where([data-skin="bp-night"]) :is(code, pre, kbd, .font-mono) { font-family: var(--n-mono) !important; font-feature-settings: "calt" 0; }
 html.dark:where([data-skin="bp-night"]) :is(.tabular-nums, time, [class*="text-[11px]"], .text-xs) { font-variant-numeric: tabular-nums; }
-html.dark:where([data-skin="bp-night"]) * { scrollbar-width: thin; scrollbar-color: rgb(255 214 232 / 0.14) transparent; }
+/* a slim pink thumb wherever a scrollbar shows (iOS draws its own overlay bars) */
+html.dark:where([data-skin="bp-night"]) * { scrollbar-width: thin; scrollbar-color: rgb(var(--n-pink-rgb) / 0.55) transparent; }
 html.dark:where([data-skin="bp-night"]) ::-webkit-scrollbar { width: 4px; height: 4px; }
-html.dark:where([data-skin="bp-night"]) ::-webkit-scrollbar-thumb { background: rgb(255 214 232 / 0.14); border-radius: 4px; }
+html.dark:where([data-skin="bp-night"]) ::-webkit-scrollbar-thumb { background: rgb(var(--n-pink-rgb) / 0.55); border-radius: 4px; }
+/* the text caret is pink in every field, the composer included */
+html.dark:where([data-skin="bp-night"]) :is(input, textarea, [contenteditable="true"]) { caret-color: var(--n-pink); }
 
 /* ============ Poster labels and HUD type ============
  * Small labels (CLAUDE, THOUGHT, task kinds, card and section captions) are poster type: SF Pro,
@@ -559,9 +562,10 @@ html.dark:where([data-skin="bp-night"]) .chat-composer-shell form {
   box-shadow: 0 10px 30px rgb(0 0 0 / 0.5) !important;
   transition: border-color 0.25s var(--n-ease), box-shadow 0.3s var(--n-spring);
 }
+/* focused: the hairline turns pink and a soft pink glow rises around the tray */
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form:focus-within {
-  border-color: rgb(var(--n-pink-rgb) / 0.45) !important;
-  box-shadow: 0 0 0 3px rgb(var(--n-pink-rgb) / 0.1), 0 10px 30px rgb(0 0 0 / 0.5) !important;
+  border-color: rgb(var(--n-pink-rgb) / 0.6) !important;
+  box-shadow: 0 0 0 3px rgb(var(--n-pink-rgb) / 0.12), 0 0 24px rgb(var(--n-pink-rgb) / 0.18), 0 10px 30px rgb(0 0 0 / 0.5) !important;
   --tw-ring-shadow: 0 0 #0000 !important;
 }
 @keyframes n-sweep { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
@@ -733,6 +737,10 @@ html.dark:where([data-skin="bp-night"]) [role="switch"][aria-checked="true"] { b
 html.dark:where([data-skin="bp-night"]) [role="switch"][aria-checked="true"] > span:not(.sr-only) { background-color: #fff !important; color: var(--n-pink-ink) !important; }
 html.dark:where([data-skin="bp-night"]) .peer:checked ~ .peer-checked\:bg-emerald-500 { background-color: var(--n-pink) !important; }
 html.dark:where([data-skin="bp-night"]) :is(input, textarea, select):not(.chat-input-placeholder):focus-visible {  /* the composer form draws its own focus glow */ outline: none; border-color: var(--n-pink) !important; box-shadow: 0 0 0 3px var(--n-pink-tint) !important; }
+/* the focus ring is pink: keyboard focus outlines, and the components' fixed blue focus rings
+   (the rest read --ring, already pink) */
+html.dark:where([data-skin="bp-night"]) :focus-visible { outline-color: var(--n-pink); }
+html.dark:where([data-skin="bp-night"]) :is(.focus\:ring-blue-500, .focus\:ring-blue-400):focus { --tw-ring-color: rgb(var(--n-pink-rgb) / 0.6) !important; }
 
 /* ============ Unfolded (sidebar + chat) ============ */
 @media (min-width: 768px) {
