@@ -177,7 +177,7 @@ describe('useWorkspaceSwipeNavigation', () => {
 
   function swipe(target: Element, fromX: number, toX: number, fingers = 1) {
     let now = 1_000;
-    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
     target.dispatchEvent(touchEvent('touchstart', fromX, 300, fingers));
     target.dispatchEvent(touchEvent('touchmove', (fromX + toX) / 2, 305, fingers));
     now += 200;
@@ -228,7 +228,7 @@ describe('useWorkspaceSwipeNavigation', () => {
     makeScrollable(table, 0);
 
     let now = 1_000;
-    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
     table.dispatchEvent(touchEvent('touchstart', 300, 300));
     // The browser scrolls the table to its right end while the finger moves left.
     table.scrollLeft = 500;

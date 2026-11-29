@@ -7,6 +7,8 @@ import {
   scrollersKeepSwipe,
 } from '@/modules/project-workspace/utils/touchTarget';
 import type { ScrollerSnapshot, SwipeDirection } from '@/modules/project-workspace/utils/touchTarget';
+import { listenToSingleTouch } from '@/shared/touchGesture';
+import type { TouchSample } from '@/shared/touchGesture';
 
 /**
  * [local] Mobile swipe navigation between workspace tabs.
@@ -81,7 +83,7 @@ export function classifySwipe(
   return dx < 0 ? 'next' : 'previous';
 }
 
-type SwipeStart = { x: number; y: number; time: number; scrollers: readonly ScrollerSnapshot[] };
+type SwipeStart = { origin: TouchSample; scrollers: readonly ScrollerSnapshot[] };
 
 type UseWorkspaceSwipeNavigationOptions = {
   enabled: boolean;
@@ -113,61 +115,35 @@ export function useWorkspaceSwipeNavigation({
     if (!enabled || !container) return undefined;
 
     let start: SwipeStart | null = null;
+    const nearScreenEdge = (x: number) => x < SWIPE_EDGE_GUARD_PX || x > window.innerWidth - SWIPE_EDGE_GUARD_PX;
 
-    const handleTouchStart = (event: TouchEvent) => {
-      if (event.touches.length !== 1) {
+    // Decided at touchend from the whole movement, so it needs no moves.
+    return listenToSingleTouch(container, {
+      start: (origin, event) => {
+        const scrollers = nearScreenEdge(origin.x) ? null : inspectTouchTarget(event.target, container);
+        start = scrollers && { origin, scrollers };
+      },
+      end: (point) => {
+        const swipe = start;
         start = null;
-        return;
-      }
-      const touch = event.touches[0];
-      const viewportWidth = window.innerWidth;
-      if (touch.clientX < SWIPE_EDGE_GUARD_PX || touch.clientX > viewportWidth - SWIPE_EDGE_GUARD_PX) {
+        if (!swipe) return;
+        const direction = classifySwipe(
+          point.x - swipe.origin.x,
+          point.y - swipe.origin.y,
+          point.t - swipe.origin.t,
+          container.clientWidth || window.innerWidth,
+        );
+        if (!direction || hasTextSelection() || scrollersKeepSwipe(swipe.scrollers, direction)) return;
+
+        const { tabIds: currentTabs, activeTab: currentTab } = latest.current;
+        const action = resolveSwipeAction(currentTabs, currentTab, direction);
+        if (!action) return;
+        if (action.type === 'menu') latest.current.onOpenMenu();
+        else latest.current.onSelectTab(action.tab);
+      },
+      cancel: () => {
         start = null;
-        return;
-      }
-      const scrollers = inspectTouchTarget(event.target, container);
-      start = scrollers && { x: touch.clientX, y: touch.clientY, time: Date.now(), scrollers };
-    };
-
-    const handleTouchMove = (event: TouchEvent) => {
-      if (start && event.touches.length > 1) start = null;
-    };
-
-    const handleTouchEnd = (event: TouchEvent) => {
-      const origin = start;
-      start = null;
-      if (!origin) return;
-      const touch = event.changedTouches[0];
-      if (!touch) return;
-
-      const direction = classifySwipe(
-        touch.clientX - origin.x,
-        touch.clientY - origin.y,
-        Date.now() - origin.time,
-        container.clientWidth || window.innerWidth,
-      );
-      if (!direction || hasTextSelection() || scrollersKeepSwipe(origin.scrollers, direction)) return;
-
-      const { tabIds: currentTabs, activeTab: currentTab } = latest.current;
-      const action = resolveSwipeAction(currentTabs, currentTab, direction);
-      if (!action) return;
-      if (action.type === 'menu') latest.current.onOpenMenu();
-      else latest.current.onSelectTab(action.tab);
-    };
-
-    const handleTouchCancel = () => {
-      start = null;
-    };
-
-    container.addEventListener('touchstart', handleTouchStart, { passive: true });
-    container.addEventListener('touchmove', handleTouchMove, { passive: true });
-    container.addEventListener('touchend', handleTouchEnd, { passive: true });
-    container.addEventListener('touchcancel', handleTouchCancel, { passive: true });
-    return () => {
-      container.removeEventListener('touchstart', handleTouchStart);
-      container.removeEventListener('touchmove', handleTouchMove);
-      container.removeEventListener('touchend', handleTouchEnd);
-      container.removeEventListener('touchcancel', handleTouchCancel);
-    };
+      },
+    }, { claimsTouch: false });
   }, [container, enabled]);
 }

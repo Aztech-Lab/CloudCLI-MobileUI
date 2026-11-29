@@ -16,8 +16,9 @@ import {
   releaseVelocity,
   startDrawerDrag,
 } from '@/modules/project-workspace/utils/drawerDrag';
-import type { DragSample, DrawerDragState } from '@/modules/project-workspace/utils/drawerDrag';
+import type { DrawerDragState } from '@/modules/project-workspace/utils/drawerDrag';
 import type { ScrollerSnapshot } from '@/modules/project-workspace/utils/touchTarget';
+import type { TouchSample } from '@/shared/touchGesture';
 
 /**
  * [local] Swipe to close the mobile drawer (docs/fork/GESTURES.md): the axis decided on
@@ -26,15 +27,14 @@ import type { ScrollerSnapshot } from '@/modules/project-workspace/utils/touchTa
  */
 
 const WIDTH = 340;
-const at = (x: number, y: number, t: number): DragSample => ({ x, y, t });
+const at = (x: number, y: number, t: number): TouchSample => ({ x, y, t });
 const ORIGIN = at(300, 300, 0);
-const moves = (state: DrawerDragState, points: DragSample[]) => points.reduce(moveDrawerDrag, state);
-const start = (scrollers: readonly ScrollerSnapshot[] | null = []) => startDrawerDrag(ORIGIN, 1, WIDTH, scrollers);
+const moves = (state: DrawerDragState, points: TouchSample[]) => points.reduce(moveDrawerDrag, state);
+const start = (scrollers: readonly ScrollerSnapshot[] | null = []) => startDrawerDrag(ORIGIN, WIDTH, scrollers);
 
 describe('drawer drag gesture', () => {
-  it('starts with one finger; a second finger or a field under it is never a drag', () => {
+  it('starts pending; a field under the finger is never a drag', () => {
     expect(start().phase).toBe('pending');
-    expect(startDrawerDrag(ORIGIN, 2, WIDTH, []).phase).toBe('ignored');
     expect(start(null).phase).toBe('ignored');
   });
 
@@ -118,7 +118,6 @@ describe('drawer drag gesture', () => {
       const scrolled = moveDrawerDrag(start(), at(300, 200, 50));
       expect(releaseDrawerDrag(scrolled, at(300, 200, 60))).toBe('none');
       expect(releaseDrawerDrag(moveDrawerDrag(start(), at(301, 303, 20)), at(ORIGIN.x + DRAWER_TAP_SLOP_PX - 1, 300, 60))).toBe('tap');
-      expect(releaseDrawerDrag(startDrawerDrag(ORIGIN, 2, WIDTH, []), ORIGIN)).toBe('none');
       expect(releaseDrawerDrag(DRAWER_DRAG_IDLE, ORIGIN)).toBe('none');
     });
   });
@@ -205,6 +204,26 @@ describe('useDrawerSwipeToClose', () => {
     act(() => { notCancelled = fireEvent.touchEnd(backdrop, { touches: [], changedTouches: [finger(402, 301)] }); });
     expect(notCancelled).toBe(false);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('springs back when a second finger lands mid-drag, and ignores that touch to its end', () => {
+    const { getByTestId, onClose, step } = setup();
+    const row = getByTestId('row');
+    const panel = getByTestId('panel');
+    const backdrop = getByTestId('backdrop');
+    fireEvent.touchStart(row, { touches: [finger(300, 300)] });
+    step(16);
+    fireEvent.touchMove(row, { touches: [finger(200, 300)] });
+    expect(panel.style.transform).toBe('translateX(-100px)');
+
+    fireEvent.touchStart(row, { touches: [finger(200, 300), finger(250, 400)] });
+    expect(panel.style.transform).toBe('');
+    expect(backdrop.style.opacity).toBe('');
+    step(16);
+    expect(fireEvent.touchMove(row, { touches: [finger(100, 300)] })).toBe(true);
+    expect(panel.style.transform).toBe('');
+    fireEvent.touchEnd(row, { touches: [], changedTouches: [finger(100, 300)] });
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('leaves taps inside the panel and vertical scrolls alone', () => {

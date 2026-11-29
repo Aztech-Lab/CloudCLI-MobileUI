@@ -8,9 +8,8 @@ import {
   PULL_IDLE,
   startPull,
 } from '@/modules/sidebar/utils/pullToRefresh';
-import type { PullPoint, PullState } from '@/modules/sidebar/utils/pullToRefresh';
-
-const pointOf = (event: TouchEvent): PullPoint => ({ x: event.touches[0].clientX, y: event.touches[0].clientY });
+import type { PullState } from '@/modules/sidebar/utils/pullToRefresh';
+import { listenToSingleTouch } from '@/shared/touchGesture';
 
 /**
  * [local] Touch-only pull to refresh on `scrollerRef` (utils/pullToRefresh.ts). Native
@@ -34,28 +33,19 @@ export function usePullToRefresh(scrollerRef: RefObject<HTMLElement | null>, onR
       setPull(next);
     };
 
-    const onStart = (event: TouchEvent) => update(startPull(pointOf(event), scroller.scrollTop, event.touches.length));
-    const onMove = (event: TouchEvent) => {
-      update(event.touches.length === 1 ? movePull(state, pointOf(event)) : { phase: 'ignored' });
-      if (isPulling(state) && event.cancelable) event.preventDefault();
-    };
-    const onEnd = () => {
-      if (isPullArmed(state)) onRefreshRef.current();
-      update(PULL_IDLE);
-    };
-    // The system took the touch over (a call, the app switcher): no refresh.
-    const onCancel = () => update(PULL_IDLE);
-
-    scroller.addEventListener('touchstart', onStart, { passive: true });
-    scroller.addEventListener('touchmove', onMove, { passive: false });
-    scroller.addEventListener('touchend', onEnd);
-    scroller.addEventListener('touchcancel', onCancel);
-    return () => {
-      scroller.removeEventListener('touchstart', onStart);
-      scroller.removeEventListener('touchmove', onMove);
-      scroller.removeEventListener('touchend', onEnd);
-      scroller.removeEventListener('touchcancel', onCancel);
-    };
+    return listenToSingleTouch(scroller, {
+      start: (point) => update(startPull(point, scroller.scrollTop)),
+      move: (point, event) => {
+        update(movePull(state, point));
+        if (isPulling(state) && event.cancelable) event.preventDefault();
+      },
+      end: () => {
+        if (isPullArmed(state)) onRefreshRef.current();
+        update(PULL_IDLE);
+      },
+      // A second finger, or the system took the touch over (a call, the app switcher): no refresh.
+      cancel: () => update(PULL_IDLE),
+    }, { claimsTouch: true });
   }, [scrollerRef]);
 
   return pull;

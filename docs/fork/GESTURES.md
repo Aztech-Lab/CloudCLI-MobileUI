@@ -15,16 +15,23 @@ unfolded), touch only.
 
 ## Rules they share
 
+- **One finger, one listener.** Every gesture reads touches through `listenToSingleTouch`
+  (`src/shared/touchGesture.ts`): it samples the finger (`TouchSample`: client px and
+  `performance.now()`), reports `start`, `move` and `end`, and ends the touch through `cancel`
+  when a second finger lands or the system takes the touch, ignoring the rest of it until every
+  finger has lifted. Its move and end listeners are passive unless the gesture claims the touch
+  (`claimsTouch`: the drawer and the pull, which prevent scrolling under a drag).
 - **Snapshot at touchstart.** What lies under the finger is read once, when it lands
   (`utils/touchTarget.ts`, `inspectTouchTarget`): fields, editable content, `[data-no-swipe-nav]`
   (code, tables, diffs) and fixed overlays keep the touch; horizontal scrollers are recorded with
   whether they could still scroll each way. By the time a gesture is decided, a drag may already
   have scrolled them to their end, so the decision reads the snapshot, not the live state.
-- **The axis is decided on the first move**, and kept for the whole touch. The pull claims a
-  first move that goes down and mostly vertical (`dy >= |dx|`); the drawer claims one that goes
-  left and mostly horizontal (`-dx > |dy|`). The two claims are disjoint
-  (`tests/drawerSwipeToClose.test.tsx` checks every first move in a 25×25 px square), so a touch
-  in the drawer's list is a scroll, a pull or a drag, never two of them.
+- **The axis is decided on the first move**, and kept for the whole touch, by one rule:
+  `dominantDirection` names the larger component of the move, vertical winning a tie. The pull
+  claims `'down'` (`dy >= |dx|`), the drawer `'left'` (`-dx > |dy|`). A move has exactly one
+  direction, so the claims are disjoint by construction (`src/shared/tests/touchGesture.test.ts`
+  checks every first move in a 25×25 px square), and a touch in the drawer's list is a scroll, a
+  pull or a drag, never two of them.
 - **Layers do not share touches.** The drawer is a fixed overlay, so the tab swipe never sees
   touches on it (`inspectTouchTarget` treats fixed ancestors as keepers), and while it is open it
   covers the workspace. The quick-settings handle sits under every modal layer (z-40), so a tap
@@ -50,8 +57,9 @@ opacity directly (no React render per move) with transitions off. On release:
 | anything else | spring back: the inline pose is cleared and the transition returns the drawer to open |
 | a tap (lifted within 10 px of where it landed) on the dim | close; the touch's default is prevented so iOS's follow-up click cannot land under the overlay |
 
-A second finger, a touch on a field or code block, or a horizontal scroller that can still scroll
-left keeps the touch out of the gesture. `touchcancel` leaves the drawer open. Under
+A touch on a field or code block, or a horizontal scroller that can still scroll left, keeps the
+touch out of the gesture. A second finger or `touchcancel` ends it: the drawer stays open and
+returns to its resting pose. Under
 `prefers-reduced-motion` the drawer still follows the finger (direct manipulation), and every
 release is instant.
 

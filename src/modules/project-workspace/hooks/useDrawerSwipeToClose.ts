@@ -9,8 +9,9 @@ import {
   releaseDrawerDrag,
   startDrawerDrag,
 } from '@/modules/project-workspace/utils/drawerDrag';
-import type { DragSample, DrawerDragState, DrawerRelease } from '@/modules/project-workspace/utils/drawerDrag';
+import type { DrawerDragState, DrawerRelease } from '@/modules/project-workspace/utils/drawerDrag';
 import { inspectTouchTarget } from '@/modules/project-workspace/utils/touchTarget';
+import { listenToSingleTouch } from '@/shared/touchGesture';
 
 type DrawerParts = {
   /** The full-screen overlay holding both; it receives every touch while open. */
@@ -23,8 +24,6 @@ type UseDrawerSwipeToCloseOptions = DrawerParts & {
   open: boolean;
   onClose: () => void;
 };
-
-const sampleOf = (touch: Touch): DragSample => ({ x: touch.clientX, y: touch.clientY, t: performance.now() });
 
 /** Inline styles this hook writes; the stylesheet owns every resting pose. */
 const clearPose = (element: HTMLElement | null) => {
@@ -107,38 +106,30 @@ export function useDrawerSwipeToClose({ overlay, panel, backdrop, open, onClose 
       }
     };
 
-    const onStart = (event: TouchEvent) => {
-      startedOnBackdrop = event.target === backdrop.current;
-      const width = panel.current?.getBoundingClientRect().width ?? 0;
-      state = startDrawerDrag(sampleOf(event.touches[0]), event.touches.length, width, inspectTouchTarget(event.target, surface));
-    };
-    const onMove = (event: TouchEvent) => {
-      state = event.touches.length === 1 ? moveDrawerDrag(state, sampleOf(event.touches[0])) : { phase: 'ignored', origin: null };
-      if (state.phase !== 'dragging') return;
-      if (event.cancelable) event.preventDefault();
-      follow();
-    };
-    const onEnd = (event: TouchEvent) => {
-      const outcome = releaseDrawerDrag(state, sampleOf(event.changedTouches[0]));
-      state = DRAWER_DRAG_IDLE;
-      RELEASE_EFFECTS[outcome]({ panel: panel.current, backdrop: backdrop.current }, () => onCloseRef.current(), event, startedOnBackdrop);
-    };
-    // The system took the touch (a call, the app switcher): the drawer stays open.
-    const onCancel = () => {
-      state = DRAWER_DRAG_IDLE;
-      clearPose(panel.current);
-      clearPose(backdrop.current);
-    };
-
-    surface.addEventListener('touchstart', onStart, { passive: true });
-    surface.addEventListener('touchmove', onMove, { passive: false });
-    surface.addEventListener('touchend', onEnd, { passive: false });
-    surface.addEventListener('touchcancel', onCancel);
-    return () => {
-      surface.removeEventListener('touchstart', onStart);
-      surface.removeEventListener('touchmove', onMove);
-      surface.removeEventListener('touchend', onEnd);
-      surface.removeEventListener('touchcancel', onCancel);
-    };
+    return listenToSingleTouch(surface, {
+      start: (point, event) => {
+        startedOnBackdrop = event.target === backdrop.current;
+        const width = panel.current?.getBoundingClientRect().width ?? 0;
+        state = startDrawerDrag(point, width, inspectTouchTarget(event.target, surface));
+      },
+      move: (point, event) => {
+        state = moveDrawerDrag(state, point);
+        if (state.phase !== 'dragging') return;
+        if (event.cancelable) event.preventDefault();
+        follow();
+      },
+      end: (point, event) => {
+        const outcome = releaseDrawerDrag(state, point);
+        state = DRAWER_DRAG_IDLE;
+        RELEASE_EFFECTS[outcome]({ panel: panel.current, backdrop: backdrop.current }, () => onCloseRef.current(), event, startedOnBackdrop);
+      },
+      // A second finger, or the system took the touch (a call, the app switcher): the
+      // drawer stays open, back in its resting pose.
+      cancel: () => {
+        state = DRAWER_DRAG_IDLE;
+        clearPose(panel.current);
+        clearPose(backdrop.current);
+      },
+    }, { claimsTouch: true });
   }, [open, overlay, panel, backdrop]);
 }
