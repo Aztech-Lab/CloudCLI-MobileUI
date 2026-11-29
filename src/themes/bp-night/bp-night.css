@@ -157,15 +157,19 @@ html.dark:where([data-skin="bp-night"]) * { scrollbar-width: thin; scrollbar-col
 html.dark:where([data-skin="bp-night"]) ::-webkit-scrollbar { width: 4px; height: 4px; }
 html.dark:where([data-skin="bp-night"]) ::-webkit-scrollbar-thumb { background: rgb(255 214 232 / 0.14); border-radius: 4px; }
 
-/* ============ HUD type: machine information in SF Mono ============
- * Names, thinking, status, tool calls, times and counters read like a
- * terminal / car HUD; prose stays in SF Pro for comfortable reading.
+/* ============ Poster labels and HUD type ============
+ * Small labels (CLAUDE, THOUGHT, task kinds, card and section captions) are poster type: SF Pro,
+ * bold, uppercase, deliberately tracked, at the size each already had. Machine information
+ * (times, counters, token counts, paths, tool calls) reads like a terminal HUD in SF Mono;
+ * prose stays in SF Pro for comfortable reading. Every Tailwind `uppercase` caption that is not
+ * mono is a poster label too (settings sections, list headers, badges).
  */
+html.dark:where([data-skin="bp-night"]) .uppercase:not(.font-mono) { font-family: var(--n-font) !important; font-weight: 700 !important; letter-spacing: 0.12em !important; }
 html.dark:where([data-skin="bp-night"]) .chat-message.assistant [class*="text-sm font-medium text-gray-900"] {
-  font-family: var(--n-mono) !important;
-  font-size: 11px !important; font-weight: 600 !important;
-  letter-spacing: 0.16em; text-transform: uppercase;
-  color: var(--n-text-3) !important;
+  font-family: var(--n-font) !important;
+  font-size: 11px !important; font-weight: 700 !important;
+  letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--n-text) !important;
 }
 html.dark:where([data-skin="bp-night"]) .chat-message.assistant [class*="gap-2 text-[11px] text-gray-400"],
 html.dark:where([data-skin="bp-night"]) .chat-message.assistant [class*="gap-2 text-[11px] text-gray-400"] :is(span, button) {
@@ -178,10 +182,10 @@ html.dark:where([data-skin="bp-night"]) .chat-message.assistant [class*="gap-2 t
 /* Thinking row, CLI-style: "THOUGHT 14s  first line of the summary  ›"; a tap opens the whole summary */
 html.dark:where([data-skin="bp-night"]) .reasoning-trigger { font-size: 13.5px !important; line-height: 1.5; color: var(--n-text-2) !important; }
 html.dark:where([data-skin="bp-night"]) .reasoning-label {
-  font-family: var(--n-mono); font-size: 10.5px; font-weight: 600;
-  letter-spacing: 0.1em; text-transform: uppercase; color: var(--n-pink);
+  font-family: var(--n-font); font-size: 10.5px; font-weight: 700;
+  letter-spacing: 0.12em; text-transform: uppercase; color: var(--n-pink);
 }
-html.dark:where([data-skin="bp-night"]) .reasoning-seconds { color: var(--n-text-3); font-weight: 500; letter-spacing: 0.02em; text-transform: none; }
+html.dark:where([data-skin="bp-night"]) .reasoning-seconds { font-family: var(--n-mono); color: var(--n-text-3); font-weight: 500; letter-spacing: 0.02em; text-transform: none; }
 html.dark:where([data-skin="bp-night"]) .reasoning-summary { color: var(--n-text-2); }
 html.dark:where([data-skin="bp-night"]) .reasoning-trigger svg { color: var(--n-text-3); }
 html.dark:where([data-skin="bp-night"]) .reasoning-trigger + * {
@@ -190,10 +194,9 @@ html.dark:where([data-skin="bp-night"]) .reasoning-trigger + * {
   font-size: 13.5px !important; line-height: 1.6 !important; color: var(--n-text-2) !important;
 }
 html.dark:where([data-skin="bp-night"]) .reasoning-trigger + * :is(p, li, span) { font-family: var(--n-font) !important; color: var(--n-text-2) !important; }
-/* header path, steps-card title */
-html.dark:where([data-skin="bp-night"]) header.pwa-header-safe h2 + div,
-html.dark:where([data-skin="bp-night"]) .mb-1\.5.text-xs.font-medium.text-muted-foreground { font-family: var(--n-mono) !important; letter-spacing: 0.02em; }
-html.dark:where([data-skin="bp-night"]) .mb-1\.5.text-xs.font-medium.text-muted-foreground { text-transform: uppercase; letter-spacing: 0.12em; font-size: 10.5px !important; }
+/* header path (machine information), steps-card title (a poster label) */
+html.dark:where([data-skin="bp-night"]) header.pwa-header-safe h2 + div { font-family: var(--n-mono) !important; letter-spacing: 0.02em; }
+html.dark:where([data-skin="bp-night"]) .mb-1\.5.text-xs.font-medium.text-muted-foreground { font-weight: 700 !important; text-transform: uppercase; letter-spacing: 0.12em; font-size: 10.5px !important; }
 
 /* ============ Hard-coded Tailwind colors -> palette ============ */
 html.dark:where([data-skin="bp-night"]) :is(.dark\:bg-gray-800, .dark\:bg-gray-900, .bg-white) { background-color: var(--n-0) !important; }
@@ -533,7 +536,7 @@ html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card-body"] { fon
 html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card-body"] :is(.text-xs, .prose):not(.font-mono) { font-size: 13px !important; line-height: 1.5 !important; }
 html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card-body"] .prose { color: var(--n-text) !important; }
 html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card-inset"] { padding: 8px 10px !important; }
-html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card-inset-label"] { font-family: var(--n-mono); font-size: 10.5px !important; font-weight: 600; letter-spacing: 0.1em; color: var(--n-text-3) !important; }
+html.dark:where([data-skin="bp-night"]) [data-slot="transcript-card-inset-label"] { font-family: var(--n-font); font-size: 10.5px !important; font-weight: 700; letter-spacing: 0.12em; color: var(--n-text-3) !important; }
 html.dark:where([data-skin="bp-night"]) .chat-message [class*="border-l-2"] { border-left-color: var(--n-line-2) !important; }
 
 /* ============ Composer ============
@@ -654,11 +657,10 @@ html.dark:where([data-skin="bp-night"]) .chat-activity-enter { animation: n-shee
 html.dark:where([data-skin="bp-night"]) .chat-activity-tab {
   background: var(--n-0) !important; border-color: var(--n-pink-line) !important;
   border-radius: var(--n-r-card) var(--n-r-card) 0 0 !important;
-  font-family: var(--n-mono) !important; font-size: 11px !important;
-  letter-spacing: 0.1em; text-transform: uppercase;
+  font-family: var(--n-font) !important; font-size: 11px !important; font-weight: 700;
+  letter-spacing: 0.12em; text-transform: uppercase;
 }
-html.dark:where([data-skin="bp-night"]) .chat-activity-tab * { font-family: var(--n-mono) !important; }
-html.dark:where([data-skin="bp-night"]) .chat-activity-tab .tabular-nums { letter-spacing: 0.02em; text-transform: none; }
+html.dark:where([data-skin="bp-night"]) .chat-activity-tab .tabular-nums { font-family: var(--n-mono) !important; font-weight: 500; letter-spacing: 0.02em; text-transform: none; }
 
 /* background tasks strip, pinned at the top of the transcript: one chip per
    running task (tap = jump to its card, ✕ = stop that task only) */
@@ -676,7 +678,7 @@ html.dark:where([data-skin="bp-night"]) .chat-messages-pane > .sticky [role="sta
 }
 /* the task-kind labels only: the destructive "Stop all background work" keeps its own colour and case */
 html.dark:where([data-skin="bp-night"]) .chat-messages-pane > .sticky [role="status"] .font-medium:not([class*="destructive"]) {
-  color: var(--n-text) !important; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase;
+  font-family: var(--n-font) !important; color: var(--n-text) !important; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
 }
 @media (hover: hover) { html.dark:where([data-skin="bp-night"]) .chat-messages-pane > .sticky [role="status"] button[aria-label]:hover { color: var(--n-pink) !important; background: var(--n-pink-tint) !important; } }
 
@@ -690,7 +692,7 @@ html.dark:where([data-skin="bp-night"]) [class*="border-dashed"][class*="rounded
   border-style: solid !important; border-color: var(--n-pink-line) !important;
   background: var(--n-0) !important;
 }
-html.dark:where([data-skin="bp-night"]) [class*="border-dashed"][class*="rounded-t-none"][class*="chat-content-width"] .uppercase { font-family: var(--n-mono) !important; color: var(--n-pink) !important; }
+html.dark:where([data-skin="bp-night"]) [class*="border-dashed"][class*="rounded-t-none"][class*="chat-content-width"] .uppercase { color: var(--n-pink) !important; }
 
 /* ============ Menus, dialogs, popovers ============ */
 /* Black with the faint pink hairline, like the cards and the composer.
