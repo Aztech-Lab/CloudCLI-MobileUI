@@ -22,6 +22,10 @@ Two users:
 
 The workspace tabs hide the chat with `display: none`, which reports zero width and zero rects. Zero width is neither a resize nor a position worth taking: the observer and the capture both skip it. The tracked width and anchor live in a ref that outlives the effect, so a fold made while the reader was on another tab is put right when the chat shows again. `useLazyRowObserver` applies the same zero-size rule to row visibility.
 
+### Following the end: `utils/followToBottom.ts`
+
+Opening a session and the ↓ button both use one follower. It scrolls to the end and keeps re-scrolling every frame while the content below still grows (rows measuring as they render, markdown and images settling), until the height is stable for 3 frames or ~1s passes. The first write happens with the pane's scrolling switched off for one frame, which stops an iOS momentum fling that would otherwise carry the pane back up through a plain scrollTop write. A touch or wheel on the pane hands control back to the reader at once. The scroll position is not used for that, because rows growing below briefly leave the pane short of the end.
+
 ## Send flight
 
 A message sent from this tab is thrown up out of the composer into its place, as in Messages (`utils/sendFlight.ts`, `context/SendFlightContext.ts`).
