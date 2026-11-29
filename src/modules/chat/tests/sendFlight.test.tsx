@@ -13,7 +13,7 @@ import {
   intersect,
   landsInView,
   SendFlights,
-  springEasing,
+  springProgress,
 } from '@/modules/chat/utils/sendFlight';
 import { UiPreferencesProvider } from '@/shared/context/UiPreferencesContext';
 import type { ChatMessage } from '@/shared/types';
@@ -55,9 +55,8 @@ describe('send flight geometry', () => {
     expect(landsInView(box(0, 0, 0, 0), box(0, 0, 0, 0))).toBe(false);
   });
 
-  it('eases on a spring that overshoots slightly once and settles', () => {
-    const easing = springEasing({ dampingRatio: 0.68, angularFrequency: 18, durationMs: 420, samples: 32 });
-    const points = easing.slice('linear('.length, -1).split(', ').map(Number);
+  it('samples a spring that overshoots slightly once and settles', () => {
+    const points = springProgress({ dampingRatio: 0.68, angularFrequency: 18, durationMs: 420, samples: 32 });
     expect(points).toHaveLength(32);
     expect(points[0]).toBe(0);
     expect(points.at(-1)).toBe(1);
@@ -67,9 +66,12 @@ describe('send flight geometry', () => {
     expect(Math.abs(points.at(-2)! - 1)).toBeLessThan(0.01);
   });
 
-  it('starts at the composer, slightly transparent, and ends at rest', () => {
-    expect(flightKeyframes({ dx: -300, dy: 90, scale: 0.8 })).toEqual([
+  it('starts at the composer, slightly transparent, and ends at rest, one keyframe per sample', () => {
+    const frames = flightKeyframes({ dx: -300, dy: 90, scale: 0.8 }, [0, 0.5, 1.05, 1]);
+    expect(frames).toEqual([
       { transform: 'translate(-300px, 90px) scale(0.8)', opacity: 0.6 },
+      { transform: 'translate(-150px, 45px) scale(0.9)', opacity: expect.closeTo(0.7333, 3) },
+      { transform: expect.stringMatching(/^translate\(15(\.0+\d*)?px, -4\.5\d*px\) scale\(1\.01/), opacity: expect.closeTo(0.8667, 3) },
       { transform: 'translate(0px, 0px) scale(1)', opacity: 1 },
     ]);
   });
@@ -141,7 +143,9 @@ describe('SendFlights', () => {
     expect(onCopy?.element).toBe(copy);
     expect(onCopy?.keyframes[0]).toEqual({ transform: `translate(${114 - 450}px, ${589 - 480}px) scale(0.72)`, opacity: 0.6 });
     expect(onCopy?.options).toMatchObject({ duration: 420, fill: 'backwards' });
-    expect(String(onCopy?.options.easing)).toMatch(/^linear\(0, /);
+    // The spring is in the keyframes; the easing itself is plain linear, which every Safari takes.
+    expect(onCopy?.options.easing).toBe('linear');
+    expect(onCopy?.keyframes.length).toBeGreaterThan(10);
     expect(onBubble?.element).toBe(bubble);
     expect(onBubble?.keyframes).toEqual([{ opacity: 0 }, { opacity: 0 }]);
 

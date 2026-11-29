@@ -91,37 +91,47 @@ export function flipFrom(origin: Box, final: Box): Flip {
 const toTransform = ({ dx, dy, scale }: Flip): string => `translate(${dx}px, ${dy}px) scale(${scale})`;
 
 /** From `from` to where the bubble rests. The same function list at both ends, so the spring's overshoot extrapolates past it. */
-export function flightKeyframes(from: Flip): Keyframe[] {
-  return [
-    { transform: toTransform(from), opacity: START_OPACITY },
-    { transform: toTransform(IDENTITY), opacity: 1 },
-  ];
+/**
+ * The flight as keyframes, one per spring sample, played with linear easing:
+ * the spring lives in the keyframes rather than in a CSS `linear()` easing,
+ * which iOS Safari before 17.2 rejects (the flight then never played). The
+ * copy leaves slightly transparent and is solid when it lands.
+ */
+export function flightKeyframes(from: Flip, progress: readonly number[]): Keyframe[] {
+  const last = progress.length - 1;
+  return progress.map((p, i) => ({
+    transform: toTransform({
+      dx: from.dx * (1 - p),
+      dy: from.dy * (1 - p),
+      scale: from.scale + (IDENTITY.scale - from.scale) * p,
+    }),
+    opacity: START_OPACITY + (1 - START_OPACITY) * (i / last),
+  }));
 }
 
 /**
- * A damped spring's step response as a CSS `linear()` easing: it overshoots
- * once by e^(-ζπ/√(1-ζ²)) and settles. `samples` points over `durationMs`, the
- * last pinned to 1.
+ * A damped spring's step response, sampled: it overshoots once by
+ * e^(-ζπ/√(1-ζ²)) and settles. `samples` points over `durationMs`, the last
+ * pinned to 1.
  */
-export function springEasing({ dampingRatio, angularFrequency, durationMs, samples }: {
+export function springProgress({ dampingRatio, angularFrequency, durationMs, samples }: {
   dampingRatio: number;
   angularFrequency: number;
   durationMs: number;
   samples: number;
-}): string {
+}): number[] {
   const damped = angularFrequency * Math.sqrt(1 - dampingRatio ** 2);
   const decay = dampingRatio * angularFrequency;
   const at = (seconds: number): number => (
     1 - Math.exp(-decay * seconds) * (Math.cos(damped * seconds) + (decay / damped) * Math.sin(damped * seconds))
   );
-  const points = Array.from({ length: samples }, (_, i) => (
-    i === samples - 1 ? 1 : at((i / (samples - 1)) * (durationMs / 1000))
+  return Array.from({ length: samples }, (_, i) => (
+    i === samples - 1 ? 1 : Number(at((i / (samples - 1)) * (durationMs / 1000)).toFixed(4))
   ));
-  return `linear(${points.map((p) => Number(p.toFixed(4))).join(', ')})`;
 }
 
 /** About 5% overshoot, settled within FLIGHT_MS. */
-const SPRING_EASING = springEasing({ dampingRatio: 0.68, angularFrequency: 18, durationMs: FLIGHT_MS, samples: 32 });
+const SPRING = springProgress({ dampingRatio: 0.68, angularFrequency: 18, durationMs: FLIGHT_MS, samples: 32 });
 
 /** Whether a bubble at `final` comes to rest where the reader sees it: its bottom edge, which it hangs from, is in the pane. */
 export function landsInView(final: Box, pane: Box): boolean {
@@ -226,7 +236,7 @@ class Flight {
       pane.removeEventListener('scroll', follow);
       copy.remove();
     };
-    const flight = copy.animate(flightKeyframes(from), { duration: FLIGHT_MS, easing: SPRING_EASING, fill: 'backwards' });
+    const flight = copy.animate(flightKeyframes(from, SPRING), { duration: FLIGHT_MS, easing: 'linear', fill: 'backwards' });
     flight.addEventListener('finish', this.end);
     this.animations = [flight, bubble.animate([{ opacity: 0 }, { opacity: 0 }], { duration: FLIGHT_MS })];
   }
