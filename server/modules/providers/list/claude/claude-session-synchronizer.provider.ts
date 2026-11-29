@@ -46,7 +46,7 @@ export class ClaudeSessionSynchronizer implements IProviderSessionSynchronizer {
    * Scans ~/.claude/projects and upserts discovered sessions into DB.
    */
   async synchronize(since?: Date): Promise<number> {
-    const nameMap = await buildLookupMap(path.join(this.claudeHome, 'history.jsonl'), 'sessionId', 'display');
+    const historyNames = this.historyNames();
     const files = await findFilesRecursivelyCreatedAfter(
       path.join(this.claudeHome, 'projects'),
       '.jsonl',
@@ -59,7 +59,7 @@ export class ClaudeSessionSynchronizer implements IProviderSessionSynchronizer {
         continue;
       }
 
-      const parsed = await this.processSessionFile(filePath, nameMap);
+      const parsed = await this.processSessionFile(filePath, historyNames);
       if (!parsed) {
         continue;
       }
@@ -91,8 +91,7 @@ export class ClaudeSessionSynchronizer implements IProviderSessionSynchronizer {
       return null;
     }
 
-    const nameMap = await buildLookupMap(path.join(this.claudeHome, 'history.jsonl'), 'sessionId', 'display');
-    const parsed = await this.processSessionFile(filePath, nameMap);
+    const parsed = await this.processSessionFile(filePath, this.historyNames());
     if (!parsed) {
       return null;
     }
@@ -110,11 +109,25 @@ export class ClaudeSessionSynchronizer implements IProviderSessionSynchronizer {
   }
 
   /**
+   * The prompt history's session names, read once per scan and only when a
+   * session has no name of its own. The watcher syncs a live session's
+   * transcript every few seconds, and a session the app created always has
+   * one: reading the whole history for it cost about 13 ms of CPU each time.
+   */
+  private historyNames(): () => Promise<Map<string, string>> {
+    let names: Promise<Map<string, string>> | null = null;
+    return () => {
+      names ??= buildLookupMap(path.join(this.claudeHome, 'history.jsonl'), 'sessionId', 'display');
+      return names;
+    };
+  }
+
+  /**
    * Extracts session metadata from one Claude JSONL session file.
    */
   private async processSessionFile(
     filePath: string,
-    nameMap: Map<string, string>
+    historyNames: () => Promise<Map<string, string>>
   ): Promise<ParsedSession | null> {
     const parsed = await extractFirstValidJsonlData(filePath, (rawData) => {
       const data = rawData as Record<string, unknown>;
@@ -161,7 +174,7 @@ export class ClaudeSessionSynchronizer implements IProviderSessionSynchronizer {
 
     let sessionName = await this.extractSessionTitle(filePath, parsed.sessionId);
     if (!sessionName) {
-      sessionName = nameMap.get(parsed.sessionId);
+      sessionName = (await historyNames()).get(parsed.sessionId);
     }
 
     return {
