@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Build this repository's branch bp-night-theme-v1.37.11 (BP Night built in), smoke-check it,
+# install it as the global `cloudcli`, tag what is live, and restart the service.
+#
+#   bash ops/build.sh             # refuses while a session's Claude process is up
+#   FORCE=1 bash ops/build.sh     # install anyway (the restart only ends the web
+#                                 # server: start.sh runs it with KillMode=process)
+#
+# Before installing, the running package (with its node_modules) is copied to
+# ~/.cloudcli/rollback/cloudcli-before-<stamp>/ and auth.db next to it; only the
+# latest copy is kept. Undo:
+#   G="$(npm root -g)/@cloudcli-ai/cloudcli"; rm -rf "$G" \
+#     && cp -a ~/.cloudcli/rollback/cloudcli-before-<stamp> "$G" && bash ops/stop.sh && bash ops/start.sh
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"   # ops/
+SRC="$(dirname "$HERE")"                  # the repository this script lives in
+BRANCH=bp-night-theme-v1.37.11
+ROLLBACK="$HOME/.cloudcli/rollback"
+
+export NVM_DIR="$HOME/.nvm"
+. "$NVM_DIR/nvm.sh"
+nvm use 22 >/dev/null
+
+# The running service's unit (start.sh names one per start; plain "cloudcli" before that).
+UNIT="$(cat "$HOME/.cloudcli/server.unit" 2>/dev/null || echo cloudcli)"
+held_claude_processes() {
+  pgrep -x claude | while read -r pid; do
+    if grep -q "/$UNIT\\.service\$" "/proc/$pid/cgroup" 2>/dev/null; then
+      local resume
+      resume="$(tr '\0' '\n' < "/proc/$pid/cmdline" | grep -m1 -- '^--resume=' || echo 'new session')"
+      echo "  pid $pid, up $(ps -o etime= -p "$pid" | tr -d ' '), ${resume#--resume=}"
+    fi
+  done
+}
+refuse_if_held() {
+  local held
+  held="$(held_claude_processes)"
+  if [[ -n "$held" && "${FORCE:-}" != 1 ]]; then
+    echo "CloudCLI still holds Claude processes (a turn or background work is running):" >&2
+    echo "$held" >&2
+    echo "Nothing was installed. Rerun when they are done, or FORCE=1." >&2
+    exit 1
+  fi
+}
+refuse_if_held
+
+cd "$SRC"
+if [[ "$(git branch --show-current)" != "$BRANCH" || -n "$(git status --porcelain --untracked-files=no)" ]]; then
+  echo "$SRC must be a clean checkout of $BRANCH; refusing to build." >&2
+  exit 1
+fi
+
+# The build peaks around 2-3 GB; cap it so it never swaps the machine.
+# CPU_QUOTA=100% builds gentler (and slower) while experiments run.
+run_limited() {
+  systemd-run --user --wait --collect --quiet --pipe \
+    -p MemoryMax=4G -p MemorySwapMax=0 -p CPUQuota="${CPU_QUOTA:-200%}" \
+    --working-directory="$PWD" -E PATH="$PATH" -E HOME="$HOME" "$@"
+}
+# Reinstall dependencies only when the lockfile changed since the last install.
+[[ node_modules/.package-lock.json -nt package-lock.json ]] || run_limited npm ci --no-audit --no-fund
+run_limited npm run build
+
+# The built app must actually work before it is installed: open a session, reload
+# it, send, at both phone sizes, in an isolated instance (docs/fork/SMOKE.md).
+# Unit tests alone once let an empty-transcript bug through. set -e stops here.
+npm run --silent smoke
+
+OUT="$(mktemp -d)"
+trap 'rm -rf "$OUT"' EXIT
+run_limited npm pack --silent --pack-destination "$OUT" >/dev/null
+TARBALL="$(ls "$OUT"/*.tgz)"
+
+# Keep what runs now, exactly as installed, so one copy puts it back. (npm pack
+# of the installed folder would run its `prepare` script, whose tools are not
+# installed there.)
+STAMP="$(date +%Y%m%d-%H%M%S)"
+INSTALLED="$(npm root -g)/@cloudcli-ai/cloudcli"
+rm -rf "$ROLLBACK"
+mkdir -p "$ROLLBACK"
+cp -a "$INSTALLED" "$ROLLBACK/cloudcli-before-$STAMP"
+cp "$HOME/.cloudcli/auth.db" "$ROLLBACK/auth-before-$STAMP.db"
+
+# Checked again right before installing: a turn may have started meanwhile.
+refuse_if_held
+run_limited npm install -g --no-audit --no-fund "$TARBALL"
+# Its own unit: started from a CloudCLI session, the restart would otherwise
+# be killed together with the service's cgroup halfway through. RESTART_IN=<s>
+# delays it, so a Claude session running this can still report back first;
+# `systemctl --user stop cloudcli-restart.timer` cancels it meanwhile.
+systemctl --user reset-failed cloudcli-restart.timer cloudcli-restart.service 2>/dev/null || true
+systemd-run --user --unit=cloudcli-restart --collect --quiet --on-active="${RESTART_IN:-1}s" -E PATH="$PATH" -E HOME="$HOME" \
+  /bin/sh -c "bash '$HERE/stop.sh'; sleep 2; bash '$HERE/start.sh'"
+# What is live, recorded in the repo: `git tag -l 'live/*'`.
+git tag -a "live/$(date +%Y-%m-%d-%H%M)" -m "installed into the CloudCLI service" HEAD
+echo "Installed $BRANCH ($(git rev-parse --short HEAD)); the service restarts in ${RESTART_IN:-1}s."
+echo "Rollback: rm -rf \"$INSTALLED\" && cp -a \"$ROLLBACK/cloudcli-before-$STAMP\" \"$INSTALLED\" && bash $HERE/stop.sh && bash $HERE/start.sh"
