@@ -793,7 +793,7 @@ export type WorkflowAgentProgress = {
 };
 
 /** Discriminator on NormalizedMessage naming which kind of transcript event it carries — plain text, tool use or result, thinking, stream delta or end, error, completion, status, permission request/resolution/cancellation, session creation, interactive prompt, or task notification. */
-type MessageKind =
+export type MessageKind =
   | 'text'
   | 'tool_use'
   | 'tool_result'

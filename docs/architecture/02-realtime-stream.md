@@ -12,7 +12,7 @@ Four provider CLIs speak four dialects. Each provider's runtime translates its o
 into one shape — `NormalizedMessage`, discriminated by a `kind` field — and hands it to a
 gateway writer that rewrites the session id, stamps a per-run `seq`, buffers it for
 replay, and fans it out to every socket watching that run. On the client there is exactly
-one listener for all of it: `useChatRealtimeHandlers` switches on `kind` and, for almost
+one listener for all of it: `useChatRealtimeHandlers` routes on `kind` and, for almost
 every kind, appends the frame to the viewed session's slot in `useSessionStore`. The one
 exception is `stream_delta`. Deltas do not reach the store directly; they pile up in a
 ref and a 100 ms timer publishes the whole accumulated string into a single synthetic row
@@ -32,11 +32,11 @@ it.
    translate session ids — the backend has already done all three. A frame with no `kind`
    is dropped on the first line, which is what makes Task Master's `type`-keyed
    broadcasts invisible to chat.
-2. **The default action is "append to the store".** Read the switch as a filter, not a
-   dispatcher: gateway kinds and the two streaming kinds are handled specially, five
-   kinds are control events that are deliberately *not* stored, and everything else —
-   `text`, `tool_use`, `tool_result`, `thinking`, `error`, `task_notification` — just
-   becomes a row.
+2. **Only transcript rows are stored.** `TRANSCRIPT_ROW_KINDS`
+   (`utils/realtimeFrameKinds.ts`) lists them: `text`, `tool_use`, `tool_result`,
+   `thinking`, `error`, `task_notification` and `task_status`. Every other kind is a
+   control frame and goes to its owner through a table of handlers; a kind the client
+   does not know is dropped, with a warning in development.
 3. **A streaming reply is one row, not many.** `updateStreaming` writes a row with the id
    `__streaming_<sessionId>` and replaces it in place on every flush. The transcript's
    row count stays flat while the text grows. `finalizeStreaming` rewrites that same array
@@ -69,7 +69,7 @@ it.
 | File | Role |
 | --- | --- |
 | `src/shared/context/WebSocketContext.tsx` | The one socket. Parses each frame and calls every registered listener synchronously. Synthesises the client-only `websocket_reconnected` frame on a re-open, and retries a dropped socket after 3 s. |
-| `src/modules/chat/hooks/useChatRealtimeHandlers.ts` | The whole client-side protocol. One switch on `kind`; the streaming buffer; the `seq` bookkeeping. |
+| `src/modules/chat/hooks/useChatRealtimeHandlers.ts` | The whole client-side protocol. The row list and the control table, keyed on `kind`; the streaming buffer; the `seq` bookkeeping. |
 | `src/modules/chat/ChatInterface.tsx` | Owns the four refs the handler mutates — `accumulatedStreamRef`, `streamTimerRef`, `lastSeqRef`, `statusCheckSentAtRef` — and clears the first two on unmount. |
 | `src/modules/chat/hooks/useSessionStore.ts` | Per-session slots. `appendRealtime`, `updateStreaming`, `finalizeStreaming`, `truncateAt`, and the merge of live and persisted rows. |
 | `src/modules/chat/hooks/useChatMessages.ts` | `normalizedToChatMessages` — the projection from store records to UI objects. Pairs `tool_use` with `tool_result`, folds subagent rows into their container, and memoises through a `WeakMap`. |
@@ -197,8 +197,8 @@ flowchart TD
     S{"Is it a streaming kind"}
     SD["stream_delta. Append to the ref and arm the 100 ms timer"]
     SE["stream_end. Flush the ref then finalizeStreaming"]
-    P{"Is it a control kind"}
-    CTRL["complete, status, permission_request, permission_resolved, permission_cancelled"]
+    P{"Is it a transcript row kind"}
+    CTRL["Anything else: complete, status, permissions, plan_usage"]
     ST["Never stored. Side effects only"]
     APP["appendRealtime into the session slot"]
 
@@ -215,16 +215,19 @@ flowchart TD
     S -- stream_delta --> SD
     S -- stream_end --> SE
     S -- no --> P
-    P -- yes --> CTRL
-    P -- no --> APP
+    P -- no --> CTRL
+    P -- yes --> APP
     CTRL --> ST
 ```
 
-The `shouldPersist` test is literally five inequalities, and the list is worth memorising
-because looking for these kinds in the transcript array is futile: **`complete`,
-`status`, `permission_request`, `permission_resolved` and `permission_cancelled` are
-never stored.** They exist to move the busy map, the token counter and the permission
-list.
+The row list is positive on purpose. It used to be negative — store everything except
+`complete`, `status` and the three permission kinds — and the account-wide `plan_usage`
+frame, which carries neither a session id nor a row id, was then stored under the viewed
+session as an id-less row: the live/persisted merge threw and every Claude session opened
+empty. Now the control table is a `Record` over every non-row kind (`ControlFrameKind`:
+the rest of `MessageKind` plus the gateway kinds), so a kind added to the protocol does not
+compile until it is either listed as a row or given an owner. `realtimeFrameRouting.test.tsx`
+sends every control kind to its owner and checks that nothing but rows is stored.
 
 `lastSeqRef` is advanced for every frame that carries a numeric `seq`, and only ever
 forward. It is read when a `chat.subscribe` is sent — on session open and on reconnect —
@@ -353,7 +356,7 @@ stays in the transcript as an ordinary assistant row.
 > 'error' is an informational message row, not a terminal event — providers emit it for
 > mid-run stderr output too. Run teardown is always signalled by the unified 'complete'
 > that follows.
-> — `useChatRealtimeHandlers.ts:281-283`
+> — `useChatRealtimeHandlers.ts`
 
 The token counter deserves one line here because it travels as a `status` frame:
 `status` with `text === 'token_budget'` sets the counter, **but only when the frame's
@@ -500,7 +503,7 @@ question rendered twice in another.
 | The 100 ms flush interval or the timer arming | `StreamingMarkdown`'s whole reason for existing is that interval. Slower means fewer re-parses but visibly chunkier text; faster means the split has to earn more. |
 | `updateStreaming` or the `__streaming_` id | `pruneRealtimeSupersededByServer` matches that id by name, and `dedupeAdjacentAssistantEchoes` special-cases a `stream_delta` row followed by an identical assistant `text` row. |
 | `finalizeStreaming` | It must keep the array position and must not append. `messageStreamEnd.test.tsx` covers the DOM-identity half; the duplicate-bubble half is covered by the store's dedupe. |
-| The `shouldPersist` filter | Adding a kind to it makes that kind renderable, which means `normalizedToChatMessages` needs a case for it or it silently disappears. |
+| `TRANSCRIPT_ROW_KINDS` | Adding a kind to it makes that kind renderable, which means `normalizedToChatMessages` needs a case for it or it silently disappears. |
 | Anything in `splitStreamingMarkdown` | `streamingMarkdown.test.ts` for the boundary rules and `streamingMarkdownRenderEquivalence.test.tsx` for split-equals-unsplit on every prefix. Both must pass on the fenced and list fixtures. |
 | A provider's `normalizeMessage` | The kind table above. Adding `stream_delta` to a provider that had none makes the shared buffer and the missing `stream_end` suddenly matter for it. |
 | `decorateAndRecordEvent` or `seq` assignment | Reconnect replay is `seq > lastSeq` with no gap detection, and `lastSeqRef` only moves forward. Any non-monotonic `seq` silently loses events. |

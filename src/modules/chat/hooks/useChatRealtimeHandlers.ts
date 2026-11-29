@@ -8,24 +8,8 @@ import type { SessionStore } from '@/modules/chat/hooks/useSessionStore';
 import { normalizedToChatMessages } from '@/modules/chat/hooks/useChatMessages';
 import { sideQuestionStore } from '@/modules/chat/hooks/useSideQuestions';
 import { collectRunningBackgroundTasks, listRunningBackgroundLaunches, readBackgroundTaskId, readBackgroundTaskStatus } from '@/modules/chat/utils/backgroundTasks';
-
-/**
- * The frames that are transcript rows, stored in the session's slot. Every
- * other frame is a control event (run state, permissions, token budget) or
- * belongs to another listener (the plan usage pill, the sidebar), and some of
- * those carry no session id or row id at all: storing them by default put an
- * id-less row into the viewed session, which broke the merge of live and
- * persisted rows.
- */
-const TRANSCRIPT_ROW_KINDS: ReadonlySet<string> = new Set([
-  'text',
-  'tool_use',
-  'tool_result',
-  'thinking',
-  'error',
-  'task_notification',
-  'task_status',
-]);
+import { isTranscriptRowKind } from '@/modules/chat/utils/realtimeFrameKinds';
+import type { ControlFrameKind, TranscriptRowKind } from '@/modules/chat/utils/realtimeFrameKinds';
 
 const isActionablePermissionRequest = (request: { toolName?: unknown } | null | undefined): boolean => {
   return request?.toolName !== 'ExitPlanMode' && request?.toolName !== 'exit_plan_mode';
@@ -155,225 +139,241 @@ export function useChatRealtimeHandlers({
       onSessionBackground?.(sid, collectRunningBackgroundTasks(normalizedToChatMessages(sessionStore.getMessages(sid))));
     };
 
-    const handleEvent = (msg: ServerEvent) => {
-      if (!msg.kind) {
-        return;
+    const flushStreaming = (sid: string | null) => {
+      if (streamTimerRef.current) {
+        clearTimeout(streamTimerRef.current);
+        streamTimerRef.current = null;
       }
-
-      const activeViewSessionId = activeViewSessionIdRef.current;
-      const sid = (typeof msg.sessionId === 'string' && msg.sessionId) || activeViewSessionId;
-
-      // Record replay progress for every sequenced live event.
-      if (sid && typeof msg.seq === 'number') {
-        const known = lastSeqRef.current.get(sid) ?? 0;
-        if (msg.seq > known) {
-          lastSeqRef.current.set(sid, msg.seq);
-        }
+      if (sid && accumulatedStreamRef.current) {
+        sessionStore.updateStreaming(sid, accumulatedStreamRef.current, provider);
       }
+    };
 
-      switch (msg.kind) {
-        case 'websocket_reconnected':
-          onWebSocketReconnect?.();
-          return;
+    const setPendingPermissions = (next: PendingPermissionRequest[]) => {
+      pendingPermissionRequestsRef.current = next;
+      setPendingPermissionRequests(next);
+    };
 
-        case 'history_truncated': {
-          // An already-sent message was replaced. Every client watching this
-          // session drops the superseded turns before the replacement streams
-          // in, so a second tab does not end up showing the question twice.
-          if (sid && typeof msg.anchorId === 'string') {
-            sessionStore.truncateAt(sid, msg.anchorId);
-          }
-          return;
+    const appendErrorRow = (sid: string, content: unknown) => {
+      sessionStore.appendRealtime(sid, {
+        id: `protocol_error_${Date.now()}`,
+        sessionId: sid,
+        timestamp: new Date().toISOString(),
+        provider,
+        kind: 'error',
+        content: String(content || 'Request failed'),
+      } as NormalizedMessage);
+    };
+
+    // A refused ✕ on a task whose end never reached this client (its process
+    // went away, say): settles its card and chip instead of reporting a
+    // failure the user can do nothing about. True when it did.
+    const settleGoneTask = (sid: string, taskId: string): boolean => {
+      const rows = normalizedToChatMessages(sessionStore.getMessages(sid))
+        .filter((message) => readBackgroundTaskId(message) === taskId);
+      // A resumed agent can name the task on more than one running row.
+      const launches = listRunningBackgroundLaunches(rows);
+      for (const launch of launches) {
+        handleEvent({
+          kind: 'task_status',
+          event: 'updated',
+          id: `task_gone_${launch.toolId}`,
+          sessionId: sid,
+          provider,
+          timestamp: new Date().toISOString(),
+          taskId,
+          toolUseId: launch.toolId,
+          status: 'stopped',
+        });
+      }
+      // Or its end arrived before the refusal: the card has settled already.
+      return launches.length > 0 || rows.some((message) => {
+        const status = readBackgroundTaskStatus(message);
+        return status !== undefined && status !== 'running';
+      });
+    };
+
+    // A refused or failed stop request is not about the run, and idling on
+    // it would drop a response in flight on that session. Nor is a refused
+    // "stop all background work".
+    const PROTOCOL_ERRORS_THAT_KEEP_THE_RUN = new Set(['NO_SUCH_TASK', 'TASK_ID_REQUIRED', 'TASK_STOP_FAILED', 'NO_BACKGROUND_WORK']);
+
+    /** Handles one frame; `sid` is the session it names, else the viewed one. */
+    type FrameHandler = (msg: ServerEvent, sid: string | null, viewedSessionId: string | null) => void;
+    const ownedElsewhere: FrameHandler = () => {};
+
+    // Side effects of a transcript row, after it is stored. 'error' is an
+    // informational message row, not a terminal event — providers emit it for
+    // mid-run stderr output too. Run teardown is always signalled by the
+    // unified 'complete' that follows.
+    const rowEffects: Partial<Record<TranscriptRowKind, FrameHandler>> = {
+      // A user message on the live stream is a steered message the agent just
+      // read (the turn's own prompt is never echoed); the composer drops its
+      // card if it is one of its own.
+      text: (msg, sid) => {
+        if (sid && msg.role === 'user' && typeof msg.id === 'string') {
+          onSteerOutcome?.(sid, msg.id, 'delivered');
+        }
+      },
+      task_status: (msg, sid, viewedSessionId) => {
+        // A task's notification, or the patch that killed it, can leave a
+        // session that was only doing background work with nothing left
+        // to do. A turn in flight is left alone: its `complete` reports.
+        if (
+          sid
+          && (msg.event === 'notification' || msg.event === 'updated')
+          && getSessionActivity?.(sid)?.background
+        ) {
+          reportRemainingBackgroundWork(sid);
+        }
+        // The notification carries only a summary; the task's actual result
+        // is folded onto its card by the history reader, so a card that
+        // just settled live shows it only after a sync — the same sync a
+        // turn's `complete` triggers. Without it the result waited for a
+        // manual reload.
+        if (sid && sid === viewedSessionId && msg.event === 'notification') {
+          void requestLatestMessages(sid, isActiveRef.current);
+        }
+      },
+    };
+
+    // Every frame that is not a row, routed to its owner. Never stored.
+    const controlHandlers: Record<ControlFrameKind, FrameHandler> = {
+      websocket_reconnected: () => {
+        onWebSocketReconnect?.();
+      },
+
+      // An already-sent message was replaced. Every client watching this
+      // session drops the superseded turns before the replacement streams
+      // in, so a second tab does not end up showing the question twice.
+      history_truncated: (msg, sid) => {
+        if (sid && typeof msg.anchorId === 'string') {
+          sessionStore.truncateAt(sid, msg.anchorId);
+        }
+      },
+
+      // Ack for chat.subscribe: authoritative processing state plus any
+      // pending tool-permission prompts for the run.
+      chat_subscribed: (msg, sid, viewedSessionId) => {
+        if (!sid) return;
+
+        if (msg.isProcessing) {
+          onSessionProcessing?.(sid);
+        } else if (msg.background === true && Array.isArray(msg.tasks) && msg.tasks.length > 0) {
+          // [local] No turn running, but background work is: show it now
+          // (strip, composer state) rather than as idle until the next poll.
+          onSessionBackground?.(sid, msg.tasks as BackgroundTaskSummary[]);
+        } else {
+          // Idle ack: ignore it if a newer request started after the
+          // subscribe was sent — the ack describes the older state.
+          onSessionIdle?.(sid, {
+            ifStartedBefore: statusCheckSentAtRef.current.get(sid),
+          });
         }
 
-        case 'chat_subscribed': {
-          // Ack for chat.subscribe: authoritative processing state plus any
-          // pending tool-permission prompts for the run.
-          if (!sid) return;
-
-          if (msg.isProcessing) {
-            onSessionProcessing?.(sid);
-          } else if (msg.background === true && Array.isArray(msg.tasks) && msg.tasks.length > 0) {
-            // [local] No turn running, but background work is: show it now
-            // (strip, composer state) rather than as idle until the next poll.
-            onSessionBackground?.(sid, msg.tasks as BackgroundTaskSummary[]);
-          } else {
-            // Idle ack: ignore it if a newer request started after the
-            // subscribe was sent — the ack describes the older state.
-            onSessionIdle?.(sid, {
-              ifStartedBefore: statusCheckSentAtRef.current.get(sid),
-            });
+        if (sid === viewedSessionId && Array.isArray(msg.pendingPermissions)) {
+          const nextPendingPermissionRequests = msg.pendingPermissions as PendingPermissionRequest[];
+          const hadActionablePermissionRequests = hasActionablePermissionRequests(pendingPermissionRequestsRef.current);
+          setPendingPermissions(nextPendingPermissionRequests);
+          if (hasActionablePermissionRequests(nextPendingPermissionRequests) && !hadActionablePermissionRequests) {
+            void playNotificationSound();
           }
+        }
+      },
 
-          const isViewedSession = sid === activeViewSessionId;
-          if (isViewedSession && Array.isArray(msg.pendingPermissions)) {
-            const nextPendingPermissionRequests = msg.pendingPermissions as PendingPermissionRequest[];
-            const hadActionablePermissionRequests = hasActionablePermissionRequests(pendingPermissionRequestsRef.current);
-            const hasPendingActionablePermissionRequests = hasActionablePermissionRequests(nextPendingPermissionRequests);
+      // [local] Claude started a turn on its own to report finished
+      // background work. It is a reply like any other: running, stoppable,
+      // and a message sent now goes into it.
+      turn_started: (_msg, sid) => {
+        if (sid) {
+          onSessionProcessing?.(sid, { statusText: null, canInterrupt: true });
+        }
+      },
 
-            pendingPermissionRequestsRef.current = nextPendingPermissionRequests;
-            setPendingPermissionRequests(nextPendingPermissionRequests);
+      // Only the tab that sent the message gets this.
+      chat_steer_accepted: (msg, sid) => {
+        if (sid && typeof msg.messageId === 'string') {
+          onSteerOutcome?.(sid, msg.messageId, 'accepted');
+        }
+      },
 
-            if (hasPendingActionablePermissionRequests && !hadActionablePermissionRequests) {
-              void playNotificationSound();
-            }
-          }
+      // [local] The answer to a withdraw (`chat.cancel-steer`), sent only to
+      // the tab that asked.
+      chat_steer_cancelled: (msg, sid) => {
+        if (sid && typeof msg.messageId === 'string') {
+          onSteerOutcome?.(sid, msg.messageId, msg.cancelled === true ? 'withdrawn' : 'notWithdrawn');
+        }
+      },
+
+      protocol_error: (msg, sid) => {
+        // A message sent into a turn that had already ended. The run is not
+        // failing — it finished — so nothing is shown or idled here; the
+        // composer sends the message as the next turn instead.
+        if (sid && msg.code === 'STEER_UNAVAILABLE' && typeof msg.messageId === 'string') {
+          onSteerOutcome?.(sid, msg.messageId, 'refused');
           return;
         }
-
-        // [local] Claude started a turn on its own to report finished
-        // background work. It is a reply like any other: running, stoppable,
-        // and a message sent now goes into it. Not a transcript row.
-        case 'turn_started': {
-          if (sid) {
-            onSessionProcessing?.(sid, { statusText: null, canInterrupt: true });
-          }
+        // [local] A send that met a turn it did not know of (one Claude
+        // started on its own): the composer sends it into that turn.
+        if (
+          sid
+          && msg.code === 'RUN_IN_PROGRESS'
+          && typeof msg.messageId === 'string'
+          && onRunInProgress?.(sid, msg.messageId)
+        ) {
           return;
         }
-
-        case 'chat_steer_accepted': {
-          // Only the tab that sent the message gets this; it is not a
-          // transcript row.
-          if (sid && typeof msg.messageId === 'string') {
-            onSteerOutcome?.(sid, msg.messageId, 'accepted');
-          }
-          return;
-        }
-
-        // [local] The answer to a withdraw (`chat.cancel-steer`), sent only to
-        // the tab that asked. Not a transcript row.
-        case 'chat_steer_cancelled': {
-          if (sid && typeof msg.messageId === 'string') {
-            onSteerOutcome?.(sid, msg.messageId, msg.cancelled === true ? 'withdrawn' : 'notWithdrawn');
-          }
-          return;
-        }
-
-        case 'protocol_error': {
-          // A message sent into a turn that had already ended. The run is not
-          // failing — it finished — so nothing is shown or idled here; the
-          // composer sends the message as the next turn instead.
-          if (sid && msg.code === 'STEER_UNAVAILABLE' && typeof msg.messageId === 'string') {
-            onSteerOutcome?.(sid, msg.messageId, 'refused');
-            return;
-          }
-          // [local] A message the server could not add to the session's
-          // running process without stopping its background work. Nothing
-          // was started and the work still runs, so the session is not
-          // idled; the run's `complete` follows and settles it.
-          // [local] A send that met a turn it did not know of (one Claude
-          // started on its own): the composer sends it into that turn.
-          if (
-            sid
-            && msg.code === 'RUN_IN_PROGRESS'
-            && typeof msg.messageId === 'string'
-            && onRunInProgress?.(sid, msg.messageId)
-          ) {
-            return;
-          }
-          if (sid && msg.code === 'ADOPT_UNAVAILABLE') {
-            if (typeof msg.messageId === 'string' && onAdoptRefused?.(sid, msg.messageId)) {
-              return;
-            }
+        // [local] A message the server could not add to the session's
+        // running process without stopping its background work. Nothing
+        // was started and the work still runs, so the session is not
+        // idled; the run's `complete` follows and settles it.
+        if (sid && msg.code === 'ADOPT_UNAVAILABLE') {
+          if (!(typeof msg.messageId === 'string' && onAdoptRefused?.(sid, msg.messageId))) {
             // Not a message this tab can put back: say it was not sent.
-            sessionStore.appendRealtime(sid, {
-              id: `protocol_error_${Date.now()}`,
-              sessionId: sid,
-              timestamp: new Date().toISOString(),
-              provider,
-              kind: 'error',
-              content: String(msg.error || 'Request failed'),
-            } as NormalizedMessage);
-            return;
-          }
-          // [local] "Move to background" moved nothing: the tool card says so.
-          // The run goes on, so nothing is idled or added to the transcript.
-          if (sid && msg.code === 'BACKGROUND_UNAVAILABLE') {
-            if (typeof msg.toolUseId === 'string') {
-              onBackgroundTaskRefused?.(sid, msg.toolUseId);
-            }
-            return;
-          }
-          console.error('[Chat] Protocol error:', msg.code, msg.error);
-          // The ✕ on a task whose end never reached this client (its process
-          // went away, say): settle its card and chip instead of reporting a
-          // failure the user can do nothing about.
-          if (sid && msg.code === 'NO_SUCH_TASK' && typeof msg.taskId === 'string') {
-            const rows = normalizedToChatMessages(sessionStore.getMessages(sid))
-              .filter((message) => readBackgroundTaskId(message) === msg.taskId);
-            // A resumed agent can name the task on more than one running row.
-            const launches = listRunningBackgroundLaunches(rows);
-            for (const launch of launches) {
-              handleEvent({
-                kind: 'task_status',
-                event: 'updated',
-                id: `task_gone_${launch.toolId}`,
-                sessionId: sid,
-                provider,
-                timestamp: new Date().toISOString(),
-                taskId: msg.taskId,
-                toolUseId: launch.toolId,
-                status: 'stopped',
-              });
-            }
-            if (launches.length > 0) {
-              return;
-            }
-            // Its end arrived before the refusal: the card has settled already.
-            if (rows.some((message) => {
-              const status = readBackgroundTaskStatus(message);
-              return status !== undefined && status !== 'running';
-            })) {
-              return;
-            }
-          }
-          if (sid) {
-            // Surface the failure in the conversation and stop the spinner —
-            // the run never started (or was rejected), so no `complete` follows.
-            // A refused or failed stop request is not about the run, and
-            // idling here would drop a response in flight on that session.
-            // [local] Nor is a refused "stop all background work".
-            if (msg.code !== 'NO_SUCH_TASK' && msg.code !== 'TASK_ID_REQUIRED' && msg.code !== 'TASK_STOP_FAILED' && msg.code !== 'NO_BACKGROUND_WORK') {
-              onSessionIdle?.(sid);
-            }
-            sessionStore.appendRealtime(sid, {
-              id: `protocol_error_${Date.now()}`,
-              sessionId: sid,
-              timestamp: new Date().toISOString(),
-              provider,
-              kind: 'error',
-              content: String(msg.error || 'Request failed'),
-            } as NormalizedMessage);
+            appendErrorRow(sid, msg.error);
           }
           return;
         }
-
-        case 'side_question': {
-          // A side question never touches the session's transcript: it goes
-          // to the side-question store, for whichever session it names, and
-          // never falls through to the message-kind handling below.
-          sideQuestionStore.applyEvent(msg as unknown as SideQuestionEvent);
+        // [local] "Move to background" moved nothing: the tool card says so.
+        // The run goes on, so nothing is idled or added to the transcript.
+        if (sid && msg.code === 'BACKGROUND_UNAVAILABLE') {
+          if (typeof msg.toolUseId === 'string') {
+            onBackgroundTaskRefused?.(sid, msg.toolUseId);
+          }
           return;
         }
-
-        // Sidebar/global events — owned by useProjectsState.
-        case 'session_upserted':
-        case 'loading_progress':
-        // Owned by useScheduledMessages, which reads the composer banner's
-        // list again. Not a transcript row.
-        case 'scheduled_messages_changed':
+        console.error('[Chat] Protocol error:', msg.code, msg.error);
+        if (sid && msg.code === 'NO_SUCH_TASK' && typeof msg.taskId === 'string' && settleGoneTask(sid, msg.taskId)) {
           return;
+        }
+        if (sid) {
+          // Surface the failure in the conversation and stop the spinner —
+          // the run never started (or was rejected), so no `complete` follows.
+          if (!PROTOCOL_ERRORS_THAT_KEEP_THE_RUN.has(String(msg.code))) {
+            onSessionIdle?.(sid);
+          }
+          appendErrorRow(sid, msg.error);
+        }
+      },
 
-        default:
-          break;
-      }
+      // A side question never touches the session's transcript: it goes to
+      // the side-question store, for whichever session it names.
+      side_question: (msg) => {
+        sideQuestionStore.applyEvent(msg as unknown as SideQuestionEvent);
+      },
 
-      /* -------------------------------------------------------------- */
-      /*  Provider NormalizedMessage handling                            */
-      /* -------------------------------------------------------------- */
+      // Sidebar events, owned by useProjectsState.
+      session_upserted: ownedElsewhere,
+      loading_progress: ownedElsewhere,
+      // Owned by useScheduledMessages, which reads the composer banner's list again.
+      scheduled_messages_changed: ownedElsewhere,
+      // Owned by the plan-usage pill's own subscription; it names no session.
+      plan_usage: ownedElsewhere,
+      // Swallowed by the server's session writer; never forwarded.
+      session_created: ownedElsewhere,
 
-      // --- Streaming: buffer for performance ---
-      if (msg.kind === 'stream_delta') {
+      // Streaming: buffered, so a fast reply re-renders at most every 100 ms.
+      stream_delta: (msg, sid, viewedSessionId) => {
         const text = (msg.content as string) || '';
         if (!text) return;
         accumulatedStreamRef.current += text;
@@ -386,194 +386,158 @@ export function useChatRealtimeHandlers({
           }, 100);
         }
         // Also route to store for non-active sessions
-        if (sid && sid !== activeViewSessionId) {
+        if (sid && sid !== viewedSessionId) {
           sessionStore.appendRealtime(sid, msg as unknown as NormalizedMessage);
         }
-        return;
-      }
+      },
 
-      if (msg.kind === 'stream_end') {
-        if (streamTimerRef.current) {
-          clearTimeout(streamTimerRef.current);
-          streamTimerRef.current = null;
-        }
+      stream_end: (_msg, sid) => {
+        flushStreaming(sid);
         if (sid) {
-          if (accumulatedStreamRef.current) {
-            sessionStore.updateStreaming(sid, accumulatedStreamRef.current, provider);
-          }
           sessionStore.finalizeStreaming(sid);
         }
         accumulatedStreamRef.current = '';
+      },
+
+      complete: (msg, sid, viewedSessionId) => {
+        // Flush any remaining streaming state
+        const hadStreamedText = Boolean(accumulatedStreamRef.current);
+        flushStreaming(sid);
+        if (sid && hadStreamedText) {
+          sessionStore.finalizeStreaming(sid);
+        }
+        accumulatedStreamRef.current = '';
+
+        // `complete` is the unified terminal event — every provider run ends
+        // with exactly one, regardless of success, failure, or abort. The
+        // indicator derives from the processing map, so the entry changes
+        // immediately and atomically: a turn that ended with tasks still
+        // running leaves the session as background work — the CLI is held
+        // open for them — and any other leaves it idle. An abort releases
+        // the CLI and takes that work down with it.
+        // [local] Except a Stop that ended only the turn written into the
+        // running process (`backgroundContinues`): the work it did not
+        // start keeps running, so the session goes back to it.
+        if (sid && (!msg.aborted || msg.backgroundContinues)) {
+          reportRemainingBackgroundWork(sid);
+        } else {
+          onSessionIdle?.(sid);
+        }
+        if (sid === viewedSessionId) {
+          // [local] A turn written into a running process ends while the
+          // background work's own requests still wait for an answer; that
+          // `complete` lists them, so their prompts stay. Any other
+          // `complete` carries none and clears every prompt, as before.
+          setPendingPermissions(Array.isArray(msg.pendingPermissions)
+            ? msg.pendingPermissions as PendingPermissionRequest[]
+            : []);
+        }
+
+        // Abort was requested — the complete event confirms it. No further
+        // UI action is needed beyond clearing the entry above.
+        if (msg.aborted) return;
+
+        // Celebrate only successful runs (failed runs end with success: false).
+        if (msg.success !== false) {
+          showCompletionTitleIndicator();
+          void playChatCompletionSound();
+        }
+
+        // The session id is stable for the whole conversation (allocated
+        // before the first send), so the only follow-up is syncing the
+        // viewed conversation with the now-persisted transcript.
+        if (sid && sid === viewedSessionId) {
+          void requestLatestMessages(sid, isActiveRef.current);
+        }
+      },
+
+      permission_request: (msg, sid, viewedSessionId) => {
+        if (!msg.requestId) return;
+        if (isActionablePermissionRequest({ toolName: msg.toolName })) {
+          void playNotificationSound();
+        }
+        if (sid === viewedSessionId) {
+          const previous = pendingPermissionRequestsRef.current;
+          if (!previous.some((request) => request.requestId === msg.requestId)) {
+            setPendingPermissions([...previous, {
+              requestId: msg.requestId as string,
+              toolName: (msg.toolName as string) || 'UnknownTool',
+              input: msg.input,
+              context: msg.context,
+              sessionId: sid || null,
+              receivedAt: new Date(),
+            }]);
+          }
+        }
+        if (sid) {
+          onSessionProcessing?.(sid);
+        }
+      },
+
+      // Arrives when any client answers the prompt: it retracts a replayed
+      // `permission_request` after a mid-run refresh and clears the prompt in
+      // other tabs watching the same run.
+      permission_resolved: (msg, sid, viewedSessionId) => dropPermissionRequest(msg, sid, viewedSessionId),
+      permission_cancelled: (msg, sid, viewedSessionId) => dropPermissionRequest(msg, sid, viewedSessionId),
+
+      status: (msg, sid, viewedSessionId) => {
+        if (msg.text === 'token_budget' && msg.tokenBudget) {
+          // The counter shows the viewed session's context; budgets from
+          // other concurrently running sessions must not overwrite it.
+          if (sid === viewedSessionId) {
+            setTokenBudget(msg.tokenBudget as Record<string, unknown>);
+          }
+        } else if (msg.text && sid) {
+          onSessionProcessing?.(sid, {
+            statusText: msg.text as string,
+            canInterrupt: msg.canInterrupt !== false,
+          });
+        }
+      },
+    };
+
+    function dropPermissionRequest(msg: ServerEvent, sid: string | null, viewedSessionId: string | null) {
+      if (msg.requestId && sid === viewedSessionId) {
+        setPendingPermissions(pendingPermissionRequestsRef.current.filter(
+          (request: PendingPermissionRequest) => request.requestId !== msg.requestId,
+        ));
+      }
+    }
+
+    // A Map, so a frame's kind is never looked up on Object.prototype.
+    const controlHandlerByKind = new Map<string, FrameHandler>(Object.entries(controlHandlers));
+
+    function handleEvent(msg: ServerEvent) {
+      if (!msg.kind) {
         return;
       }
 
-      // --- Transcript rows: route to store ---
-      if (sid && TRANSCRIPT_ROW_KINDS.has(msg.kind)) {
-        sessionStore.appendRealtime(sid, msg as unknown as NormalizedMessage);
+      const viewedSessionId = activeViewSessionIdRef.current;
+      const sid = (typeof msg.sessionId === 'string' && msg.sessionId) || viewedSessionId;
+
+      // Record replay progress for every sequenced live event.
+      if (sid && typeof msg.seq === 'number') {
+        const known = lastSeqRef.current.get(sid) ?? 0;
+        if (msg.seq > known) {
+          lastSeqRef.current.set(sid, msg.seq);
+        }
       }
 
-      // A user message on the live stream is a steered message the agent just
-      // read (the turn's own prompt is never echoed); the composer drops its
-      // card if it is one of its own.
-      if (sid && msg.kind === 'text' && msg.role === 'user' && typeof msg.id === 'string') {
-        onSteerOutcome?.(sid, msg.id, 'delivered');
+      if (isTranscriptRowKind(msg.kind)) {
+        if (sid) {
+          sessionStore.appendRealtime(sid, msg as unknown as NormalizedMessage);
+          rowEffects[msg.kind]?.(msg, sid, viewedSessionId);
+        }
+        return;
       }
 
-      // --- UI side effects for specific kinds ---
-      switch (msg.kind) {
-        case 'complete': {
-          // Flush any remaining streaming state
-          if (streamTimerRef.current) {
-            clearTimeout(streamTimerRef.current);
-            streamTimerRef.current = null;
-          }
-          if (sid && accumulatedStreamRef.current) {
-            sessionStore.updateStreaming(sid, accumulatedStreamRef.current, provider);
-            sessionStore.finalizeStreaming(sid);
-          }
-          accumulatedStreamRef.current = '';
-
-          // `complete` is the unified terminal event — every provider run ends
-          // with exactly one, regardless of success, failure, or abort. The
-          // indicator derives from the processing map, so the entry changes
-          // immediately and atomically: a turn that ended with tasks still
-          // running leaves the session as background work — the CLI is held
-          // open for them — and any other leaves it idle. An abort releases
-          // the CLI and takes that work down with it.
-          // [local] Except a Stop that ended only the turn written into the
-          // running process (`backgroundContinues`): the work it did not
-          // start keeps running, so the session goes back to it.
-          if (sid && (!msg.aborted || msg.backgroundContinues)) {
-            reportRemainingBackgroundWork(sid);
-          } else {
-            onSessionIdle?.(sid);
-          }
-          if (sid === activeViewSessionId) {
-            // [local] A turn written into a running process ends while the
-            // background work's own requests still wait for an answer; that
-            // `complete` lists them, so their prompts stay. Any other
-            // `complete` carries none and clears every prompt, as before.
-            const remainingPermissionRequests = Array.isArray(msg.pendingPermissions)
-              ? msg.pendingPermissions as PendingPermissionRequest[]
-              : [];
-            pendingPermissionRequestsRef.current = remainingPermissionRequests;
-            setPendingPermissionRequests(remainingPermissionRequests);
-          }
-
-          if (msg.aborted) {
-            // Abort was requested — the complete event confirms it. No
-            // further UI action is needed beyond clearing the entry above.
-            break;
-          }
-
-          // Celebrate only successful runs (failed runs end with success: false).
-          if (msg.success !== false) {
-            showCompletionTitleIndicator();
-            void playChatCompletionSound();
-          }
-
-          // The session id is stable for the whole conversation (allocated
-          // before the first send), so the only follow-up is syncing the
-          // viewed conversation with the now-persisted transcript.
-          if (sid && sid === activeViewSessionId) {
-            void requestLatestMessages(sid, isActiveRef.current);
-          }
-
-          break;
-        }
-
-        // 'error' is an informational message row, not a terminal event —
-        // providers emit it for mid-run stderr output too. Run teardown is
-        // always signalled by the unified 'complete' that follows.
-
-        case 'permission_request': {
-          if (!msg.requestId) break;
-          if (isActionablePermissionRequest({ toolName: msg.toolName })) {
-            void playNotificationSound();
-          }
-
-          if (sid === activeViewSessionId) {
-            const previousPendingPermissionRequests = pendingPermissionRequestsRef.current;
-            if (!previousPendingPermissionRequests.some((request) => request.requestId === msg.requestId)) {
-              const nextPendingPermissionRequests = [...previousPendingPermissionRequests, {
-                requestId: msg.requestId as string,
-                toolName: (msg.toolName as string) || 'UnknownTool',
-                input: msg.input,
-                context: msg.context,
-                sessionId: sid || null,
-                receivedAt: new Date(),
-              }];
-
-              pendingPermissionRequestsRef.current = nextPendingPermissionRequests;
-              setPendingPermissionRequests(nextPendingPermissionRequests);
-            }
-          }
-          if (sid) {
-            onSessionProcessing?.(sid);
-          }
-          break;
-        }
-
-        // `permission_resolved` arrives when any client answers the prompt: it
-        // retracts a replayed `permission_request` after a mid-run refresh and
-        // clears the prompt in other tabs watching the same run.
-        case 'permission_resolved':
-        case 'permission_cancelled': {
-          if (msg.requestId && sid === activeViewSessionId) {
-            const nextPendingPermissionRequests = pendingPermissionRequestsRef.current.filter(
-              (request: PendingPermissionRequest) => request.requestId !== msg.requestId,
-            );
-
-            pendingPermissionRequestsRef.current = nextPendingPermissionRequests;
-            setPendingPermissionRequests(nextPendingPermissionRequests);
-          }
-          break;
-        }
-
-        case 'status': {
-          if (msg.text === 'token_budget' && msg.tokenBudget) {
-            // The counter shows the viewed session's context; budgets from
-            // other concurrently running sessions must not overwrite it.
-            if (sid === activeViewSessionId) {
-              setTokenBudget(msg.tokenBudget as Record<string, unknown>);
-            }
-          } else if (msg.text && sid) {
-            onSessionProcessing?.(sid, {
-              statusText: msg.text as string,
-              canInterrupt: msg.canInterrupt !== false,
-            });
-          }
-          break;
-        }
-
-        case 'task_status': {
-          // A task's notification, or the patch that killed it, can leave a
-          // session that was only doing background work with nothing left
-          // to do. A turn in flight is left alone: its `complete` reports.
-          if (
-            sid
-            && (msg.event === 'notification' || msg.event === 'updated')
-            && getSessionActivity?.(sid)?.background
-          ) {
-            reportRemainingBackgroundWork(sid);
-          }
-          // The notification carries only a summary; the task's actual result
-          // is folded onto its card by the history reader, so a card that
-          // just settled live shows it only after a sync — the same sync a
-          // turn's `complete` triggers. Without it the result waited for a
-          // manual reload.
-          if (sid && sid === activeViewSessionId && msg.event === 'notification') {
-            void requestLatestMessages(sid, isActiveRef.current);
-          }
-          break;
-        }
-
-        // text, tool_use, tool_result, thinking, task_notification
-        // → already routed to store above, no UI side effects needed
-        default:
-          break;
+      const handle = controlHandlerByKind.get(msg.kind);
+      if (handle) {
+        handle(msg, sid, viewedSessionId);
+      } else if (import.meta.env.DEV) {
+        console.warn(`[Chat] Dropped a live frame of unknown kind "${msg.kind}"`);
       }
-    };
+    }
 
     return subscribe(handleEvent);
   }, [
