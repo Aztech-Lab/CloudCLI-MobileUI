@@ -37,14 +37,15 @@ html.dark:where([data-skin="bp-night"]) {
   --n-text: #f2f2f3;                        /* 18.8:1 on black */
   --n-text-2: #b4b4b9;                      /* 10.2:1 */
   --n-text-3: #8b8b91;                      /* 6.2:1, smallest text only */
-  /* Pink: the one accent. #f5428d, hue 335, vivid but not neon on OLED; 6.1:1 as text on black */
-  --n-pink-rgb: 245 66 141;
+  /* Pink: the one accent. #edaac1, the soft neon-sign pink of a black-and-pink stage look
+     (taken from the user's reference): light, a little dusty, glowing on black; 11:1 as text */
+  --n-pink-rgb: 237 170 193;
   --n-pink: rgb(var(--n-pink-rgb));
-  --n-pink-strong: #d92a74;                 /* pressed pink fill */
-  --n-pink-tint: rgb(var(--n-pink-rgb) / 0.14);   /* washes: selected row, disabled key, inline code */
-  --n-pink-line: rgb(var(--n-pink-rgb) / 0.28);   /* the faint hairline around black surfaces */
-  --n-pink-glow: rgb(var(--n-pink-rgb) / 0.4);
-  --n-pink-ink: #14040c;                    /* near-black ink on a pink fill: 5.8:1 */
+  --n-pink-strong: #d690a9;                 /* pressed pink fill */
+  --n-pink-tint: rgb(var(--n-pink-rgb) / 0.12);   /* washes: selected row, disabled key, inline code */
+  --n-pink-line: rgb(var(--n-pink-rgb) / 0.3);    /* the faint hairline around black surfaces */
+  --n-pink-glow: rgb(var(--n-pink-rgb) / 0.35);   /* the neon halo */
+  --n-pink-ink: #1a0b11;                    /* near-black ink on a pink fill: 10:1 */
   /* Red, for errors only: warmer than the pink (hue 3), same weight; 6.8:1 on black */
   --n-red-rgb: 255 90 82;
   --n-red: rgb(var(--n-red-rgb));
@@ -312,7 +313,7 @@ html.dark:where([data-skin="bp-night"]) .md\:select-none h1 { font-size: 15px !i
 html.dark:where([data-skin="bp-night"]) .md\:select-none div.h-7.w-7.rounded-lg.bg-primary\/90 {
   width: 22px !important; height: 22px !important; border-radius: var(--n-r-chip) !important;
   background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23f5428d' d='M2.5 21.5v-9.7l4.7 3v-3l4.7 3v-3l4.6 3V5h4v16.5z'/%3E%3C/svg%3E") center 42% / 14px 14px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23edaac1' d='M2.5 21.5v-9.7l4.7 3v-3l4.7 3v-3l4.6 3V5h4v16.5z'/%3E%3C/svg%3E") center 42% / 14px 14px no-repeat,
     var(--n-0) !important;
   box-shadow: inset 0 0 0 var(--n-hair) var(--n-pink-line) !important;
 }
@@ -329,7 +330,7 @@ html.dark:where([data-skin="bp-night"]) :has(> img[data-slot="brand-mark"]) {
   box-shadow: inset 0 0 0 var(--n-hair) var(--n-pink-line) !important;
 }
 html.dark:where([data-skin="bp-night"]) img[data-slot="brand-mark"] {
-  content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23f5428d' d='M2.5 21.5v-9.7l4.7 3v-3l4.7 3v-3l4.6 3V5h4v16.5z'/%3E%3C/svg%3E");
+  content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23edaac1' d='M2.5 21.5v-9.7l4.7 3v-3l4.7 3v-3l4.6 3V5h4v16.5z'/%3E%3C/svg%3E");
 }
 /* The login screen stays black: no pink haze behind the card, and the card is black with the
    faint pink hairline like every other card */
@@ -909,7 +910,8 @@ html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl {
   border-radius: var(--n-r-surface) var(--n-r-surface) var(--n-r-chip) var(--n-r-surface) !important;
   color: var(--n-text) !important;
   background: transparent !important;
-  box-shadow: inset 0 0 0 1px rgb(var(--n-pink-rgb) / 0.6) !important;
+  /* a neon-sign edge: the pink line and a soft halo around it */
+  box-shadow: inset 0 0 0 1px rgb(var(--n-pink-rgb) / 0.75), 0 0 10px rgb(var(--n-pink-rgb) / 0.18) !important;
 }
 html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl :is(.break-words, .prose, .prose :is(p, li, strong, em, h1, h2, h3, h4, blockquote, td, th, span)) {
   color: var(--n-text) !important;

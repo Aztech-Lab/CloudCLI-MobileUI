@@ -297,8 +297,8 @@ top of `bp-night.css`; the ratios are WCAG contrast on black.
 |---|---|---|
 | `--n-0` | `#000000` | the canvas and every surface on it: bars, sidebar, cards, composer, menus, dialogs, fields |
 | `--n-text`, `--n-text-2`, `--n-text-3` | `#f2f2f3` 18.8:1, `#b4b4b9` 10.2:1, `#8b8b91` 6.2:1 | text, secondary text, the smallest captions |
-| `--n-pink` (`--n-pink-rgb`) | `#f5428d` 6.1:1 | the accent: pink text, the send key, switches, the caret, focus |
-| `--n-pink-strong` | `#d92a74` | a pressed pink fill |
+| `--n-pink` (`--n-pink-rgb`) | `#edaac1` 11:1 | the accent, a soft neon-sign pink: pink text, the send key, switches, the caret, focus |
+| `--n-pink-strong` | `#d690a9` | a pressed pink fill |
 | `--n-pink-tint` | pink at 14% | washes: the open session, a disabled send key |
 | `--n-pink-line` | pink at 28% | the faint hairline around black surfaces |
 | `--n-pink-ink` | `#14040c`, 5.8:1 on pink | ink on a pink fill |
@@ -354,7 +354,7 @@ slot, and moving it would reshape them all at once.
 | `--app-name` + `h1 { font-size: 0 } ::before { content: var(--app-name) }` | `APP_NAME` in `src/shared/constants.ts`: the sidebar wordmark and the default tab title |
 | rewrite `<title>`, `apple-mobile-web-app-title`, `theme-color` in `index.html` | written in `index.html` |
 | rewrite `name`, `short_name`, `background_color`, `theme_color` in `manifest.json` | written in `public/manifest.json` |
-| copy `theme/brand` icons over the stock ones, bust the cache with `?v=` | `public/icons/brand-icon-<rev>-*.png`, `public/brand-favicon-<rev>.{svg,png}`: the pink factory on black. Every file name carries a revision (`REV` in the script, now `v2`), because the server caches PNG/SVG for a year as immutable and iOS keeps home-screen icons. Sources: `public/icons/brand-icon.svg`, `public/brand-favicon-<rev>.svg` (served by name, so it is renamed with each revision); `scripts/render-brand-icons.sh` renders the PNGs and the iOS launch screens (`public/icons/brand-launch-<rev>-<w>x<h>.png`, black with the icon centred, plus their `apple-touch-startup-image` block in `index.html`) from its `SCREENS` table, deletes the previous revision's renders and points `index.html` and the manifest at the current one. |
+| copy `theme/brand` icons over the stock ones, bust the cache with `?v=` | `public/icons/brand-icon-<rev>-*.png`, `public/brand-favicon-<rev>.{svg,png}`: the pink factory on black. Every file name carries a revision (`REV` in the script, now `v3`), because the server caches PNG/SVG for a year as immutable and iOS keeps home-screen icons. Sources: `public/icons/brand-icon.svg`, `public/brand-favicon-<rev>.svg` (served by name, so it is renamed with each revision); `scripts/render-brand-icons.sh` renders the PNGs and the iOS launch screens (`public/icons/brand-launch-<rev>-<w>x<h>.png`, black with the icon centred, plus their `apple-touch-startup-image` block in `index.html`) from its `SCREENS` table, deletes the previous revision's renders and points `index.html` and the manifest at the current one. |
 | strip the Google Fonts `<link>` | BP Night's `webFonts: []`; the stock, OTSR and Aztecan themes load theirs |
 
 `src/shared/tests/branding.test.ts` checks that `index.html`, the manifest and `APP_NAME` agree and that every icon
