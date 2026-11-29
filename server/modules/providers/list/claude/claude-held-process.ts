@@ -153,6 +153,8 @@ export type HeldProcessDeps = {
   backgroundWork: BackgroundWorkTracker;
   /** The permission prompts still open for a session, for a `complete` to carry. */
   listPendingApprovals(sessionId: string): AnyRecord[];
+  /** [local] Where the plan's rate-limit figures a run reports go (see docs/fork/PLAN_USAGE.md). */
+  planUsage: { observeRateLimit(info: unknown): void };
 };
 
 /** What `start` needs once the SDK options are built. */
@@ -485,6 +487,11 @@ export class HeldClaudeProcess {
   private isLive(): boolean {
     const key = this.sessionKey();
     return Boolean(key) && this.deps.sessions.get(key!) === this && this.status === 'active' && !this.inputReleased;
+  }
+
+  /** [local] This process's query, while it is the session's live process with stdin open; control requests can reach it. */
+  liveQuery(): ClaudeQuery | null {
+    return this.isLive() ? this.instance : null;
   }
 
   private isRegistered(): boolean {
@@ -1445,6 +1452,10 @@ export class HeldClaudeProcess {
     if (message.type === 'user' && message.isReplay === true) {
       this.handleEcho(message);
       return;
+    }
+
+    if (message.type === 'rate_limit_event') {
+      this.deps.planUsage.observeRateLimit(message.rate_limit_info);
     }
 
     this.forward(message);

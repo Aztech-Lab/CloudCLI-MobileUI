@@ -23,6 +23,7 @@ Only an edit (which resumes the conversation partway) needs a fresh process, and
 | `claude-prompt-stream.ts` | The held stdin stream: a turn's prompt, then parked open so the CLI keeps running and later messages can be pushed into it. |
 | `claude-sdk-options.ts` | What a process is started with: environment, SDK options (`resolveRunSdkOptions`, for a new process and for an adoption alike), effort (also applied live), hold bounds. |
 | `claude-token-budget.ts` | Reading the context-window budget off the stream. |
+| `claude-plan-usage.ts` | The plan's 5-hour usage window, fed by `rate_limit_event` and the usage control request (see PLAN_USAGE.md). |
 
 `server/modules/providers/services/project-folder.service.ts` checks the project folder before any provider spawns (see below).
 

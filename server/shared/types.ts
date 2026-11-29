@@ -907,6 +907,33 @@ export type ClaudeQueryControls = {
   applyFlagSettings(settings: AnyRecord): Promise<void>;
   /** [local] Drops a uuid-stamped message the CLI has queued and not run; resolves whether it did. */
   cancelAsyncMessage(uuid: string): Promise<boolean>;
+  /**
+   * [local] The plan's rate-limit windows (the CLI's /usage). Experimental in
+   * the SDK, so optional here and its answer is read as `unknown`: it is
+   * validated where it is read (claude-plan-usage.ts).
+   */
+  usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET?(opts?: { skipBehaviors?: boolean }): Promise<unknown>;
+};
+
+/** [local] The claude.ai plan's 5-hour rate-limit window, as the plan-usage service keeps it. */
+export type PlanUsageWindow = {
+  /** Percentage of the window used; can pass 100. */
+  utilization: number;
+  /** When the window resets, epoch ms. */
+  resetsAt: number;
+};
+
+/** [local] The latest known plan usage; the window is null while nothing is known about it. */
+export type PlanUsageSnapshot = {
+  fiveHour: PlanUsageWindow | null;
+  /** When the last observation arrived, epoch ms. */
+  observedAt: number;
+};
+
+/** [local] The `plan_usage` frame sent to subscribed chat sockets. */
+export type PlanUsageEvent = {
+  kind: 'plan_usage';
+  usage: PlanUsageSnapshot | null;
 };
 
 /** A live SDK query: its message stream plus its control requests. */

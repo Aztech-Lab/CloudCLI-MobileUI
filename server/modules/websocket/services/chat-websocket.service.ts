@@ -5,6 +5,7 @@ import type { WebSocket } from 'ws';
 
 import { sessionsDb } from '@/modules/database/index.js';
 import {
+  claudePlanUsage,
   MAX_CONCURRENT_SIDE_QUESTIONS_PER_SESSION,
   providerCapabilitiesService,
   providerModelsService,
@@ -1155,6 +1156,14 @@ export function handleChatConnection(
         case 'chat.permission-response':
           handlePermissionResponse(data, dependencies);
           return;
+        // [local] The plan's rate-limit windows: answered at once with the
+        // current value, then pushed as they change (docs/fork/PLAN_USAGE.md).
+        case 'plan-usage.subscribe':
+          claudePlanUsage.subscribe(ws);
+          return;
+        case 'plan-usage.unsubscribe':
+          claudePlanUsage.unsubscribe(ws);
+          return;
         default:
           sendProtocolError(ws, 'UNKNOWN_MESSAGE_TYPE', `Unknown message type "${messageType}".`);
           return;
@@ -1169,5 +1178,6 @@ export function handleChatConnection(
   ws.on('close', () => {
     console.log('[INFO] Chat client disconnected');
     connectedClients.delete(ws);
+    claudePlanUsage.unsubscribe(ws);
   });
 }

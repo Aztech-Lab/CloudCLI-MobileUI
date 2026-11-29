@@ -102,3 +102,27 @@ export function readStillQueued(receipt: unknown): string[] | null {
   const stillQueued = (receipt as AnyRecord | null | undefined)?.still_queued;
   return Array.isArray(stillQueued) ? stillQueued.filter((id): id is string => typeof id === 'string') : null;
 }
+
+/** [local] What asking a live process for its plan usage came to. */
+export type PlanUsageAnswer =
+  | { kind: 'unsupported' }
+  | { kind: 'no-answer'; reason: string }
+  | { kind: 'answer'; value: unknown };
+
+/**
+ * Asks the CLI for the plan's rate-limit windows (the experimental usage
+ * control request), skipping the transcript scan the answer does not need.
+ * An SDK without the method is `unsupported`; a refusal or no answer in time
+ * is `no-answer`. The answer itself is unvalidated SDK output.
+ */
+export function requestPlanUsage(instance: ClaudeQuery): Promise<PlanUsageAnswer> {
+  const ask = instance.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET;
+  if (typeof ask !== 'function') {
+    return Promise.resolve({ kind: 'unsupported' });
+  }
+  const answered = ask.call(instance, { skipBehaviors: true }).then(
+    (value): PlanUsageAnswer => ({ kind: 'answer', value }),
+    (error: unknown): PlanUsageAnswer => ({ kind: 'no-answer', reason: errorMessage(error) }),
+  );
+  return bounded(answered, { fallback: { kind: 'no-answer', reason: 'timed out' } });
+}

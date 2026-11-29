@@ -28,6 +28,7 @@ import { CLAUDE_PREDEFINED_MODELS } from '@/modules/providers/list/claude/claude
 import { resolveRunSdkOptions, type ClaudeSdkOptions } from '@/modules/providers/list/claude/claude-sdk-options.js';
 import { askClaudeSideQuestion } from '@/modules/providers/list/claude/claude-side-question.provider.js';
 import { createBackgroundWorkTracker } from '@/modules/providers/list/claude/claude-background-work.js';
+import { createPlanUsageService } from '@/modules/providers/list/claude/claude-plan-usage.js';
 import { buildPromptMessages } from '@/modules/providers/list/claude/claude-prompt-stream.js';
 import {
   requestBackgroundTasks,
@@ -302,10 +303,17 @@ function getAllSessions() {
 }
 
 /** What each live process needs from this runtime. */
+// [local] The plan's rate-limit windows: fed by every run's rate_limit_event,
+// and refreshed through whichever process is live (never one started for it).
+const planUsage = createPlanUsageService({
+  liveQuery: () => Array.from(activeSessions.values(), (held) => held.liveQuery()).find(Boolean) ?? null,
+});
+
 const heldProcessDeps: HeldProcessDeps = {
   sessions: { get: getSession, register: addSession, remove: removeSession },
   backgroundWork,
   listPendingApprovals: (sessionId) => getPendingApprovalsForSession(sessionId),
+  planUsage,
 };
 
 /**
@@ -1155,4 +1163,5 @@ export {
   resolveToolApproval,
   getPendingApprovalsForSession,
   reconnectSessionWriter,
+  planUsage as claudePlanUsage,
 };
