@@ -606,7 +606,7 @@ html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t .r
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t .relative.inline-block > button svg { width: 17px; height: 17px; }
 
 /* status-line pills, told apart by white and pink, not by hue: text on a 13% wash of its own
-   colour with a hairline. Model white (14.7:1), mode pink (5.6:1), tokens grey (8.6:1).
+   colour with a hairline. Model white (14.7:1), mode pink (5.5:1), tokens grey (8.7:1).
    Text only: no leading glyphs, so the row fits the 5.4" outer screen with "Opus 5.5 · High". */
 html.dark:where([data-skin="bp-night"]) .chat-composer-shell form > .border-t :is([data-slot="composer-model-pill"], [data-slot="composer-mode-pill"], [data-slot="composer-token-pill"]) {
   --pill: 255 255 255;
@@ -818,7 +818,7 @@ html.dark:where([data-skin="bp-night"]) :is(.dark\:text-teal-300, .dark\:text-gr
 html.dark:where([data-skin="bp-night"]) :is(.text-amber-500, .text-yellow-500, .text-orange-500, .dark\:text-amber-400, .dark\:text-yellow-400, .dark\:text-orange-400) { color: var(--n-pink) !important; }
 /* Selected tab */
 html.dark:where([data-skin="bp-night"]) header [data-slot="header-tabs"] button[aria-selected="true"] svg { color: var(--n-pink); }
-html.dark:where([data-skin="bp-night"]) ::selection { background: rgb(var(--n-pink-rgb) / 0.45); color: #fff; }   /* white on it: 12:1 */
+html.dark:where([data-skin="bp-night"]) ::selection { background: rgb(var(--n-pink-rgb) / 0.45); color: #fff; }   /* white on it: 9.8:1 */
 
 /* ============ Press feedback in the transcript ============
    Touch has no hover (Tailwind's hover: is pointer-only now), so a tap on a card

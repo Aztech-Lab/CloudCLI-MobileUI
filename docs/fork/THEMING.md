@@ -240,7 +240,7 @@ the key. Translate at least `en`, `zh-CN` and `zh-TW`.
 
 | id | name | look | source | design package |
 |---|---|---|---|---|
-| `bp-night` (default) | BP Night | true-black OLED canvas, one rose accent, solid bars, SF Pro / SF Mono, no avatars or reply bubble; dark only | designed for this app on an iPhone Duo (outer and unfolded) | none: the stylesheet is the source, see below |
+| `bp-night` (default) | BP Night | two colours: a true-black OLED canvas and one hot pink, with white and greys; black surfaces drawn by pink hairlines, poster-type labels, SF Pro / SF Mono, no avatars or reply bubble; dark only | designed for this app on an iPhone Duo (outer and unfolded) | none: the stylesheet is the source, see below |
 | `default` (stock) | Original | the unthemed stylesheet | upstream CloudCLI | none |
 | `otsr` | OTSR | lab white and near-black, copper, square corners | the [OTSR](https://github.com/Aztech-Lab/OTSR) application (`src/tokens.css`) | [`themes/otsr`](../../themes/otsr/README.md) |
 | `aztecan` | Aztecan | a starfield and halo behind frosted glass panels, cyan, Inter, pill tabs | the [Aztech Labs website](https://aztecan.net/) (`styles.bundle.css`); dark only on the site, light derived | [`themes/aztecan`](../../themes/aztecan/README.md) |
@@ -282,9 +282,41 @@ theme needs to reach carries a `data-slot` instead, and keeps its aria label for
 | `brand-mark` | the app mark on the login card |
 
 Colours outside the palette are brought into it by role, not one by one: status tones
-(blue info text lavender, green and teal mint, amber and orange peach), destructive buttons as a
-red outline, a white fill as the rose primary fill, and the Claude mark, wherever the sidebar's
-`›_` tile does not replace it, as a lavender mark on a lavender wash instead of the brand orange.
+(blue info and amber, yellow and orange caution text pink, green and teal success text white,
+red error text the theme's red), destructive buttons as a red outline, a white fill as the pink
+primary fill, and the Claude mark, wherever the sidebar's `›_` tile does not replace it, as a
+white mark on a faint white tile instead of the brand orange.
+
+### BP Night colour and type
+
+Two colours, used with restraint: black and one saturated, slightly cool hot pink, with white
+and a few greys between them. Bold and confident, never candy. The values are the tokens at the
+top of `bp-night.css`; the ratios are WCAG contrast on black.
+
+| Token | Value | Role |
+|---|---|---|
+| `--n-0` | `#000000` | the canvas and every surface on it: bars, sidebar, cards, composer, menus, dialogs, fields |
+| `--n-text`, `--n-text-2`, `--n-text-3` | `#f2f2f3` 18.8:1, `#b4b4b9` 10.2:1, `#8b8b91` 6.2:1 | text, secondary text, the smallest captions |
+| `--n-pink` (`--n-pink-rgb`) | `#f5428d` 6.1:1 | the accent: pink text, the send key, switches, the caret, focus |
+| `--n-pink-strong` | `#d92a74` | a pressed pink fill |
+| `--n-pink-tint` | pink at 14% | washes: the open session, a disabled send key |
+| `--n-pink-line` | pink at 28% | the faint hairline around black surfaces |
+| `--n-pink-ink` | `#14040c`, 5.8:1 on pink | ink on a pink fill |
+| `--n-red` (`--n-red-rgb`) | `#ff5a52` 6.8:1 | errors only: warmer than the pink (hue 3 against 335), the same weight |
+
+- **Pink is precious.** Large surfaces stay black. Cards, the composer, menus, dialogs, the
+  strip and the login card are black with a faint pink hairline, not grey fills. The send key is
+  the only solid colour block on screen (flat pink, near-black glyph); the other pink goes on the
+  open session, links, the caret and the selection, the focus ring and glow, and a few key
+  accents (the thinking label, card icons, list markers, the progress bar).
+- **States differ by pink intensity and white, not by hue.** Running and the current step
+  breathe pink, background work breathes white; the composer pills are model white, mode pink,
+  tokens grey; a link is pink text, inline code is white on a pink-edged chip.
+- **Type with attitude.** Prose is SF Pro. Small labels (CLAUDE, THOUGHT, task kinds, card and
+  section captions, every non-mono `uppercase` caption) are poster type: SF Pro, bold,
+  uppercase, tracked 0.12em, at the size each already had. Machine information (times,
+  counters, token counts, paths, tool calls) is SF Mono.
+- **No glows on icons.** The pink is vivid enough on an OLED; only the status dots breathe.
 
 `<html lang>` follows the interface language (`src/modules/i18n/config.ts`), so the browser picks Chinese glyphs
 and line breaking by it.
@@ -322,7 +354,7 @@ slot, and moving it would reshape them all at once.
 | `--app-name` + `h1 { font-size: 0 } ::before { content: var(--app-name) }` | `APP_NAME` in `src/shared/constants.ts`: the sidebar wordmark and the default tab title |
 | rewrite `<title>`, `apple-mobile-web-app-title`, `theme-color` in `index.html` | written in `index.html` |
 | rewrite `name`, `short_name`, `background_color`, `theme_color` in `manifest.json` | written in `public/manifest.json` |
-| copy `theme/brand` icons over the stock ones, bust the cache with `?v=` | `public/icons/brand-icon-*.png`, `public/brand-favicon.{svg,png}`: new file names, because the server caches PNG/SVG for a year as immutable. Sources: `public/icons/brand-icon.svg`, `public/brand-favicon.svg`; `scripts/render-brand-icons.sh` renders the PNGs, and the iOS launch screens (`public/icons/brand-launch-<w>x<h>.png`, black with the icon centred, plus their `apple-touch-startup-image` block in `index.html`) from its `SCREENS` table. |
+| copy `theme/brand` icons over the stock ones, bust the cache with `?v=` | `public/icons/brand-icon-<rev>-*.png`, `public/brand-favicon-<rev>.{svg,png}`: the pink factory on black. Every file name carries a revision (`REV` in the script, now `v2`), because the server caches PNG/SVG for a year as immutable and iOS keeps home-screen icons. Sources: `public/icons/brand-icon.svg`, `public/brand-favicon-<rev>.svg` (served by name, so it is renamed with each revision); `scripts/render-brand-icons.sh` renders the PNGs and the iOS launch screens (`public/icons/brand-launch-<rev>-<w>x<h>.png`, black with the icon centred, plus their `apple-touch-startup-image` block in `index.html`) from its `SCREENS` table, deletes the previous revision's renders and points `index.html` and the manifest at the current one. |
 | strip the Google Fonts `<link>` | BP Night's `webFonts: []`; the stock, OTSR and Aztecan themes load theirs |
 
 `src/shared/tests/branding.test.ts` checks that `index.html`, the manifest and `APP_NAME` agree and that every icon

@@ -1,7 +1,8 @@
 import { defineTheme } from '../types';
 
 /**
- * [local] BP Night: the black-and-rose look this build ships with, and the default
+ * [local] BP Night: the black-and-pink look this build ships with (a true-black canvas,
+ * one hot pink accent, white and greys; see docs/fork/THEMING.md), and the default
  * theme (formerly `night`; a stored "night" is unknown now and so resolves to the
  * default, BP Night). Dark only; system fonts, so it makes no font request; replies
  * sit on the canvas without a bubble; the canvas is black from the first frame,
