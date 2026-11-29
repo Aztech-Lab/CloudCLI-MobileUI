@@ -3,10 +3,10 @@ import crypto from 'crypto';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 
 import {
-  startsBackgroundWork,
   trackForegroundToolCalls,
   type BackgroundWorkTracker,
 } from '@/modules/providers/list/claude/claude-background-work.js';
+import { HoldAccount } from '@/modules/providers/list/claude/claude-hold-account.js';
 import { buildPromptMessages, createHeldPromptStream } from '@/modules/providers/list/claude/claude-prompt-stream.js';
 import {
   cancelQueuedMessage,
@@ -106,29 +106,75 @@ type SteerRequest = {
 };
 
 /**
- * [local] One attempt to adopt a held process. `cancelled` is set by a Stop
- * that lands before anything was pushed; `abandoned` settles at that moment so
- * a control request still in flight is not waited on. `decided` settles once
- * the attempt has pushed its message or given up, which is what a steer sent
- * meanwhile waits for.
+ * [local] One attempt to adopt a held process: the live option changes it
+ * makes, and how to put them back should it end without a push.
+ *
+ * `cancelled` is set by a Stop that lands before anything was pushed;
+ * `abandoned` settles at that moment so a control request still in flight is
+ * not waited on. `decided` settles once the attempt has pushed its message or
+ * given up, which is what a steer sent meanwhile waits for.
  */
-type AdoptAttempt = {
-  cancelled: boolean;
-  pushed: boolean;
-  writer: ClaudeRuntimeWriter;
-  decided: Promise<void>;
-  markDecided: () => void;
-  abandoned: Promise<void>;
-  abandon: () => void;
-};
+class AdoptAttempt {
+  cancelled = false;
+  pushed = false;
+  readonly decided: Promise<void>;
+  readonly markDecided: () => void;
+  private readonly abandoned: Promise<void>;
+  private readonly abandon: () => void;
+  private readonly undoSteps: Array<() => void> = [];
 
-function createAdoptAttempt(writer: ClaudeRuntimeWriter): AdoptAttempt {
-  let markDecided!: () => void;
-  let abandon!: () => void;
-  const decided = new Promise<void>((resolve) => { markDecided = resolve; });
-  const abandoned = new Promise<void>((resolve) => { abandon = resolve; });
-  return { cancelled: false, pushed: false, writer, decided, markDecided, abandoned, abandon };
+  constructor(readonly writer: ClaudeRuntimeWriter, private readonly isLive: () => boolean) {
+    let markDecided!: () => void;
+    let abandon!: () => void;
+    this.decided = new Promise<void>((resolve) => { markDecided = resolve; });
+    this.abandoned = new Promise<void>((resolve) => { abandon = resolve; });
+    this.markDecided = markDecided;
+    this.abandon = abandon;
+  }
+
+  /** A Stop before the push: nothing will be pushed, and nothing in flight is waited on. */
+  cancel(): void {
+    if (!this.pushed && !this.cancelled) {
+      this.cancelled = true;
+      this.abandon();
+    }
+  }
+
+  /**
+   * Sends one control request, bounded by the attempt. Sent only while the
+   * process still takes input: the SDK drops a request written after its
+   * stdin ended, which then counts as refused.
+   */
+  control(send: () => Promise<unknown>): Promise<boolean> {
+    return this.isLive() ? sendControlRequest(send, this.abandoned) : Promise.resolve(false);
+  }
+
+  /** Records how to put one change back. Steps run in the order they were recorded. */
+  onUndo(step: () => void): void {
+    this.undoSteps.push(step);
+  }
+
+  /**
+   * A reverting control request, for an undo step. Not tied to the attempt
+   * (it has been abandoned by then), and fire and forget: a revert that fails
+   * only leaves what the failed adoption set.
+   */
+  revert(send: () => Promise<unknown>): void {
+    if (this.isLive()) {
+      void sendControlRequest(send);
+    }
+  }
+
+  undo(): void {
+    for (const step of this.undoSteps) {
+      step();
+    }
+  }
 }
+
+const ADOPTION_REFUSED: AdoptOutcome = { adopted: false };
+// A Stop during setup: the adopting run is done, with nothing pushed.
+const ADOPTION_CANCELLED: AdoptOutcome = { adopted: true, done: Promise.resolve() };
 
 /**
  * [local] Whose turn the CLI is in, as the client knows it: the run's own
@@ -325,18 +371,9 @@ export class HeldClaudeProcess {
   // soon as `result` lands (or a Stop of the turn), even though the process
   // lingers, so the UI never waits out the idle hold.
   private reported = false;
-  // Set when a turn starts background work, cleared when the next `result`
-  // arrives — only turns with work still outstanding hold their process open.
-  private backgroundWorkPending = false;
-  // Set when the stream reports a task starting during this turn. Task events
-  // are the exact word on what is still running, so when the turn produced
-  // any, the tracker decides the hold; `startsBackgroundWork` is the fallback
-  // for tools that emit none (Monitor, ScheduleWakeup, CronCreate, TaskCreate)
-  // and for an SDK that does not report tasks at all.
-  private sawTaskEventThisTurn = false;
-  // True while the process is being held open for background work, so a later
-  // `result` can be recognised as that work reporting back.
-  private heldForBackgroundWork = false;
+  // Whether stdin stays open once a turn has ended, and why. `hold.held`
+  // lets a later `result` be recognised as that work reporting back.
+  private readonly hold = new HoldAccount();
 
   // ---- Token budget ---------------------------------------------------------
 
@@ -373,16 +410,8 @@ export class HeldClaudeProcess {
   private releaseRequestedWhileAdopting = false;
   // Every uuid this process has had an adopted message written under.
   private readonly adoptedMessageIds = new Set<string>();
-  private everAdopted = false;
-  // After the first adoption: task reports whose relay turn has not run yet.
-  // Closing stdin while one is owed would cut that relay short.
-  private relaysOwed = 0;
+  // Armed while only a relay the CLI owes holds the process.
   private relayGraceTimer: ReturnType<typeof setTimeout> | null = null;
-  // Whether the last hold rested on the launch rule alone (a ScheduleWakeup,
-  // CronCreate, ... with no task events), and whether the adopted turn has to
-  // keep that hold: the tracker knows nothing of such work.
-  private lastHoldWasStatic = false;
-  private carriedStaticHold = false;
   // Messages a Stop could not cancel. If the CLI starts one anyway, it is
   // interrupted at once and nothing it says reaches the client.
   private readonly doomedIds = new Set<string>();
@@ -399,7 +428,7 @@ export class HeldClaudeProcess {
   private sdkOptions!: ClaudeSdkOptions;
   private effortModels: ProviderModelsDefinition | null = null;
   // [local] For the live changes an adoption makes.
-  private appliedModel: unknown;
+  private appliedModel: string | undefined;
   private appliedEffort: string | undefined;
 
   constructor(options: AnyRecord, writer: ClaudeRuntimeWriter, context: ProviderRuntimeContext, deps: HeldProcessDeps) {
@@ -631,7 +660,7 @@ export class HeldClaudeProcess {
     this.relayGraceTimer = setTimeout(() => {
       this.relayGraceTimer = null;
       console.warn(`[Claude SDK] A background task's relay turn never started for session ${this.sessionKey()}; letting the process go.`);
-      this.relaysOwed = 0;
+      this.hold.forgiveRelays();
       this.maybeReleasePromptStream();
     }, STEER_FOLLOW_UP_GRACE_MS);
     this.relayGraceTimer.unref();
@@ -639,11 +668,7 @@ export class HeldClaudeProcess {
 
   /** A Stop that lands while an adoption is still being set up: nothing is pushed, and the attempt stops waiting. */
   cancelAdoption(): void {
-    const attempt = this.attempt;
-    if (attempt && !attempt.pushed && !attempt.cancelled) {
-      attempt.cancelled = true;
-      attempt.abandon();
-    }
+    this.attempt?.cancel();
   }
 
   // A task the turn is blocking on (a foreground agent or command of the main
@@ -845,103 +870,92 @@ export class HeldClaudeProcess {
   // background work.
   //
   // Every change made (the tool-check mirror, and each control request sent,
-  // whatever it answered) leaves an entry in `undo`, which the caller runs
-  // should the attempt end without a push. Those entries put the previous
+  // whatever it answered) leaves an undo step on the attempt, which runs
+  // should the attempt end without a push. Those steps put the previous
   // values back on a best-effort basis.
-  private async applyLiveOptions(request: AdoptRequest, attempt: AdoptAttempt, undo: Array<() => void>): Promise<boolean> {
-    const sdkOptions = this.sdkOptions;
+  private async applyLiveOptions(request: AdoptRequest, attempt: AdoptAttempt): Promise<boolean> {
     const liveQuery = this.instance;
-    // Sent only while the process still takes input: the SDK drops a request
-    // written after its stdin ended, which then counts as refused.
-    const control = (send: () => Promise<unknown>) =>
-      (this.isLive() ? sendControlRequest(send, attempt.abandoned) : Promise.resolve(false));
-    // Not tied to the attempt (it has been abandoned by then), and fire and
-    // forget: a revert that fails only leaves what the failed adoption set.
-    const revert = (send: () => Promise<unknown>) => {
-      if (this.isLive()) {
-        void sendControlRequest(send);
-      }
-    };
     // The catalog the process was started with stands in when it cannot be read.
-    const { sdkOptions: next, effortModels: models } = await resolveRunSdkOptions(request.options, request.context, {
+    const { sdkOptions: next, effortModels } = await resolveRunSdkOptions(request.options, request.context, {
       sessionId: this.sessionId,
       providerSessionId: request.providerSessionId,
       fallbackModels: this.effortModels!,
     });
+    if (attempt.cancelled || !(await this.applyPermissionMode(next, attempt))) {
+      return false;
+    }
+    await this.applyLiveValue(attempt, this.appliedModel, next.model,
+      (model) => liveQuery.setModel(model),
+      (model) => { this.appliedModel = model; });
     if (attempt.cancelled) {
       return false;
     }
+    await this.applyLiveValue(attempt, this.appliedEffort, resolveClaudeEffort(next.model, request.options.effort, effortModels),
+      (effort) => liveQuery.applyFlagSettings(toEffortFlagSettings(effort)),
+      (effort) => { this.appliedEffort = effort; });
+    return !attempt.cancelled;
+  }
 
-    const currentMode = sdkOptions.permissionMode ?? 'default';
+  // The permission mode, and with it the tool lists canUseTool reads. False
+  // when the attempt was cancelled, or a stricter mode could not be applied.
+  private async applyPermissionMode(next: ClaudeSdkOptions, attempt: AdoptAttempt): Promise<boolean> {
+    const liveQuery = this.instance;
+    const { permissionMode } = this.sdkOptions;
+    const allowedTools = [...this.sdkOptions.allowedTools];
+    const disallowedTools = [...this.sdkOptions.disallowedTools];
+    const currentMode = permissionMode ?? 'default';
     const nextMode = next.permissionMode ?? 'default';
-    const hadPermissionMode = Object.prototype.hasOwnProperty.call(sdkOptions, 'permissionMode');
-    const previousPermissionMode = sdkOptions.permissionMode;
-    const previousAllowed = [...sdkOptions.allowedTools];
-    const previousDisallowed = [...sdkOptions.disallowedTools];
-    undo.push(() => {
-      if (hadPermissionMode) {
-        sdkOptions.permissionMode = previousPermissionMode;
-      } else {
-        delete sdkOptions.permissionMode;
-      }
-      // Tools a person allowed with "remember" meanwhile stay allowed.
-      sdkOptions.allowedTools = Array.from(new Set([...previousAllowed, ...this.rememberedEntries]));
-      sdkOptions.disallowedTools = previousDisallowed.filter((entry) => !this.rememberedEntries.has(entry));
-    });
-    let modeApplied = currentMode === nextMode;
-    if (!modeApplied) {
-      undo.push(() => revert(() => liveQuery.setPermissionMode(currentMode)));
-      modeApplied = await control(() => liveQuery.setPermissionMode(nextMode));
+    attempt.onUndo(() => this.setToolChecks(permissionMode, allowedTools, disallowedTools));
+    if (currentMode !== nextMode) {
+      attempt.onUndo(() => attempt.revert(() => liveQuery.setPermissionMode(currentMode)));
+      const applied = await attempt.control(() => liveQuery.setPermissionMode(nextMode));
       if (attempt.cancelled) {
         return false;
       }
-      if (!modeApplied && isStricterPermissionMode(nextMode, currentMode)) {
-        console.warn(`[Claude SDK] Could not switch the held process of session ${this.sessionKey()} from ${currentMode} to ${nextMode}; not adopting it.`);
-        return false;
+      if (!applied) {
+        if (isStricterPermissionMode(nextMode, currentMode)) {
+          console.warn(`[Claude SDK] Could not switch the held process of session ${this.sessionKey()} from ${currentMode} to ${nextMode}; not adopting it.`);
+          return false;
+        }
+        return true;
       }
     }
-    if (modeApplied) {
-      // canUseTool reads these: once the process runs in the new mode, so do
-      // the tool checks (a bypass process adopted in default mode must ask
-      // again). Tools a person allowed with "remember" stay allowed.
-      if (next.permissionMode) {
-        sdkOptions.permissionMode = next.permissionMode;
-      } else {
-        delete sdkOptions.permissionMode;
-      }
-      sdkOptions.allowedTools = Array.from(new Set([...next.allowedTools, ...this.rememberedEntries]));
-      sdkOptions.disallowedTools = next.disallowedTools.filter((entry) => !this.rememberedEntries.has(entry));
-    }
-
-    if (next.model !== this.appliedModel) {
-      const previousModel = this.appliedModel;
-      undo.push(() => {
-        this.appliedModel = previousModel;
-        revert(() => liveQuery.setModel(previousModel as string | undefined));
-      });
-      if (await control(() => liveQuery.setModel(next.model))) {
-        this.appliedModel = next.model;
-      }
-      if (attempt.cancelled) {
-        return false;
-      }
-    }
-
-    const nextEffort = resolveClaudeEffort(next.model, request.options.effort, models);
-    if (nextEffort !== this.appliedEffort) {
-      const previousEffort = this.appliedEffort;
-      undo.push(() => {
-        this.appliedEffort = previousEffort;
-        revert(() => liveQuery.applyFlagSettings(toEffortFlagSettings(previousEffort)));
-      });
-      if (await control(() => liveQuery.applyFlagSettings(toEffortFlagSettings(nextEffort)))) {
-        this.appliedEffort = nextEffort;
-      }
-      if (attempt.cancelled) {
-        return false;
-      }
-    }
+    // Once the process runs in the new mode, so do the tool checks (a bypass
+    // process adopted in default mode must ask again).
+    this.setToolChecks(next.permissionMode, next.allowedTools, next.disallowedTools);
     return true;
+  }
+
+  // What canUseTool reads. Tools a person allowed with "remember" stay allowed.
+  private setToolChecks(permissionMode: string | undefined, allowedTools: string[], disallowedTools: string[]): void {
+    if (permissionMode) {
+      this.sdkOptions.permissionMode = permissionMode;
+    } else {
+      delete this.sdkOptions.permissionMode;
+    }
+    this.sdkOptions.allowedTools = Array.from(new Set([...allowedTools, ...this.rememberedEntries]));
+    this.sdkOptions.disallowedTools = disallowedTools.filter((entry) => !this.rememberedEntries.has(entry));
+  }
+
+  // One setting the process applies live (model, effort): sent when it
+  // differs, recorded once the CLI accepts it, put back by the undo step.
+  private async applyLiveValue<T>(
+    attempt: AdoptAttempt,
+    current: T,
+    next: T,
+    send: (value: T) => Promise<unknown>,
+    record: (value: T) => void,
+  ): Promise<void> {
+    if (next === current) {
+      return;
+    }
+    attempt.onUndo(() => {
+      record(current);
+      attempt.revert(() => send(current));
+    });
+    if (await attempt.control(() => send(next))) {
+      record(next);
+    }
   }
 
   /**
@@ -961,109 +975,118 @@ export class HeldClaudeProcess {
     // always has (see settleRelayBeforeAdoptedEcho).
     const mayAdopt = () => (this.reported || this.turn.owner === 'relay') && this.pendingSteerIds.size === 0 && this.isLive();
     if (!this.adoptable || this.adoptInFlight || !mayAdopt()) {
-      return { adopted: false };
+      return ADOPTION_REFUSED;
     }
     // A cleared context points the session row at a new provider id (or
     // none). Answering from this process would bring the old context back,
     // and handing the stream over would map the old id onto the session.
     if (!request.providerSessionId || request.providerSessionId !== this.capturedSessionId) {
-      return { adopted: false };
+      return ADOPTION_REFUSED;
     }
-    const requestedId = request.messageId;
-    const messageId = UUID_PATTERN.test(requestedId) && !this.steeredMessageIds.has(requestedId) && !this.adoptedMessageIds.has(requestedId)
-      ? requestedId
-      : crypto.randomUUID();
-    const cancelledOutcome: AdoptOutcome = { adopted: true, done: Promise.resolve() };
-    const attempt = createAdoptAttempt(request.writer);
+    const attempt = new AdoptAttempt(request.writer, () => this.isLive());
     this.attempt = attempt;
     this.releaseRequestedWhileAdopting = false;
-    // Undoes the live option changes should the attempt end without a push.
-    const undoLiveOptions: Array<() => void> = [];
     try {
       const [message] = await buildPromptMessages(request.command, request.images, request.files, this.options.cwd);
       if (attempt.cancelled) {
-        return cancelledOutcome;
+        return ADOPTION_CANCELLED;
       }
       if (!message || !mayAdopt()) {
-        return { adopted: false };
+        return ADOPTION_REFUSED;
       }
-      const applied = await this.applyLiveOptions(request, attempt, undoLiveOptions);
+      const applied = await this.applyLiveOptions(request, attempt);
       if (attempt.cancelled) {
-        return cancelledOutcome;
+        return ADOPTION_CANCELLED;
       }
       if (!applied || !mayAdopt()) {
-        return { adopted: false };
+        return ADOPTION_REFUSED;
       }
-
-      // From here to the push nothing awaits, so a Stop sees either the
-      // attempt still being set up or the message pushed.
-      const previousWriter = this.writer;
-      const saved = {
-        turn: this.turn,
-        reported: this.reported,
-        assistantBudgetSent: this.assistantBudgetSent,
-        releaseDeferred: this.releaseDeferred,
-        sawTaskEventThisTurn: this.sawTaskEventThisTurn,
-        backgroundWorkPending: this.backgroundWorkPending,
-        idleArmed: this.idleReleaseTimer !== null,
-      };
-      request.writer.adoptConnectionsFrom?.(previousWriter);
-      this.writer = request.writer;
-      if (this.capturedSessionId) {
-        this.writer.setSessionId?.(this.capturedSessionId);
-      }
-      // A relay under way is now the relay before the adopted echo.
-      this.turn = { owner: 'adopted', messageId, read: false };
-      this.reported = false;
-      this.assistantBudgetSent = false;
-      // The adopted turn is not idle time: its own settle re-arms the ceiling.
-      if (this.idleReleaseTimer) {
-        clearTimeout(this.idleReleaseTimer);
-        this.idleReleaseTimer = null;
-      }
-      // A side question's deferred release must not close stdin mid-turn.
-      this.releaseDeferred = false;
-      this.carriedStaticHold = this.heldForBackgroundWork && this.lastHoldWasStatic;
-      this.sawTaskEventThisTurn = false;
-      this.backgroundWorkPending = false;
-      const done = new Promise<void>((resolve) => { this.resolveAdoptDone = resolve; });
-
-      if (!this.pushPromptMessage({ ...message, uuid: messageId })) {
-        this.writer = previousWriter;
-        // Back to what it was: done, or a relay under way.
-        this.turn = saved.turn;
-        this.reported = saved.reported;
-        this.assistantBudgetSent = saved.assistantBudgetSent;
-        this.releaseDeferred = saved.releaseDeferred;
-        this.sawTaskEventThisTurn = saved.sawTaskEventThisTurn;
-        this.backgroundWorkPending = saved.backgroundWorkPending;
-        this.carriedStaticHold = false;
-        this.resolveAdoptDone = null;
-        if (saved.idleArmed) {
-          this.scheduleRelease();
-        }
-        return { adopted: false };
-      }
-      attempt.pushed = true;
-      this.attempt = null;
-      this.everAdopted = true;
-      this.adoptedMessageIds.add(messageId);
-      this.startAdoptWatchdog();
-      return { adopted: true, done };
+      return this.pushAdoptedMessage(attempt, message, this.adoptedMessageId(request.messageId));
     } finally {
-      attempt.markDecided();
-      if (!attempt.pushed) {
-        // Cancelled or refused: put the process back the way it was.
-        for (const undo of undoLiveOptions) {
-          undo();
-        }
+      this.endAttempt(attempt);
+    }
+  }
+
+  // The id the client asked for, unless it is no uuid or already used here.
+  private adoptedMessageId(requestedId: string): string {
+    return UUID_PATTERN.test(requestedId) && !this.steeredMessageIds.has(requestedId) && !this.adoptedMessageIds.has(requestedId)
+      ? requestedId
+      : crypto.randomUUID();
+  }
+
+  // Nothing awaits here, so a Stop sees either the attempt still being set up
+  // or the message pushed.
+  private pushAdoptedMessage(attempt: AdoptAttempt, message: AnyRecord, messageId: string): AdoptOutcome {
+    const undoHandOver = this.handOverTurn(attempt.writer, messageId);
+    const done = new Promise<void>((resolve) => { this.resolveAdoptDone = resolve; });
+    if (!this.pushPromptMessage({ ...message, uuid: messageId })) {
+      undoHandOver();
+      this.resolveAdoptDone = null;
+      return ADOPTION_REFUSED;
+    }
+    attempt.pushed = true;
+    this.attempt = null;
+    this.hold.markAdopted();
+    this.adoptedMessageIds.add(messageId);
+    this.startAdoptWatchdog();
+    return { adopted: true, done };
+  }
+
+  // Hands the stream over to the adopting run's writer and starts the adopted
+  // turn's state. Returns the step that puts back what it was: done, or a
+  // relay under way.
+  private handOverTurn(writer: ClaudeRuntimeWriter, messageId: string): () => void {
+    const previous = {
+      writer: this.writer,
+      turn: this.turn,
+      reported: this.reported,
+      assistantBudgetSent: this.assistantBudgetSent,
+      releaseDeferred: this.releaseDeferred,
+      idleArmed: this.idleReleaseTimer !== null,
+    };
+    writer.adoptConnectionsFrom?.(previous.writer);
+    this.writer = writer;
+    if (this.capturedSessionId) {
+      this.writer.setSessionId?.(this.capturedSessionId);
+    }
+    // A relay under way is now the relay before the adopted echo.
+    this.turn = { owner: 'adopted', messageId, read: false };
+    this.reported = false;
+    this.assistantBudgetSent = false;
+    // The adopted turn is not idle time: its own settle re-arms the ceiling.
+    if (this.idleReleaseTimer) {
+      clearTimeout(this.idleReleaseTimer);
+      this.idleReleaseTimer = null;
+    }
+    // A side question's deferred release must not close stdin mid-turn.
+    this.releaseDeferred = false;
+    const undoHold = this.hold.beginAdoptedTurn();
+    return () => {
+      this.writer = previous.writer;
+      this.turn = previous.turn;
+      this.reported = previous.reported;
+      this.assistantBudgetSent = previous.assistantBudgetSent;
+      this.releaseDeferred = previous.releaseDeferred;
+      undoHold();
+      if (previous.idleArmed) {
+        this.scheduleRelease();
       }
-      if (!attempt.pushed && this.attempt === attempt) {
-        this.attempt = null;
-        if (this.releaseRequestedWhileAdopting) {
-          this.releaseRequestedWhileAdopting = false;
-          this.maybeReleasePromptStream();
-        }
+    };
+  }
+
+  // However the attempt ended: a cancelled or refused one puts the process
+  // back the way it was, and picks up a release asked for meanwhile.
+  private endAttempt(attempt: AdoptAttempt): void {
+    attempt.markDecided();
+    if (attempt.pushed) {
+      return;
+    }
+    attempt.undo();
+    if (this.attempt === attempt) {
+      this.attempt = null;
+      if (this.releaseRequestedWhileAdopting) {
+        this.releaseRequestedWhileAdopting = false;
+        this.maybeReleasePromptStream();
       }
     }
   }
@@ -1208,13 +1231,13 @@ export class HeldClaudeProcess {
       return tasks.length > 0;
     }
     const idle = this.reported && !this.adoptInFlight;
-    if (tasks.length === 0 && !(idle && this.heldForBackgroundWork)) {
+    if (tasks.length === 0 && !(idle && this.hold.held)) {
       return false;
     }
     sendTaskStops(this.instance, tasks);
     if (idle) {
-      this.heldForBackgroundWork = false;
-      this.relaysOwed = 0;
+      this.hold.release();
+      this.hold.forgiveRelays();
       this.clearRelayGrace();
       this.maybeReleasePromptStream();
     }
@@ -1255,7 +1278,7 @@ export class HeldClaudeProcess {
         // [local] Not a run of the user's that stopped: the background work
         // reported in, and when it was the last of it, that is the notice the
         // user gets, as before relay turns were reported.
-        if (this.heldForBackgroundWork && !stillOutstanding) {
+        if (this.hold.held && !stillOutstanding) {
           this.notifyBackgroundWorkCompleted();
         }
       } else if (failure) {
@@ -1275,7 +1298,7 @@ export class HeldClaudeProcess {
           stopReason: 'completed'
         });
       }
-    } else if (this.heldForBackgroundWork && !abortPending && !stillOutstanding) {
+    } else if (this.hold.held && !abortPending && !stillOutstanding) {
       // A result after the turn already reported complete means the work we
       // held the process open for has finished and pushed a follow-up turn —
       // the last of it, when nothing else is still running.
@@ -1292,34 +1315,20 @@ export class HeldClaudeProcess {
     // closing stdin at that moment would cut the turn that relays the task's
     // result.
     //
-    // When the turn reported its tasks, the tracker is the whole truth: an
-    // Agent call without `run_in_background` is scored as background by
-    // `startsBackgroundWork`, but the CLI runs it in the foreground and it has
-    // settled before this `result` — holding for it kept a process alive for
-    // the full ceiling with nothing outstanding.
-    const holdForWork = this.sawTaskEventThisTurn ? stillOutstanding : this.backgroundWorkPending || stillOutstanding;
     // [local] After an adoption two more reasons hold the process: a task that
     // reported in still owes the relay turn the CLI queues for it, and work
-    // held by the launch rule before the adoption (which the tracker cannot
-    // see) is still running. Both are always false for a process that was
-    // never adopted.
-    const holdForRelay = this.everAdopted && this.relaysOwed > 0;
-    const holdForTurn = holdForWork || this.carriedStaticHold || holdForRelay;
-    this.lastHoldWasStatic = (holdForWork && !stillOutstanding) || this.carriedStaticHold;
-    this.carriedStaticHold = false;
-    this.backgroundWorkPending = false;
-    this.sawTaskEventThisTurn = false;
-    if (holdForTurn) {
-      this.heldForBackgroundWork = true;
+    // held by the launch rule before the adoption is still running (see
+    // HoldAccount.settle).
+    const { hold, relayOnly } = this.hold.settle(stillOutstanding);
+    if (hold) {
       this.scheduleRelease();
-      if (!holdForWork && !this.lastHoldWasStatic) {
+      if (relayOnly) {
         this.armRelayGrace();
       }
     } else {
       // Either nothing was backgrounded, or the background work just reported
       // in — let the CLI exit now, as it always has (unless a native side
       // question is still in flight; see `maybeReleasePromptStream`).
-      this.heldForBackgroundWork = false;
       this.maybeReleasePromptStream();
     }
     // [local] The complete went out above; only now may the adopting run
@@ -1343,15 +1352,10 @@ export class HeldClaudeProcess {
   // complete and no release; the per-turn flags and the background completion
   // notice are settled as for any relay.
   private settleRelayBeforeAdoptedEcho(): void {
-    if (this.everAdopted) {
-      this.relaysOwed = Math.max(0, this.relaysOwed - 1);
-    }
-    if (this.heldForBackgroundWork && !this.aborted && !this.deps.backgroundWork.hasOutstanding(this.sessionKey()!)) {
-      this.heldForBackgroundWork = false;
+    const workDone = !this.aborted && !this.deps.backgroundWork.hasOutstanding(this.sessionKey()!);
+    if (this.hold.settleRelayBeforeAdoptedEcho(workDone)) {
       this.notifyBackgroundWorkCompleted();
     }
-    this.backgroundWorkPending = false;
-    this.sawTaskEventThisTurn = false;
   }
 
   // A turn that ended with steered messages still unread waits for the
@@ -1397,47 +1401,11 @@ export class HeldClaudeProcess {
       }
     }
 
-    // [local] A turn the CLI starts on its own once the last one was reported
-    // complete (background work reporting in) is announced as a turn: the
-    // gateway runs the session's run again until its `complete`, so a Stop, a
-    // steer, the indicator and the queue treat it like any reply. Not an
-    // adopted message's turn (adoptInFlight), and nothing on a process that
-    // is being aborted. While a message a Stop could not cancel may still
-    // start (doomedIds), a turn could be that message's, which is stopped the
-    // moment it is read and must show nothing: such a turn is left
-    // unannounced, as every relay turn was before.
-    if (
-      this.adoptable
-      && message.type === 'system'
-      && message.subtype === 'init'
-      && this.reported
-      && !this.adoptInFlight
-      && this.turn.owner !== 'relay'
-      && !this.interruptedResultPending
-      && this.doomedIds.size === 0
-      && !this.aborted
-    ) {
-      this.turn = { owner: 'relay' };
-      this.reported = false;
-      this.assistantBudgetSent = false;
-      ws.send(createNormalizedMessage({ kind: 'turn_started', origin: 'background', sessionId: this.eventSessionId(), provider: 'claude' }));
-    }
-
-    // The follow-up turn for unread steered messages has started; its own
-    // `result` ends the run.
-    if (this.steerFollowUpTimer && message.type === 'system' && message.subtype === 'init') {
-      clearTimeout(this.steerFollowUpTimer);
-      this.steerFollowUpTimer = null;
-    }
-    // [local] A relay turn the hold was waiting for has started.
-    if (this.relayGraceTimer && message.type === 'system' && message.subtype === 'init') {
-      this.clearRelayGrace();
-    }
     // [local] Whether the CLI is inside a turn of its own. The adopted
     // message's pickup watchdog is suspended while it is, and otherwise
     // measures silence, so any message pushes it back.
     if (message.type === 'system' && message.subtype === 'init') {
-      this.cliTurnActive = true;
+      this.beginCliTurn();
     } else if (message.type === 'result') {
       this.cliTurnActive = false;
     }
@@ -1468,6 +1436,42 @@ export class HeldClaudeProcess {
       // Background activity after the turn — push the countdown back out.
       this.scheduleRelease();
     }
+  }
+
+  // The CLI has started a turn (its `init`).
+  private beginCliTurn(): void {
+    // [local] A turn the CLI starts on its own once the last one was reported
+    // complete (background work reporting in) is announced as a turn: the
+    // gateway runs the session's run again until its `complete`, so a Stop, a
+    // steer, the indicator and the queue treat it like any reply. Not an
+    // adopted message's turn (adoptInFlight), and nothing on a process that
+    // is being aborted. While a message a Stop could not cancel may still
+    // start (doomedIds), a turn could be that message's, which is stopped the
+    // moment it is read and must show nothing: such a turn is left
+    // unannounced, as every relay turn was before.
+    if (
+      this.adoptable
+      && this.reported
+      && !this.adoptInFlight
+      && this.turn.owner !== 'relay'
+      && !this.interruptedResultPending
+      && this.doomedIds.size === 0
+      && !this.aborted
+    ) {
+      this.turn = { owner: 'relay' };
+      this.reported = false;
+      this.assistantBudgetSent = false;
+      this.writer.send(createNormalizedMessage({ kind: 'turn_started', origin: 'background', sessionId: this.eventSessionId(), provider: 'claude' }));
+    }
+    // The follow-up turn for unread steered messages has started; its own
+    // `result` ends the run.
+    if (this.steerFollowUpTimer) {
+      clearTimeout(this.steerFollowUpTimer);
+      this.steerFollowUpTimer = null;
+    }
+    // [local] A relay turn the hold was waiting for has started.
+    this.clearRelayGrace();
+    this.cliTurnActive = true;
   }
 
   private handleEcho(message: AnyRecord): void {
@@ -1584,23 +1588,9 @@ export class HeldClaudeProcess {
 
   private trackWork(message: AnyRecord): void {
     const key = this.sessionKey()!;
-    if (startsBackgroundWork(message)) {
-      this.backgroundWorkPending = true;
-    }
-    if (message.type === 'system' && message.subtype === 'task_started') {
-      this.sawTaskEventThisTurn = true;
-    }
-    // [local] After an adoption, a task of the session's own that reports in
-    // (anything but a stop) owes the relay turn the CLI queues for it.
-    if (
-      this.everAdopted
-      && message.type === 'system'
-      && message.subtype === 'task_notification'
-      && message.status !== 'stopped'
-      && this.deps.backgroundWork.outstanding(key).some((task) => task.taskId === message.task_id && !task.nested)
-    ) {
-      this.relaysOwed += 1;
-    }
+    // Before the tracker applies it: a task that reports in leaves it then.
+    this.hold.observe(message, () => this.deps.backgroundWork.outstanding(key)
+      .some((task) => task.taskId === message.task_id && !task.nested));
     // [local] An aborted process's late task events would bring back tasks
     // the abort already dropped with its session entry.
     if (!this.aborted) {
@@ -1614,13 +1604,13 @@ export class HeldClaudeProcess {
     // completed task is different: the CLI relays its result in a turn of
     // its own, which closing stdin now would cut short.
     if (
-      this.heldForBackgroundWork
+      this.hold.held
       && message.type === 'system'
       && message.subtype === 'task_notification'
       && message.status === 'stopped'
       && !this.deps.backgroundWork.hasOutstanding(key)
     ) {
-      this.heldForBackgroundWork = false;
+      this.hold.release();
       this.maybeReleasePromptStream();
     }
   }
@@ -1646,8 +1636,8 @@ export class HeldClaudeProcess {
       // [local] A turn ending after the last one was reported complete (other
       // than one a Stop interrupted) is a relay paying its debt, and so is a
       // relay turn that was announced, stopped or not.
-      if (this.everAdopted && (this.turn.owner === 'relay' || (this.reported && !this.interruptedResultPending))) {
-        this.relaysOwed = Math.max(0, this.relaysOwed - 1);
+      if (this.turn.owner === 'relay' || (this.reported && !this.interruptedResultPending)) {
+        this.hold.payRelay();
       }
       this.interruptedResultPending = false;
       this.settleTurnResult();

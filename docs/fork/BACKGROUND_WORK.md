@@ -18,6 +18,7 @@ Only an edit (which resumes the conversation partway) needs a fresh process, and
 |---|---|
 | `claude-runtime.provider.ts` | The registry of live processes by session, completing a run's SDK options (hooks, permission callbacks, MCP servers), and the runtime's entry points (`run`, `abort`, `steer`, `stopAllBackgroundWork`, `holdsSession`, ...). |
 | `claude-held-process.ts` | `HeldClaudeProcess`: one live CLI process and everything that happens in it. |
+| `claude-hold-account.ts` | `HoldAccount`: whether stdin stays open once a turn has ended, from the evidence the turn left (a launch of lasting work, task events, relays owed after an adoption, a hold carried into an adopted turn). It decides; the held process owns the timers and the release. |
 | `claude-query-control.ts` | The control requests sent to a live process (`setModel`, `cancelAsyncMessage`, `backgroundTasks`, `stopTask`, ...), each bounded, a rejection read as a refusal. |
 | `claude-background-work.ts` | What a turn leaves running: `startsBackgroundWork`, the background-task tracker, the main-thread tool calls in flight. |
 | `claude-prompt-stream.ts` | The held stdin stream: a turn's prompt, then parked open so the CLI keeps running and later messages can be pushed into it. |
@@ -33,9 +34,9 @@ One object per CLI process, created for each run and registered under the sessio
 
 - **the writer binding**: every client-facing event goes through `writer`, which an adoption hands to the adopting run's writer;
 - **the turn state** (below);
-- **the hold**: after a turn's `result`, stdin stays open while work is outstanding (tracked tasks, or the launch rule for tools that report no task), bounded by the idle ceiling (30 min) or, while a tracked task runs, `CLOUDCLI_BG_MAX_HOLD_MS` (12 h);
+- **the hold**: after a turn's `result`, stdin stays open while work is outstanding (tracked tasks, or the launch rule for tools that report no task), bounded by the idle ceiling (30 min) or, while a tracked task runs, `CLOUDCLI_BG_MAX_HOLD_MS` (12 h). Its `HoldAccount` decides (`settle`), the process arms the timers and releases;
 - **steering**: steered message ids, their echoes, the follow-up turn for unread ones, withdrawal;
-- **adoption**: setting up an attempt, live option changes with undo, the pickup watchdogs, relay accounting;
+- **adoption**: an `AdoptAttempt` (its bounded control requests, and the undo steps of its live option changes: permission mode with the tool checks, model, effort), the hand-over of the turn to the adopting writer, the pickup watchdogs;
 - **how the run ends**: `drive` (the stream), `fail`, `dispose`.
 
 The registry reads its `status`, `inputReleased` and side-question counters, and calls its methods: `steer`, `cancelSteer`, `adoptTurn`, `interruptTurn`, `canInterruptTurnOnly`, `cancelAdoption`, `cancelPendingAdopted`, `stopAllBackground`, `requestRelease`, `releaseInput`. A process that is not adoptable (agent API, commit messages, unattended runs) refuses adoption, never stops only its turn, and has only its tracked tasks stopped by "Stop all".
@@ -88,4 +89,4 @@ Every provider run passes `providerRuntimeService.run`, which checks the run's f
 
 ## Tests
 
-`server/modules/providers/tests/`: `claude-adopt-held` (adoption, watchdogs, doomed messages, relay accounting, Stop), `claude-background-work` (tracker), `claude-runtime-hold` (the hold), `claude-steer`, `sessions.service` (listing); `server/modules/websocket/tests/chat-adopt-held`, `chat-background-subscribe`, `chat-run-registry`; `server/modules/scheduled-messages/tests/scheduled-messages-adopt`. Scripted queries spread `fixtures/claude-query-controls.ts` (`idleQueryControls()`) under their own behaviour, so every stand-in has the SDK's whole control surface.
+`server/modules/providers/tests/`: `claude-adopt-held` (adoption, watchdogs, doomed messages, relay accounting, Stop), `claude-hold-account` (the hold decision on its own), `claude-background-work` (tracker), `claude-runtime-hold` (the hold), `claude-steer`, `sessions.service` (listing); `server/modules/websocket/tests/chat-adopt-held`, `chat-background-subscribe`, `chat-run-registry`; `server/modules/scheduled-messages/tests/scheduled-messages-adopt`. Scripted queries spread `fixtures/claude-query-controls.ts` (`idleQueryControls()`) under their own behaviour, so every stand-in has the SDK's whole control surface.
