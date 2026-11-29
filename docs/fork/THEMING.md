@@ -270,7 +270,7 @@ theme needs to reach carries a `data-slot` instead, and keeps its aria label for
 |---|---|
 | `composer-send` (`data-state` `send`, `stop`, `options`) | the send key: send, stop, or the send menu while a turn runs |
 | `composer-attach`, `composer-clear`, `composer-schedule` | composer icon buttons |
-| `composer-model-pill`, `composer-mode-pill`, `composer-token-pill` | composer status pills |
+| `composer-model-pill`, `composer-mode-pill`, `composer-plan-usage-pill` (with `data-level` `normal` or `high`) | composer status pills |
 | `activity-stop` | Stop on the activity tab above the composer |
 | `stop-task` | the stop circle on a running agent or workflow card |
 | `copy-message`, `copy-format` | a message's copy control |
@@ -311,7 +311,7 @@ top of `bp-night.css`; the ratios are WCAG contrast on black.
   accents (the thinking label, card icons, list markers, the progress bar).
 - **States differ by pink intensity and white, not by hue.** Running and the current step
   breathe pink, background work breathes white; the composer pills are model white, mode pink,
-  tokens grey; a link is pink text, inline code is white on a pink-edged chip.
+  plan usage white (pink above 80%); a link is pink text, inline code is white on a pink-edged chip.
 - **Type with attitude.** Prose is SF Pro. Small labels (CLAUDE, THOUGHT, task kinds, card and
   section captions, every non-mono `uppercase` caption) are poster type: SF Pro, bold,
   uppercase, tracked 0.12em, at the size each already had. Machine information (times,
