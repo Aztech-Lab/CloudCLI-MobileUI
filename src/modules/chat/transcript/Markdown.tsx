@@ -18,6 +18,7 @@ import { codeDisclosureKey, collapsedPreview } from '@/modules/chat/utils/codeBl
 import { normalizeLatexDelimiters } from '@/modules/chat/utils/latexDelimiters';
 import { copyTextToClipboard } from '@/shared/utils';
 import { SyntaxHighlighter } from '@/shared/syntaxHighlighter';
+import { renderHighlightedRows } from '@/modules/chat/utils/syntaxHighlightRenderer';
 import { usePaletteOps } from '@/modules/command-palette';
 import { buildSyntaxTheme } from '@/modules/chat/utils/syntaxHighlightTheme';
 import type { PrismStyleSheet } from '@/modules/chat/utils/syntaxHighlightTheme';
@@ -212,28 +213,7 @@ const CodeBlock = ({ node: _node, className, children, forceBlock, ...props }: C
         // The last lines of a collapsed block fade out, whatever the block's background.
         style={collapsed ? COLLAPSED_FADE : undefined}
       >
-        <SyntaxHighlighter
-          language={language}
-          style={syntaxTheme.style}
-          customStyle={{
-            margin: 0,
-            borderRadius: 0,
-            fontSize: '0.8125rem',
-            lineHeight: 1.6,
-            padding: '0.5rem 1rem 1rem',
-            // The container owns the background so the label row and code read as one panel.
-            background: 'transparent',
-          }}
-          codeTagProps={{
-            style: {
-              fontFamily:
-                'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
-              background: 'transparent',
-            },
-          }}
-        >
-          {collapsed ? preview : raw}
-        </SyntaxHighlighter>
+        <HighlightedCode language={language} code={collapsed ? preview : raw} />
       </div>
       {collapsed && (
         <button
@@ -250,6 +230,39 @@ const CodeBlock = ({ node: _node, className, children, forceBlock, ...props }: C
     </div>
   );
 };
+
+const CODE_BLOCK_STYLE: React.CSSProperties = {
+  margin: 0,
+  borderRadius: 0,
+  fontSize: '0.8125rem',
+  lineHeight: 1.6,
+  padding: '0.5rem 1rem 1rem',
+  // The container owns the background so the label row and code read as one panel.
+  background: 'transparent',
+};
+
+const CODE_FONT_FAMILY = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace';
+
+/**
+ * The highlighted lines of a code block. Memoized on the text, so a block
+ * re-renders only when its code changes: a streamed reply re-renders its
+ * blocks on every flush, and react-markdown hands each one fresh props.
+ */
+const HighlightedCode = memo(function HighlightedCode({ language, code }: { language: string; code: string }) {
+  return (
+    <SyntaxHighlighter
+      language={language}
+      style={syntaxTheme.style}
+      customStyle={CODE_BLOCK_STYLE}
+      // A fresh object: the highlighter writes `whiteSpace` into the one it is given.
+      codeTagProps={{ style: { fontFamily: CODE_FONT_FAMILY, background: 'transparent' } }}
+      wrapLines={false}
+      renderer={renderHighlightedRows}
+    >
+      {code}
+    </SyntaxHighlighter>
+  );
+});
 
 const COLLAPSED_FADE: React.CSSProperties = {
   maskImage: 'linear-gradient(to bottom, black calc(100% - 5rem), transparent)',
