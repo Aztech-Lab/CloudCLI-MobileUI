@@ -6,6 +6,7 @@ import { cn } from '@/shared/utils';
 import type { FileTreeNode as FileTreeNodeType, FileTreeViewMode } from '@/shared/types';
 import { Input } from '@/shared/ui';
 import FileContextMenu from '@/modules/file-tree/FileContextMenu';
+import { DETAILED_COLUMN_CLASSES as COLUMNS } from '@/modules/file-tree/utils/fileTreeUtils';
 
 type FileTreeNodeProps = {
   item: FileTreeNodeType;
@@ -187,15 +188,15 @@ export default function FileTreeNode({
     >
       {viewMode === 'detailed' ? (
         <>
-          <div className="col-span-5 flex min-w-0 items-center gap-1.5">
+          <div className={cn(COLUMNS.name, 'flex min-w-0 items-center gap-1.5')}>
             <TreeItemIcon item={item} isOpen={isOpen} renderFileIcon={renderFileIcon} />
             <span className={nameClassName}>{item.name}</span>
           </div>
-          <div className="col-span-2 text-sm tabular-nums text-muted-foreground">
+          <div className={cn(COLUMNS.size, 'text-sm tabular-nums text-muted-foreground')}>
             {item.type === 'file' ? formatFileSize(item.size) : ''}
           </div>
-          <div className="col-span-3 text-sm text-muted-foreground">{formatRelativeTime(item.modified)}</div>
-          <div className="col-span-2 font-mono text-sm text-muted-foreground">{item.permissionsRwx || ''}</div>
+          <div className={cn(COLUMNS.modified, 'text-sm text-muted-foreground')}>{formatRelativeTime(item.modified)}</div>
+          <div className={cn(COLUMNS.permissions, 'font-mono text-sm text-muted-foreground')}>{item.permissionsRwx || ''}</div>
         </>
       ) : viewMode === 'compact' ? (
         <>

@@ -13,6 +13,18 @@ const IMAGE_FILE_EXTENSIONS = new Set([
   'bmp',
 ]);
 
+/**
+ * The detailed view's grid columns, shared by the header and every row so they stay aligned.
+ * A phone's width holds only Name and Modified: Size and Permissions (rwxr-xr-x wraps onto two
+ * lines in a sixth of 466px) join from the sm breakpoint.
+ */
+export const DETAILED_COLUMN_CLASSES = {
+  name: 'col-span-8 sm:col-span-5',
+  size: 'hidden sm:block sm:col-span-2',
+  modified: 'col-span-4 sm:col-span-3',
+  permissions: 'hidden sm:block sm:col-span-2',
+} as const;
+
 export function filterFileTree(items: FileTreeNode[], query: string): FileTreeNode[] {
   return items.reduce<FileTreeNode[]>((filteredItems, item) => {
     const matchesName = item.name.toLowerCase().includes(query);
