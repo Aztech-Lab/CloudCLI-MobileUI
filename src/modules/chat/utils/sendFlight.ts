@@ -14,7 +14,11 @@
  * landed bubble flies instead, fixed to the viewport above everything, while
  * the real bubble holds its place invisibly; it shows again in the frame the
  * copy lands. Only transform and opacity animate, so the flight runs on the
- * compositor and changes no layout. See docs/fork/TRANSCRIPT.md.
+ * compositor and changes no layout.
+ *
+ * The motion is split by axis, as in Messages: across and scale settle fast
+ * and never overshoot; up rises on a soft spring that overshoots slightly.
+ * See docs/fork/TRANSCRIPT.md.
  */
 
 import type { RefObject } from 'react';
@@ -27,14 +31,17 @@ type Flip = { dx: number; dy: number; scale: number };
 
 const IDENTITY: Flip = { dx: 0, dy: 0, scale: 1 };
 
-/** Flight time; the spring has settled to within a pixel by then. */
-const FLIGHT_MS = 420;
+/** Flight time: the time the vertical spring takes to come to rest. */
+const FLIGHT_MS = 480;
+
+/** Across and scale are at rest by then. */
+const ACROSS_MS = 300;
+
+/** One keyframe every 8 ms: a frame at 120 Hz, so the linear steps between them never show. */
+const STEP_MS = 8;
 
 /** A launch the transcript has not landed by then never will (another chat is open now). */
 const LAUNCH_TTL_MS = 2000;
-
-/** The copy leaves slightly transparent and is solid by the time it lands. */
-const START_OPACITY = 0.6;
 
 /** The smallest the copy leaves at, for a word or two in the composer. */
 const MIN_SCALE = 0.5;
@@ -90,48 +97,69 @@ export function flipFrom(origin: Box, final: Box): Flip {
 
 const toTransform = ({ dx, dy, scale }: Flip): string => `translate(${dx}px, ${dy}px) scale(${scale})`;
 
-/** From `from` to where the bubble rests. The same function list at both ends, so the spring's overshoot extrapolates past it. */
-/**
- * The flight as keyframes, one per spring sample, played with linear easing:
- * the spring lives in the keyframes rather than in a CSS `linear()` easing,
- * which iOS Safari before 17.2 rejects (the flight then never played). The
- * copy leaves slightly transparent and is solid when it lands.
- */
-export function flightKeyframes(from: Flip, progress: readonly number[]): Keyframe[] {
-  const last = progress.length - 1;
-  return progress.map((p, i) => ({
-    transform: toTransform({
-      dx: from.dx * (1 - p),
-      dy: from.dy * (1 - p),
-      scale: from.scale + (IDENTITY.scale - from.scale) * p,
-    }),
-    opacity: START_OPACITY + (1 - START_OPACITY) * (i / last),
-  }));
-}
+/** A motion's progress at `seconds` from its start: 0 where it leaves, 1 at rest. */
+type Curve = (seconds: number) => number;
 
-/**
- * A damped spring's step response, sampled: it overshoots once by
- * e^(-ζπ/√(1-ζ²)) and settles. `samples` points over `durationMs`, the last
- * pinned to 1.
- */
-export function springProgress({ dampingRatio, angularFrequency, durationMs, samples }: {
-  dampingRatio: number;
-  angularFrequency: number;
-  durationMs: number;
-  samples: number;
-}): number[] {
+/** A damped spring's step response: it overshoots once, by e^(-ζπ/√(1-ζ²)), and settles. */
+export function underdampedSpring({ dampingRatio, angularFrequency }: { dampingRatio: number; angularFrequency: number }): Curve {
   const damped = angularFrequency * Math.sqrt(1 - dampingRatio ** 2);
   const decay = dampingRatio * angularFrequency;
-  const at = (seconds: number): number => (
+  return (seconds) => (
     1 - Math.exp(-decay * seconds) * (Math.cos(damped * seconds) + (decay / damped) * Math.sin(damped * seconds))
   );
-  return Array.from({ length: samples }, (_, i) => (
-    i === samples - 1 ? 1 : Number(at((i / (samples - 1)) * (durationMs / 1000)).toFixed(4))
-  ));
 }
 
-/** About 5% overshoot, settled within FLIGHT_MS. */
-const SPRING = springProgress({ dampingRatio: 0.68, angularFrequency: 18, durationMs: FLIGHT_MS, samples: 32 });
+/** A critically damped spring's step response: the fastest approach that never overshoots. */
+export function criticallyDampedSpring({ angularFrequency }: { angularFrequency: number }): Curve {
+  return (seconds) => 1 - (1 + angularFrequency * seconds) * Math.exp(-angularFrequency * seconds);
+}
+
+/**
+ * `curve` sampled every `stepMs` over `durationMs`, scaled to be exactly 1 at
+ * `settleMs` and held there: a spring that is within a pixel of rest closes
+ * on it instead of stepping onto it in the last frame.
+ */
+export function sampleCurve(curve: Curve, { settleMs, durationMs, stepMs }: {
+  settleMs: number;
+  durationMs: number;
+  stepMs: number;
+}): number[] {
+  const last = Math.round(durationMs / stepMs);
+  const atRest = curve(settleMs / 1000);
+  return Array.from({ length: last + 1 }, (_, i) => {
+    const ms = (i / last) * durationMs;
+    return ms >= settleMs ? 1 : Number((curve(ms / 1000) / atRest).toFixed(4));
+  });
+}
+
+/** The flight's progress on each axis, sampled on one time grid over FLIGHT_MS. */
+export type FlightAxes = {
+  /** Across and scale: at rest by ACROSS_MS, without overshoot. */
+  across: readonly number[];
+  /** Up: about 4% overshoot, at rest by FLIGHT_MS. */
+  up: readonly number[];
+};
+
+const AXES: FlightAxes = {
+  across: sampleCurve(criticallyDampedSpring({ angularFrequency: 24 }), { settleMs: ACROSS_MS, durationMs: FLIGHT_MS, stepMs: STEP_MS }),
+  up: sampleCurve(underdampedSpring({ dampingRatio: 0.72, angularFrequency: 16 }), { settleMs: FLIGHT_MS, durationMs: FLIGHT_MS, stepMs: STEP_MS }),
+};
+
+/**
+ * The flight as keyframes, one per sample, played with linear easing: the
+ * springs live in the keyframes rather than in a CSS `linear()` easing, which
+ * iOS Safari before 17.2 rejects (the flight then never played). The copy is
+ * solid all the way, as a bubble in Messages is: it is the bubble.
+ */
+export function flightKeyframes(from: Flip, { across, up }: FlightAxes): Keyframe[] {
+  return up.map((u, i) => ({
+    transform: toTransform({
+      dx: from.dx * (1 - across[i]),
+      dy: from.dy * (1 - u),
+      scale: from.scale + (IDENTITY.scale - from.scale) * across[i],
+    }),
+  }));
+}
 
 /** Whether a bubble at `final` comes to rest where the reader sees it: its bottom edge, which it hangs from, is in the pane. */
 export function landsInView(final: Box, pane: Box): boolean {
@@ -236,7 +264,7 @@ class Flight {
       pane.removeEventListener('scroll', follow);
       copy.remove();
     };
-    const flight = copy.animate(flightKeyframes(from, SPRING), { duration: FLIGHT_MS, easing: 'linear', fill: 'backwards' });
+    const flight = copy.animate(flightKeyframes(from, AXES), { duration: FLIGHT_MS, easing: 'linear', fill: 'backwards' });
     flight.addEventListener('finish', this.end);
     this.animations = [flight, bubble.animate([{ opacity: 0 }, { opacity: 0 }], { duration: FLIGHT_MS })];
   }

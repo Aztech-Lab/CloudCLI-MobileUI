@@ -7,13 +7,15 @@ import { normalizedToChatMessages } from '@/modules/chat/hooks/useChatMessages';
 import MessageComponent from '@/modules/chat/transcript/MessageComponent';
 import { SendFlightContext } from '@/modules/chat/context/SendFlightContext';
 import {
+  criticallyDampedSpring,
   flightKeyframes,
   flipFrom,
   inflate,
   intersect,
   landsInView,
+  sampleCurve,
   SendFlights,
-  springProgress,
+  underdampedSpring,
 } from '@/modules/chat/utils/sendFlight';
 import { UiPreferencesProvider } from '@/shared/context/UiPreferencesContext';
 import type { ChatMessage } from '@/shared/types';
@@ -55,24 +57,42 @@ describe('send flight geometry', () => {
     expect(landsInView(box(0, 0, 0, 0), box(0, 0, 0, 0))).toBe(false);
   });
 
-  it('samples a spring that overshoots slightly once and settles', () => {
-    const points = springProgress({ dampingRatio: 0.68, angularFrequency: 18, durationMs: 420, samples: 32 });
-    expect(points).toHaveLength(32);
-    expect(points[0]).toBe(0);
-    expect(points.at(-1)).toBe(1);
-    const peak = Math.max(...points);
+  // The flight's own axes, on its own grid: every 8 ms over 480 ms.
+  const grid = { durationMs: 480, stepMs: 8 };
+  const up = sampleCurve(underdampedSpring({ dampingRatio: 0.72, angularFrequency: 16 }), { settleMs: 480, ...grid });
+  const across = sampleCurve(criticallyDampedSpring({ angularFrequency: 24 }), { settleMs: 300, ...grid });
+
+  it('rises on a spring that overshoots about 4% once and settles', () => {
+    expect(up).toHaveLength(61);
+    expect(up[0]).toBe(0);
+    expect(up.at(-1)).toBe(1);
+    const peak = Math.max(...up);
     expect(peak).toBeGreaterThan(1.03);
-    expect(peak).toBeLessThan(1.08);
-    expect(Math.abs(points.at(-2)! - 1)).toBeLessThan(0.01);
+    expect(peak).toBeLessThan(1.06);
+    // Once past its peak it only falls back to rest, ending within half a percent of it.
+    const fallBack = up.slice(up.indexOf(peak));
+    fallBack.slice(1).forEach((value, i) => expect(value).toBeLessThanOrEqual(fallBack[i]!));
+    expect(Math.abs(up.at(-2)! - 1)).toBeLessThan(0.005);
   });
 
-  it('starts at the composer, slightly transparent, and ends at rest, one keyframe per sample', () => {
-    const frames = flightKeyframes({ dx: -300, dy: 90, scale: 0.8 }, [0, 0.5, 1.05, 1]);
+  it('moves across and scales without overshoot, at rest by 300 ms', () => {
+    across.slice(1).forEach((value, i) => expect(value).toBeGreaterThanOrEqual(across[i]!));
+    expect(Math.max(...across)).toBe(1);
+    // Sample 38 is 304 ms in: at rest from there, and only just short of it before.
+    expect(across.slice(38)).toEqual(Array(23).fill(1));
+    expect(across[37]).toBeGreaterThan(0.99);
+    // It leads the rise: two thirds of the way across at 96 ms, the rise about half way.
+    expect(across[12]).toBeGreaterThan(0.65);
+    expect(across[12]! - up[12]!).toBeGreaterThan(0.1);
+  });
+
+  it('builds each keyframe from the across, up and scale progress of its sample, solid all the way', () => {
+    const frames = flightKeyframes({ dx: -300, dy: 90, scale: 0.8 }, { across: [0, 0.5, 1, 1], up: [0, 0.25, 1.04, 1] });
     expect(frames).toEqual([
-      { transform: 'translate(-300px, 90px) scale(0.8)', opacity: 0.6 },
-      { transform: 'translate(-150px, 45px) scale(0.9)', opacity: expect.closeTo(0.7333, 3) },
-      { transform: expect.stringMatching(/^translate\(15(\.0+\d*)?px, -4\.5\d*px\) scale\(1\.01/), opacity: expect.closeTo(0.8667, 3) },
-      { transform: 'translate(0px, 0px) scale(1)', opacity: 1 },
+      { transform: 'translate(-300px, 90px) scale(0.8)' },
+      { transform: 'translate(-150px, 67.5px) scale(0.9)' },
+      { transform: expect.stringMatching(/^translate\(0px, -3\.6\d*px\) scale\(1\)$/) },
+      { transform: 'translate(0px, 0px) scale(1)' },
     ]);
   });
 });
@@ -141,8 +161,8 @@ describe('SendFlights', () => {
     // Origin grown by the bubble's padding: (6, 551, 108, 38); bubble (300, 420, 150, 60).
     const [onCopy, onBubble] = animateCalls;
     expect(onCopy?.element).toBe(copy);
-    expect(onCopy?.keyframes[0]).toEqual({ transform: `translate(${114 - 450}px, ${589 - 480}px) scale(0.72)`, opacity: 0.6 });
-    expect(onCopy?.options).toMatchObject({ duration: 420, fill: 'backwards' });
+    expect(onCopy?.keyframes[0]).toEqual({ transform: `translate(${114 - 450}px, ${589 - 480}px) scale(0.72)` });
+    expect(onCopy?.options).toMatchObject({ duration: 480, fill: 'backwards' });
     // The spring is in the keyframes; the easing itself is plain linear, which every Safari takes.
     expect(onCopy?.options.easing).toBe('linear');
     expect(onCopy?.keyframes.length).toBeGreaterThan(10);
@@ -239,7 +259,7 @@ describe('a user bubble in the transcript', () => {
 
     const first = renderRow(flights, message);
     expect(animateCalls.map(({ keyframes }) => keyframes[0])).toEqual([
-      expect.objectContaining({ opacity: 0.6 }),
+      expect.objectContaining({ transform: expect.stringMatching(/^translate/) }),
       { opacity: 0 },
     ]);
     expect(animateCalls[1]?.element.classList.contains('rounded-2xl')).toBe(true);
