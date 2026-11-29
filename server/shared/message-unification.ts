@@ -305,8 +305,16 @@ function readChecklistSignature(message: NormalizedMessage): string {
  */
 const MAX_TOOL_RESULT_CONTENT = 40_000;
 
-function truncateOutput(value: string): string {
-  if (value.length <= MAX_TOOL_RESULT_CONTENT) {
+// What a capped output ends with, right after its first MAX_TOOL_RESULT_CONTENT characters.
+const OMISSION_NOTE = /^\n… \d+ more characters$/;
+
+/**
+ * Caps one tool output, saying how much was dropped. Idempotent: a Claude row
+ * is capped when it is normalized and again by the transcript pass, and
+ * capping the capped text would replace the real count with the note's length.
+ */
+export function truncateOutput(value: string): string {
+  if (value.length <= MAX_TOOL_RESULT_CONTENT || OMISSION_NOTE.test(value.slice(MAX_TOOL_RESULT_CONTENT))) {
     return value;
   }
 

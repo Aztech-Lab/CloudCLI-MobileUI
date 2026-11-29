@@ -669,6 +669,25 @@ test('a live SDK tool result caps the strings inside its structured output', () 
   assert.match(forwarded?.originalFile ?? '', /… 10000 more characters$/);
 });
 
+test('a live SDK tool result caps its output as the transcript does', () => {
+  // A Read of a large file returns it whole; the transcript pass caps it at
+  // 40,000 characters, and the live row must not be the one place it is sent
+  // and buffered whole.
+  const [normalized] = new ClaudeSessionsProvider().normalizeMessage({
+    type: 'user',
+    session_id: SESSION_ID,
+    parent_tool_use_id: null,
+    uuid: 'read-result-live',
+    message: {
+      role: 'user',
+      content: [{ type: 'tool_result', tool_use_id: 'toolu_read', content: 'y'.repeat(70_000) }],
+    },
+  }, SESSION_ID);
+
+  assert.equal(String(normalized?.content).length, 40_000 + '\n… 30000 more characters'.length);
+  assert.match(String(normalized?.content), /… 30000 more characters$/);
+});
+
 const WORKFLOW_SESSION_ID = 'claude-workflow-session';
 const WORKFLOW_TOOL_USE_ID = 'toolu_workflow_1';
 const WORKFLOW_RUN_ID = 'wf_16fbf852-274';

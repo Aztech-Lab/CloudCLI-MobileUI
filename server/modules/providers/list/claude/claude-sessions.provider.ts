@@ -19,7 +19,7 @@ import type {
   WorkflowInfo,
 } from '@/shared/types.js';
 import { parseFilesInputTag } from '@/shared/image-attachments.js';
-import { prepareTranscriptMessages, truncateNestedOutput } from '@/shared/message-unification.js';
+import { prepareTranscriptMessages, truncateNestedOutput, truncateOutput } from '@/shared/message-unification.js';
 import {
   createNormalizedMessage,
   generateMessageId,
@@ -1407,15 +1407,17 @@ export class ClaudeSessionsProvider implements IProviderSessions {
               provider: PROVIDER,
               kind: 'tool_result',
               toolId: part.tool_use_id,
-              content: typeof part.content === 'string' ? part.content : JSON.stringify(part.content),
+              // Capped as the transcript pass caps it, before anything is sent
+              // or buffered: a live Read of a large file otherwise reached
+              // every client whole, and a reload then showed less.
+              content: truncateOutput(typeof part.content === 'string' ? part.content : JSON.stringify(part.content)),
               isError: Boolean(part.is_error),
               // `toolUseResult` on disk, `tool_use_result` on the live SDK
               // stream. Reading only the transcript key meant a live agent
               // launch reached the client with no `isAsync`, so the card could
               // not tell the launch acknowledgement from an answer. The stream
               // value is the tool's whole structured output — an Edit carries
-              // the file it edited — so it gets the same per-string cap the
-              // transcript path applies before anything is sent or buffered.
+              // the file it edited — so it gets the same per-string cap.
               toolUseResult: truncateNestedOutput(raw.toolUseResult ?? raw.tool_use_result),
             }));
           } else if (part.type === 'text') {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { prepareTranscriptMessages } from '@/shared/message-unification.js';
+import { prepareTranscriptMessages, truncateOutput } from '@/shared/message-unification.js';
 import type { NormalizedMessage } from '@/shared/types.js';
 
 let nextId = 0;
@@ -215,4 +215,13 @@ test('a search result keeps every file it found', () => {
   const result = unified.toolResult?.toolUseResult as { filenames: string[]; numFiles: number };
   assert.equal(result.numFiles, 900);
   assert.deepEqual(result.filenames, filenames);
+});
+
+test('capping an output twice keeps the count of what the first cap dropped', () => {
+  const body = 'x'.repeat(120_000);
+  const once = truncateOutput(body);
+  assert.match(once, /… 80000 more characters$/);
+  assert.equal(truncateOutput(once), once);
+  // A short output that merely ends like a note is left alone as well.
+  assert.equal(truncateOutput('\n… 3 more characters'), '\n… 3 more characters');
 });
