@@ -1,6 +1,5 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import { scan } from 'react-scan'
 
 import App from '@/App'
 import '@/index.css'
@@ -16,8 +15,13 @@ import '@/modules/i18n'
 // this app it roughly halves the dev frame rate, adds ~14 MB of heap and injects
 // a few thousand DOM nodes of its own. It is worth all of that while hunting a
 // render bug and worth none of it the rest of the time, so it is opt-in —
-// `localStorage.setItem('react-scan', 'on')` and reload.
-scan({ enabled: import.meta.env.DEV && localStorage.getItem('react-scan') === 'on' })
+// `localStorage.setItem('react-scan', 'on')` and reload. It is dev-only: behind
+// `import.meta.env.DEV` the import is dropped from the production build, which
+// otherwise shipped its ~650 KB (react-grab included) on every launch, never enabled.
+// The app mounts once it is on, so it still sees the first render.
+const reactScan = import.meta.env.DEV && localStorage.getItem('react-scan') === 'on'
+  ? import('react-scan').then(({ scan }) => scan({ enabled: true }))
+  : null
 
 // Register service worker for PWA + Web Push support
 if ('serviceWorker' in navigator) {
@@ -31,8 +35,11 @@ if (!rootElement) {
   throw new Error('Unable to mount the app: #root is missing from the document')
 }
 
-ReactDOM.createRoot(rootElement).render(
+const mount = () => ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>
     <App />
   </React.StrictMode>,
 )
+
+if (reactScan) void reactScan.then(mount)
+else mount()
