@@ -13,10 +13,8 @@ import { getIntrinsicMessageKey } from '@/modules/chat/utils/messageKeys';
 import { groupConsecutiveTools, isToolGroupItem } from '@/modules/chat/utils/toolGrouping';
 import { useLazyRowObserver } from '@/modules/chat/hooks/useLazyRowObserver';
 import { useTranscriptTopBar } from '@/modules/chat/hooks/useTranscriptTopBar';
-import LazyMessageRow from '@/modules/chat/transcript/LazyMessageRow';
-import MessageComponent from '@/modules/chat/transcript/MessageComponent';
 import ProviderSelectionEmptyState from '@/modules/chat/transcript/ProviderSelectionEmptyState';
-import ToolGroupContainer from '@/modules/chat/transcript/ToolGroupContainer';
+import TranscriptRow from '@/modules/chat/transcript/TranscriptRow';
 import LoadAllMessagesOverlay from '@/modules/chat/transcript/LoadAllMessagesOverlay';
 import ChatExportMenu from '@/modules/chat/transcript/ChatExportMenu';
 import { BackgroundTasksStrip } from '@/modules/chat/transcript/BackgroundTasksStrip';
@@ -83,16 +81,6 @@ type ChatMessagesPaneProps = {
   /** Fetches the whole transcript for an export, which otherwise only sees the loaded page. */
   onLoadFullTranscript?: () => Promise<ChatMessage[]>;
 };
-
-/**
- * Keys for the rows inside a collapsed tool group. They only have to be unique
- * among that group's own rows (ToolGroupContainer disambiguates repeats), so
- * they do not depend on the pane's per-render key map — and being a module
- * function, the prop keeps its identity, which is what lets
- * memo(ToolGroupContainer) skip a group on a stream tick that did not touch it.
- */
-const getGroupedMessageKey = (message: ChatMessage): string =>
-  getIntrinsicMessageKey(message) ?? 'message-generated';
 
 /**
  * Rendered by chat's ChatInterface as the scrolling transcript: the message
@@ -185,6 +173,19 @@ function ChatMessagesPane({
       messageKeyMap.get(message) ?? getIntrinsicMessageKey(message) ?? 'message-generated',
     [messageKeyMap],
   );
+
+  const rowContext = {
+    createDiff,
+    onFileOpen,
+    onShowSettings,
+    onGrantToolPermission,
+    showRawParameters,
+    showThinking,
+    selectedProject,
+    provider,
+    onEditMessage,
+    onForkFromMessage,
+  };
 
   const [topBar, setTopBar] = useState<HTMLDivElement | null>(null);
   useTranscriptTopBar(topBar, scrollContainerRef, isPinnedToBottom);
@@ -317,66 +318,19 @@ function ChatMessagesPane({
             const rowCount = groupedVisibleMessages.length;
 
             return groupedVisibleMessages.map((item, index) => {
-              // Only read by rows mounting in this commit: "Load all" commits
-              // its whole history together with `loadAllJustFinished`.
-              const measureOnMount = !loadAllJustFinished || index >= rowCount - INITIAL_MOUNTED_TAIL_ROWS;
-
-              if (isToolGroupItem(item)) {
-                const groupPrevMessage = prevMessage;
-                prevMessage = item.messages[item.messages.length - 1] || prevMessage;
-
-                return (
-                  <LazyMessageRow
-                    key={`tool-group-${getMessageKey(item.messages[0])}`}
-                    lazyRows={lazyRows}
-                    timestamp={item.timestamp}
-                    measureOnMount={measureOnMount}
-                  >
-                    <ToolGroupContainer
-                      group={item}
-                      prevMessage={groupPrevMessage}
-                      createDiff={createDiff}
-                      getMessageKey={getGroupedMessageKey}
-                      onFileOpen={onFileOpen}
-                      onShowSettings={onShowSettings}
-                      onGrantToolPermission={onGrantToolPermission}
-                      showRawParameters={showRawParameters}
-                      showThinking={showThinking}
-                      selectedProject={selectedProject}
-                      provider={provider}
-                    />
-                  </LazyMessageRow>
-                );
-              }
-
-              const messagePrevMessage = prevMessage;
-              prevMessage = item;
-
+              const rowPrevMessage = prevMessage;
+              prevMessage = isToolGroupItem(item) ? item.messages[item.messages.length - 1] || prevMessage : item;
               return (
-                <LazyMessageRow
-                  key={getMessageKey(item)}
+                <TranscriptRow
+                  key={isToolGroupItem(item) ? `tool-group-${getMessageKey(item.messages[0])}` : getMessageKey(item)}
+                  item={item}
+                  prevMessage={rowPrevMessage}
                   lazyRows={lazyRows}
-                  timestamp={item.timestamp}
-                  measureOnMount={measureOnMount}
-                  // A side question's answer is the bottom half of the aside
-                  // its question row starts, so the list's gap goes.
-                  className={item.sideQuestion && item.type === 'assistant' ? '!mt-0' : undefined}
-                >
-                  <MessageComponent
-                    message={item}
-                    prevMessage={messagePrevMessage}
-                    createDiff={createDiff}
-                    onFileOpen={onFileOpen}
-                    onShowSettings={onShowSettings}
-                    onGrantToolPermission={onGrantToolPermission}
-                    showRawParameters={showRawParameters}
-                    showThinking={showThinking}
-                    selectedProject={selectedProject}
-                    provider={provider}
-                    onEditMessage={onEditMessage}
-                    onForkFromMessage={onForkFromMessage}
-                  />
-                </LazyMessageRow>
+                  // Only read by rows mounting in this commit: "Load all" commits
+                  // its whole history together with `loadAllJustFinished`.
+                  measureOnMount={!loadAllJustFinished || index >= rowCount - INITIAL_MOUNTED_TAIL_ROWS}
+                  {...rowContext}
+                />
               );
             });
           })()}

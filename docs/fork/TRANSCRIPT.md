@@ -4,6 +4,8 @@ How the chat transcript keeps the reader's place, and what its cards remember. S
 
 ## Rows: real height first, placeholder second
 
+`transcript/TranscriptRow.tsx` is one row: a `LazyMessageRow` holding a message or a collapsed tool group. It is memoized, and every prop is the row's own data or a pane-wide value that keeps its identity, so a stream tick re-renders only the rows it changed.
+
 `transcript/LazyMessageRow.tsx` wraps every row. A row is first laid out with its real content (`measureOnMount`), and only then may the lazy-row observer swap it for a placeholder of exactly the height it measured. Row boxes are `flow-root`, so that height includes the content's margins.
 
 - No `content-visibility` / `contain-intrinsic-size` estimates on `.chat-message`: an estimate that settles to the real height later is a jump in Safari.
