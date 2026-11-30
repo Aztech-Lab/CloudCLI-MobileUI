@@ -62,12 +62,13 @@ export default function GitPanelHeader({
   const dropdownRef = useRef<HTMLDivElement | null>(null);
   const branchSearchInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Focus the search box on open; drop any stale query on close.
+  // Drop any stale query on close, adjusted during render; focus the search box on open.
+  if (!showBranchDropdown && branchSearchQuery !== '') {
+    setBranchSearchQuery('');
+  }
   useEffect(() => {
     if (showBranchDropdown) {
       branchSearchInputRef.current?.focus();
-    } else {
-      setBranchSearchQuery('');
     }
   }, [showBranchDropdown]);
 

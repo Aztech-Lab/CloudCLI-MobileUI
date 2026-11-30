@@ -1,5 +1,5 @@
 import { Plus, RefreshCw } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 type NewBranchModalProps = {
@@ -21,11 +21,10 @@ export default function NewBranchModal({
   const { t } = useTranslation();
   const [newBranchName, setNewBranchName] = useState('');
 
-  useEffect(() => {
-    if (!isOpen) {
-      setNewBranchName('');
-    }
-  }, [isOpen]);
+  // A closed modal forgets the typed name, adjusted during render.
+  if (!isOpen && newBranchName !== '') {
+    setNewBranchName('');
+  }
 
   const handleCreateBranch = async (): Promise<boolean> => {
     const branchName = newBranchName.trim();

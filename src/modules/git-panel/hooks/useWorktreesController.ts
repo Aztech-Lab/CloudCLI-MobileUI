@@ -108,10 +108,17 @@ export function useWorktreesController({
     }
   }, [selectedProject]);
 
-  useEffect(() => {
+  // A project switch drops the previous project's list, adjusted during render.
+  const [listProject, setListProject] = useState(selectedProject);
+  if (selectedProject !== listProject) {
+    setListProject(selectedProject);
     setWorktreeData(null);
     setHasLoaded(false);
     setActionError(null);
+  }
+
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- fetching from the server is what this effect synchronises with
     void fetchWorktrees();
   }, [fetchWorktrees]);
 

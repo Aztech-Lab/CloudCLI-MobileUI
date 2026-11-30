@@ -124,9 +124,10 @@ export function useGitPanelController({
   // `remoteBranches` strips the remote prefix and drops names shadowed by a
   // local branch, so it cannot serve as a diff base.
   const [remoteRefs, setRemoteRefs] = useState<string[]>(remembered?.remoteRefs ?? []);
-  // [local] The project the repository state above belongs to; it trails a project
-  // switch by one render, so the snapshot below never files one project's state under another.
-  const [stateProjectId, setStateProjectId] = useState<string | null>(selectedProject?.projectId ?? null);
+  // [local] The project the repository state above belongs to. It moves together with
+  // that state, so the snapshot below never files one project's state under another.
+  const [stateProject, setStateProject] = useState(selectedProject);
+  const stateProjectId = stateProject?.projectId ?? null;
   const [isCreatingBranch, setIsCreatingBranch] = useState(false);
   const [isFetching, setIsFetching] = useState(false);
   const [isPulling, setIsPulling] = useState(false);
@@ -773,13 +774,12 @@ export function useGitPanelController({
     void fetchRemoteStatus();
   }, [fetchBranches, fetchGitStatus, fetchRemoteStatus]);
 
-  useEffect(() => {
-    const controller = new AbortController();
-
-    // Reset repository-scoped state when project changes to avoid stale UI.
-    // [local] ...to what this project showed last time, if anything.
+  // Reset repository-scoped state when project changes to avoid stale UI, adjusted
+  // during render so no frame shows the previous project's state.
+  // [local] ...to what this project showed last time, if anything.
+  if (selectedProject !== stateProject) {
     const snapshot = readGitPanelSnapshot(selectedProject?.projectId);
-    setStateProjectId(selectedProject?.projectId ?? null);
+    setStateProject(selectedProject);
     setCurrentBranch(snapshot?.currentBranch ?? '');
     setBranches(snapshot?.branches ?? []);
     setLocalBranches(snapshot?.localBranches ?? []);
@@ -794,14 +794,16 @@ export function useGitPanelController({
     setIsLoadingCommits(false);
     setHasLoadedCommits(snapshot?.hasLoadedCommits ?? false);
     setOperationError(null);
+  }
 
+  useEffect(() => {
     if (!selectedProject) {
-      return () => {
-        controller.abort();
-      };
+      return undefined;
     }
 
-    void fetchGitStatus(controller.signal, Boolean(snapshot?.gitStatus)); // [local] quiet when remembered
+    const controller = new AbortController();
+    // oxlint-disable-next-line react/set-state-in-effect -- fetching from the server is what this effect synchronises with
+    void fetchGitStatus(controller.signal, Boolean(readGitPanelSnapshot(selectedProject.projectId)?.gitStatus)); // [local] quiet when remembered
     void fetchBranches();
     void fetchRemoteStatus();
 
@@ -834,6 +836,7 @@ export function useGitPanelController({
     if (!selectedProject || activeView !== 'history') {
       return;
     }
+    // oxlint-disable-next-line react/set-state-in-effect -- fetching from the server is what this effect synchronises with
     void fetchRecentCommits();
   }, [activeView, fetchRecentCommits, selectedProject]);
 

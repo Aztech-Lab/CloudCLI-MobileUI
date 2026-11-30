@@ -1,5 +1,5 @@
 import { GitFork, RefreshCw } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 type NewWorktreeModalProps = {
@@ -41,7 +41,11 @@ export default function NewWorktreeModal({
   const [selectedBaseBranch, setSelectedBaseBranch] = useState('');
   const [openAfterCreate, setOpenAfterCreate] = useState(true);
 
-  useEffect(() => {
+  // Closing clears the form; opening, or new branches while open, selects the default
+  // base branch. Adjusted during render whenever one of those props changes.
+  const [formProps, setFormProps] = useState<{ isOpen: boolean; baseBranch: string | null; localBranches: string[] } | null>(null);
+  if (formProps?.isOpen !== isOpen || formProps.baseBranch !== baseBranch || formProps.localBranches !== localBranches) {
+    setFormProps({ isOpen, baseBranch, localBranches });
     if (!isOpen) {
       setBranchName('');
       setOpenAfterCreate(true);
@@ -51,7 +55,7 @@ export default function NewWorktreeModal({
         : localBranches[0] ?? '';
       setSelectedBaseBranch(availableBaseBranch);
     }
-  }, [isOpen, baseBranch, localBranches]);
+  }
 
   const trimmedBranch = branchName.trim();
   const branchExists = localBranches.includes(trimmedBranch);

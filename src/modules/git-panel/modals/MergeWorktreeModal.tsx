@@ -1,5 +1,5 @@
 import { ArrowRight, GitMerge, RefreshCw } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { MergeWorktreeOptions, WorktreeInfo } from '@/shared/types';
@@ -22,12 +22,11 @@ export default function MergeWorktreeModal({
   onClose,
   onMerge,
 }: MergeWorktreeModalProps) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [squash, setSquash] = useState(true);
-  const [message, setMessage] = useState('');
+  /** The message as the user typed it; null while untouched, so it follows the default. */
+  const [editedMessage, setEditedMessage] = useState<string | null>(null);
   const [removeAfterMerge, setRemoveAfterMerge] = useState(true);
-  /** Tracks whether the user edited the message, so toggling squash only rewrites untouched defaults. */
-  const [messageEdited, setMessageEdited] = useState(false);
   // Default commit message for the current branch/squash combination.
   const defaultMessage = useCallback((branch: string | null, nextSquash: boolean): string => {
     if (!branch) {
@@ -38,37 +37,20 @@ export default function MergeWorktreeModal({
       : t('git:merge.defaultMerge', { branch });
   }, [t]);
 
-  // Remembers which worktree the editable message belongs to, so the effect
-  // below can tell a newly opened worktree apart from a locale change.
-  const messageWorktreeRef = useRef<WorktreeInfo | null>(null);
+  // An untouched message is the default for the current branch, squash choice and
+  // locale, so toggling squash or switching language rewrites it and the submitted
+  // merge uses the active language.
+  const message = editedMessage ?? defaultMessage(worktree?.branch ?? null, squash);
 
-  useEffect(() => {
-    if (!worktree) {
-      return;
-    }
-    if (messageWorktreeRef.current !== worktree) {
-      // A new worktree resets every field, including the commit message.
-      messageWorktreeRef.current = worktree;
-      setSquash(true);
-      setRemoveAfterMerge(true);
-      setMessage(defaultMessage(worktree.branch, true));
-      setMessageEdited(false);
-      return;
-    }
-    // Same worktree after the locale changed: refresh the untouched default
-    // message so the submitted merge uses the active language.
-    if (!messageEdited) {
-      setMessage(defaultMessage(worktree.branch, squash));
-    }
-  }, [worktree, i18n.language, squash, messageEdited, defaultMessage]);
-
-
-  const handleSquashChange = (nextSquash: boolean) => {
-    setSquash(nextSquash);
-    if (!messageEdited) {
-      setMessage(defaultMessage(worktree?.branch ?? null, nextSquash));
-    }
-  };
+  // A newly opened worktree resets every field, including the commit message,
+  // adjusted during render. Reopening the same worktree keeps them.
+  const [formWorktree, setFormWorktree] = useState<WorktreeInfo | null>(null);
+  if (worktree && worktree !== formWorktree) {
+    setFormWorktree(worktree);
+    setSquash(true);
+    setRemoveAfterMerge(true);
+    setEditedMessage(null);
+  }
 
   const handleMerge = async () => {
     if (!worktree) {
@@ -122,7 +104,7 @@ export default function MergeWorktreeModal({
             <input
               type="checkbox"
               checked={squash}
-              onChange={(event) => handleSquashChange(event.target.checked)}
+              onChange={(event) => setSquash(event.target.checked)}
               className="mt-0.5 h-4 w-4 rounded border-border accent-primary"
             />
             <span>
@@ -140,10 +122,7 @@ export default function MergeWorktreeModal({
             <textarea
               id="merge-worktree-message"
               value={message}
-              onChange={(event) => {
-                setMessage(event.target.value);
-                setMessageEdited(true);
-              }}
+              onChange={(event) => setEditedMessage(event.target.value)}
               rows={2}
               className="w-full resize-none rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary/30 focus:outline-none focus:ring-2 focus:ring-primary/20"
             />

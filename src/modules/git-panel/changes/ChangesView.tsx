@@ -8,6 +8,8 @@ import CommitComposer from '@/modules/git-panel/changes/CommitComposer';
 import FileChangeList from '@/modules/git-panel/changes/FileChangeList';
 import FileStatusLegend from '@/modules/git-panel/changes/FileStatusLegend';
 
+const NO_FILES = new Set<string>();
+
 type ChangesViewProps = {
   isMobile: boolean;
   projectPath: string;
@@ -50,7 +52,9 @@ export default function ChangesView({
 }: ChangesViewProps) {
   const { t } = useTranslation();
   const [expandedFiles, setExpandedFiles] = useState<Set<string>>(new Set());
-  const [selectedFiles, setSelectedFiles] = useState<Set<string>>(new Set());
+  // The selection the user's clicks produced, shown while their stage/unstage calls
+  // are in flight or queued.
+  const [optimisticSelection, setOptimisticSelection] = useState<Set<string>>(NO_FILES);
   // Stage/unstage calls in flight or queued. While > 0, status refreshes must
   // not overwrite the optimistic selection with a snapshot that predates the
   // later clicks.
@@ -70,21 +74,16 @@ export default function ChangesView({
       .finally(() => setPendingStageOps((count) => count - 1));
   }, []);
 
-  useEffect(() => {
-    if (!gitStatus || gitStatus.error) {
-      setSelectedFiles(new Set());
-      return;
-    }
-
-    if (pendingStageOps > 0) {
-      return; // keep the optimistic state until the queued ops settle
-    }
-
-    // The Staged section mirrors the real git index reported by /status, so
-    // files staged outside the app (VSCode, terminal) show up here too. Also
-    // re-runs when the queue drains, syncing to the final refreshed status.
-    setSelectedFiles(new Set(gitStatus.staged ?? []));
-  }, [gitStatus, pendingStageOps]);
+  // The Staged section mirrors the real git index reported by /status, so files
+  // staged outside the app (VSCode, terminal) show up here too. The optimistic
+  // selection stands in until the queued ops settle; once the queue drains, the
+  // final refreshed status takes over again.
+  const hasIndex = Boolean(gitStatus && !gitStatus.error);
+  const indexSelection = useMemo(
+    () => (gitStatus && !gitStatus.error ? new Set(gitStatus.staged ?? []) : NO_FILES),
+    [gitStatus],
+  );
+  const selectedFiles = hasIndex && pendingStageOps > 0 ? optimisticSelection : indexSelection;
 
   useEffect(() => {
     onExpandedFilesChange(hasExpandedFiles);
@@ -114,15 +113,13 @@ export default function ChangesView({
   const toggleFileSelected = useCallback(
     (filePath: string) => {
       const isStaged = selectedFiles.has(filePath);
-      setSelectedFiles((previous) => {
-        const next = new Set(previous);
-        if (isStaged) {
-          next.delete(filePath);
-        } else {
-          next.add(filePath);
-        }
-        return next;
-      });
+      const next = new Set(selectedFiles);
+      if (isStaged) {
+        next.delete(filePath);
+      } else {
+        next.add(filePath);
+      }
+      setOptimisticSelection(next);
       enqueueStageOp(() => (isStaged ? onUnstageFiles([filePath]) : onStageFiles([filePath])));
     },
     [enqueueStageOp, onStageFiles, onUnstageFiles, selectedFiles],
@@ -225,7 +222,7 @@ export default function ChangesView({
                 <button
                   onClick={() => {
                     const filesToUnstage = Array.from(selectedFiles);
-                    setSelectedFiles(new Set());
+                    setOptimisticSelection(NO_FILES);
                     enqueueStageOp(() => onUnstageFiles(filesToUnstage));
                   }}
                   className="text-xs text-primary transition-colors hover:text-primary/80"
@@ -262,7 +259,7 @@ export default function ChangesView({
                 <button
                   onClick={() => {
                     const filesToStage = Array.from(unstagedFiles);
-                    setSelectedFiles(new Set(changedFiles));
+                    setOptimisticSelection(new Set(changedFiles));
                     enqueueStageOp(() => onStageFiles(filesToStage));
                   }}
                   className="text-xs text-primary transition-colors hover:text-primary/80"
