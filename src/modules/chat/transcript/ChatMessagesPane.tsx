@@ -209,7 +209,7 @@ function ChatMessagesPane({
         </div>
       )}
       {/* The rows: a send's glide (utils/sendFlight.ts) finds the rows above the new one here. */}
-      <div data-slot="transcript-rows" className="mx-auto w-full chat-content-width space-y-3 px-2 sm:space-y-4 sm:px-4">
+      <div data-slot="transcript-rows" className="chat-content-width mx-auto w-full space-y-3 px-2 sm:space-y-4 sm:px-4">
       {(isLoadingSessionMessages || isProcessing) && chatMessages.length === 0 ? (
         <div className="mt-8 text-center text-gray-500 dark:text-gray-400">
           <div className="flex items-center justify-center space-x-2">

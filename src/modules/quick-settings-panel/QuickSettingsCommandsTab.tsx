@@ -120,7 +120,7 @@ export default function QuickSettingsCommandsTab({
           />
         </label>
       </div>
-      <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain overflow-x-hidden p-3">
+      <div className="flex-1 space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain p-3">
         {renderBody()}
       </div>
     </div>

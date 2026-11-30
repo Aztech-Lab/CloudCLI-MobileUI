@@ -84,7 +84,7 @@ export default function QuickSettingsContent({
   );
 
   return (
-    <div data-surface="quick-settings-body" className="flex-1 space-y-6 overflow-y-auto overscroll-contain overflow-x-hidden bg-background p-4">
+    <div data-surface="quick-settings-body" className="flex-1 space-y-6 overflow-y-auto overflow-x-hidden overscroll-contain bg-background p-4">
       <QuickSettingsSection title={t('quickSettings.sections.appearance')}>
         {offersDarkModeSwitch && (
           <div className={SETTING_ROW_CLASS}>

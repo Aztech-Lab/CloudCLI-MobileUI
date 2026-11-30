@@ -101,7 +101,7 @@ export function TranscriptCardHeader({ open, onToggle, icon, label, description,
         {description && (
           <span
             data-slot="transcript-card-description"
-            className="order-last min-w-0 basis-full truncate pl-10 leading-5 sm:order-none sm:basis-auto sm:flex-1 sm:pl-0 sm:leading-6"
+            className="order-last min-w-0 basis-full truncate pl-10 leading-5 sm:order-none sm:flex-1 sm:basis-auto sm:pl-0 sm:leading-6"
           >
             {description}
           </span>
