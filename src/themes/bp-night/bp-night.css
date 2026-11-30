@@ -151,7 +151,7 @@ html.dark:where([data-skin="bp-night"]) .transition-opacity {
   transition-duration: 0.22s !important;
   transition-timing-function: var(--n-spring) !important;
 }
-html.dark:where([data-skin="bp-night"]) .animate-shimmer { animation-duration: 2.6s !important; }
+html.dark:where([data-skin="bp-night"]) .shimmer { --shimmer-duration: 2.6s; }
 html.dark:where([data-skin="bp-night"]) .animate-pulse { animation-duration: 2.4s !important; }
 @media (prefers-reduced-motion: reduce) { html.dark:where([data-skin="bp-night"]) * { transition: none !important; animation: none !important; } }
 

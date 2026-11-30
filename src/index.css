@@ -598,6 +598,62 @@
     clip-path: inset(-8px -8px 0 -8px);
   }
 
+  /* Shimmer (shared/ui/Shimmer.tsx): muted text with a bright band sweeping across it, run
+     on the compositor. The band is a mask on a wide layer that slides (transform); the bright
+     copy of the text inside it slides back by the same distance, so the text stays put and
+     only the mask moves. Nothing is repainted per frame, unlike an animated
+     background-position on clipped text.
+     In units of the label width W: the band layer spans 16W from -5W; its mask repeats every
+     2.5W, bright at the middle of each tile and clear from 33% to 67% out; it slides from -3W
+     to +3W per cycle: the path of the 250%-wide background swept from 200% to -200% that it
+     replaces. The fractions are powers of two, so the copy is exactly W wide and wraps the
+     same way. Reduced motion stops at the start, as the old sweep did (base styles). */
+  .shimmer {
+    --shimmer-duration: 2s;
+    position: relative;
+    display: inline-block;
+    color: hsl(var(--muted-foreground));
+  }
+
+  .shimmer-window {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .shimmer-band {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -500%;
+    width: 1600%;
+    mask: linear-gradient(90deg, transparent 33%, #000 50%, transparent 67%) 0 0 / 15.625% 100% repeat-x;
+    animation: shimmer-band var(--shimmer-duration) linear infinite;
+  }
+
+  .shimmer-band::before {
+    content: attr(data-text);
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 31.25%;
+    width: 6.25%;
+    color: hsl(var(--foreground));
+    animation: shimmer-copy var(--shimmer-duration) linear infinite;
+  }
+
+  @keyframes shimmer-band {
+    from { transform: translateX(-18.75%); }
+    to { transform: translateX(18.75%); }
+  }
+
+  @keyframes shimmer-copy {
+    from { transform: translateX(300%); }
+    to { transform: translateX(-300%); }
+  }
+
   /* [local] The mobile drawer (ProjectSidebarRegion, docs/fork/GESTURES.md). One owner per
      motion: the panel's transform and the dim's opacity transition here, keyed on the
      overlay's data-state; a swipe writes them inline while the finger is down. Closing

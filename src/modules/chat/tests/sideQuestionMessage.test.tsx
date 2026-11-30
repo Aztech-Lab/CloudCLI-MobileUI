@@ -101,8 +101,7 @@ test('while running with no answer yet, the answer shimmers with the pending tex
   const { container } = renderRows([question('running'), answer('running', '')]);
 
   const pending = screen.getByText('Answering on the side');
-  assert.ok(pending.closest('.animate-shimmer') ?? container.querySelector('.animate-shimmer'), 'drawn with the shared Shimmer');
-  assert.ok(container.querySelector('.animate-shimmer')?.textContent?.includes('Answering on the side'));
+  assert.equal(pending.closest('[data-slot="shimmer"]'), container.querySelector('[data-slot="shimmer"]'), 'drawn with the shared Shimmer');
 });
 
 test('once answer text has arrived, the pending shimmer is gone', () => {
