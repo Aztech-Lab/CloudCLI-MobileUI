@@ -5,7 +5,7 @@ import type { TFunction } from 'i18next';
 
 import { Badge, Dialog, DialogContent, DialogTitle, LLMProviderLogo, StatusDot, Tooltip, buttonVariants } from '@/shared/ui';
 import { cn } from '@/shared/utils';
-import type { LLMProvider, Project, ProjectSession, SessionWithProvider } from '@/shared/types';
+import type { LLMProvider, Project, SessionWithProvider } from '@/shared/types';
 import { useSessionForkingProviders } from '@/shared/hooks/useProviderCapabilities';
 import { PROVIDER_LABELS, createSessionViewModel, formatCompactAge } from '@/modules/sidebar/utils/sidebarProjectFormatting';
 import { useCompactSidebar } from '@/modules/sidebar/hooks/useCompactSidebar';
@@ -18,7 +18,8 @@ import { useSessionPins } from '@/modules/sidebar/hooks/useSessionPins';
 type SidebarSessionItemProps = {
   project: Project;
   session: SessionWithProvider;
-  selectedSession: ProjectSession | null;
+  /** Resolved for this row, so opening another session re-renders only the two rows it changes. */
+  isSelected: boolean;
   isProcessing: boolean;
   /** The session's turn has ended but the agents, workflows or commands it launched still run. */
   hasBackgroundWork: boolean;
@@ -52,7 +53,7 @@ type SidebarSessionItemProps = {
 function SidebarSessionItem({
   project,
   session,
-  selectedSession,
+  isSelected,
   isProcessing,
   hasBackgroundWork,
   needsAttention,
@@ -77,7 +78,6 @@ function SidebarSessionItem({
   const isCompact = useCompactSidebar();
   const pins = useSessionPins();
   const sessionView = createSessionViewModel(session, currentTime, t);
-  const isSelected = selectedSession?.id === session.id;
   const compactSessionAge = formatCompactAge(sessionView.sessionTime, currentTime);
   const [isMobileOptionsOpen, setIsMobileOptionsOpen] = useState(false);
   const showAttentionIndicator = needsAttention && !isSelected;

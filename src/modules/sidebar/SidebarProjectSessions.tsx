@@ -358,7 +358,7 @@ export default function SidebarProjectSessions({
                   <SidebarSessionItem
                     project={project}
                     session={session}
-                    selectedSession={selectedSession}
+                    isSelected={session.id === selectedSessionId}
                     isProcessing={isSessionRunning(session)}
                     hasBackgroundWork={backgroundSessionIds.has(session.id)}
                     needsAttention={attentionSessionIds.has(session.id)}

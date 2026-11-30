@@ -56,7 +56,7 @@ const rowProps = (
 ): ComponentProps<typeof SidebarSessionItem> => ({
   project: PROJECT,
   session: SESSION,
-  selectedSession: null,
+  isSelected: false,
   isProcessing: false,
   hasBackgroundWork: false,
   needsAttention: false,

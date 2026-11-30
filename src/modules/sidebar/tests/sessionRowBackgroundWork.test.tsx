@@ -42,7 +42,7 @@ const renderRow = (state: { isProcessing: boolean; hasBackgroundWork: boolean })
   React.createElement(SidebarSessionItem, {
     project: PROJECT,
     session: SESSION,
-    selectedSession: null,
+    isSelected: false,
     needsAttention: false,
     currentTime: NOW,
     isEditing: false,

@@ -296,6 +296,20 @@ test('ticking one session row changes props on that row only', () => {
   );
 });
 
+test('opening another session changes props on the two rows it moves between only', () => {
+  const sessions = getAllSessions(makeProject('a', ['a1', 'a2', 'a3']));
+  const selected = (id: string) => ({ ...sessionsProps(null, ''), sessions, selectedSession: { id } as never });
+  const { rerender } = render(React.createElement(SidebarProjectSessions, selected('a1')));
+  const first = recordedSessionRowProps.slice(0, 3);
+
+  rerender(React.createElement(SidebarProjectSessions, selected('a2')));
+  const second = recordedSessionRowProps.slice(3, 6);
+
+  assert.deepEqual(first.map(({ isSelected }) => isSelected), [true, false, false]);
+  assert.deepEqual(second.map(({ isSelected }) => isSelected), [false, true, false]);
+  assert.deepEqual(changedProps(first[2], second[2]), [], 'an uninvolved row must keep identical props');
+});
+
 test('the sorted session list is the same array until the project itself changes', () => {
   // A fresh array here is on its own enough to defeat every row memo below it.
   assert.equal(getAllSessions(PROJECT_A), getAllSessions(PROJECT_A));
