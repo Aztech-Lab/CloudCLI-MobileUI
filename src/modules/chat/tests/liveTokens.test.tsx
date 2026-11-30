@@ -90,7 +90,7 @@ describe('the activity tab\'s token count', () => {
     const { container } = render(<ActivityIndicator activity={turn()} sessionId={sessionId} />);
     act(() => liveTokensStore.apply(sessionId, { turnOutputTokens: 12_000, agentOutputTokens: {} }));
 
-    const label = container.querySelector('.animate-shimmer');
+    const label = container.querySelector('[data-slot="shimmer"]');
     expect(label?.className).toMatch(/\btruncate\b/);
     expect(tokensSlot(container)?.className).toMatch(/\bshrink-0\b/);
   });
@@ -108,7 +108,7 @@ const createDiff = createCachedDiffCalculator();
 const asyncLaunch: ToolResult = {
   content: 'Async agent launched successfully.',
   isError: false,
-  toolUseResult: { isAsync: true, status: 'async_launched', agentId: 'a1' },
+  toolUseResult: { isAsync: true, agentId: 'a1' },
 };
 
 const renderCard = (sessionId: string, props: { subagent?: SubagentInfo; taskStatus?: LiveTaskStatus; launchedAt?: string }) => render(
