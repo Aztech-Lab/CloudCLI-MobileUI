@@ -7,8 +7,13 @@ import type { AnyRecord, PlanUsageEvent, PlanUsageSnapshot, PlanUsageWindow } fr
  * See docs/fork/PLAN_USAGE.md.
  */
 
-/** How often a live process is asked, at most, while anyone watches. */
-export const PLAN_USAGE_REFRESH_MS = 60 * 1000;
+/**
+ * How old the reading may get before a live process is asked again, while anyone
+ * watches. The answer comes from the claude.ai usage endpoint, which rate-limits
+ * (HTTP 429) and which Claude Code itself polls too; runs keep the reading fresh
+ * through their rate_limit events at no cost, so asking is only for quiet stretches.
+ */
+export const PLAN_USAGE_REFRESH_MS = 10 * 60 * 1000;
 
 /** Who receives `plan_usage` frames; a chat socket in production. */
 export type PlanUsageSubscriber = { send(frame: string): void };
@@ -138,9 +143,12 @@ export function createPlanUsageService({
     }
   };
 
-  /** Asks a live process, unless one was asked within `refreshMs`, a request is out, or none is running. */
+  /** The latest of the last request and the last reading, whichever source it came from. */
+  const freshAt = (): number => Math.max(state.lastAskedAt, state.snapshot?.observedAt ?? Number.NEGATIVE_INFINITY);
+
+  /** Asks a live process, unless the reading is fresher than `refreshMs`, a request is out, or none is running. */
   async function refresh(): Promise<void> {
-    if (state.disabled || state.inFlight || now() - state.lastAskedAt < refreshMs) {
+    if (state.disabled || state.inFlight || now() - freshAt() < refreshMs) {
       return;
     }
     const query = liveQuery();
@@ -160,7 +168,7 @@ export function createPlanUsageService({
     if (state.timer || state.disabled || state.subscribers.size === 0) {
       return;
     }
-    const wait = Math.max(state.lastAskedAt + refreshMs - now(), 0) || refreshMs;
+    const wait = Math.max(freshAt() + refreshMs - now(), 0) || refreshMs;
     state.timer = setTimeout(() => {
       state.timer = null;
       void refresh().then(scheduleRefresh);

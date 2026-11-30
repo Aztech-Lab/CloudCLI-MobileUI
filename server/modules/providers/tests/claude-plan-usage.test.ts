@@ -157,7 +157,22 @@ test('events and usage answers merge into one window, the latest observation win
   service.unsubscribe(socket);
 });
 
-test('the usage request is throttled to once a minute and never overlaps', async () => {
+test('a run that reports the window keeps the endpoint unasked: it rate-limits', async () => {
+  const time = clock();
+  const { query, calls } = liveQueryAnswering(usageAnswer({ utilization: 52, resets_at: RESET_ISO }));
+  const service = createPlanUsageService({ liveQuery: () => query, now: time.now });
+
+  service.observeRateLimit({ status: 'allowed', rateLimitType: 'five_hour', utilization: 0.4, resetsAt: RESET_S });
+  time.advance(PLAN_USAGE_REFRESH_MS - 1);
+  await service.refresh();
+  assert.equal(calls.length, 0, 'a reading from a run counts as fresh');
+
+  time.advance(1);
+  await service.refresh();
+  assert.equal(calls.length, 1, 'once the reading is a full interval old, the process is asked');
+});
+
+test('the usage request is throttled to once per refresh interval and never overlaps', async () => {
   const time = clock();
   let resolve: (value: unknown) => void = () => {};
   const { query, calls } = liveQueryAnswering(() => new Promise((r) => { resolve = r; }));
@@ -173,7 +188,7 @@ test('the usage request is throttled to once a minute and never overlaps', async
 
   time.advance(PLAN_USAGE_REFRESH_MS - 1);
   await service.refresh();
-  assert.equal(calls.length, 1, 'within the minute nothing is asked');
+  assert.equal(calls.length, 1, 'within the interval nothing is asked');
 
   time.advance(1);
   const third = service.refresh();
@@ -329,13 +344,18 @@ test('a run feeds its rate_limit_event to the service, and its live process answ
     const writer = { send: () => {}, userId: null };
     const done = queryClaudeSDK('hello', { sessionId: 'app-plan-usage', cwd }, writer as never, context);
     emit({ type: 'system', subtype: 'init', session_id: 'native-plan-usage' });
-    emit({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.37, resetsAt: RESET_S }, uuid: 'u1', session_id: 'native-plan-usage' });
-    await waitFor(() => claudePlanUsage.current() !== null);
-    assert.equal(claudePlanUsage.current()?.fiveHour?.utilization, 37);
-
+    await settle();
+    // No reading yet: the run's live process is asked.
     await claudePlanUsage.refresh();
     assert.deepEqual(usageCalls, [{ skipBehaviors: true }]);
     assert.equal(claudePlanUsage.current()?.fiveHour?.utilization, 41);
+
+    // The run's own rate_limit_event updates it, and leaves the endpoint alone.
+    emit({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.37, resetsAt: RESET_S }, uuid: 'u1', session_id: 'native-plan-usage' });
+    await waitFor(() => claudePlanUsage.current()?.fiveHour?.utilization === 37);
+    assert.equal(claudePlanUsage.current()?.fiveHour?.utilization, 37);
+    await claudePlanUsage.refresh();
+    assert.equal(usageCalls.length, 1, 'a fresh reading from the run asks nothing');
 
     emit(null);
     await done;

@@ -11,7 +11,7 @@ The Claude CLI knows the plan's utilization in two ways, and the server uses bot
 | Source | When | Units |
 |---|---|---|
 | `rate_limit_event` on a run's stream (`rate_limit_info`) | after an API response, whenever a window's rounded %, reset, status or threshold moves | `utilization` a **fraction** (usually 0-1, can pass 1), `resetsAt` **epoch seconds** |
-| `query.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true })` on a live process | asked by the server, at most once a minute, only while a client watches | `utilization` a **percentage** 0-100, `resets_at` **ISO 8601** |
+| `query.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true })` on a live process | asked by the server only while a client watches and the reading is over 10 minutes old (runs keep it fresh through their events) | `utilization` a **percentage** 0-100, `resets_at` **ISO 8601** |
 
 `rate_limit_info` carries a top-level `status`/`utilization`/`resetsAt` for the window named by
 `rateLimitType` (the one currently limiting) and, in CLI 2.1.332, an undocumented
@@ -51,7 +51,7 @@ out:    subscriber.send('{"kind":"plan_usage","usage":...}') on every observatio
 
 - Both sources are converted into the same window, so nothing downstream knows which one spoke.
   Only what the pill shows is kept and sent: no status, no other windows.
-- The refresh is throttled by `lastAskedAt` (one request a minute however many clients watch),
+- The refresh is throttled by the fresher of `lastAskedAt` and the last reading (at most one request per 10 minutes however many clients watch, none while runs report),
   never overlaps itself, and is skipped when no process is live. Its timer runs only while there
   are subscribers.
 - The live query comes from the runtime's registry: `claudePlanUsage` is built in
