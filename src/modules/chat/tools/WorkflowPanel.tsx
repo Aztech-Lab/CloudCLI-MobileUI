@@ -420,8 +420,7 @@ export const WorkflowPanel = memo(({ toolInput, toolResult, workflow, taskStatus
   // An agent's transcript is fetched by session and run; the run id is on the
   // journal read or, before history reloads, the launch acknowledgement.
   const sessionId = useTranscriptSessionId();
-  const runId = workflow?.runId
-    || String((toolResult?.toolUseResult as { runId?: unknown } | undefined)?.runId ?? '');
+  const runId = workflow?.runId || (toolResult?.toolUseResult?.runId ?? '');
   const timelineAddress = useMemo(
     () => (sessionId && runId ? { sessionId, runId } : null),
     [sessionId, runId],

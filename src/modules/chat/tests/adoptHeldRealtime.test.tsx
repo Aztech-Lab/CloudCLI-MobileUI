@@ -86,7 +86,7 @@ const event = (fields: Record<string, unknown>): ServerEvent => ({
 
 const agentLaunch = () => [
   event({ kind: 'tool_use', toolId: 'toolu_agent_1', toolName: 'Agent', toolInput: { description: 'Survey the repo', prompt: 'look', run_in_background: true } }),
-  event({ kind: 'tool_result', toolId: 'toolu_agent_1', content: 'Async agent launched', toolUseResult: { status: 'async_launched', agentId: 'a1' } }),
+  event({ kind: 'tool_result', toolId: 'toolu_agent_1', content: 'Async agent launched', toolUseResult: { agentId: 'a1' } }),
   event({ kind: 'task_status', event: 'started', taskId: 'a1', toolUseId: 'toolu_agent_1', taskType: 'local_agent', description: 'Survey the repo' }),
 ];
 

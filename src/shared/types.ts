@@ -2,6 +2,8 @@ import type { TFunction } from 'i18next';
 import type { CSSProperties } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 
+import type { ToolUseResultSummary } from '@shared/toolUseResult';
+
 //----------------- LLM PROVIDER MODEL CATALOG ------------
 
 /** Identifies which coding-agent CLI backs a session, project selection or model list. */
@@ -508,12 +510,19 @@ export type SessionEstablishedContext = {
   newSessionTrigger?: number;
 };
 
+/**
+ * The part of a tool call's structured result the server sends: the fields the chat reads for
+ * that tool and nothing else (shared/toolUseResult.ts, docs/fork/TOOL_RESULT_PAYLOAD.md).
+ * Read its fields directly; a cast would read past what the server keeps.
+ */
+export type { ToolUseResultSummary };
+
 /** The result returned for a tool call, carrying its content, error flag, timestamp and any provider-specific extras that the tool renderers read. */
 export type ToolResult = {
   content?: unknown;
   isError?: boolean;
   timestamp?: string | number | Date;
-  toolUseResult?: unknown;
+  toolUseResult?: ToolUseResultSummary;
   [key: string]: unknown;
 };
 
@@ -657,9 +666,9 @@ export type NormalizedMessage = {
   toolName?: string;
   toolInput?: unknown;
   toolId?: string;
-  toolResult?: { content: string; isError: boolean; toolUseResult?: unknown } | null;
-  /** A `tool_result` row's structured output — a launch acknowledgement's task id and metadata, a search's file list. */
-  toolUseResult?: unknown;
+  toolResult?: { content: string; isError: boolean; toolUseResult?: ToolUseResultSummary } | null;
+  /** A `tool_result` row's structured output, as much as the chat reads: a launch acknowledgement's task id, a search's file list. */
+  toolUseResult?: ToolUseResultSummary;
   isError?: boolean;
   /**
    * [local] On an `error` row, a stable code the client can translate instead

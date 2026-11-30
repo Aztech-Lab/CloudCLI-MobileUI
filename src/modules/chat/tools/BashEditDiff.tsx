@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { cn } from '@/shared/utils';
-import type { DiffStats } from '@/shared/types';
+import type { DiffStats, ToolUseResultSummary } from '@/shared/types';
 import { CollapsibleDisplay } from '@/modules/chat/tools/CollapsibleDisplay';
 import { DiffStatsBadge } from '@/modules/chat/tools/DiffStatsBadge';
 
@@ -110,19 +110,16 @@ function readFile(value: unknown): BashEditDiffFile | null {
  * Reads the `bashEditDiff` Claude Code records on a Bash result in `auto` and
  * `bypassPermissions` modes (or when `bashEditDiffEnabled` turns it on).
  *
- * The value arrives as untrusted JSON, from the transcript on disk or the live
- * SDK frame, so anything that does not have the documented shape is dropped
- * rather than drawn. Returns null when there is nothing to show — no field, or
- * a diff with no files and no flag to explain — so a Bash row without one
- * renders exactly as it did before.
+ * The server passes the diff on as Claude Code wrote it, only checking that it
+ * is an object, so its inside is still untrusted JSON (from the transcript on
+ * disk or the live SDK frame): anything without the documented shape is
+ * dropped rather than drawn. Returns null when there is nothing to show — no
+ * field, or a diff with no files and no flag to explain — so a Bash row without
+ * one renders exactly as it did before.
  */
-function readBashEditDiff(toolUseResult: unknown): BashEditDiffData | null {
-  if (!isRecord(toolUseResult)) {
-    return null;
-  }
-
-  const diff = toolUseResult.bashEditDiff;
-  if (!isRecord(diff)) {
+function readBashEditDiff(toolUseResult: ToolUseResultSummary | undefined): BashEditDiffData | null {
+  const diff = toolUseResult?.bashEditDiff;
+  if (!diff) {
     return null;
   }
 
@@ -317,8 +314,8 @@ function BashEditDiffFileSection({ file, onFileOpen }: BashEditDiffFileSectionPr
 }
 
 type BashEditDiffProps = {
-  /** The Bash result's structured output; anything without a usable `bashEditDiff` draws nothing. */
-  toolUseResult: unknown;
+  /** The Bash result's structured output; without a usable `bashEditDiff` it draws nothing. */
+  toolUseResult: ToolUseResultSummary | undefined;
   onFileOpen?: (filePath: string) => void;
   /** The project's directory, so the files listed without a diff read as repository paths. */
   projectRoot?: string;

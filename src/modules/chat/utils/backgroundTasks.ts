@@ -46,9 +46,8 @@ export function readBackgroundTaskId(message: Pick<ChatMessage, 'taskStatus' | '
   // A workflow's acknowledgement names its task; a backgrounded command's
   // names it `backgroundTaskId`; a background agent's carries only `agentId`,
   // which is the same id the SDK's task events use for it.
-  const acknowledgement = message.toolResult?.toolUseResult as { taskId?: unknown; backgroundTaskId?: unknown; agentId?: unknown } | undefined;
-  const acknowledged = acknowledgement?.taskId ?? acknowledgement?.backgroundTaskId ?? acknowledgement?.agentId;
-  return typeof acknowledged === 'string' && acknowledged ? acknowledged : undefined;
+  const toolUseResult = message.toolResult?.toolUseResult;
+  return (toolUseResult?.taskId ?? toolUseResult?.backgroundTaskId ?? toolUseResult?.agentId) || undefined;
 }
 
 /** A tool call that launched a background task; its id is what the task's events are keyed by. */

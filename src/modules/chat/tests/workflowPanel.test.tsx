@@ -49,7 +49,7 @@ const SCRIPT = [
 const LAUNCH_ACK: ToolResult = {
   content: 'Workflow launched in background. Task ID: wxkj4kcvd\nSummary: Evidence-based audit of the frontend',
   isError: false,
-  toolUseResult: { status: 'async_launched', taskId: 'wxkj4kcvd', taskType: 'local_workflow', runId: 'wf_16fbf852-274' },
+  toolUseResult: { taskId: 'wxkj4kcvd', runId: 'wf_16fbf852-274' },
 };
 
 const completedWorkflow: WorkflowInfo = {
@@ -138,7 +138,6 @@ describe('a workflow card', () => {
       toolResult: {
         content: '<tool_use_error>Invalid workflow script: Script parse error: Unexpected token (152:27)</tool_use_error>',
         isError: true,
-        toolUseResult: 'Error: Invalid workflow script: Script parse error: Unexpected token (152:27)',
       },
     });
 

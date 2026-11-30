@@ -81,7 +81,7 @@ const event = (fields: Record<string, unknown>): ServerEvent => ({
 
 const workflowLaunch = () => [
   event({ kind: 'tool_use', toolId: 'toolu_workflow_1', toolName: 'Workflow', toolInput: { script: '', description: 'Audit the frontend' } }),
-  event({ kind: 'tool_result', toolId: 'toolu_workflow_1', content: 'Workflow launched in background', toolUseResult: { status: 'async_launched', taskId: 'wxkj4kcvd' } }),
+  event({ kind: 'tool_result', toolId: 'toolu_workflow_1', content: 'Workflow launched in background', toolUseResult: { taskId: 'wxkj4kcvd' } }),
   event({ kind: 'task_status', event: 'started', taskId: 'wxkj4kcvd', toolUseId: 'toolu_workflow_1', taskType: 'local_workflow', workflowName: 'audit', description: 'Audit the frontend' }),
 ];
 
@@ -148,7 +148,7 @@ test('tasks the history load left running count too, described by their launch',
   dispatch(event({
     kind: 'tool_result', toolId: 'toolu_agent_1', content: '',
     // The real acknowledgement: no `taskId`, the agent's id is the task's.
-    toolUseResult: { isAsync: true, status: 'async_launched', agentId: 'a1' },
+    toolUseResult: { isAsync: true, agentId: 'a1' },
   }));
   dispatch(event({
     kind: 'tool_use', toolId: 'toolu_workflow_1', toolName: 'Workflow', toolInput: { script: '' },
@@ -156,7 +156,7 @@ test('tasks the history load left running count too, described by their launch',
   }));
   dispatch(event({
     kind: 'tool_result', toolId: 'toolu_workflow_1', content: '',
-    toolUseResult: { status: 'async_launched', taskId: 'wxkj4kcvd', taskType: 'local_workflow', workflowName: 'audit' },
+    toolUseResult: { taskId: 'wxkj4kcvd' },
   }));
   dispatch(event({
     kind: 'tool_use', toolId: 'toolu_agent_2', toolName: 'Agent', toolInput: { description: 'Unnamed', prompt: '…' },

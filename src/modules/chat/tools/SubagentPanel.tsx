@@ -107,9 +107,7 @@ export const SubagentPanel = memo(({
   // where the spinner went. Until the server reports one on `subagent` or the
   // live stream's task events say otherwise, an async launch is still
   // outstanding.
-  const isAsyncAgentLaunch = Boolean(
-    (toolResult?.toolUseResult as { isAsync?: boolean } | undefined)?.isAsync,
-  );
+  const isAsyncAgentLaunch = Boolean(toolResult?.toolUseResult?.isAsync);
   const status = resolveBackgroundTaskStatus(subagent?.status, taskStatus?.status)
     ?? (toolResult && !isAsyncAgentLaunch ? 'completed' : 'running');
   const toolCount = entries.filter((entry) => entry.kind === 'tool').length;

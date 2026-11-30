@@ -5,6 +5,8 @@
 
 import i18next from 'i18next';
 
+import type { ToolResult } from '@/shared/types';
+
 /** [local] Review outcomes with their own title (Codex auto-review rows). */
 const REVIEW_STATUSES = new Set(['approved', 'denied', 'timedOut', 'aborted']);
 
@@ -44,6 +46,21 @@ export type ToolDisplayConfig = {
     getMessage?: (result: any) => string;
     getContentProps?: (result: any) => any;
   };
+};
+
+/** The files a search matched, from its structured result. */
+const readFoundFiles = (result: ToolResult): string[] => result.toolUseResult?.filenames ?? [];
+
+// Grep and Glob both answer with the files they matched.
+const SEARCH_RESULT: ToolDisplayConfig['result'] = {
+  type: 'collapsible',
+  defaultOpen: false,
+  title: (result: ToolResult) => {
+    const count = result.toolUseResult?.numFiles || readFoundFiles(result).length;
+    return `Found ${count} ${count === 1 ? 'file' : 'files'}`;
+  },
+  contentType: 'file-list',
+  getContentProps: (result: ToolResult) => ({ files: readFoundFiles(result) }),
 };
 
 /**
@@ -322,22 +339,7 @@ export const TOOL_CONFIGS: Record<string, ToolDisplayConfig> = {
         icon: 'text-gray-500 dark:text-gray-400'
       }
     },
-    result: {
-      type: 'collapsible',
-      defaultOpen: false,
-      title: (result) => {
-        const toolData = result.toolUseResult || {};
-        const count = toolData.numFiles || toolData.filenames?.length || 0;
-        return `Found ${count} ${count === 1 ? 'file' : 'files'}`;
-      },
-      contentType: 'file-list',
-      getContentProps: (result) => {
-        const toolData = result.toolUseResult || {};
-        return {
-          files: toolData.filenames || []
-        };
-      }
-    }
+    result: SEARCH_RESULT
   },
 
   Glob: {
@@ -355,22 +357,7 @@ export const TOOL_CONFIGS: Record<string, ToolDisplayConfig> = {
         icon: 'text-gray-500 dark:text-gray-400'
       }
     },
-    result: {
-      type: 'collapsible',
-      defaultOpen: false,
-      title: (result) => {
-        const toolData = result.toolUseResult || {};
-        const count = toolData.numFiles || toolData.filenames?.length || 0;
-        return `Found ${count} ${count === 1 ? 'file' : 'files'}`;
-      },
-      contentType: 'file-list',
-      getContentProps: (result) => {
-        const toolData = result.toolUseResult || {};
-        return {
-          files: toolData.filenames || []
-        };
-      }
-    }
+    result: SEARCH_RESULT
   },
 
   // ============================================================================

@@ -293,7 +293,7 @@ describe('the background tasks strip', () => {
             toolName: 'Agent',
             toolId: 'toolu_agent_1',
             subagent: { id: 'a1', description: 'Survey the repo', status: 'running' },
-            toolResult: { content: '', isError: false, toolUseResult: { isAsync: true, status: 'async_launched', agentId: 'a1' } },
+            toolResult: { content: '', isError: false, toolUseResult: { isAsync: true, agentId: 'a1' } },
           }),
           // A backgrounded command's acknowledgement spells it differently.
           toolRow({

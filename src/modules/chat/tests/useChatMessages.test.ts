@@ -259,7 +259,7 @@ test('an updated event finds a call launched before this page loaded through its
     kind: 'tool_result',
     toolId: 'toolu_workflow_1',
     content: 'Workflow launched in background. Task ID: wxkj4kcvd',
-    toolUseResult: { status: 'async_launched', taskId: 'wxkj4kcvd', taskType: 'local_workflow', workflowName: 'audit' },
+    toolUseResult: { taskId: 'wxkj4kcvd' },
   });
   const killed = message('task-updated', {
     kind: 'task_status',

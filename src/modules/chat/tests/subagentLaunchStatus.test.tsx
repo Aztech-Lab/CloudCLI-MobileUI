@@ -31,7 +31,7 @@ describe('a background agent card at the moment it launches', () => {
     const markup = render({
       content: 'Async agent launched successfully. agentId: internal bookkeeping',
       isError: false,
-      toolUseResult: { isAsync: true, status: 'async_launched', agentId: 'a1' },
+      toolUseResult: { isAsync: true, agentId: 'a1' },
     });
 
     expect(markup).toContain('running');
@@ -54,7 +54,7 @@ describe('a background agent card at the moment it launches', () => {
       {
         content: 'The repo has two packages.',
         isError: false,
-        toolUseResult: { isAsync: true, status: 'async_launched', agentId: 'a1' },
+        toolUseResult: { isAsync: true, agentId: 'a1' },
       },
       { id: 'a1', status: 'completed' },
     );
@@ -72,7 +72,7 @@ describe('a background agent card at the moment it launches', () => {
       {
         content: '',
         isError: false,
-        toolUseResult: { isAsync: true, status: 'async_launched', agentId: 'a1' },
+        toolUseResult: { isAsync: true, agentId: 'a1' },
       },
       { id: 'a1', status: 'stopped' },
     );
@@ -91,7 +91,7 @@ describe('a background agent card at the moment it launches', () => {
     const launch: ToolResult = {
       content: 'Async agent launched successfully. agentId: internal bookkeeping',
       isError: false,
-      toolUseResult: { isAsync: true, status: 'async_launched', agentId: 'a1' },
+      toolUseResult: { isAsync: true, agentId: 'a1' },
     };
 
     expect(render(launch, undefined, { status: 'running', usage: { totalTokens: 1, toolUses: 3, durationMs: 1 } })).toContain('running');

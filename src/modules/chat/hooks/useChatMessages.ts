@@ -332,8 +332,8 @@ export function normalizedToChatMessages(messages: NormalizedMessage[]): ChatMes
       // A launch acknowledgement names its task, so an `updated` event for a
       // task launched before this page loaded — which carries no tool-use id
       // and follows no `started` event here — still finds its call.
-      const launchedTaskId = (msg.toolUseResult as { taskId?: unknown } | undefined)?.taskId;
-      if (typeof launchedTaskId === 'string' && launchedTaskId) {
+      const launchedTaskId = msg.toolUseResult?.taskId;
+      if (launchedTaskId) {
         toolUseIdByTaskId.set(launchedTaskId, msg.toolId);
       }
     }

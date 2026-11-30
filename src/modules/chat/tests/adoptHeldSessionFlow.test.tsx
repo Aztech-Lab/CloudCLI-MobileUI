@@ -155,7 +155,7 @@ const typeAndEnter = async ({ view }: Session, text: string) => {
 // with the agent running.
 const launchAgentAndEndTurn = ({ dispatch }: Session) => {
   dispatch({ kind: 'tool_use', toolId: 'toolu_agent_1', toolName: 'Agent', toolInput: { description: 'Survey the repo', prompt: 'look', run_in_background: true } });
-  dispatch({ kind: 'tool_result', toolId: 'toolu_agent_1', content: 'Async agent launched', toolUseResult: { status: 'async_launched', agentId: 'a1' } });
+  dispatch({ kind: 'tool_result', toolId: 'toolu_agent_1', content: 'Async agent launched', toolUseResult: { agentId: 'a1' } });
   dispatch({ kind: 'task_status', event: 'started', taskId: 'a1', toolUseId: 'toolu_agent_1', taskType: 'local_agent', description: 'Survey the repo' });
   dispatch({ kind: 'complete', exitCode: 0, success: true });
 };
