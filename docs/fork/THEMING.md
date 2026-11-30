@@ -139,6 +139,14 @@ A stylesheet keys on the attribute, with the app's normal `.dark` class for dark
 Prefer token overrides to rules on components; keep any signature rules on stable hooks (`role="tablist"`,
 `.chat-composer-shell`, `.chat-messages-pane`, the `data-surface` hooks below, …).
 
+End every selector on a compound with its own class, attribute or tag (`B .a, B .b`, not `B :is(.a, .b)`).
+Blink files a rule under the key of its last compound and tests it only on elements with that key; a rule ending in
+`:is()`, `:has()` or `*` is tested on every element at every recalc. That matters most on a whole-page recalc, which
+every write to `<html>` causes: the keyboard offset sets `--keyboard-height` there on each viewport resize, and on
+a 1,500-element transcript that recalc took 35 ms on a desktop CPU and 167 ms at a 4x CPU slowdown. Expanding BP
+Night's 33 uniform `:is()` endings cut it by 7%. Only expand where every argument is one compound of the same
+specificity; otherwise the rule's weight changes.
+
 A theme that puts something *behind* the app (the Aztecan starfield) needs the large containers to be see-through.
 They carry `data-surface` hooks for that, with no look of their own: `app-shell` (the root container), `sidebar`,
 `sidebar-drawer` (the mobile drawer), `sidebar-overlay` (the drawer's full-screen layer), `quick-settings` and
