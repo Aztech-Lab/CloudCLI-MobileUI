@@ -8,7 +8,7 @@
 #
 # Before installing, the running package (with its node_modules) is copied to
 # ~/.cloudcli/rollback/cloudcli-before-<stamp>/ and auth.db next to it; only the
-# latest copy is kept. Undo:
+# latest copy is kept (auth.db through an online backup). Undo:
 #   G="$(npm root -g)/@cloudcli-ai/cloudcli"; rm -rf "$G" \
 #     && cp -a ~/.cloudcli/rollback/cloudcli-before-<stamp> "$G" && bash ops/stop.sh && bash ops/start.sh
 set -euo pipefail
@@ -80,7 +80,8 @@ INSTALLED="$(npm root -g)/@cloudcli-ai/cloudcli"
 rm -rf "$ROLLBACK"
 mkdir -p "$ROLLBACK"
 cp -a "$INSTALLED" "$ROLLBACK/cloudcli-before-$STAMP"
-cp "$HOME/.cloudcli/auth.db" "$ROLLBACK/auth-before-$STAMP.db"
+# auth.db is in WAL mode and open in the server: an online backup, not cp (ops/backup-db.mjs).
+node "$HERE/backup-db.mjs" "$HOME/.cloudcli/auth.db" "$ROLLBACK/auth-before-$STAMP.db"
 
 # Checked again right before installing: a turn may have started meanwhile.
 refuse_if_held

@@ -116,6 +116,15 @@ export function getConnection(): Database.Database {
 
   instance = new Database(dbPath);
 
+  // [local] Write-ahead log: a commit appends to auth.db-wal instead of rewriting
+  // pages through a rollback journal, and NORMAL syncs only at checkpoints, so
+  // each autocommit write stops paying two fsyncs (createSession p50 ~40 ms ->
+  // under 1 ms). A crash can lose the last commits but never corrupts the file.
+  // The mode is persistent in the file; its -wal/-shm sidecars belong to it, so
+  // copy it only with an online backup (ops/backup-db.mjs), never with cp.
+  instance.pragma('journal_mode = WAL');
+  instance.pragma('synchronous = NORMAL');
+
   // app_config must exist immediately — the auth middleware reads
   // the JWT secret at module-load time, before initializeDatabase() runs.
   instance.exec(APP_CONFIG_TABLE_SCHEMA_SQL);

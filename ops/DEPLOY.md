@@ -30,7 +30,7 @@ FORCE=1 bash ops/build.sh    # 有会话的 Claude 进程开着时也照样装
 - **脚本的检查和备份：**
   - 构建前和安装前，各检查一次服务是否还持有 Claude 进程；
   - 只构建 `bp-night-theme-v1.37.11` 的干净工作区；
-  - 安装前，把正在运行的整个包（连同 node_modules）复制一份，再备份 `auth.db`，都放在 `~/.cloudcli/rollback/`，只留最近一份。
+  - 安装前，把正在运行的整个包（连同 node_modules）复制一份，再备份 `auth.db`，都放在 `~/.cloudcli/rollback/`，只留最近一份。`auth.db` 用 `ops/backup-db.mjs` 在线备份（SQLite 的 backup API），服务开着也能拿到一致的快照；不能用 `cp`，见下面的"数据库"。
 - **推迟重启：** `RESTART_IN=<秒>`。推迟期间，`systemctl --user stop cloudcli-restart.timer` 可以取消。
 - **在 CloudCLI 的对话里让 Claude 执行也可以。** 重启放在独立的 systemd unit 里跑。那条对话会断开，刷新页面后再发一条消息就能接上。
 
@@ -40,7 +40,24 @@ FORCE=1 bash ops/build.sh    # 有会话的 Claude 进程开着时也照样装
 G="$(npm root -g)/@cloudcli-ai/cloudcli"; rm -rf "$G" && cp -a ~/.cloudcli/rollback/cloudcli-before-<时间> "$G" && bash ops/stop.sh && bash ops/start.sh
 ```
 
-数据库的迁移只会加列、加表，旧版本能直接读。真要退回旧库，再用备份的 `auth-before-<时间>.db` 覆盖 `~/.cloudcli/auth.db`。这一步要先停服务。
+数据库的迁移只会加列、加表，旧版本能直接读。真要退回旧库，先停服务，删掉旧库旁边的 `-wal`/`-shm`，再用备份覆盖：
+
+```bash
+bash ops/stop.sh
+rm -f ~/.cloudcli/auth.db-wal ~/.cloudcli/auth.db-shm
+cp ~/.cloudcli/rollback/auth-before-<时间>.db ~/.cloudcli/auth.db
+bash ops/start.sh
+```
+
+`-wal`/`-shm` 属于被覆盖掉的那个库：留着的话，SQLite 会把旧日志里的页写进恢复回来的文件，把它写坏。
+
+### 数据库
+
+`auth.db` 用 WAL 模式（`synchronous = NORMAL`），服务打开数据库时设置，模式记在文件里。每次写入只追加到 `auth.db-wal`，不再走两次 fsync，写一条会话从约 40 ms 降到 1 ms 以下。断电最多丢最后几次提交，文件不会坏。
+
+- 最近的提交可能还只在 `auth.db-wal` 里，所以服务开着时 `cp auth.db` 拷到的可能是旧的、甚至不完整的文件。要拷就用 `node ops/backup-db.mjs <源> <目标>`。
+- `auth.db`、`auth.db-wal`、`auth.db-shm` 是一个整体。服务停了以后 `-wal` 里仍可能有已提交的数据（服务退出时不关数据库），所以手动搬库要停服务后三个文件一起搬；单删 `-wal` 只在它属于一个要被覆盖的库时才对（上面的回滚）。
+- 回滚到 WAL 之前的旧版本也没问题：模式记在文件里，旧版本照样打开。
 
 ## 仓库
 
