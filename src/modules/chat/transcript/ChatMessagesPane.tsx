@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { memo, useCallback, useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 
 import type { BackgroundTaskSummary,
@@ -9,7 +9,7 @@ import type { BackgroundTaskSummary,
   LLMProvider,
   ProviderModelActions,
   ProviderModelsDefinition } from '@/shared/types';
-import { getIntrinsicMessageKey } from '@/modules/chat/utils/messageKeys';
+import { transcriptRowKeys } from '@/modules/chat/utils/messageKeys';
 import { groupConsecutiveTools, isToolGroupItem } from '@/modules/chat/utils/toolGrouping';
 import { useLazyRowObserver } from '@/modules/chat/hooks/useLazyRowObserver';
 import ProviderSelectionEmptyState from '@/modules/chat/transcript/ProviderSelectionEmptyState';
@@ -141,37 +141,7 @@ function ChatMessagesPane({
     [visibleMessages, showThinking],
   );
 
-  // Stable, deterministic keys for the messages rendered this pass.
-  //
-  // A server refresh can replace source records with equivalent new objects, so
-  // object identity is not a durable React key across pagination or hydration.
-  // Deriving keys from this render's ordered messages (intrinsic key,
-  // disambiguated by occurrence index on collision) preserves existing DOM
-  // nodes and component state when older history is prepended.
-  const messageKeyMap = useMemo(() => {
-    const keys = new WeakMap<ChatMessage, string>();
-    const occurrences = new Map<string, number>();
-    const assign = (message: ChatMessage) => {
-      const intrinsicKey = getIntrinsicMessageKey(message) ?? 'message-generated';
-      const seen = occurrences.get(intrinsicKey) ?? 0;
-      occurrences.set(intrinsicKey, seen + 1);
-      keys.set(message, seen === 0 ? intrinsicKey : `${intrinsicKey}__${seen}`);
-    };
-    for (const item of groupedVisibleMessages) {
-      if (isToolGroupItem(item)) {
-        item.messages.forEach(assign);
-      } else {
-        assign(item);
-      }
-    }
-    return keys;
-  }, [groupedVisibleMessages]);
-
-  const getMessageKey = useCallback(
-    (message: ChatMessage) =>
-      messageKeyMap.get(message) ?? getIntrinsicMessageKey(message) ?? 'message-generated',
-    [messageKeyMap],
-  );
+  const rowKeys = useMemo(() => transcriptRowKeys(groupedVisibleMessages), [groupedVisibleMessages]);
 
   const rowContext = {
     createDiff,
@@ -304,7 +274,7 @@ function ChatMessagesPane({
               prevMessage = isToolGroupItem(item) ? item.messages[item.messages.length - 1] || prevMessage : item;
               return (
                 <TranscriptRow
-                  key={isToolGroupItem(item) ? `tool-group-${getMessageKey(item.messages[0])}` : getMessageKey(item)}
+                  key={rowKeys[index]}
                   item={item}
                   prevMessage={rowPrevMessage}
                   lazyRows={lazyRows}

@@ -1,4 +1,6 @@
 import type { ChatMessage } from '@/shared/types';
+import { isToolGroupItem } from '@/modules/chat/utils/toolGrouping';
+import type { MessageListItem } from '@/modules/chat/utils/toolGrouping';
 
 const toMessageKeyPart = (value: unknown): string | null => {
   if (typeof value !== 'string' && typeof value !== 'number') {
@@ -9,7 +11,7 @@ const toMessageKeyPart = (value: unknown): string | null => {
   return normalized.length > 0 ? normalized : null;
 };
 
-export const getIntrinsicMessageKey = (message: ChatMessage): string | null => {
+const deriveIntrinsicMessageKey = (message: ChatMessage): string | null => {
   const candidates = [
     message.id,
     message.messageId,
@@ -36,3 +38,40 @@ export const getIntrinsicMessageKey = (message: ChatMessage): string | null => {
   const toolName = typeof message.toolName === 'string' ? message.toolName : '';
   return `message-${message.type}-${timestamp}-${toolName}-${contentPreview}`;
 };
+
+// Chat messages are immutable projections of store records, so a message's key is
+// built once; the pane keys every loaded row on every stream tick.
+const intrinsicKeys = new WeakMap<ChatMessage, string | null>();
+
+/** The key a message carries by itself: its first id-like field, or its time and preview. */
+export const getIntrinsicMessageKey = (message: ChatMessage): string | null => {
+  const cached = intrinsicKeys.get(message);
+  if (cached !== undefined) return cached;
+  const key = deriveIntrinsicMessageKey(message);
+  intrinsicKeys.set(message, key);
+  return key;
+};
+
+/**
+ * React keys for the transcript's rows, in order. Each message takes its intrinsic
+ * key, with the occurrence index appended on a repeat; every message counts, the ones
+ * inside a tool group too, and a group is keyed by its first message.
+ *
+ * A server refresh can replace records with equivalent new objects, so identity is
+ * no key across pagination or hydration; keys derived from the ordered messages keep
+ * DOM nodes and component state when older history is prepended.
+ */
+export function transcriptRowKeys(items: MessageListItem[]): string[] {
+  const occurrences = new Map<string, number>();
+  const keyOf = (message: ChatMessage): string => {
+    const intrinsicKey = getIntrinsicMessageKey(message) ?? 'message-generated';
+    const seen = occurrences.get(intrinsicKey) ?? 0;
+    occurrences.set(intrinsicKey, seen + 1);
+    return seen === 0 ? intrinsicKey : `${intrinsicKey}__${seen}`;
+  };
+  return items.map((item) => {
+    if (!isToolGroupItem(item)) return keyOf(item);
+    const [head] = item.messages.map(keyOf);
+    return `tool-group-${head}`;
+  });
+}
