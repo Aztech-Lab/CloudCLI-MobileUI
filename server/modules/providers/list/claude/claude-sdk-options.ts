@@ -230,6 +230,12 @@ export function mapCliOptionsToSDK(options: AnyRecord = {}): ClaudeSdkOptions {
 
   sdkOptions.settingSources = ['project', 'user', 'local'];
 
+  // [local] Only the stream events say how many tokens a request produced: an
+  // assistant message carries its request's usage as it stood at the start.
+  // They feed the live output-token count and are never forwarded
+  // (claude-output-tokens.ts, docs/fork/LIVE_TOKENS.md).
+  sdkOptions.includePartialMessages = true;
+
   // The SDK resumes with the provider-native session id, never the app id.
   // `resumeFromScratch` is set when the very first prompt of a conversation was
   // edited: there is nothing before it to resume through, so the turn has to

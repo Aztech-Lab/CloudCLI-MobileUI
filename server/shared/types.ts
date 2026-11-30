@@ -234,7 +234,11 @@ export type MessageKind =
   | 'task_status'
   // [local] A turn the provider started on its own, with no message of the
   // user's (Claude reporting finished background work). `origin: 'background'`.
-  | 'turn_started';
+  | 'turn_started'
+  // [local] The live output-token counts: the turn's and each running agent's
+  // (`turnOutputTokens`, `agentOutputTokens`). A snapshot: only the latest
+  // matters, and it is never a transcript row (docs/fork/LIVE_TOKENS.md).
+  | 'live_tokens';
 
 /**
  * Event kinds added by the chat gateway layer on top of provider message kinds.
@@ -598,6 +602,10 @@ export type NormalizedMessage = {
   status?: string;
   summary?: string;
   tokenBudget?: unknown;
+  /** [local] `live_tokens`: the current turn's output tokens, null until it has produced one. */
+  turnOutputTokens?: number | null;
+  /** [local] `live_tokens`: each running agent's output tokens so far, by the tool call that launched it. */
+  agentOutputTokens?: Record<string, number>;
   /**
    * Timeline of everything a subagent did, attached to the `tool_use` that
    * spawned it. Present for Claude `Agent`/`Task` calls and Codex

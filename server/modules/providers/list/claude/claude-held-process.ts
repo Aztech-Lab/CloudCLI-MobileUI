@@ -7,6 +7,7 @@ import {
   type BackgroundWorkTracker,
 } from '@/modules/providers/list/claude/claude-background-work.js';
 import { HoldAccount } from '@/modules/providers/list/claude/claude-hold-account.js';
+import { OutputTokenMeter } from '@/modules/providers/list/claude/claude-output-tokens.js';
 import { buildPromptMessages, createHeldPromptStream } from '@/modules/providers/list/claude/claude-prompt-stream.js';
 import {
   cancelQueuedMessage,
@@ -387,6 +388,11 @@ export class HeldClaudeProcess {
   private reportedContextWindow: number | null;
   private mainThreadModel: string | null = null;
   private lastSentTokenBudget: TokenBudget | null = null;
+  // [local] The turn's and each running agent's output tokens, published as
+  // `live_tokens` frames (docs/fork/LIVE_TOKENS.md).
+  private readonly outputTokens = new OutputTokenMeter((snapshot) => {
+    this.writer.send(createNormalizedMessage({ kind: 'live_tokens', ...snapshot, sessionId: this.eventSessionId(), provider: 'claude' }));
+  });
 
   // ---- [local] Adoption and relay turns -------------------------------------
 
@@ -1406,8 +1412,10 @@ export class HeldClaudeProcess {
     // measures silence, so any message pushes it back.
     if (message.type === 'system' && message.subtype === 'init') {
       this.beginCliTurn();
+      this.outputTokens.resetTurn();
     } else if (message.type === 'result') {
       this.cliTurnActive = false;
+      this.outputTokens.resetTurn();
     }
     if (this.unreadAdoptedId && this.adoptWatchdogActive) {
       this.armAdoptWatchdog();
@@ -1415,6 +1423,16 @@ export class HeldClaudeProcess {
     // [local] Keeps `foregroundToolCalls` current: a main-thread tool_use
     // starts a call, its tool_result (not an echo of stdin) ends it.
     trackForegroundToolCalls(message, this.foregroundToolCalls);
+
+    // [local] Nothing of a stopped message's turn is counted. Stream events
+    // (`includePartialMessages`) exist for the count alone: the transcript
+    // rows come from the complete messages that follow them.
+    if (!this.doomedTurnActive) {
+      this.outputTokens.observe(message);
+    }
+    if (message.type === 'stream_event') {
+      return;
+    }
 
     // The CLI's echo of a message it read from stdin (see `extraArgs`).
     if (message.type === 'user' && message.isReplay === true) {
@@ -1774,6 +1792,7 @@ export class HeldClaudeProcess {
     this.loopEnded = true;
     this.clearAdoptWatchdog();
     this.clearRelayGrace();
+    this.outputTokens.dispose();
     this.finishAdoptedTurn();
     this.releasePromptStream();
   }
