@@ -1,8 +1,8 @@
 import os from 'node:os';
 import path from 'node:path';
-import { readFile } from 'node:fs/promises';
 
 import { sessionsDb } from '@/modules/database/index.js';
+import { readFileLines } from '@/shared/file-lines.js';
 import {
   buildLookupMap,
   extractFirstValidJsonlData,
@@ -11,6 +11,17 @@ import {
   readFileTimestamps,
 } from '@/shared/utils.js';
 import type { IProviderSessionSynchronizer } from '@/shared/interfaces.js';
+
+/**
+ * The transcript rows that can title a session, most preferred first. The
+ * marker is the type as JSON writes it; a row without one is never a title
+ * row, so it is not parsed.
+ */
+const TITLE_SOURCES = [
+  { type: 'custom-title', field: 'customTitle' },
+  { type: 'ai-title', field: 'aiTitle' },
+  { type: 'last-prompt', field: 'lastPrompt' },
+].map((source) => ({ ...source, marker: JSON.stringify(source.type) }));
 
 type ParsedSession = {
   sessionId: string;
@@ -186,10 +197,14 @@ export class ClaudeSessionSynchronizer implements IProviderSessionSynchronizer {
   /**
    * Returns the best available title for one session from its transcript.
    *
-   * Scans forward keeping the last match of each event type, then prefers
+   * Scans forward keeping the last match of each title row, then prefers
    * `custom-title` (a manual `/rename`) over `ai-title` over `last-prompt`.
    * Claude writes `custom-title` immediately before `ai-title`, so a reverse
    * scan that returns its first hit would always lose the manual rename.
+   *
+   * The watcher syncs a live transcript every few seconds until it has a
+   * title, so only a row that names a title type is parsed: parsing every row
+   * cost about 120 ms of CPU per sync on a 20 MB transcript.
    *
    * Returns undefined on a missing or unreadable file so sync can continue.
    */
@@ -197,58 +212,32 @@ export class ClaudeSessionSynchronizer implements IProviderSessionSynchronizer {
     filePath: string,
     sessionId: string
   ): Promise<string | undefined> {
+    const found = new Map<string, string>();
+
     try {
-      const content = await readFile(filePath, 'utf8');
-      const lines = content.split(/\r?\n/);
-
-      let foundCustomTitle: string | undefined;
-      let foundAiTitle: string | undefined;
-      let foundLastPrompt: string | undefined;
-
-      for (let index = 0; index < lines.length; index += 1) {
-        const line = lines[index]?.trim();
-        if (!line) {
+      for await (const line of readFileLines(filePath)) {
+        if (!TITLE_SOURCES.some((source) => line.includes(source.marker))) {
           continue;
         }
 
-        let parsed: unknown;
+        let data: Record<string, unknown>;
         try {
-          parsed = JSON.parse(line);
+          data = JSON.parse(line) as Record<string, unknown>;
         } catch {
           continue;
         }
 
-        const data = parsed as Record<string, unknown>;
-        const eventType = typeof data.type === 'string' ? data.type : undefined;
-        const eventSessionId = typeof data.sessionId === 'string' ? data.sessionId : undefined;
-
-        if (eventSessionId !== sessionId) {
-          continue;
-        }
-
-        if (eventType === 'custom-title') {
-          const title = typeof data.customTitle === 'string' ? data.customTitle : undefined;
-          if (title?.trim()) {
-            foundCustomTitle = title;
-          }
-        } else if (eventType === 'ai-title') {
-          const title = typeof data.aiTitle === 'string' ? data.aiTitle : undefined;
-          if (title?.trim()) {
-            foundAiTitle = title;
-          }
-        } else if (eventType === 'last-prompt') {
-          const prompt = typeof data.lastPrompt === 'string' ? data.lastPrompt : undefined;
-          if (prompt?.trim()) {
-            foundLastPrompt = prompt;
-          }
+        const source = TITLE_SOURCES.find(({ type }) => type === data.type);
+        const title = source && data.sessionId === sessionId ? data[source.field] : undefined;
+        if (source && typeof title === 'string' && title.trim()) {
+          found.set(source.type, title);
         }
       }
-
-      return foundCustomTitle || foundAiTitle || foundLastPrompt;
     } catch {
       // Ignore missing/unreadable files so sync can continue.
+      return undefined;
     }
 
-    return undefined;
+    return TITLE_SOURCES.map(({ type }) => found.get(type)).find(Boolean);
   }
 }

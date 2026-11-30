@@ -1993,6 +1993,43 @@ test('synchronizeFile uses custom-title from JSONL when no DB custom_name and no
   }
 });
 
+test('synchronizeFile keeps the last /rename over the ai-title written after it', { concurrency: false }, async () => {
+  const tmp = await mkdtemp(path.join(os.tmpdir(), 'claude-sync-rename-'));
+  const workspacePath = path.join(tmp, 'workspace');
+  await mkdir(workspacePath, { recursive: true });
+  const restoreHomeDir = patchHomeDir(tmp);
+
+  try {
+    const claudeHome = path.join(tmp, '.claude');
+    await mkdir(claudeHome, { recursive: true });
+    await writeFile(path.join(claudeHome, 'history.jsonl'), '', 'utf8');
+
+    await writeSessionJsonl(workspacePath, 'test-session-1.jsonl', [
+      JSON.stringify({ type: 'custom-title', customTitle: 'First rename', sessionId: 'test-session-1' }),
+      JSON.stringify({ type: 'ai-title', aiTitle: 'AI generated title', sessionId: 'test-session-1' }),
+      // A row that only quotes a title row is not one.
+      JSON.stringify({ type: 'user', sessionId: 'test-session-1', message: { role: 'user', content: 'set "custom-title" to "Decoy"' } }),
+      JSON.stringify({ type: 'custom-title', customTitle: 'Second rename', sessionId: 'test-session-1' }),
+      JSON.stringify({ type: 'custom-title', customTitle: 'Another session', sessionId: 'test-session-2' }),
+      JSON.stringify({ type: 'custom-title', customTitle: '   ', sessionId: 'test-session-1' }),
+      JSON.stringify({ type: 'last-prompt', lastPrompt: 'first prompt', sessionId: 'test-session-1' }),
+    ]);
+
+    await withIsolatedDatabase(async () => {
+      const synchronizer = new ClaudeSessionSynchronizer();
+      const result = await synchronizer.synchronizeFile(
+        path.join(workspacePath, 'test-session-1.jsonl'),
+      );
+
+      assert.ok(result);
+      assert.equal(sessionsDb.getSessionById(result!)?.custom_name, 'Second rename');
+    });
+  } finally {
+    restoreHomeDir();
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
+
 test('synchronizeFile falls back to history.jsonl display when JSONL has no title events', { concurrency: false }, async () => {
   const tmp = await mkdtemp(path.join(os.tmpdir(), 'claude-sync-fallback-'));
   const workspacePath = path.join(tmp, 'workspace');
