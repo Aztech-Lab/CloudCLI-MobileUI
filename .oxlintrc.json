@@ -138,19 +138,7 @@
     "no-control-regex": "off",
     "no-useless-escape": "off",
     "typescript/no-explicit-any": "off",
-    "typescript/no-require-imports": "off",
-
-    // React Compiler rules. oxlint ships these under "correctness"; ESLint never ran
-    // them here, so they are new signal (~129 findings at time of adoption). Kept at
-    // "warn" rather than inheriting "error" so `npm run lint` and the pre-commit hook
-    // stay green while the backlog is burned down. Promote to "error" per rule as each
-    // one reaches zero.
-    "react/set-state-in-effect": "warn",
-    "react/refs": "warn",
-    "react/static-components": "warn",
-    "react/preserve-manual-memoization": "warn",
-    "react/immutability": "warn",
-    "react/purity": "warn"
+    "typescript/no-require-imports": "off"
   },
 
   "overrides": [
@@ -310,14 +298,6 @@
       "excludeFiles": ["server/**/*.d.ts"],
       "rules": {
         "no-unused-vars": "off",
-
-        // eslint:recommended rules that the old ESLint server block never extended, so
-        // these surface pre-existing code as new findings. Kept at "warn" instead of the
-        // inherited "error" so the swap does not turn `npm run lint` red; each one is a
-        // real issue worth fixing, then promoting back to "error".
-        "no-async-promise-executor": "warn",
-        "no-extra-boolean-cast": "warn",
-        "no-unsafe-optional-chaining": "warn",
 
         // --- Import hygiene (backend) ---
         "import/no-duplicates": "warn",
