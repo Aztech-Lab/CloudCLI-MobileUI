@@ -6,6 +6,9 @@ import type { BackgroundTaskSummary, ChatMessage } from '@/shared/types';
 import { cn } from '@/shared/utils';
 import { StatusDot } from '@/shared/ui';
 import { useToolCardActions } from '@/modules/chat/context/ToolCardActionsContext';
+import { pickAgentOutputTokens } from '@/modules/chat/hooks/useAgentMetrics';
+import { useAgentOutputTokens } from '@/modules/chat/hooks/useLiveTokens';
+import { formatOutputTokens } from '@/modules/chat/utils/liveMetrics';
 import { describeWorkflowAgent, findCurrentWorkflowAgent } from '@/modules/chat/utils/backgroundTasks';
 import type { StripTask } from '@/modules/chat/utils/backgroundTasksStrip';
 import { parseToolPayload } from '@/modules/chat/utils/messageTransforms';
@@ -26,6 +29,18 @@ const KIND_BY_TOOL: Record<string, Kind> = { Workflow: 'workflow', Bash: 'comman
 const KIND_BY_TASK_TYPE: Record<string, Kind> = { local_workflow: 'workflow', local_bash: 'command' };
 
 const kindLabel = (kind: Kind, t: TFunction): string => t(KIND_LABELS[kind].key, KIND_LABELS[kind].fallback);
+
+/** [local] The launch row of a running agent (not a workflow or a command), whose output tokens its chip shows. */
+const readAgentLaunchRow = (entry: StripTask): ChatMessage | undefined => (
+  entry.source === 'row' && !KIND_BY_TOOL[entry.message.toolName ?? ''] ? entry.message : undefined
+);
+
+/** [local] A running agent's output tokens so far, as its card shows them; null for any other task. */
+function useAgentChipTokens(entry: StripTask, sessionId: string | null): number | null {
+  const agentRow = readAgentLaunchRow(entry);
+  const streamed = useAgentOutputTokens(sessionId, agentRow?.toolId);
+  return agentRow ? pickAgentOutputTokens(true, streamed, agentRow.subagent?.outputTokens) : null;
+}
 
 /** The one-line description the launch was given, as the card reads it. */
 function readLaunchDescription(message: ChatMessage): string {
@@ -115,6 +130,8 @@ const TOUCH_SQUARE = '[@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-1
 
 type BackgroundTaskRowProps = {
   entry: StripTask;
+  /** [local] The session the task belongs to, whose streamed agent counts the chip reads. */
+  sessionId: string | null;
   onReveal: (message: ChatMessage) => void;
   onLoadAll: () => void;
   /** Sized for touch: the rows of the multi-task strip. The one-task strip keeps its compact chip. */
@@ -126,13 +143,16 @@ type BackgroundTaskRowProps = {
  * which stops through the same `stopTask` action as the agent and workflow
  * cards (ToolCardActionsContext).
  */
-export function BackgroundTaskRow({ entry, onReveal, onLoadAll, touchSized }: BackgroundTaskRowProps) {
+export function BackgroundTaskRow({ entry, sessionId, onReveal, onLoadAll, touchSized }: BackgroundTaskRowProps) {
   const { t } = useTranslation();
   const { stopTask } = useToolCardActions();
   const { stopTaskId } = entry;
   const { kind, name, progress, title, onClick } = entry.source === 'row'
     ? describeLaunchRow(entry.message, t, onReveal)
     : describeMappedTask(entry.task, t, onLoadAll);
+  const outputTokens = useAgentChipTokens(entry, sessionId);
+  const tokens = outputTokens ? formatOutputTokens(outputTokens) : '';
+  const chipTitle = [title, tokens].filter(Boolean).join(' · ');
   const chipClassName = cn('flex min-w-0 max-w-xs items-center gap-1.5 rounded px-1.5 py-0.5', touchSized && TOUCH_ROW);
   const label = (
     <>
@@ -140,17 +160,21 @@ export function BackgroundTaskRow({ entry, onReveal, onLoadAll, touchSized }: Ba
       <span className="flex-shrink-0 font-medium text-foreground">{kind}</span>
       {name && <span className="min-w-0 truncate">{name}</span>}
       {progress && <span className="min-w-0 truncate text-muted-foreground/70">· {progress}</span>}
+      {/* [local] The name and progress give way first: the count never truncates. */}
+      {tokens && (
+        <span data-slot="bg-task-tokens" className="flex-shrink-0 whitespace-nowrap tabular-nums text-muted-foreground/70">{`· ${tokens}`}</span>
+      )}
     </>
   );
 
   return (
     <span className="flex min-w-0 max-w-full items-center">
       {onClick ? (
-        <button type="button" onClick={onClick} title={title} className={cn(chipClassName, 'hover:bg-muted hover:text-foreground')}>
+        <button type="button" onClick={onClick} title={chipTitle} className={cn(chipClassName, 'hover:bg-muted hover:text-foreground')}>
           {label}
         </button>
       ) : (
-        <span title={title} className={chipClassName}>{label}</span>
+        <span title={chipTitle} className={chipClassName}>{label}</span>
       )}
       {stopTask && stopTaskId && (
         <button

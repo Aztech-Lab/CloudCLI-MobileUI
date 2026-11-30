@@ -4,6 +4,7 @@ import { renderHook } from '@testing-library/react';
 import { afterEach, test, vi } from 'vitest';
 
 import { useChatRealtimeHandlers } from '@/modules/chat/hooks/useChatRealtimeHandlers';
+import { liveTokensStore } from '@/modules/chat/hooks/useLiveTokens';
 import { sideQuestionStore } from '@/modules/chat/hooks/useSideQuestions';
 import { GATEWAY_FRAME_KINDS, TRANSCRIPT_ROW_KINDS } from '@/modules/chat/utils/realtimeFrameKinds';
 import type { ControlFrameKind } from '@/modules/chat/utils/realtimeFrameKinds';
@@ -110,12 +111,14 @@ const CONTROL_FRAMES: Record<ControlFrameKind, { frame: Record<string, unknown>;
   plan_usage: { frame: { usage: { fiveHour: null, observedAt: 1 } }, owner: [] },
   connection_pong: { frame: {}, owner: [] },
   session_created: { frame: {}, owner: [] },
+  live_tokens: { frame: { turnOutputTokens: 1_400, agentOutputTokens: {} }, owner: ['liveTokensStore'] },
 };
 
 test('every control kind reaches its owner and is never stored', () => {
   for (const [kind, { frame, owner }] of Object.entries(CONTROL_FRAMES)) {
     const { dispatch, stored, calls, accumulatedStreamRef } = render();
     vi.spyOn(sideQuestionStore, 'applyEvent').mockImplementation(() => { calls.push('sideQuestionStore'); });
+    vi.spyOn(liveTokensStore, 'apply').mockImplementation(() => { calls.push('liveTokensStore'); });
 
     dispatch({ kind, sessionId: VIEWED, ...frame });
     if (accumulatedStreamRef.current) calls.push(`buffer:${accumulatedStreamRef.current}`);
@@ -172,4 +175,17 @@ test('a live user text row reports its steered message delivered', () => {
 test('no kind is both a row and a gateway frame', () => {
   const rows = new Set<string>(TRANSCRIPT_ROW_KINDS);
   assert.deepEqual(GATEWAY_FRAME_KINDS.filter((kind) => rows.has(kind)), []);
+});
+
+test('a turn\'s complete takes its live token count away', () => {
+  const { dispatch, stored } = render();
+
+  dispatch({ kind: 'live_tokens', sessionId: VIEWED, turnOutputTokens: 2_100, agentOutputTokens: { toolu_agent: 300 } });
+  assert.equal(liveTokensStore.turnTokens(VIEWED), 2_100);
+
+  dispatch({ kind: 'complete', sessionId: VIEWED, exitCode: 0 });
+  assert.equal(liveTokensStore.turnTokens(VIEWED), null);
+  // An agent may outlive the turn: its last count stays for its card.
+  assert.equal(liveTokensStore.agentTokens(VIEWED, 'toolu_agent'), 300);
+  assert.deepEqual(stored, []);
 });

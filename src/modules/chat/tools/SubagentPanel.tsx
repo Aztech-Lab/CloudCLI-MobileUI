@@ -1,4 +1,5 @@
 import { memo, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Bot, CircleAlert, CircleCheck, CircleDashed } from 'lucide-react';
 
 import type { DiffLine, LiveTaskStatus, Project, SubagentActivity, SubagentInfo, ToolResult } from '@/shared/types';
@@ -11,10 +12,13 @@ import { StopTaskButton } from '@/modules/chat/tools/StopTaskButton';
 import { TranscriptCard, TranscriptCardBody, TranscriptCardHeader, TranscriptCardInset } from '@/modules/chat/tools/TranscriptCard';
 import { MarkdownContent } from '@/modules/chat/tools/ContentRenderers/MarkdownContent';
 import { readBackgroundTaskId, resolveBackgroundTaskStatus } from '@/modules/chat/utils/backgroundTasks';
+import { describeAgentMetrics, useAgentMetrics } from '@/modules/chat/hooks/useAgentMetrics';
 
 type SubagentPanelProps = {
   /** The spawning tool call's id: keys the card's open state across remounts. */
   toolId?: string;
+  /** [local] When the spawning call was written: a running agent's time counts from it. */
+  launchedAt?: string | number | Date;
   /** Raw tool input of the call that spawned the agent, used for the prompt. */
   toolInput: unknown;
   toolResult?: ToolResult | null;
@@ -89,7 +93,9 @@ export const SubagentPanel = memo(({
   createDiff,
   selectedProject,
   toolId,
+  launchedAt,
 }: SubagentPanelProps) => {
+  const { t } = useTranslation('chat');
   // Collapsed by default: an agent is a summary of work, and its detail is
   // only wanted on demand.
   const isExporting = useIsExportingTranscript();
@@ -121,6 +127,11 @@ export const SubagentPanel = memo(({
   // it. Not `subagent.id`: for a Codex agent that is its thread, which no stop
   // request can address.
   const taskId = readBackgroundTaskId({ taskStatus, toolResult });
+  // [local] "1m 12s · ↓ 2.3k" beside the status, open or closed, as the CLI's agent line has it.
+  const metrics = describeAgentMetrics(
+    useAgentMetrics({ toolId, launchedAt, running: status === 'running', subagent, taskStatus }),
+    t,
+  );
 
   const statusNode = status === 'running' ? (
     <>
@@ -161,7 +172,14 @@ export const SubagentPanel = memo(({
           </>
         )}
         description={description}
-        status={<span className={cn('flex items-center gap-1', STATUS_STYLES[status])}>{statusNode}</span>}
+        status={(
+          <span className={cn('flex items-center gap-1', STATUS_STYLES[status])}>
+            {statusNode}
+            {metrics && (
+              <span data-slot="agent-metrics" className="whitespace-nowrap tabular-nums text-muted-foreground">{`· ${metrics}`}</span>
+            )}
+          </span>
+        )}
         actions={status === 'running' && taskId && !isExporting ? <StopTaskButton taskId={taskId} kind="agent" /> : undefined}
       />
 

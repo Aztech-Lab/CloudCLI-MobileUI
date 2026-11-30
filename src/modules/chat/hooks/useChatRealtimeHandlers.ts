@@ -6,6 +6,7 @@ import { showCompletionTitleIndicator } from '@/modules/chat/utils/pageTitleNoti
 import { playChatCompletionSound, playNotificationSound } from '@/shared/utils';
 import type { SessionStore } from '@/modules/chat/hooks/useSessionStore';
 import { normalizedToChatMessages } from '@/modules/chat/hooks/useChatMessages';
+import { liveTokensStore } from '@/modules/chat/hooks/useLiveTokens';
 import { sideQuestionStore } from '@/modules/chat/hooks/useSideQuestions';
 import { collectRunningBackgroundTasks, listRunningBackgroundLaunches, readBackgroundTaskId, readBackgroundTaskStatus } from '@/modules/chat/utils/backgroundTasks';
 import { isTranscriptRowKind } from '@/modules/chat/utils/realtimeFrameKinds';
@@ -374,6 +375,14 @@ export function useChatRealtimeHandlers({
       // Swallowed by the server's session writer; never forwarded.
       session_created: ownedElsewhere,
 
+      // [local] The live output-token counts, for the activity tab and the
+      // agent cards (docs/fork/LIVE_TOKENS.md).
+      live_tokens: (msg, sid) => {
+        if (sid) {
+          liveTokensStore.apply(sid, msg);
+        }
+      },
+
       // Streaming: buffered, so a fast reply re-renders at most every 100 ms.
       stream_delta: (msg, sid, viewedSessionId) => {
         const text = (msg.content as string) || '';
@@ -409,6 +418,10 @@ export function useChatRealtimeHandlers({
           sessionStore.finalizeStreaming(sid);
         }
         accumulatedStreamRef.current = '';
+        // [local] The turn's count goes with it, so the next turn starts hidden.
+        if (sid) {
+          liveTokensStore.endTurn(sid);
+        }
 
         // `complete` is the unified terminal event — every provider run ends
         // with exactly one, regardless of success, failure, or abort. The

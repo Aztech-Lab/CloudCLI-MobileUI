@@ -5,9 +5,14 @@ import type { TFunction } from 'i18next';
 import { Shimmer, StatusDot } from '@/shared/ui';
 import type { BackgroundTaskSummary, SessionActivity } from '@/shared/types';
 import { describeBackgroundTask, ownBackgroundTasks } from '@/modules/chat/utils/backgroundTasks';
+import { useElapsedSeconds } from '@/modules/chat/hooks/useElapsedSeconds';
+import { useTurnOutputTokens } from '@/modules/chat/hooks/useLiveTokens';
+import { formatElapsed, formatOutputTokens } from '@/modules/chat/utils/liveMetrics';
 
 type ActivityIndicatorProps = {
   activity: SessionActivity | null;
+  /** [local] The session the activity is for: its turn's live output tokens show beside the time. */
+  sessionId?: string | null;
   onAbort?: () => void;
   isInputFocused?: boolean;
 };
@@ -45,12 +50,13 @@ function describeBackgroundTasks(allTasks: BackgroundTaskSummary[], t: TFunction
  * Rendered by chat's ChatComposer above the input so the user can see and
  * interrupt the in-flight turn without leaving the composer.
  */
-export default function ActivityIndicator({ activity, onAbort, isInputFocused = false }: ActivityIndicatorProps) {
+export default function ActivityIndicator({ activity, sessionId = null, onAbort, isInputFocused = false }: ActivityIndicatorProps) {
   const { t } = useTranslation('chat');
   const [renderedActivity, setRenderedActivity] = useState<SessionActivity | null>(activity);
   const [isExiting, setIsExiting] = useState(false);
   const startedAt = renderedActivity?.startedAt ?? null;
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const elapsedSeconds = useElapsedSeconds(startedAt);
+  const turnOutputTokens = useTurnOutputTokens(sessionId);
 
   useEffect(() => {
     if (activity) {
@@ -70,14 +76,6 @@ export default function ActivityIndicator({ activity, onAbort, isInputFocused = 
     return () => clearTimeout(timer);
   }, [activity, renderedActivity]);
 
-  useEffect(() => {
-    if (startedAt === null) return;
-    const update = () => setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)));
-    update();
-    const timer = setInterval(update, 1000);
-    return () => clearInterval(timer);
-  }, [startedAt]);
-
   if (!renderedActivity) return null;
 
   const isBackground = Boolean(renderedActivity.background);
@@ -88,11 +86,10 @@ export default function ActivityIndicator({ activity, onAbort, isInputFocused = 
       .replace(/\.+$/, '');
   const detail = isBackground ? describeBackgroundTasks(renderedActivity.tasks ?? [], t) : '';
 
-  const minutes = Math.floor(elapsedSeconds / 60);
-  const seconds = elapsedSeconds % 60;
-  const elapsedLabel = minutes < 1
-    ? t('claudeStatus.elapsed.seconds', { count: seconds, defaultValue: '{{count}}s' })
-    : t('claudeStatus.elapsed.minutesSeconds', { minutes, seconds, defaultValue: '{{minutes}}m {{seconds}}s' });
+  const elapsedLabel = formatElapsed(elapsedSeconds, t);
+  // [local] Only while a reply is streaming, and from its first token: the
+  // count belongs to the turn, not to background work.
+  const showsTokens = !isBackground && turnOutputTokens !== null;
   const tabSurfaceClassName = [
     'chat-activity-tab inline-flex h-8 items-center rounded-b-none rounded-t-lg border border-b-0 bg-card px-3 text-xs transition-all duration-200',
     isInputFocused
@@ -113,11 +110,17 @@ export default function ActivityIndicator({ activity, onAbort, isInputFocused = 
             className={`h-1.5 w-1.5 shrink-0 ${isBackground ? 'bg-purple-500 dark:bg-purple-400' : 'bg-primary'}`}
             aria-hidden
           />
-          <Shimmer className="shrink-0 font-medium">{`${label}…`}</Shimmer>
+          {/* [local] The label gives way first when the tab is too narrow: the numbers never truncate. */}
+          <Shimmer className={`${showsTokens ? 'min-w-0 truncate' : 'shrink-0'} font-medium`}>{`${label}…`}</Shimmer>
           {detail && (
             <span className="min-w-0 truncate text-muted-foreground" title={detail}>{detail}</span>
           )}
           <span className="shrink-0 tabular-nums text-muted-foreground/60">{elapsedLabel}</span>
+          {showsTokens && (
+            <span data-slot="activity-tokens" className="shrink-0 whitespace-nowrap tabular-nums text-muted-foreground/60">
+              {`· ${formatOutputTokens(turnOutputTokens)}`}
+            </span>
+          )}
         </div>
 
         {renderedActivity.canInterrupt && onAbort && (

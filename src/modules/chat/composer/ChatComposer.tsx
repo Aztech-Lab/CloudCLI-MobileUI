@@ -60,6 +60,8 @@ type ChatComposerProps = {
   ) => void;
   handleGrantToolPermission: (suggestion: { entry: string; toolName: string }) => { success: boolean };
   activity: SessionActivity | null;
+  /** [local] The session the activity belongs to, whose turn's live output tokens the activity tab shows. */
+  activitySessionId?: string | null;
   isLoading: boolean;
   onAbortSession: () => void;
   /** Whether the viewed session can currently be interrupted; threaded to the send menu's Stop row, which otherwise looks actionable while `onAbortSession` already no-ops. Defaults to true so existing callers and tests, which never had a non-interruptible turn, keep working. */
@@ -165,6 +167,7 @@ function ChatComposer({
   handlePermissionDecision,
   handleGrantToolPermission,
   activity,
+  activitySessionId = null,
   isLoading,
   onAbortSession,
   canAbortSession = true,
@@ -326,7 +329,7 @@ function ChatComposer({
         // content box, so the tabs line up with the input's edges at every pane width.
         <div className="pointer-events-none absolute inset-x-2 bottom-full z-10 translate-y-px bg-transparent sm:inset-x-4">
           <div className="chat-content-width mx-auto">
-            <ActivityIndicator activity={activity} onAbort={onAbortSession} isInputFocused={isInputFocused} />
+            <ActivityIndicator activity={activity} sessionId={activitySessionId} onAbort={onAbortSession} isInputFocused={isInputFocused} />
           </div>
         </div>
       )}

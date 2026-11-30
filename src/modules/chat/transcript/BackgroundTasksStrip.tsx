@@ -110,7 +110,7 @@ export const BackgroundTasksStrip = memo(({ messages, tasks, sessionId, onReveal
     return null;
   }
   const [lead, ...rest] = entries;
-  const rowProps = { onReveal, onLoadAll };
+  const rowProps = { sessionId, onReveal, onLoadAll };
   // [local] Offered, at the foot of the list, when at least one task can be stopped from here.
   const stopAll = stopAllBackground && entries.some((entry) => entry.stopTaskId)
     ? { stopAllBackground, leavesWorkRunning: (tasks ?? []).some((task) => task.stoppable === false) }

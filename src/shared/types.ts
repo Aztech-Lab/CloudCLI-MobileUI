@@ -367,6 +367,10 @@ export type SubagentInfo = {
   model?: string;
   /** Total entries the agent recorded, which exceeds the received timeline when a long run was truncated for transport. */
   activityCount?: number;
+  /** [local] Output tokens of the agent's requests, from its transcript (exact; so far, for one still running). */
+  outputTokens?: number;
+  /** [local] How long the agent ran, from its transcript; only for one that has ended. */
+  durationMs?: number;
 };
 
 /** One rendered entry in a chat transcript — user turn, assistant turn, tool call and result, local command output, or subagent container — and the shape the chat message list and message components consume. */
@@ -820,7 +824,9 @@ export type MessageKind =
   | 'task_notification'
   | 'task_status'
   // [local] A turn the provider started on its own (background work reporting in).
-  | 'turn_started';
+  | 'turn_started'
+  // [local] The live output-token counts of the turn and its running agents (docs/fork/LIVE_TOKENS.md).
+  | 'live_tokens';
 
 // ---------------------------
 

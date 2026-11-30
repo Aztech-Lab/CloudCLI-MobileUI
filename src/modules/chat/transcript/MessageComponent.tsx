@@ -398,6 +398,9 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
                   createDiff={createDiff}
                   selectedProject={selectedProject}
                   toolId={message.toolId}
+                  // [local] A Claude launch row is written once, when the agent starts; a
+                  // Codex agent's row is re-reported (and re-stamped) as its status changes.
+                  launchedAt={provider === 'claude' ? message.timestamp : undefined}
                 />
                 {/* [local] A foreground agent the reply is waiting on. */}
                 {isRunningForegroundCall(message) && <MoveToBackgroundButton toolId={message.toolId!} />}
