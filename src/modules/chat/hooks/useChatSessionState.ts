@@ -229,7 +229,11 @@ export function useChatSessionState({
   const pendingScrollRestoreRef = useRef<ScrollRestoreState | null>(null);
   const pendingInitialScrollRef = useRef(true);
   const messagesOffsetRef = useRef(0);
-  const scrollPositionRef = useRef({ height: 0, top: 0 });
+  // Where a reader who scrolled up sat, for the Chat tab to put them back when it shows
+  // again. Every change of the pane's scrollTop emits a `scroll` event, so handleScroll
+  // keeps it current; reading it after every render instead forced a style and layout
+  // pass on each streamed row.
+  const detachedTopRef = useRef(0);
   const loadAllFinishedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loadAllOverlayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastLoadedSessionKeyRef = useRef<string | null>(null);
@@ -542,10 +546,7 @@ export function useChatSessionState({
 
     const nearBottom = isNearBottom();
     setIsUserScrolledUp(!nearBottom);
-    scrollPositionRef.current = {
-      height: container.scrollHeight,
-      top: container.scrollTop,
-    };
+    detachedTopRef.current = container.scrollTop;
 
     const scrolledNearTop = container.scrollTop < 100;
 
@@ -594,7 +595,7 @@ export function useChatSessionState({
 
     if (becameActive) {
       container.scrollTop = isUserScrolledUp
-        ? scrollPositionRef.current.top
+        ? detachedTopRef.current
         : container.scrollHeight;
     }
   }, [chatMessages.length, isActive, isUserScrolledUp]);
@@ -965,13 +966,6 @@ export function useChatSessionState({
     if (chatMessages.length <= visibleMessageCount) return chatMessages;
     return chatMessages.slice(-visibleMessageCount);
   }, [chatMessages, visibleMessageCount]);
-
-  useEffect(() => {
-    if (!isActive) return;
-    const container = scrollContainerRef.current;
-    if (!container) return;
-    scrollPositionRef.current = { height: container.scrollHeight, top: container.scrollTop };
-  });
 
   useEffect(() => {
     if (!isActive) return;

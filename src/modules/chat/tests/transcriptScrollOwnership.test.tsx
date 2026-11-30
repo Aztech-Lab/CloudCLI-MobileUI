@@ -257,3 +257,51 @@ describe('search jump ownership', () => {
     );
   });
 });
+
+describe('returning to the Chat tab', () => {
+  it('puts a reader who scrolled up back where they were', async () => {
+    const messages = new Map<string, NormalizedMessage[]>([
+      [SESSION_A, [buildMessage(0, '2026-01-01T00:00:00.000Z'), buildMessage(1, '2026-01-01T00:00:01.000Z')]],
+    ]);
+    const store = createStore(messages);
+    const { useChatSessionState } = await import('@/modules/chat/hooks/useChatSessionState');
+    const { result, rerender } = renderHook(
+      ({ isActive }: { isActive: boolean }) =>
+        useChatSessionState({
+          isActive,
+          selectedProject: project,
+          selectedSession: { id: SESSION_A } as ProjectSession,
+          ws: null,
+          sendMessage: vi.fn(),
+          resetStreamingState: vi.fn(),
+          statusCheckSentAtRef: { current: new Map() },
+          lastSeqRef: { current: new Map() },
+          sessionStore: store as never,
+        }),
+      { initialProps: { isActive: true } },
+    );
+
+    const container = createContainer(5000, 500);
+    (result.current.scrollContainerRef as { current: HTMLDivElement | null }).current = container.element;
+
+    // The opening settle, which the pane had no element for at mount, runs to its end.
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { callback(0); return 1; });
+    // The reading position watches the pane's size once it has one; jsdom has no layout.
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    act(() => { rerender({ isActive: false }); });
+    act(() => { rerender({ isActive: true }); });
+
+    // The reader scrolls up to 1200; the pane reports it with a scroll event.
+    container.element.scrollTop = 1200;
+    await act(async () => { await result.current.handleScroll(); });
+
+    // Another tab shows: the hidden pane loses its offset.
+    act(() => { rerender({ isActive: false }); });
+    container.element.scrollTop = 0;
+    container.writes.length = 0;
+
+    act(() => { rerender({ isActive: true }); });
+
+    assert.deepEqual(container.writes, [1200]);
+  });
+});

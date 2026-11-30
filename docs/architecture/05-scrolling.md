@@ -135,7 +135,7 @@ then the only way for the user to reach the top pager or the "load all" overlay.
 `scrollHeight - scrollTop - clientHeight < 50`, and `false` when there is no container.
 `handleScroll` calls it on every `scroll`, `wheel` and `touchmove` (after bailing out when
 the Chat tab is inactive), writes `setIsUserScrolledUp(!nearBottom)`, and records the
-current `{height, top}` into `scrollPositionRef` for the tab-reactivation restore. A
+current `scrollTop` into `detachedTopRef` for the tab-reactivation restore. A
 separate effect mirrors the state into `isUserScrolledUpRef` — an effect rather than an
 assignment beside each setter, because `setIsUserScrolledUp` is also returned from the hook
 and called by the composer.
@@ -371,10 +371,12 @@ one, so a session opened *from* a search result re-arms immediately.
 ### Returning to the Chat tab
 
 The chat tree stays mounted behind Tailwind's `hidden` (`display: none`) when another
-workspace tab is active (`WorkspaceMain.tsx`, which also passes `isActive`). An effect with
-no dependency array records `{height, top}` into `scrollPositionRef` after every render
-while the tab is active, and the `useLayoutEffect` reactivation branch — recognised through
-`wasChatActiveRef` — restores `scrollPositionRef.current.top` when detached, or
+workspace tab is active (`WorkspaceMain.tsx`, which also passes `isActive`). `handleScroll`
+records `scrollTop` into `detachedTopRef` on every scroll event while the tab is active
+(every change of `scrollTop` emits one, so nothing else needs to; an effect that read it after
+every render used to force a style and layout pass per streamed row), and the
+`useLayoutEffect` reactivation branch — recognised through
+`wasChatActiveRef` — restores `detachedTopRef.current` when detached, or
 `container.scrollHeight` when following. Hidden tabs must not reset pagination or scroll:
 `handleScroll`, the restore branch and the settle loop all bail out on `!isActive`.
 
