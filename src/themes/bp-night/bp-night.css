@@ -860,11 +860,27 @@ html.dark:where([data-skin="bp-night"]) .group\/cmd .font-mono { color: var(--n-
 /* Status dots (StatusDot.tsx) breathe light by what they mean: pink for running, a quicker
    pink for the current step, white (slower) for background work. Keyed on the hook, never on
    .animate-pulse: loading skeletons and busy icons pulse too, and keep their own colour. The
-   glow follows the dot: --breathe is an "r g b" triple, pink by default. */
-html.dark:where([data-skin="bp-night"]) [data-slot="status-dot"] { --breathe: var(--n-pink-rgb); background: rgb(var(--breathe)) !important; animation: n-breathe 2.6s ease-in-out infinite !important; }
-html.dark:where([data-skin="bp-night"]) [data-slot="status-dot"][data-tone="background"] { --breathe: 242 242 243; animation-duration: 3.6s !important; }
-html.dark:where([data-skin="bp-night"]) [data-slot="status-dot"][data-tone="active"] { animation-duration: 2.2s !important; }
-@keyframes n-breathe { 0%, 100% { opacity: 0.6; box-shadow: 0 0 4px rgb(var(--breathe) / 0.4); } 50% { opacity: 1; box-shadow: 0 0 12px rgb(var(--breathe) / 0.7), 0 0 24px rgb(var(--breathe) / 0.3); } }
+   glow follows the dot: --breathe is an "r g b" triple, pink by default.
+   The breath runs on the compositor: the dot fades, and its glow is two static layers, the
+   resting halo (::before), which fades out, and the full two-ring halo (::after), which
+   grows from 0.55 to full size. An animated box-shadow repainted every frame. The scale and
+   the fade were fitted to the box-shadow breath frame by frame (docs/fork/THEMING.md, "Looping animations").
+   Reduced motion: the dot rests, lit, with its resting glow. */
+html.dark:where([data-skin="bp-night"]) [data-slot="status-dot"] { --breathe: var(--n-pink-rgb); --breathe-period: 2.6s; position: relative; background: rgb(var(--breathe)) !important; box-shadow: none !important; animation: none !important; }
+html.dark:where([data-skin="bp-night"]) [data-slot="status-dot"][data-tone="background"] { --breathe: 242 242 243; --breathe-period: 3.6s; }
+html.dark:where([data-skin="bp-night"]) [data-slot="status-dot"][data-tone="active"] { --breathe-period: 2.2s; }
+html.dark:where([data-skin="bp-night"]) [data-slot="status-dot"]::before,
+html.dark:where([data-skin="bp-night"]) [data-slot="status-dot"]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+html.dark:where([data-skin="bp-night"]) [data-slot="status-dot"]::before { box-shadow: 0 0 4px rgb(var(--breathe) / 0.4); opacity: 0.65; }
+html.dark:where([data-skin="bp-night"]) [data-slot="status-dot"]::after { box-shadow: 0 0 12px rgb(var(--breathe) / 0.7), 0 0 24px rgb(var(--breathe) / 0.3); transform: scale(0.55); }
+@media (prefers-reduced-motion: no-preference) {
+  html.dark:where([data-skin="bp-night"]) [data-slot="status-dot"] { animation: n-breathe var(--breathe-period) ease-in-out infinite !important; }
+  html.dark:where([data-skin="bp-night"]) [data-slot="status-dot"]::before { animation: n-breathe-rest var(--breathe-period) ease-in-out infinite; }
+  html.dark:where([data-skin="bp-night"]) [data-slot="status-dot"]::after { animation: n-breathe-glow var(--breathe-period) ease-in-out infinite; }
+}
+@keyframes n-breathe { 0%, 100% { opacity: 0.6; } 50% { opacity: 1; } }
+@keyframes n-breathe-rest { 0%, 100% { opacity: 0.65; } 50% { opacity: 0; } }
+@keyframes n-breathe-glow { 0%, 100% { transform: scale(0.55); } 50% { transform: none; } }
 html.dark:where([data-skin="bp-night"]) .text-emerald-500,
 html.dark:where([data-skin="bp-night"]) .dark\:text-emerald-400,
 html.dark:where([data-skin="bp-night"]) .text-green-500,
