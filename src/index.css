@@ -672,6 +672,12 @@
     transition: visibility 0s linear var(--drawer-duration);
   }
 
+  /* A hidden element's animations still tick every frame: a running session's
+     spinner in the closed drawer cost about 15 ms of main thread per second. */
+  [data-surface="sidebar-overlay"][data-state="closed"] * {
+    animation-play-state: paused;
+  }
+
   [data-surface="sidebar-overlay"] > [data-slot="sidebar-backdrop"] {
     transition: opacity var(--drawer-duration) var(--drawer-ease);
   }
