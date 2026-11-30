@@ -40,8 +40,8 @@ Before you open the pull request, run:
 ```bash
 npm run typecheck                 # TypeScript, interface and server
 npx oxlint <changed files>        # the pre-commit hook runs this too
-npx vitest run                    # interface tests; fast, and should stay green
-npx tsx --tsconfig server/tsconfig.json --test <server test files for your area>
+npx vitest run                    # interface tests; should stay green
+npm run test:server -- <server test files for your area>
 npm run build
 ```
 
@@ -54,7 +54,7 @@ The repository keeps the original CloudCLI layout, so that upstream releases mer
 | What | Where |
 |---|---|
 | Code changes | Next to the code they change, in the existing tree (`src/modules/<area>/`, `server/modules/<area>/`, `src/shared/`), marked with a `[local]` comment. There is no separate plugin folder: the app would still need wiring in the original files, and a parallel tree makes upstream merges harder. |
-| Tests | In the `tests/` folder of the module you changed, like the existing ones. |
+| Tests | In the `tests/` folder of the module you changed, like the existing ones. An interface test that needs the DOM is a `.test.tsx` or a `.dom.test.ts`; see [docs/fork/TESTING.md](docs/fork/TESTING.md). |
 | Themes | `src/themes/<id>/` (stylesheet and definition), listed in `src/themes/registry.ts`; see [docs/fork/THEMING.md](docs/fork/THEMING.md). |
 | Design packages | `themes/<name>/` (see [themes/README.md](themes/README.md)). |
 | Translations | `src/modules/i18n/locales/<language>/`. |

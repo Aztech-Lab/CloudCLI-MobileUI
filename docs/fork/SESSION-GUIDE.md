@@ -26,8 +26,8 @@ npm ci
 2. Check:
    - `npx tsc --noEmit -p server/tsconfig.json` and `npx tsc --noEmit -p tsconfig.json`
    - `npx oxlint <changed files>`
-   - Server tests for the area you touched: `npx tsx --tsconfig server/tsconfig.json --test --test-timeout=120000 <test files>`
-   - Client tests: `npx vitest run` (the whole client suite is fast and should stay green)
+   - Server tests for the area you touched: `npm run test:server -- --test-timeout=120000 <test files>`
+   - Client tests: `npx vitest run` (the whole client suite should stay green; [TESTING.md](TESTING.md) says which environment a new test file gets)
    - `npm run build`
    - The full server suite can hang in some environments; run the files relevant to your change instead, and say which ones in the PR. If your shell inherits CloudCLI's environment (you are running inside CloudCLI), unset `CLOUDCLI_*`, `CLAUDE_TOOL_APPROVAL_TIMEOUT_MS`, `CLAUDE_CLI_PATH`, `HOST`, `SERVER_PORT`, `DATABASE_PATH` for test runs.
 3. Commit (the pre-commit hook runs oxlint on staged files) and push your branch to `origin`.
