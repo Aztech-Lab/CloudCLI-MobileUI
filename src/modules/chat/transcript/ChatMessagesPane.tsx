@@ -12,10 +12,8 @@ import type { BackgroundTaskSummary,
 import { getIntrinsicMessageKey } from '@/modules/chat/utils/messageKeys';
 import { groupConsecutiveTools, isToolGroupItem } from '@/modules/chat/utils/toolGrouping';
 import { useLazyRowObserver } from '@/modules/chat/hooks/useLazyRowObserver';
-import LazyMessageRow from '@/modules/chat/transcript/LazyMessageRow';
-import MessageComponent from '@/modules/chat/transcript/MessageComponent';
 import ProviderSelectionEmptyState from '@/modules/chat/transcript/ProviderSelectionEmptyState';
-import ToolGroupContainer from '@/modules/chat/transcript/ToolGroupContainer';
+import TranscriptRow from '@/modules/chat/transcript/TranscriptRow';
 import LoadAllMessagesOverlay from '@/modules/chat/transcript/LoadAllMessagesOverlay';
 import ChatExportMenu from '@/modules/chat/transcript/ChatExportMenu';
 import { BackgroundTasksStrip } from '@/modules/chat/transcript/BackgroundTasksStrip';
@@ -82,16 +80,6 @@ type ChatMessagesPaneProps = {
   /** Fetches the whole transcript for an export, which otherwise only sees the loaded page. */
   onLoadFullTranscript?: () => Promise<ChatMessage[]>;
 };
-
-/**
- * Keys for the rows inside a collapsed tool group. They only have to be unique
- * among that group's own rows (ToolGroupContainer disambiguates repeats), so
- * they do not depend on the pane's per-render key map — and being a module
- * function, the prop keeps its identity, which is what lets
- * memo(ToolGroupContainer) skip a group on a stream tick that did not touch it.
- */
-const getGroupedMessageKey = (message: ChatMessage): string =>
-  getIntrinsicMessageKey(message) ?? 'message-generated';
 
 /**
  * Rendered by chat's ChatInterface as the scrolling transcript: the message
@@ -184,6 +172,20 @@ function ChatMessagesPane({
       messageKeyMap.get(message) ?? getIntrinsicMessageKey(message) ?? 'message-generated',
     [messageKeyMap],
   );
+
+  const rowContext = {
+    createDiff,
+    onFileOpen,
+    onShowSettings,
+    onGrantToolPermission,
+    showRawParameters,
+    showThinking,
+    autoExpandThinking,
+    selectedProject,
+    provider,
+    onEditMessage,
+    onForkFromMessage,
+  };
 
   return (
     <div
@@ -298,69 +300,21 @@ function ChatMessagesPane({
             const rowCount = groupedVisibleMessages.length;
 
             return groupedVisibleMessages.map((item, index) => {
-              // Rows near the tail mount their content on first commit so the
-              // initial scroll-to-bottom measures real heights; older rows
-              // start as placeholders and mount when scrolled toward.
-              const initiallyNearViewport = index >= rowCount - INITIAL_MOUNTED_TAIL_ROWS;
-
-              if (isToolGroupItem(item)) {
-                const groupPrevMessage = prevMessage;
-                prevMessage = item.messages[item.messages.length - 1] || prevMessage;
-
-                return (
-                  <LazyMessageRow
-                    key={`tool-group-${getMessageKey(item.messages[0])}`}
-                    lazyRows={lazyRows}
-                    timestamp={item.timestamp}
-                    initiallyNearViewport={initiallyNearViewport}
-                  >
-                    <ToolGroupContainer
-                      group={item}
-                      prevMessage={groupPrevMessage}
-                      createDiff={createDiff}
-                      getMessageKey={getGroupedMessageKey}
-                      onFileOpen={onFileOpen}
-                      onShowSettings={onShowSettings}
-                      onGrantToolPermission={onGrantToolPermission}
-                      showRawParameters={showRawParameters}
-                      showThinking={showThinking}
-                      autoExpandThinking={autoExpandThinking}
-                      selectedProject={selectedProject}
-                      provider={provider}
-                    />
-                  </LazyMessageRow>
-                );
-              }
-
-              const messagePrevMessage = prevMessage;
-              prevMessage = item;
-
+              const rowPrevMessage = prevMessage;
+              prevMessage = isToolGroupItem(item) ? item.messages[item.messages.length - 1] || prevMessage : item;
               return (
-                <LazyMessageRow
-                  key={getMessageKey(item)}
+                <TranscriptRow
+                  key={isToolGroupItem(item) ? `tool-group-${getMessageKey(item.messages[0])}` : getMessageKey(item)}
+                  item={item}
+                  prevMessage={rowPrevMessage}
                   lazyRows={lazyRows}
-                  timestamp={item.timestamp}
-                  initiallyNearViewport={initiallyNearViewport}
-                  // A side question's answer is the bottom half of the aside
-                  // its question row starts, so the list's gap goes.
-                  className={item.sideQuestion && item.type === 'assistant' ? '!mt-0' : undefined}
-                >
-                  <MessageComponent
-                    message={item}
-                    prevMessage={messagePrevMessage}
-                    createDiff={createDiff}
-                    onFileOpen={onFileOpen}
-                    onShowSettings={onShowSettings}
-                    onGrantToolPermission={onGrantToolPermission}
-                    showRawParameters={showRawParameters}
-                    showThinking={showThinking}
-                    autoExpandThinking={autoExpandThinking}
-                    selectedProject={selectedProject}
-                    provider={provider}
-                    onEditMessage={onEditMessage}
-                    onForkFromMessage={onForkFromMessage}
-                  />
-                </LazyMessageRow>
+                  // Rows near the tail mount their content on first commit so the
+                  // initial scroll-to-bottom measures real heights; older rows
+                  // start as placeholders and mount when scrolled toward.
+                  initiallyNearViewport={index >= rowCount - INITIAL_MOUNTED_TAIL_ROWS}
+                  {...rowContext}
+                />
+
               );
             });
           })()}
