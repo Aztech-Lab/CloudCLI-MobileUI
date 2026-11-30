@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 
 import type { BackgroundTaskSummary,ServerEvent,MarkSessionIdle,MarkSessionProcessing,PendingPermissionRequest,ProjectSession,LLMProvider,NormalizedMessage,GetSessionActivity,MarkSessionBackground,SideQuestionEvent,SteerOutcome } from '@/shared/types';
@@ -117,10 +117,15 @@ export function useChatRealtimeHandlers({
   // to rebind the websocket listener. Read the visible session id from a ref
   // so a fast `chat_subscribed` ack is matched against the current view, not
   // the previous render's closed-over selection.
-  const activeViewSessionIdRef = useRef<string | null>(selectedSession?.id || currentSessionId || null);
-  activeViewSessionIdRef.current = selectedSession?.id || currentSessionId || null;
+  // Written in a layout effect: before any socket event can run after the commit,
+  // and never from a render React throws away.
+  const activeViewSessionId = selectedSession?.id || currentSessionId || null;
+  const activeViewSessionIdRef = useRef<string | null>(activeViewSessionId);
   const isActiveRef = useRef(isActive);
-  isActiveRef.current = isActive;
+  useLayoutEffect(() => {
+    activeViewSessionIdRef.current = activeViewSessionId;
+    isActiveRef.current = isActive;
+  }, [activeViewSessionId, isActive]);
 
   // Keep the latest pending-permission snapshot available to the websocket
   // listener so back-to-back permission events can dedupe and re-arm the

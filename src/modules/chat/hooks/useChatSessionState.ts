@@ -762,6 +762,7 @@ export function useChatSessionState({
     }).catch(() => {
       setIsLoadingSessionMessages(false);
     });
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- deliberately narrower than what the body reads; see the comment above this effect
   }, [
     isActive,
     resetStreamingState,
@@ -813,6 +814,7 @@ export function useChatSessionState({
     reloadExternalMessages();
   }, [
     externalMessageUpdate,
+    isNearBottom,
     requestLatestMessages,
     scrollToBottom,
     selectedProject,

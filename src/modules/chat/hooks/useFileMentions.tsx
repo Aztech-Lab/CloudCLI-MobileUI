@@ -135,37 +135,40 @@ export function useFileMentions({ selectedProject, input, setInput, textareaRef 
     refreshProjectFiles();
   }, [showFileDropdown, projectId, loadProjectFiles]);
 
-  useEffect(() => {
+  // The `@` query at the cursor opens, filters or closes the dropdown whenever the
+  // text, the cursor or the file list moves, adjusted during render. Between those
+  // moves, selecting a file or Escape may close it.
+  const [mentionSource, setMentionSource] = useState<{
+    input: string;
+    cursorPosition: number;
+    fileList: MentionableFile[];
+  } | null>(null);
+  if (
+    mentionSource?.input !== input
+    || mentionSource.cursorPosition !== cursorPosition
+    || mentionSource.fileList !== fileList
+  ) {
+    setMentionSource({ input, cursorPosition, fileList });
     const textBeforeCursor = input.slice(0, cursorPosition);
     const lastAtIndex = textBeforeCursor.lastIndexOf('@');
-
-    if (lastAtIndex === -1) {
-      setShowFileDropdown(false);
-      setAtSymbolPosition(-1);
-      return;
-    }
-
     const textAfterAt = textBeforeCursor.slice(lastAtIndex + 1);
-    if (textAfterAt.includes(' ')) {
+
+    if (lastAtIndex === -1 || textAfterAt.includes(' ')) {
       setShowFileDropdown(false);
       setAtSymbolPosition(-1);
-      return;
+    } else {
+      setAtSymbolPosition(lastAtIndex);
+      setShowFileDropdown(true);
+      setSelectedFileIndex(-1);
+      setFilteredFiles(fileList
+        .filter(
+          (file) =>
+            file.name.toLowerCase().includes(textAfterAt.toLowerCase()) ||
+            file.path.toLowerCase().includes(textAfterAt.toLowerCase()),
+        )
+        .slice(0, 10));
     }
-
-    setAtSymbolPosition(lastAtIndex);
-    setShowFileDropdown(true);
-    setSelectedFileIndex(-1);
-
-    const matchingFiles = fileList
-      .filter(
-        (file) =>
-          file.name.toLowerCase().includes(textAfterAt.toLowerCase()) ||
-          file.path.toLowerCase().includes(textAfterAt.toLowerCase()),
-      )
-      .slice(0, 10);
-
-    setFilteredFiles(matchingFiles);
-  }, [input, cursorPosition, fileList]);
+  }
 
   const activeFileMentions = useMemo(() => {
     if (!input || fileMentions.length === 0) {

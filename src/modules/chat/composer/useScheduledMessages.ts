@@ -61,6 +61,7 @@ export function useScheduledMessages(
 
   useEffect(() => {
     activeSessionRef.current = sessionId;
+    // oxlint-disable-next-line react/set-state-in-effect -- fetching from the server is what this effect synchronises with
     void refresh();
   }, [refresh, sessionId]);
 

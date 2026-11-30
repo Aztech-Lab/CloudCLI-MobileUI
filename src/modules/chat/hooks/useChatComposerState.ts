@@ -397,7 +397,6 @@ export function useChatComposerState({
   // keyed by project alone, so every session in a project shared one draft.
   const draftScope = sessionKey ?? (selectedProjectId ? `project:${selectedProjectId}` : null);
   const draftScopeRef = useRef(draftScope);
-  draftScopeRef.current = draftScope;
   // Composition is tracked on `window` in the capture phase rather than on the textarea, so a
   // composition that starts in one field and ends after focus moves still closes cleanly.
   const isComposingRef = useRef(false);
@@ -433,7 +432,11 @@ export function useChatComposerState({
     }));
   }, []);
   const sessionKeyRef = useRef(sessionKey);
-  sessionKeyRef.current = sessionKey;
+  // Written once committed, never from a render React throws away.
+  useLayoutEffect(() => {
+    draftScopeRef.current = draftScope;
+    sessionKeyRef.current = sessionKey;
+  }, [draftScope, sessionKey]);
 
   // Recall writes go through the same pair of stores a send reads: the state
   // (for the render) and inputValueRef (so an immediate Enter submits the
@@ -455,9 +458,7 @@ export function useChatComposerState({
     return restoreQueuedDraft(sessionKey);
   });
   // Which session the in-memory `queuedDraft` belongs to, so editing or
-  // deleting the card clears that session's queued message. On a session
-  // switch there is one commit where `sessionKey` already points at the new
-  // session while `queuedDraft` still holds the old session's draft.
+  // deleting the card clears that session's queued message.
   const queuedDraftSessionRef = useRef<string | null>(sessionKey);
 
   // Messages this tab sent into a running turn that the agent has not read
@@ -570,7 +571,7 @@ export function useChatComposerState({
         handleSubmitRef.current(createFakeSubmitEvent(), undefined, { skipCommandInterception: true });
       }
     }, 0);
-  }, [addMessage]);
+  }, [addMessage, setInput]);
 
   const executeCommand = useCallback(
     async (command: SlashCommand, rawInput?: string) => {
@@ -598,7 +599,7 @@ export function useChatComposerState({
           projectPath: selectedProject.fullPath || selectedProject.path,
           projectId: selectedProject.projectId,
           // The selected session first: currentSessionId can still name the previous one.
-          sessionId: selectedSession?.id || currentSessionId || null,
+          sessionId: sessionKey,
           provider,
           model: currentProviderModel,
           tokenUsage: tokenBudget,
@@ -643,15 +644,15 @@ export function useChatComposerState({
     },
     [
       currentProviderModel,
-      currentSessionId,
       handleBuiltInCommand,
       handleCustomCommand,
       input,
       provider,
       selectedProject,
-      selectedSession?.id,
+      sessionKey,
       addMessage,
       tokenBudget,
+      setInput,
     ],
   );
 
@@ -1858,16 +1859,17 @@ export function useChatComposerState({
   // added to from another tab). Queueing appends on the server; editing and
   // deleting clear it there.
 
-  // Switching sessions swaps in that session's queued draft. Browser File
-  // objects are local to the mounted composer, while their already-uploaded
-  // descriptors restore from storage and remain sendable.
-  useEffect(() => {
+  // Switching sessions swaps in that session's queued draft, adjusted during
+  // render. Browser File objects are local to the mounted composer, while their
+  // already-uploaded descriptors restore from storage and remain sendable.
+  const [queuedDraftSessionKey, setQueuedDraftSessionKey] = useState(sessionKey);
+  if (sessionKey !== queuedDraftSessionKey) {
+    setQueuedDraftSessionKey(sessionKey);
+    setQueuedDraft(sessionKey ? restoreQueuedDraft(sessionKey) : null);
+  }
+  // The ref follows in the same commit as the draft it describes.
+  useLayoutEffect(() => {
     queuedDraftSessionRef.current = sessionKey;
-    if (!sessionKey) {
-      setQueuedDraft(null);
-      return;
-    }
-    setQueuedDraft(restoreQueuedDraft(sessionKey));
   }, [sessionKey]);
 
   useEffect(() => {
@@ -1908,7 +1910,7 @@ export function useChatComposerState({
 
       handleCommandInputChange(newValue, cursorPos);
     },
-    [handleCommandInputChange, resetCommandMenuState, setCursorPosition],
+    [handleCommandInputChange, resetCommandMenuState, setCursorPosition, setInput],
   );
 
   const handleKeyDown = useCallback(
@@ -2011,7 +2013,7 @@ export function useChatComposerState({
       textareaRef.current.focus();
     }
     setIsTextareaExpanded(false);
-  }, [resetCommandMenuState]);
+  }, [resetCommandMenuState, setInput]);
 
   const handleAbortSession = useCallback(() => {
     if (!canAbortSession) {

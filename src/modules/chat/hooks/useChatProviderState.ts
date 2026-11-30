@@ -300,6 +300,7 @@ export function useChatProviderState({
   }, []);
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- fetching from the server is what this effect synchronises with
     void loadProviderModels();
   }, [loadProviderModels]);
 
@@ -426,72 +427,113 @@ export function useChatProviderState({
     return DEFAULT_EFFORT_VALUE;
   }, [getAllowedEffortValues]);
 
-  // One reconciliation pass over every provider, mirroring the effort effect
-  // below. This was four copy-pasted eleven-line effects, one per provider.
-  useEffect(() => {
+  // One reconciliation pass over every provider, mirroring the effort pass
+  // below: each chosen model is checked against its provider's catalogue as
+  // the catalogue arrives, adjusted during render. This was four copy-pasted
+  // eleven-line effects, one per provider.
+  const [modelsReconciledFor, setModelsReconciledFor] = useState<{
+    catalog: typeof providerModelCatalog;
+    models: typeof providerModels;
+  } | null>(null);
+  if (modelsReconciledFor?.catalog !== providerModelCatalog || modelsReconciledFor.models !== providerModels) {
     const reconciledModels: Partial<Record<LLMProvider, string>> = {};
-
     for (const targetProvider of PROVIDERS) {
       const catalog = providerModelCatalog[targetProvider];
       if (!catalog) {
         continue;
       }
-
-      const storageKey = providerModelStorageKey(targetProvider);
       const currentModel = providerModels[targetProvider];
-      const nextModel = pickStoredOrCurrent(storageKey, currentModel, catalog);
-
+      const nextModel = pickStoredOrCurrent(providerModelStorageKey(targetProvider), currentModel, catalog);
       if (nextModel !== currentModel) {
         reconciledModels[targetProvider] = nextModel;
       }
-      if (localStorage.getItem(storageKey) !== nextModel) {
-        localStorage.setItem(storageKey, nextModel);
-      }
     }
+    const nextModels = Object.keys(reconciledModels).length > 0
+      ? { ...providerModels, ...reconciledModels }
+      : providerModels;
+    setModelsReconciledFor({ catalog: providerModelCatalog, models: nextModels });
+    if (nextModels !== providerModels) {
+      setProviderModels(nextModels);
+    }
+  }
 
-    if (Object.keys(reconciledModels).length > 0) {
-      setProviderModels((previous) => ({ ...previous, ...reconciledModels }));
+  // Every catalogued provider's model is stored, so a reconciled one sticks.
+  useEffect(() => {
+    for (const targetProvider of PROVIDERS) {
+      if (!providerModelCatalog[targetProvider]) {
+        continue;
+      }
+      const storageKey = providerModelStorageKey(targetProvider);
+      if (localStorage.getItem(storageKey) !== providerModels[targetProvider]) {
+        localStorage.setItem(storageKey, providerModels[targetProvider]);
+      }
     }
   }, [providerModelCatalog, providerModels]);
 
-  useEffect(() => {
+  // An effort the chosen model does not offer falls back to the default,
+  // adjusted during render.
+  const [effortsReconciledFor, setEffortsReconciledFor] = useState<{
+    efforts: typeof providerEfforts;
+    models: typeof providerModels;
+    reconcile: typeof reconcileStoredEffort;
+  } | null>(null);
+  if (
+    effortsReconciledFor?.efforts !== providerEfforts
+    || effortsReconciledFor.models !== providerModels
+    || effortsReconciledFor.reconcile !== reconcileStoredEffort
+  ) {
     const nextEfforts: Partial<Record<LLMProvider, string>> = {};
-    let hasUpdates = false;
-
     for (const targetProvider of PROVIDERS) {
       const currentEffort = providerEfforts[targetProvider] ?? DEFAULT_EFFORT_VALUE;
       const nextEffort = reconcileStoredEffort(targetProvider, providerModels[targetProvider], currentEffort);
-      if (nextEffort === currentEffort) {
-        continue;
+      if (nextEffort !== currentEffort) {
+        nextEfforts[targetProvider] = nextEffort;
       }
-
-      nextEfforts[targetProvider] = nextEffort;
-      localStorage.setItem(`${targetProvider}-effort`, nextEffort);
-      hasUpdates = true;
     }
-
-    if (hasUpdates) {
-      setProviderEfforts((previous) => ({ ...previous, ...nextEfforts }));
+    const reconciledEfforts = Object.keys(nextEfforts).length > 0
+      ? { ...providerEfforts, ...nextEfforts }
+      : providerEfforts;
+    setEffortsReconciledFor({ efforts: reconciledEfforts, models: providerModels, reconcile: reconcileStoredEffort });
+    if (reconciledEfforts !== providerEfforts) {
+      setProviderEfforts(reconciledEfforts);
     }
-  }, [providerEfforts, providerModels, reconcileStoredEffort]);
+  }
+
+  // A reconciled effort is stored like a chosen one. Only efforts that changed
+  // are written, so another tab's choice for an untouched provider survives.
+  const storedEffortsRef = useRef(providerEfforts);
+  useEffect(() => {
+    for (const targetProvider of PROVIDERS) {
+      const effort = providerEfforts[targetProvider];
+      if (effort !== undefined && effort !== storedEffortsRef.current[targetProvider]) {
+        localStorage.setItem(`${targetProvider}-effort`, effort);
+      }
+    }
+    storedEffortsRef.current = providerEfforts;
+  }, [providerEfforts]);
 
   // Still remembered, so a new chat after this session starts with its provider.
-  useEffect(() => {
-    if (!selectedSession?.__provider || selectedSession.__provider === storedProvider) {
-      return;
-    }
-
+  // The selection follows during render; the write waits for the commit.
+  const [providerToRemember, setProviderToRemember] = useState<{ provider: LLMProvider } | null>(null);
+  if (selectedSession?.__provider && selectedSession.__provider !== storedProvider) {
     setProvider(selectedSession.__provider);
-    writeSelectedProvider(selectedSession.__provider);
-  }, [storedProvider, selectedSession]);
+    setProviderToRemember({ provider: selectedSession.__provider });
+  }
+  useEffect(() => {
+    if (providerToRemember) {
+      writeSelectedProvider(providerToRemember.provider);
+    }
+  }, [providerToRemember]);
 
   // Permission prompts belong to a session, not to the transient provider
-  // selection that is synchronized after navigation.
-  useEffect(() => {
+  // selection that is synchronized after navigation. Adjusted during render.
+  const [permissionRequestsSessionId, setPermissionRequestsSessionId] = useState(selectedSession?.id);
+  if (selectedSession?.id !== permissionRequestsSessionId) {
+    setPermissionRequestsSessionId(selectedSession?.id);
     setPendingPermissionRequests((previous) =>
       previous.filter((request) => !request.sessionId || request.sessionId === selectedSession?.id),
     );
-  }, [selectedSession?.id]);
+  }
 
   const availablePermissionModes = useMemo(
     () => getPermissionModesForProvider(provider),
@@ -536,7 +578,10 @@ export function useChatProviderState({
     ? getSessionSelectionKey(provider, selectedSessionId)
     : null;
   const selectedSessionKeyRef = useRef<string | null>(selectedSessionKey);
-  selectedSessionKeyRef.current = selectedSessionKey;
+  // Written once committed, never from a render React throws away.
+  useLayoutEffect(() => {
+    selectedSessionKeyRef.current = selectedSessionKey;
+  }, [selectedSessionKey]);
 
   const activeSessionSelection = sessionSelection
     && selectedSessionId
@@ -721,7 +766,23 @@ export function useChatProviderState({
     };
   }, [newSessionTrigger, provider, selectedProjectPath, selectedSessionId]);
 
-  useEffect(() => {
+  // The saved permission mode is restored whenever what it is saved under
+  // changes: the session, the provider, or the rows they load. Adjusted during render.
+  const permissionModeSource = {
+    selectedSessionId,
+    provider,
+    sessionMode: activeSessionSelection?.permissionMode,
+    projectMode: activeProjectSelection?.permissionMode,
+    getDefaultPermissionModeForProvider,
+    getPermissionModesForProvider,
+  };
+  const [restoredPermissionModeFor, setRestoredPermissionModeFor] = useState<typeof permissionModeSource | null>(null);
+  if (
+    !restoredPermissionModeFor
+    || (Object.keys(permissionModeSource) as (keyof typeof permissionModeSource)[])
+      .some((key) => restoredPermissionModeFor[key] !== permissionModeSource[key])
+  ) {
+    setRestoredPermissionModeFor(permissionModeSource);
     const validModes = getPermissionModesForProvider(provider);
     // The per-session key answers until the backend row has loaded, and for
     // sessions from before the backend recorded modes.
@@ -737,14 +798,7 @@ export function useChatProviderState({
       (mode): mode is PermissionMode => Boolean(mode && validModes.includes(mode as PermissionMode)),
     );
     setPermissionMode(savedMode ?? getDefaultPermissionModeForProvider(provider));
-  }, [
-    selectedSessionId,
-    provider,
-    activeSessionSelection?.permissionMode,
-    activeProjectSelection?.permissionMode,
-    getDefaultPermissionModeForProvider,
-    getPermissionModesForProvider,
-  ]);
+  }
 
   const selectPermissionMode = useCallback((nextMode: PermissionMode) => {
     // A new chat that already has its id but no selected session yet records
@@ -833,6 +887,15 @@ export function useChatProviderState({
   }, [permissionMode, provider, getPermissionModesForProvider, selectPermissionMode]);
 
 
+  // Leaving every session drops the last one's selection, adjusted during render.
+  const [sessionSelectionFor, setSessionSelectionFor] = useState({ selectedSessionId, provider });
+  if (sessionSelectionFor.selectedSessionId !== selectedSessionId || sessionSelectionFor.provider !== provider) {
+    setSessionSelectionFor({ selectedSessionId, provider });
+    if (!selectedSessionId) {
+      setSessionSelection(null);
+    }
+  }
+
   useEffect(() => {
     const requestId = sessionSelectionLoadRequestIdRef.current + 1;
     sessionSelectionLoadRequestIdRef.current = requestId;
@@ -840,7 +903,6 @@ export function useChatProviderState({
     const targetProvider = provider;
     const targetSessionKey = selectedSessionId ? getSessionSelectionKey(targetProvider, selectedSessionId) : null;
     if (!selectedSessionId || !targetSessionKey) {
-      setSessionSelection(null);
       return;
     }
 
