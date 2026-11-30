@@ -990,7 +990,7 @@ html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl :is(code
 html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl .prose pre { background: rgb(0 0 0 / 0.4) !important; border: var(--n-hair) solid rgb(var(--n-pink-rgb) / 0.2) !important; }
 html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl .prose pre * { color: var(--n-text) !important; }
 html.dark:where([data-skin="bp-night"]) .chat-message.user .rounded-2xl .prose li::marker { color: var(--n-pink); }
-html.dark:where([data-skin="bp-night"]) /* The bubble's width cap: on the phone the row is full width, so 82% of it.
+/* The bubble's width cap: on the phone the row is full width, so 82% of it.
    From sm up the row shrinks to fit the bubble and caps itself (85%, then
    max-w-md/lg/xl); a percentage of a row that fits its own content would
    always be narrower than the text, wrapping even a one-line message. */
