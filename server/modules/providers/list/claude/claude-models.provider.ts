@@ -6,6 +6,7 @@ import { query, type ModelInfo } from '@anthropic-ai/claude-agent-sdk';
 import { sessionsDb } from '@/modules/database/index.js';
 import { resolveClaudeCodeExecutablePath } from '@/shared/claude-cli-path.js';
 import type { IProviderModels } from '@/shared/interfaces.js';
+import { extractTaggedContent } from '@/shared/tagged-content.js';
 import type {
   ProviderCurrentActiveModel,
   ProviderModelOption,
@@ -330,12 +331,6 @@ export const extractClaudeEventModel = (event: ClaudeInitEvent, sessionId: strin
 
   const messageModel = event.message?.model?.trim();
   return messageModel && !isPlaceholderProviderModel(messageModel) ? messageModel : null;
-};
-
-const extractTaggedContent = (content: string, tagName: string): string | null => {
-  const escapedTagName = tagName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const match = new RegExp(`<${escapedTagName}>([\\s\\S]*?)<\\/${escapedTagName}>`).exec(content);
-  return match ? match[1] : null;
 };
 
 const extractClaudeModelFromTextContent = (content: string): string | null => {

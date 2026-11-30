@@ -17,6 +17,7 @@ import type {
   WorkflowInfo,
 } from '@/shared/types.js';
 import { readFileLines } from '@/shared/file-lines.js';
+import { extractTaggedContent } from '@/shared/tagged-content.js';
 import { parseFilesInputTag } from '@/shared/image-attachments.js';
 import { prepareTranscriptMessages, truncateNestedOutput, truncateOutput } from '@/shared/message-unification.js';
 import {
@@ -980,17 +981,6 @@ function unwrapPastedContent(text: string): string {
 
 function isInternalContent(content: string): boolean {
   return INTERNAL_CONTENT_PREFIXES.some((prefix) => content.startsWith(prefix));
-}
-
-/**
- * Claude wraps local slash-command metadata in lightweight XML-like tags inside
- * a plain string payload. We intentionally parse only the small tag surface we
- * care about instead of introducing a generic XML parser for untrusted history.
- */
-function extractTaggedContent(content: string, tagName: string): string | null {
-  const escapedTagName = tagName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const match = new RegExp(`<${escapedTagName}>([\\s\\S]*?)<\\/${escapedTagName}>`).exec(content);
-  return match ? match[1] : null;
 }
 
 type ClaudeLocalCommandPayload = {

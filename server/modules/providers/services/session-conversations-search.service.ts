@@ -5,6 +5,7 @@ import { spawn } from 'cross-spawn';
 import { rgPath } from '@vscode/ripgrep';
 
 import { readFileLines } from '@/shared/file-lines.js';
+import { extractTaggedContent } from '@/shared/tagged-content.js';
 import { isClaudeNonTurnMessageRow, projectIdentityKey, stripAnsiSequences } from '@/shared/utils.js';
 import { projectGroupsDb, projectsDb, sessionsDb } from '@/modules/database/index.js';
 
@@ -369,12 +370,6 @@ function extractClaudeText(content: unknown): string {
     .filter((part: AnyRecord) => part?.type === 'text' && typeof part?.text === 'string')
     .map((part: AnyRecord) => String(part.text))
     .join(' ');
-}
-
-function extractTaggedContent(content: string, tagName: string): string | null {
-  const escapedTagName = tagName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const match = new RegExp(`<${escapedTagName}>([\\s\\S]*?)<\\/${escapedTagName}>`).exec(content);
-  return match ? match[1] : null;
 }
 
 type ClaudeLocalCommandPayload = {
