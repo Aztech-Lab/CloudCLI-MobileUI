@@ -1,0 +1,638 @@
+[
+  {
+    "name": "Edit",
+    "toolName": "Edit",
+    "toolInput": {
+      "file_path": "/repo/src/export.ts",
+      "old_string": "  for await (const line of lines) {",
+      "new_string": "  for await (const line of lines) { // one row at a time",
+      "replace_all": false
+    },
+    "content": "The file /repo/src/export.ts has been updated successfully.",
+    "toolUseResult": {
+      "filePath": "/repo/src/export.ts",
+      "oldString": "  for await (const line of lines) {",
+      "newString": "  for await (const line of lines) { // one row at a time",
+      "originalFile": "import { createReadStream } from 'node:fs';\nimport { createInterface } from 'node:readline';\n\n/** Yields one CSV line per row, so a large table never sits in memory whole. */\nexport async function* exportCsv(path: string): AsyncGenerator<string> {\n  const lines = createInterface({ input: createReadStream(path) });\n  for await (const line of lines) {\n    yield line.split('\\t').map(quote).join(',');\n  }\n}\n\nconst quote = (cell: string): string => (/[\",\\n]/.test(cell) ? `\"${cell.replaceAll('\"', '\"\"')}\"` : cell);",
+      "structuredPatch": [
+        {
+          "oldStart": 6,
+          "oldLines": 3,
+          "newStart": 6,
+          "newLines": 3,
+          "lines": [
+            "   const lines = createInterface({ input: createReadStream(path) });",
+            "-  for await (const line of lines) {",
+            "+  for await (const line of lines) { // one row at a time",
+            "     yield line.split('\\t').map(quote).join(',');"
+          ]
+        }
+      ],
+      "userModified": false,
+      "replaceAll": false
+    },
+    "expected": null
+  },
+  {
+    "name": "MultiEdit",
+    "toolName": "MultiEdit",
+    "toolInput": {
+      "file_path": "/repo/src/export.ts",
+      "edits": [
+        {
+          "old_string": "const quote",
+          "new_string": "export const quote"
+        },
+        {
+          "old_string": "const lines",
+          "new_string": "const rows"
+        }
+      ]
+    },
+    "content": "Applied 2 edits to /repo/src/export.ts",
+    "toolUseResult": {
+      "filePath": "/repo/src/export.ts",
+      "edits": [
+        {
+          "old_string": "const quote",
+          "new_string": "export const quote",
+          "replace_all": false
+        },
+        {
+          "old_string": "const lines",
+          "new_string": "const rows",
+          "replace_all": false
+        }
+      ],
+      "originalFileContents": "import { createReadStream } from 'node:fs';\nimport { createInterface } from 'node:readline';\n\n/** Yields one CSV line per row, so a large table never sits in memory whole. */\nexport async function* exportCsv(path: string): AsyncGenerator<string> {\n  const lines = createInterface({ input: createReadStream(path) });\n  for await (const line of lines) {\n    yield line.split('\\t').map(quote).join(',');\n  }\n}\n\nconst quote = (cell: string): string => (/[\",\\n]/.test(cell) ? `\"${cell.replaceAll('\"', '\"\"')}\"` : cell);",
+      "structuredPatch": [
+        {
+          "oldStart": 12,
+          "oldLines": 1,
+          "newStart": 12,
+          "newLines": 1,
+          "lines": [
+            "-const quote = (cell: string): string => cell;",
+            "+export const quote = (cell: string): string => cell;"
+          ]
+        }
+      ],
+      "userModified": false
+    },
+    "expected": null
+  },
+  {
+    "name": "Write (create)",
+    "toolName": "Write",
+    "toolInput": {
+      "file_path": "/repo/src/export.ts",
+      "content": "import { createReadStream } from 'node:fs';\nimport { createInterface } from 'node:readline';\n\n/** Yields one CSV line per row, so a large table never sits in memory whole. */\nexport async function* exportCsv(path: string): AsyncGenerator<string> {\n  const lines = createInterface({ input: createReadStream(path) });\n  for await (const line of lines) {\n    yield line.split('\\t').map(quote).join(',');\n  }\n}\n\nconst quote = (cell: string): string => (/[\",\\n]/.test(cell) ? `\"${cell.replaceAll('\"', '\"\"')}\"` : cell);"
+    },
+    "content": "File created successfully at: /repo/src/export.ts",
+    "toolUseResult": {
+      "type": "create",
+      "filePath": "/repo/src/export.ts",
+      "content": "import { createReadStream } from 'node:fs';\nimport { createInterface } from 'node:readline';\n\n/** Yields one CSV line per row, so a large table never sits in memory whole. */\nexport async function* exportCsv(path: string): AsyncGenerator<string> {\n  const lines = createInterface({ input: createReadStream(path) });\n  for await (const line of lines) {\n    yield line.split('\\t').map(quote).join(',');\n  }\n}\n\nconst quote = (cell: string): string => (/[\",\\n]/.test(cell) ? `\"${cell.replaceAll('\"', '\"\"')}\"` : cell);",
+      "structuredPatch": [],
+      "originalFile": null
+    },
+    "expected": null
+  },
+  {
+    "name": "Write (update)",
+    "toolName": "Write",
+    "toolInput": {
+      "file_path": "/repo/src/export.ts",
+      "content": "import { createReadStream } from 'node:fs';\nimport { createInterface } from 'node:readline';\n\n/** Yields one CSV line per row, so a large table never sits in memory whole. */\nexport async function* exportCsv(path: string): AsyncGenerator<string> {\n  const lines = createInterface({ input: createReadStream(path) });\n  for await (const line of lines) { // one row at a time\n    yield line.split('\\t').map(quote).join(',');\n  }\n}\n\nconst quote = (cell: string): string => (/[\",\\n]/.test(cell) ? `\"${cell.replaceAll('\"', '\"\"')}\"` : cell);"
+    },
+    "content": "The file /repo/src/export.ts has been updated.",
+    "toolUseResult": {
+      "type": "update",
+      "filePath": "/repo/src/export.ts",
+      "content": "import { createReadStream } from 'node:fs';\nimport { createInterface } from 'node:readline';\n\n/** Yields one CSV line per row, so a large table never sits in memory whole. */\nexport async function* exportCsv(path: string): AsyncGenerator<string> {\n  const lines = createInterface({ input: createReadStream(path) });\n  for await (const line of lines) { // one row at a time\n    yield line.split('\\t').map(quote).join(',');\n  }\n}\n\nconst quote = (cell: string): string => (/[\",\\n]/.test(cell) ? `\"${cell.replaceAll('\"', '\"\"')}\"` : cell);",
+      "structuredPatch": [
+        {
+          "oldStart": 7,
+          "oldLines": 1,
+          "newStart": 7,
+          "newLines": 1,
+          "lines": [
+            "-  for await (const line of lines) {",
+            "+  for await (const line of lines) { // one row at a time"
+          ]
+        }
+      ],
+      "originalFile": "import { createReadStream } from 'node:fs';\nimport { createInterface } from 'node:readline';\n\n/** Yields one CSV line per row, so a large table never sits in memory whole. */\nexport async function* exportCsv(path: string): AsyncGenerator<string> {\n  const lines = createInterface({ input: createReadStream(path) });\n  for await (const line of lines) {\n    yield line.split('\\t').map(quote).join(',');\n  }\n}\n\nconst quote = (cell: string): string => (/[\",\\n]/.test(cell) ? `\"${cell.replaceAll('\"', '\"\"')}\"` : cell);"
+    },
+    "expected": null
+  },
+  {
+    "name": "Read",
+    "toolName": "Read",
+    "toolInput": {
+      "file_path": "/repo/src/export.ts"
+    },
+    "content": "     1→import { createReadStream } from 'node:fs';\n     2→import { createInterface } from 'node:readline';\n     3→\n     4→/** Yields one CSV line per row, so a large table never sits in memory whole. */\n     5→export async function* exportCsv(path: string): AsyncGenerator<string> {\n     6→  const lines = createInterface({ input: createReadStream(path) });\n     7→  for await (const line of lines) {\n     8→    yield line.split('\\t').map(quote).join(',');\n     9→  }\n    10→}\n    11→\n    12→const quote = (cell: string): string => (/[\",\\n]/.test(cell) ? `\"${cell.replaceAll('\"', '\"\"')}\"` : cell);",
+    "toolUseResult": {
+      "type": "text",
+      "file": {
+        "filePath": "/repo/src/export.ts",
+        "content": "import { createReadStream } from 'node:fs';\nimport { createInterface } from 'node:readline';\n\n/** Yields one CSV line per row, so a large table never sits in memory whole. */\nexport async function* exportCsv(path: string): AsyncGenerator<string> {\n  const lines = createInterface({ input: createReadStream(path) });\n  for await (const line of lines) {\n    yield line.split('\\t').map(quote).join(',');\n  }\n}\n\nconst quote = (cell: string): string => (/[\",\\n]/.test(cell) ? `\"${cell.replaceAll('\"', '\"\"')}\"` : cell);",
+        "numLines": 12,
+        "startLine": 1,
+        "totalLines": 12
+      }
+    },
+    "expected": null
+  },
+  {
+    "name": "Bash",
+    "toolName": "Bash",
+    "toolInput": {
+      "command": "npm test -- export",
+      "description": "Run the export tests"
+    },
+    "content": " ✓ exportCsv streams rows (4 ms)\n ✓ quote escapes quotes (1 ms)\n\nTests: 2 passed",
+    "toolUseResult": {
+      "stdout": " ✓ exportCsv streams rows (4 ms)\n ✓ quote escapes quotes (1 ms)\n\nTests: 2 passed",
+      "stderr": "",
+      "interrupted": false,
+      "isImage": false,
+      "noOutputExpected": false
+    },
+    "expected": null
+  },
+  {
+    "name": "Bash (background)",
+    "toolName": "Bash",
+    "toolInput": {
+      "command": "npm run dev",
+      "description": "Start the dev server",
+      "run_in_background": true
+    },
+    "content": "Command running in background with ID: b5xsbzu5k. Output is being written to: /tmp/claude/tasks/b5xsbzu5k.output",
+    "toolUseResult": {
+      "stdout": "",
+      "stderr": "",
+      "interrupted": false,
+      "isImage": false,
+      "noOutputExpected": false,
+      "backgroundTaskId": "b5xsbzu5k"
+    },
+    "expected": {
+      "backgroundTaskId": "b5xsbzu5k"
+    }
+  },
+  {
+    "name": "Bash (edit diff)",
+    "toolName": "Bash",
+    "toolInput": {
+      "command": "sed -i 's/two/TWO/' g.txt && printf 'epsilon\\nzeta\\n' >> f.txt",
+      "description": "Patch two files"
+    },
+    "content": "",
+    "toolUseResult": {
+      "stdout": "",
+      "stderr": "",
+      "interrupted": false,
+      "isImage": false,
+      "noOutputExpected": true,
+      "bashEditDiff": {
+        "files": [
+          {
+            "filePath": "/repo/f.txt",
+            "hunks": [
+              {
+                "oldStart": 2,
+                "oldLines": 3,
+                "newStart": 2,
+                "newLines": 5,
+                "lines": [
+                  " BETA",
+                  " gamma",
+                  " delta",
+                  "+epsilon",
+                  "+zeta"
+                ]
+              }
+            ]
+          },
+          {
+            "filePath": "/repo/g.txt",
+            "hunks": [
+              {
+                "oldStart": 1,
+                "oldLines": 3,
+                "newStart": 1,
+                "newLines": 3,
+                "lines": [
+                  " one",
+                  "-two",
+                  "+TWO",
+                  " three"
+                ]
+              }
+            ]
+          }
+        ],
+        "moreFiles": 0,
+        "changedFiles": [
+          "/repo/f.txt",
+          "/repo/g.txt"
+        ]
+      }
+    },
+    "expected": {
+      "bashEditDiff": {
+        "files": [
+          {
+            "filePath": "/repo/f.txt",
+            "hunks": [
+              {
+                "oldStart": 2,
+                "oldLines": 3,
+                "newStart": 2,
+                "newLines": 5,
+                "lines": [
+                  " BETA",
+                  " gamma",
+                  " delta",
+                  "+epsilon",
+                  "+zeta"
+                ]
+              }
+            ]
+          },
+          {
+            "filePath": "/repo/g.txt",
+            "hunks": [
+              {
+                "oldStart": 1,
+                "oldLines": 3,
+                "newStart": 1,
+                "newLines": 3,
+                "lines": [
+                  " one",
+                  "-two",
+                  "+TWO",
+                  " three"
+                ]
+              }
+            ]
+          }
+        ],
+        "moreFiles": 0,
+        "changedFiles": [
+          "/repo/f.txt",
+          "/repo/g.txt"
+        ]
+      }
+    }
+  },
+  {
+    "name": "Grep (files)",
+    "toolName": "Grep",
+    "toolInput": {
+      "pattern": "exportCsv",
+      "path": "/repo/src",
+      "output_mode": "files_with_matches"
+    },
+    "content": "Found 3 files\n/repo/src/export.ts\n/repo/src/import.ts\n/repo/src/csv/quote.ts",
+    "toolUseResult": {
+      "mode": "files_with_matches",
+      "numFiles": 3,
+      "filenames": [
+        "/repo/src/export.ts",
+        "/repo/src/import.ts",
+        "/repo/src/csv/quote.ts"
+      ]
+    },
+    "expected": {
+      "numFiles": 3,
+      "filenames": [
+        "/repo/src/export.ts",
+        "/repo/src/import.ts",
+        "/repo/src/csv/quote.ts"
+      ]
+    }
+  },
+  {
+    "name": "Grep (content)",
+    "toolName": "Grep",
+    "toolInput": {
+      "pattern": "exportCsv",
+      "path": "/repo/src",
+      "output_mode": "content"
+    },
+    "content": "/repo/src/export.ts:5:export async function* exportCsv(path: string): AsyncGenerator<string> {",
+    "toolUseResult": {
+      "mode": "content",
+      "numFiles": 0,
+      "filenames": [],
+      "content": "/repo/src/export.ts:5:export async function* exportCsv(path: string): AsyncGenerator<string> {",
+      "numLines": 1
+    },
+    "expected": {
+      "numFiles": 0,
+      "filenames": []
+    }
+  },
+  {
+    "name": "Glob",
+    "toolName": "Glob",
+    "toolInput": {
+      "pattern": "src/**/*.ts"
+    },
+    "content": "/repo/src/export.ts\n/repo/src/import.ts\n/repo/src/csv/quote.ts",
+    "toolUseResult": {
+      "filenames": [
+        "/repo/src/export.ts",
+        "/repo/src/import.ts",
+        "/repo/src/csv/quote.ts"
+      ],
+      "durationMs": 14,
+      "numFiles": 3,
+      "truncated": false
+    },
+    "expected": {
+      "numFiles": 3,
+      "filenames": [
+        "/repo/src/export.ts",
+        "/repo/src/import.ts",
+        "/repo/src/csv/quote.ts"
+      ]
+    }
+  },
+  {
+    "name": "Agent",
+    "toolName": "Agent",
+    "toolInput": {
+      "subagent_type": "Explore",
+      "description": "Survey the exporters",
+      "prompt": "List every exporter and how it buffers."
+    },
+    "content": "There is one exporter, and it streams.",
+    "toolUseResult": {
+      "status": "completed",
+      "prompt": "List every exporter and how it buffers.",
+      "agentId": "a4c1f0e2",
+      "agentType": "Explore",
+      "content": [
+        {
+          "type": "text",
+          "text": "There is one exporter, and it streams."
+        }
+      ],
+      "totalDurationMs": 41233,
+      "totalTokens": 51234,
+      "totalToolUseCount": 17,
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 1880,
+        "cache_creation_input_tokens": 9123,
+        "cache_read_input_tokens": 40210,
+        "server_tool_use": {
+          "web_search_requests": 0,
+          "web_fetch_requests": 0
+        },
+        "service_tier": "standard",
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 0,
+          "ephemeral_5m_input_tokens": 9123
+        }
+      }
+    },
+    "expected": {
+      "agentId": "a4c1f0e2"
+    }
+  },
+  {
+    "name": "Agent (background)",
+    "toolName": "Agent",
+    "toolInput": {
+      "subagent_type": "general-purpose",
+      "description": "Profile the exporter",
+      "prompt": "Profile its memory.",
+      "run_in_background": true
+    },
+    "content": "Async agent launched successfully.\nagentId: a9b8c7d6 (internal ID - do not mention to user.)",
+    "toolUseResult": {
+      "isAsync": true,
+      "status": "async_launched",
+      "agentId": "a9b8c7d6",
+      "description": "Profile the exporter",
+      "prompt": "Profile its memory.",
+      "outputFile": "/tmp/claude/tasks/a9b8c7d6.output",
+      "canReadOutputFile": true
+    },
+    "expected": {
+      "agentId": "a9b8c7d6",
+      "isAsync": true
+    }
+  },
+  {
+    "name": "Agent (remote)",
+    "toolName": "Agent",
+    "toolInput": {
+      "subagent_type": "general-purpose",
+      "description": "Run the suite in the cloud",
+      "prompt": "Run every test.",
+      "remote": true
+    },
+    "content": "Remote agent launched. Task ID: r_51d0",
+    "toolUseResult": {
+      "status": "remote_launched",
+      "taskId": "r_51d0",
+      "sessionUrl": "https://claude.ai/code/session_51d0",
+      "description": "Run the suite in the cloud",
+      "prompt": "Run every test.",
+      "outputFile": "/tmp/claude/tasks/r_51d0.output"
+    },
+    "expected": {
+      "taskId": "r_51d0"
+    }
+  },
+  {
+    "name": "Task (before Agent was renamed)",
+    "toolName": "Task",
+    "toolInput": {
+      "subagent_type": "Explore",
+      "description": "Survey the exporters",
+      "prompt": "List every exporter."
+    },
+    "content": "There is one exporter.",
+    "toolUseResult": {
+      "status": "completed",
+      "prompt": "List every exporter.",
+      "agentId": "t0d1e2f3",
+      "content": [
+        {
+          "type": "text",
+          "text": "There is one exporter."
+        }
+      ],
+      "totalDurationMs": 9120,
+      "totalTokens": 20111,
+      "totalToolUseCount": 4,
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 1880,
+        "cache_creation_input_tokens": 9123,
+        "cache_read_input_tokens": 40210,
+        "server_tool_use": {
+          "web_search_requests": 0,
+          "web_fetch_requests": 0
+        },
+        "service_tier": "standard",
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 0,
+          "ephemeral_5m_input_tokens": 9123
+        }
+      }
+    },
+    "expected": {
+      "agentId": "t0d1e2f3"
+    }
+  },
+  {
+    "name": "Workflow",
+    "toolName": "Workflow",
+    "toolInput": {
+      "script": "export const meta = { name: 'review' };\nexport default async ({ agent }) => agent('Review the change');"
+    },
+    "content": "Workflow launched in background. Task ID: w7k2p9",
+    "toolUseResult": {
+      "status": "async_launched",
+      "taskId": "w7k2p9",
+      "taskType": "local_workflow",
+      "workflowName": "review",
+      "runId": "run_20261129_1",
+      "summary": "Review the exporter change",
+      "transcriptDir": "/tmp/claude/workflows/run_20261129_1",
+      "scriptPath": "/tmp/claude/workflows/run_20261129_1/script.mjs"
+    },
+    "expected": {
+      "taskId": "w7k2p9",
+      "runId": "run_20261129_1"
+    }
+  },
+  {
+    "name": "Monitor",
+    "toolName": "Monitor",
+    "toolInput": {
+      "command": "tail -f build.log",
+      "description": "Watch the build"
+    },
+    "content": "Monitor started. Task ID: m3n4",
+    "toolUseResult": {
+      "taskId": "m3n4",
+      "timeoutMs": 600000,
+      "persistent": false
+    },
+    "expected": {
+      "taskId": "m3n4"
+    }
+  },
+  {
+    "name": "TodoWrite",
+    "toolName": "TodoWrite",
+    "toolInput": {
+      "todos": [
+        {
+          "content": "Stream the exporter",
+          "status": "completed",
+          "activeForm": "Streaming the exporter"
+        },
+        {
+          "content": "Run the tests",
+          "status": "in_progress",
+          "activeForm": "Running the tests"
+        }
+      ]
+    },
+    "content": "Todos have been modified successfully. Ensure that you continue to use the todo list to track your progress.",
+    "toolUseResult": {
+      "oldTodos": [
+        {
+          "content": "Stream the exporter",
+          "status": "in_progress",
+          "activeForm": "Streaming the exporter"
+        }
+      ],
+      "newTodos": [
+        {
+          "content": "Stream the exporter",
+          "status": "completed",
+          "activeForm": "Streaming the exporter"
+        },
+        {
+          "content": "Run the tests",
+          "status": "in_progress",
+          "activeForm": "Running the tests"
+        }
+      ]
+    },
+    "expected": null
+  },
+  {
+    "name": "WebFetch",
+    "toolName": "WebFetch",
+    "toolInput": {
+      "url": "https://nodejs.org/api/stream.html",
+      "prompt": "How does backpressure work?"
+    },
+    "content": "A readable stream pauses its source when the consumer's buffer passes highWaterMark, and resumes on 'drain'.",
+    "toolUseResult": {
+      "bytes": 182344,
+      "code": 200,
+      "codeText": "OK",
+      "result": "A readable stream pauses its source when the consumer's buffer passes highWaterMark, and resumes on 'drain'.",
+      "durationMs": 812,
+      "url": "https://nodejs.org/api/stream.html"
+    },
+    "expected": null
+  },
+  {
+    "name": "WebSearch",
+    "toolName": "WebSearch",
+    "toolInput": {
+      "query": "node streams backpressure"
+    },
+    "content": "Web search results for query: \"node streams backpressure\"\n\n1. Backpressuring in Streams | Node.js",
+    "toolUseResult": {
+      "query": "node streams backpressure",
+      "results": [
+        {
+          "tool_use_id": "srvtoolu_1",
+          "content": [
+            {
+              "title": "Backpressuring in Streams | Node.js",
+              "url": "https://nodejs.org/en/learn/modules/backpressuring-in-streams"
+            }
+          ]
+        }
+      ],
+      "durationSeconds": 1.9
+    },
+    "expected": null
+  },
+  {
+    "name": "MCP tool",
+    "toolName": "mcp__github__get_issue",
+    "toolInput": {
+      "owner": "acme",
+      "repo": "app",
+      "issue_number": 42
+    },
+    "content": "{\"number\":42,\"title\":\"Export runs out of memory\"}",
+    "toolUseResult": {
+      "number": 42,
+      "title": "Export runs out of memory",
+      "body": "Exporting a 2 GB table crashes the server.",
+      "labels": [
+        "bug"
+      ]
+    },
+    "expected": null
+  }
+]

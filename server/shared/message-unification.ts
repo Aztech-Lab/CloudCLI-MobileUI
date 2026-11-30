@@ -1,5 +1,7 @@
-import type { AnyRecord, NormalizedMessage } from '@/shared/types.js';
+import type { AnyRecord, MessageKind, NormalizedMessage } from '@/shared/types.js';
 import { readObjectRecord } from '@/shared/utils.js';
+
+import { keepsToolUseResultFields, pickToolUseResult } from '../../shared/toolUseResult.js';
 
 /**
  * Cross-provider unification of the two interaction surfaces that Claude and
@@ -323,14 +325,11 @@ export function truncateOutput(value: string): string {
 }
 
 /**
- * Applies the same cap to every string inside a provider's structured result.
- *
- * The structure is preserved rather than dropped wholesale because the
- * transcript reads small fields out of it (a search's file list, for one), and
- * only a single oversized string — a file body or an encoded image — is ever
- * the thing making it large.
+ * Applies the same cap to every string inside the part of a tool's structured
+ * result the client keeps: one line of a Bash edit diff can be a whole
+ * minified file.
  */
-export function truncateNestedOutput(value: unknown): unknown {
+function truncateNestedOutput(value: unknown): unknown {
   if (typeof value === 'string') {
     return truncateOutput(value);
   }
@@ -351,7 +350,69 @@ export function truncateNestedOutput(value: unknown): unknown {
   return truncated;
 }
 
-function capToolResult(message: NormalizedMessage): void {
+//----------------- STRUCTURED TOOL RESULTS ------------
+
+/**
+ * What of one tool call's structured result is sent to the client: the fields
+ * it reads for that tool (shared/toolUseResult.ts), each string capped. A
+ * provider records the tool's whole output there (the file an Edit changed, the
+ * text a Read returned), and the client reads only a handful of its fields.
+ *
+ * Applied wherever a row with a structured result is finished: the live stream
+ * (createLiveToolUseResultProjector), the transcript pass below, and the Cursor
+ * history reader, which has no transcript pass.
+ */
+export function projectToolUseResult(toolName: string | undefined, value: unknown): unknown {
+  return truncateNestedOutput(pickToolUseResult(toolName, value));
+}
+
+/**
+ * Projects the structured results of one live stream as it is normalized.
+ *
+ * A live result row names only its call's id, and the call went by in an
+ * earlier frame, so the projector remembers the tool of each call whose result
+ * is still to come, and only of tools that keep a field at all: a stream with
+ * no such tool holds nothing. Mutates and returns the given rows.
+ *
+ * Used by the providers module's runtime service: one projector per runtime
+ * context, wrapped around the provider's live `normalizeMessage`, which is
+ * where every provider's stream becomes rows.
+ */
+export function createLiveToolUseResultProjector(): (messages: NormalizedMessage[]) => NormalizedMessage[] {
+  const pendingToolNames = new Map<string, string>();
+  const projectByKind: Partial<Record<MessageKind, (message: NormalizedMessage) => void>> = {
+    tool_use: ({ toolId, toolName }) => {
+      if (toolId && toolName && keepsToolUseResultFields(toolName)) {
+        pendingToolNames.set(toolId, toolName);
+      }
+    },
+    tool_result: (message) => {
+      const toolId = message.toolId ?? '';
+      if (message.toolUseResult !== undefined) {
+        message.toolUseResult = projectToolUseResult(pendingToolNames.get(toolId), message.toolUseResult);
+      }
+      pendingToolNames.delete(toolId);
+    },
+  };
+
+  return (messages) => {
+    for (const message of messages) {
+      projectByKind[message.kind]?.(message);
+    }
+    return messages;
+  };
+}
+
+/**
+ * Caps one transcript row's tool output and keeps only the structured fields
+ * the client reads for its tool. A result row standing alone has no tool, so
+ * it keeps none.
+ */
+function trimToolResult(message: NormalizedMessage): void {
+  if (message.toolUseResult !== undefined) {
+    message.toolUseResult = projectToolUseResult(message.toolName, message.toolUseResult);
+  }
+
   const result = message.toolResult;
   if (!result) {
     return;
@@ -361,7 +422,7 @@ function capToolResult(message: NormalizedMessage): void {
     result.content = truncateOutput(result.content);
   }
   if (result.toolUseResult !== undefined) {
-    result.toolUseResult = truncateNestedOutput(result.toolUseResult);
+    result.toolUseResult = projectToolUseResult(message.toolName, result.toolUseResult);
   }
 }
 
@@ -370,7 +431,7 @@ function capToolResult(message: NormalizedMessage): void {
 /**
  * Turns one loaded history into exactly the rows the transcript draws.
  *
- * Three things happen here:
+ * Four things happen here:
  *
  * 1. Provider-specific interaction rows are rewritten onto the canonical
  *    shapes described above.
@@ -386,7 +447,8 @@ function capToolResult(message: NormalizedMessage): void {
  *    there. Shipping the row twice is half of everything a tool-heavy Claude
  *    session sends.
  * 4. Tool output is capped, so one `Read` of an image cannot cost the session
- *    a megabyte of memory for content nothing renders.
+ *    a megabyte of memory for content nothing renders, and each structured
+ *    result keeps only the fields the client reads (projectToolUseResult).
  *
  * Mutates and returns the given array; callers own it.
  */
@@ -410,9 +472,10 @@ export function prepareTranscriptMessages(messages: NormalizedMessage[]): Normal
     }
   }
 
-  // After the rewrites, so a folded-in answer is read from the full result.
+  // After the rewrites, so a folded-in answer or a replayed task list is read
+  // from the full result, and each row is trimmed under its canonical name.
   for (const message of messages) {
-    capToolResult(message);
+    trimToolResult(message);
   }
 
   const superseded = new Set<number>();

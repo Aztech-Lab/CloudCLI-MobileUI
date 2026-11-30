@@ -19,7 +19,7 @@ import type {
 import { readFileLines } from '@/shared/file-lines.js';
 import { extractTaggedContent } from '@/shared/tagged-content.js';
 import { parseFilesInputTag } from '@/shared/image-attachments.js';
-import { prepareTranscriptMessages, truncateNestedOutput, truncateOutput } from '@/shared/message-unification.js';
+import { prepareTranscriptMessages, truncateOutput } from '@/shared/message-unification.js';
 import {
   createNormalizedMessage,
   generateMessageId,
@@ -1395,10 +1395,11 @@ export class ClaudeSessionsProvider implements IProviderSessions {
               // `toolUseResult` on disk, `tool_use_result` on the live SDK
               // stream. Reading only the transcript key meant a live agent
               // launch reached the client with no `isAsync`, so the card could
-              // not tell the launch acknowledgement from an answer. The stream
-              // value is the tool's whole structured output — an Edit carries
-              // the file it edited — so it gets the same per-string cap.
-              toolUseResult: truncateNestedOutput(raw.toolUseResult ?? raw.tool_use_result),
+              // not tell the launch acknowledgement from an answer. The value
+              // is the tool's whole structured output (an Edit carries the
+              // file it edited); the live stream's projector and the
+              // transcript pass keep only what the client reads of it.
+              toolUseResult: raw.toolUseResult ?? raw.tool_use_result,
             }));
           } else if (part.type === 'text') {
             const text = part.text || '';

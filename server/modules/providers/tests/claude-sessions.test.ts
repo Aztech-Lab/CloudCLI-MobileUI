@@ -644,30 +644,6 @@ test('a live SDK tool result keeps its launch metadata under the stream key', ()
   assert.equal((normalized?.toolUseResult as { isAsync?: boolean } | undefined)?.isAsync, true);
 });
 
-test('a live SDK tool result caps the strings inside its structured output', () => {
-  // The stream's `tool_use_result` is the tool's whole structured output — an
-  // Edit's carries the entire file it edited — and it is sent to every client
-  // and kept in the run's replay buffer. The transcript path caps each nested
-  // string at the same limit before it leaves the server; the live path must
-  // not be the one place that forwards it whole.
-  const [normalized] = new ClaudeSessionsProvider().normalizeMessage({
-    type: 'user',
-    session_id: SESSION_ID,
-    parent_tool_use_id: null,
-    uuid: 'edit-result-live',
-    message: {
-      role: 'user',
-      content: [{ type: 'tool_result', tool_use_id: 'toolu_edit', content: 'The file has been updated.' }],
-    },
-    tool_use_result: { filePath: '/repo/big.ts', originalFile: 'x'.repeat(50_000) },
-  }, SESSION_ID);
-
-  const forwarded = normalized?.toolUseResult as { filePath?: string; originalFile?: string } | undefined;
-  assert.equal(forwarded?.filePath, '/repo/big.ts');
-  assert.ok(forwarded?.originalFile && forwarded.originalFile.length < 50_000, 'the file body must be capped');
-  assert.match(forwarded?.originalFile ?? '', /… 10000 more characters$/);
-});
-
 test('a live SDK tool result caps its output as the transcript does', () => {
   // A Read of a large file returns it whole; the transcript pass caps it at
   // 40,000 characters, and the live row must not be the one place it is sent

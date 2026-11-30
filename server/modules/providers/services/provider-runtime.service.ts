@@ -1,3 +1,4 @@
+import { createLiveToolUseResultProjector } from '@/shared/message-unification.js';
 import { errorMessage } from '@/shared/utils.js';
 import { providerRegistry } from '@/modules/providers/provider.registry.js';
 import { providerModelsService } from '@/modules/providers/services/provider-models.service.js';
@@ -69,23 +70,28 @@ export function createProviderRuntimeService(
 
   const createRuntimeContext = (
     provider: IProvider,
-  ): ProviderRuntimeContext => ({
-    resolveProviderSessionId: dependencies.resolveProviderSessionId,
-    getSessionWorkspaceRoots: dependencies.getSessionWorkspaceRoots,
-    resolveResumeModel: (sessionId, requestedModel) =>
-      dependencies.resolveResumeModel(provider.id, sessionId, requestedModel),
-    getProviderModels: async () => dependencies.getProviderModels(provider.id),
-    normalizeMessage: (raw, sessionId) => provider.sessions.normalizeMessage(raw, sessionId),
-    recordTranscriptNote: dependencies.recordTranscriptNote,
-    async isProviderInstalled() {
-      try {
-        return (await provider.auth.getStatus()).installed;
-      } catch {
-        // Preserve the runtime's original error when installation probing fails.
-        return true;
-      }
-    },
-  });
+  ): ProviderRuntimeContext => {
+    // One per run: a structured result keeps only the fields the client reads
+    // for its tool, and the call naming the tool came earlier in the stream.
+    const projectToolUseResults = createLiveToolUseResultProjector();
+    return {
+      resolveProviderSessionId: dependencies.resolveProviderSessionId,
+      getSessionWorkspaceRoots: dependencies.getSessionWorkspaceRoots,
+      resolveResumeModel: (sessionId, requestedModel) =>
+        dependencies.resolveResumeModel(provider.id, sessionId, requestedModel),
+      getProviderModels: async () => dependencies.getProviderModels(provider.id),
+      normalizeMessage: (raw, sessionId) => projectToolUseResults(provider.sessions.normalizeMessage(raw, sessionId)),
+      recordTranscriptNote: dependencies.recordTranscriptNote,
+      async isProviderInstalled() {
+        try {
+          return (await provider.auth.getStatus()).installed;
+        } catch {
+          // Preserve the runtime's original error when installation probing fails.
+          return true;
+        }
+      },
+    };
+  };
 
   // Every provider run (chat turns, queued and scheduled messages, the agent
   // API, commit messages) passes here, so the project folder is checked once,

@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import { parseFilesInputTag, parseImagesInputTag } from '@/shared/image-attachments.js';
 import type { IProviderSessions } from '@/shared/interfaces.js';
+import { projectToolUseResult } from '@/shared/message-unification.js';
 import type { AnyRecord, FetchHistoryOptions, FetchHistoryResult, NormalizedMessage } from '@/shared/types.js';
 import {
   createNormalizedMessage,
@@ -633,7 +634,9 @@ export class CursorSessionsProvider implements IProviderSessions {
           toolUse.toolResult = {
             content: msg.content,
             isError: msg.isError,
-            toolUseResult: msg.toolUseResult,
+            // This reader has no transcript pass, so the structured result is
+            // cut down to what the client reads here, where its tool is known.
+            toolUseResult: projectToolUseResult(toolUse.toolName, msg.toolUseResult),
           };
         }
       }
