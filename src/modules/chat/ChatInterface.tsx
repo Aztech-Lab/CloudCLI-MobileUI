@@ -284,7 +284,7 @@ function ChatInterface({
     renderInputWithMentions,
     selectFile,
     attachedFiles,
-    setAttachedFiles,
+    removeAttachment,
     attachmentRejections,
     dismissAttachmentRejections,
     getRootProps,
@@ -700,11 +700,7 @@ function ChatInterface({
           // [local] Only where the provider can take a steered message back.
           onWithdrawSteer={supportsSteerWithdrawal ? withdrawSteer : undefined}
           attachedFiles={attachedFiles}
-          onRemoveAttachment={(index) =>
-            setAttachedFiles((previous) =>
-              previous.filter((_, currentIndex) => currentIndex !== index),
-            )
-          }
+          onRemoveAttachment={removeAttachment}
           attachmentRejections={attachmentRejections}
           onDismissAttachmentRejections={dismissAttachmentRejections}
           showFileDropdown={showFileDropdown}

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
   ChangeEvent,
-  ClipboardEvent,
   Dispatch,
   FormEvent,
   KeyboardEvent,
@@ -9,17 +8,12 @@ import type {
   SetStateAction,
   TouchEvent,
 } from 'react';
-import { useDropzone } from 'react-dropzone';
 import { useTranslation } from 'react-i18next';
 
 import { api, ApiRequestError } from '@/shared/api';
-import {
-  MAX_CHAT_ATTACHMENT_COUNT,
-  MAX_CHAT_ATTACHMENT_SIZE_BYTES,
-  PROVIDER_PERMISSION_PREFERENCE_KEYS,
-} from '@/shared/constants';
+import { PROVIDER_PERMISSION_PREFERENCE_KEYS } from '@/shared/constants';
 import { readUserPreference } from '@/shared/userSettings';
-import type { AttachmentRejection, BackgroundSendChoice, BackgroundSendPrompt, BackgroundTaskSummary, CommandModalPayload, CostCommandData, HelpCommandData, MarkSessionBackground, MarkSessionProcessing, ModelCommandData, PendingSteer, QueuedDraft, SessionActivityMap, StatusCommandData, SteerOutcome,QueuedSendOptions,ChatAttachment,ChatMessage,PendingPermissionRequest,PermissionMode,SessionEstablishedContext,Project,ProjectSession,LLMProvider,SlashCommand } from '@/shared/types';
+import type { BackgroundTaskSummary, CommandModalPayload, CostCommandData, HelpCommandData, MarkSessionBackground, MarkSessionProcessing, ModelCommandData, PendingSteer, QueuedDraft, SessionActivityMap, StatusCommandData, SteerOutcome,QueuedSendOptions,ChatAttachment,ChatMessage,PendingPermissionRequest,PermissionMode,SessionEstablishedContext,Project,ProjectSession,LLMProvider,SlashCommand } from '@/shared/types';
 import { grantClaudeToolPermission } from '@/modules/chat/utils/chatPermissions';
 import { uploadAttachmentFiles } from '@/modules/chat/utils/uploadAttachmentFiles';
 import {
@@ -39,6 +33,8 @@ import { useFileMentions } from '@/modules/chat/hooks/useFileMentions';
 import { useInputHistory } from '@/modules/chat/hooks/useInputHistory';
 import { useSlashCommands } from '@/modules/chat/hooks/useSlashCommands';
 import { useAskSideQuestion } from '@/modules/chat/hooks/useSideQuestions';
+import { useComposerAttachments } from '@/modules/chat/hooks/useComposerAttachments';
+import { useBackgroundSendPrompt } from '@/modules/chat/hooks/useBackgroundSendPrompt';
 
 type UseChatComposerStateArgs = {
   selectedProject: Project | null;
@@ -354,11 +350,18 @@ export function useChatComposerState({
   // slash command is a turn of its own; both still replace the process. Read
   // by the send menu, which says which of the two a send does.
   const adoptsBackground = supportsBackgroundAdoption && !editingAnchorId && !input.trimStart().startsWith('/');
-  const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
-  // Files the latest attach attempt refused. They never become attachments, so
-  // the composer lists them in their own notice; without it a refused file just
-  // vanishes from a multi-file pick.
-  const [attachmentRejections, setAttachmentRejections] = useState<AttachmentRejection[]>([]);
+  const {
+    attachedFiles,
+    setAttachedFiles,
+    removeAttachment,
+    attachmentRejections,
+    dismissAttachmentRejections,
+    handlePaste,
+    getRootProps,
+    getInputProps,
+    isDragActive,
+    openAttachmentPicker,
+  } = useComposerAttachments();
   const [isTextareaExpanded, setIsTextareaExpanded] = useState(false);
   const [commandModalPayload, setCommandModalPayload] = useState<CommandModalPayload | null>(null);
 
@@ -713,76 +716,6 @@ export function useChatComposerState({
     lastAutosizedInputRef.current = target.value;
   }, []);
 
-  // Picker, drag-and-drop and paste all come through here, so the size and count
-  // limits are checked in one place and every refused file is reported. Each
-  // attempt replaces the notice, so it always describes the latest one.
-  const handleAttachmentFiles = useCallback((files: File[]) => {
-    const accepted: File[] = [];
-    const rejections: AttachmentRejection[] = [];
-    let freeSlots = Math.max(0, MAX_CHAT_ATTACHMENT_COUNT - attachedFiles.length);
-
-    files.forEach((file) => {
-      if (!file || typeof file !== 'object') {
-        console.warn('Invalid file object:', file);
-        return;
-      }
-      const fileName = file.name || 'Unknown file';
-      if (file.size > MAX_CHAT_ATTACHMENT_SIZE_BYTES) {
-        rejections.push({ fileName, reason: 'too-large' });
-        return;
-      }
-      if (freeSlots === 0) {
-        rejections.push({ fileName, reason: 'too-many' });
-        return;
-      }
-      freeSlots -= 1;
-      accepted.push(file);
-    });
-
-    setAttachmentRejections(rejections);
-    if (accepted.length > 0) {
-      setAttachedFiles((previous) => [...previous, ...accepted]);
-    }
-  }, [attachedFiles]);
-
-  const dismissAttachmentRejections = useCallback(() => {
-    setAttachmentRejections([]);
-  }, []);
-
-  const handlePaste = useCallback(
-    (event: ClipboardEvent<HTMLTextAreaElement>) => {
-      const items = Array.from(event.clipboardData.items);
-
-      // One call for the whole paste: the free-slot count is read once per call,
-      // so attaching the images one by one would let a paste overfill the composer.
-      const pastedImages = items
-        .filter((item) => item.type.startsWith('image/'))
-        .map((item) => item.getAsFile())
-        .filter((file): file is File => file !== null);
-      if (pastedImages.length > 0) {
-        handleAttachmentFiles(pastedImages);
-        return;
-      }
-
-      if (items.length === 0 && event.clipboardData.files.length > 0) {
-        const files = Array.from(event.clipboardData.files);
-        const imageFiles = files.filter((file) => file.type.startsWith('image/'));
-        if (imageFiles.length > 0) {
-          handleAttachmentFiles(imageFiles);
-        }
-      }
-    },
-    [handleAttachmentFiles],
-  );
-
-  // No `maxSize` / `maxFiles` here: react-dropzone would set those files aside
-  // before `onDrop` (and `maxFiles` refuses the whole drop, not just the extra
-  // files), so `handleAttachmentFiles` applies both limits itself and reports them.
-  const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
-    onDrop: (acceptedFiles) => handleAttachmentFiles(acceptedFiles),
-    noClick: true,
-    noKeyboard: true,
-  });
 
   // Snapshot of everything `chat.send` needs beyond the text itself. Built at
   // send time for immediate sends and at queue time for queued ones, so a
@@ -843,35 +776,7 @@ export function useChatComposerState({
     processingSessionsRef.current = processingSessions;
   }, [processingSessions]);
 
-  // Sending over background work asks first. The dialog is rendered by the
-  // composer; the submit awaits the user's choice through this resolver.
-  const [backgroundSendPrompt, setBackgroundSendPrompt] = useState<BackgroundSendPrompt | null>(null);
-  const backgroundSendResolverRef = useRef<((choice: BackgroundSendChoice) => void) | null>(null);
-
-  const askBeforeSendingOverBackgroundWork = useCallback(
-    (work: string[], adoptRefused = false) => new Promise<BackgroundSendChoice>((resolve) => {
-      // Only one prompt at a time: a stale one is answered "cancel".
-      backgroundSendResolverRef.current?.('cancel');
-      backgroundSendResolverRef.current = resolve;
-      // [local] `adoptRefused`: the message came back from the server, which
-      // could not add it to the running process.
-      setBackgroundSendPrompt(adoptRefused ? { work, adoptRefused: true } : { work });
-    }),
-    [],
-  );
-
-  const resolveBackgroundSendPrompt = useCallback((choice: BackgroundSendChoice) => {
-    const resolve = backgroundSendResolverRef.current;
-    backgroundSendResolverRef.current = null;
-    setBackgroundSendPrompt(null);
-    resolve?.(choice);
-  }, []);
-
-  // An unmounted composer cannot answer; let the pending submit finish.
-  useEffect(() => () => {
-    backgroundSendResolverRef.current?.('cancel');
-    backgroundSendResolverRef.current = null;
-  }, []);
+  const { backgroundSendPrompt, askBeforeSendingOverBackgroundWork, resolveBackgroundSendPrompt } = useBackgroundSendPrompt();
 
   // A side question never touches the session: on a successful ask, the
   // typed text is cleared the same way a sent message is, without the parts
@@ -976,7 +881,7 @@ export function useChatComposerState({
       if (queuedFromOpenComposer) {
         setInput('');
         inputValueRef.current = '';
-        setAttachmentRejections([]);
+        dismissAttachmentRejections();
         resetCommandMenuState();
         setIsTextareaExpanded(false);
         if (textareaRef.current) {
@@ -1064,7 +969,7 @@ export function useChatComposerState({
           : queuedCard.attachments,
       }));
     },
-    [addMessage, recordSentMessage, resetCommandMenuState, setInput, t],
+    [addMessage, recordSentMessage, resetCommandMenuState, setInput, setAttachedFiles, dismissAttachmentRejections, t],
   );
 
   // Every change to the pending steers goes through here so the ref the
@@ -1111,7 +1016,7 @@ export function useChatComposerState({
       if (sessionKeyRef.current === steerSessionKey) {
         setInput('');
         inputValueRef.current = '';
-        setAttachmentRejections([]);
+        dismissAttachmentRejections();
         resetCommandMenuState();
         setIsTextareaExpanded(false);
         if (textareaRef.current) {
@@ -1126,7 +1031,7 @@ export function useChatComposerState({
         writeDraftText(steerSessionKey, '');
       }
     },
-    [recordSentMessage, resetCommandMenuState, sendMessage, setInput, updatePendingSteers],
+    [recordSentMessage, resetCommandMenuState, sendMessage, setInput, setAttachedFiles, dismissAttachmentRejections, updatePendingSteers],
   );
 
   /**
@@ -1197,7 +1102,7 @@ export function useChatComposerState({
         options: withAdoptionWhenQueued(buildSendOptions(steer.content), steer.content, false),
       }, steer.sessionKey, { fromComposer: false });
     },
-    [buildSendOptions, queueMessage, sendFlights, setInput, updatePendingSteers, withAdoptionWhenQueued],
+    [buildSendOptions, queueMessage, sendFlights, setInput, setAttachedFiles, updatePendingSteers, withAdoptionWhenQueued],
   );
 
   /**
@@ -1243,7 +1148,7 @@ export function useChatComposerState({
     inputValueRef.current = restored;
     setAttachedFiles((current) => [...unread.flatMap((steer) => steer.attachments), ...current]);
     writeDraftText(sessionKey, restored);
-  }, [isLoading, sessionKey, setInput, updatePendingSteers]);
+  }, [isLoading, sessionKey, setInput, setAttachedFiles, updatePendingSteers]);
 
   // Cards belong to the session they were sent into; switching away drops
   // them (the messages themselves are already the run's, on the server).
@@ -1393,7 +1298,7 @@ export function useChatComposerState({
           setInput('');
           inputValueRef.current = '';
           setAttachedFiles([]);
-          setAttachmentRejections([]);
+          dismissAttachmentRejections();
           resetCommandMenuState();
           setIsTextareaExpanded(false);
           if (textareaRef.current) {
@@ -1647,7 +1552,7 @@ export function useChatComposerState({
       setInput('');
       inputValueRef.current = '';
       resetCommandMenuState();
-      setAttachmentRejections([]);
+      dismissAttachmentRejections();
       setIsTextareaExpanded(false);
 
       if (textareaRef.current) {
@@ -1656,6 +1561,9 @@ export function useChatComposerState({
     },
     [
       selectedSession,
+      dismissAttachmentRejections,
+      setInput,
+      setAttachedFiles,
       askBeforeSendingOverBackgroundWork,
       askSideQuestionAndClear,
       attachedFiles,
@@ -1793,7 +1701,7 @@ export function useChatComposerState({
       },
     });
     return true;
-  }, [onSessionBackground, removeOptimisticMessage, setInput]);
+  }, [onSessionBackground, removeOptimisticMessage, setInput, setAttachedFiles]);
 
   /**
    * [local] The server refused a send because a turn was already running
@@ -1890,7 +1798,7 @@ export function useChatComposerState({
     inputValueRef.current = queuedDraft.content;
     setAttachedFiles(queuedDraft.attachments);
     textareaRef.current?.focus();
-  }, [queuedDraft]);
+  }, [queuedDraft, setInput, setAttachedFiles]);
 
   const deleteQueuedDraft = useCallback(() => {
     if (queuedDraftSessionRef.current) {
@@ -2212,12 +2120,13 @@ export function useChatComposerState({
     selectFile,
     attachedFiles,
     setAttachedFiles,
+    removeAttachment,
     attachmentRejections,
     dismissAttachmentRejections,
     getRootProps,
     getInputProps,
     isDragActive,
-    openAttachmentPicker: open,
+    openAttachmentPicker,
     handleSubmit,
     handleSendMenuChoice,
     backgroundSendPrompt,
