@@ -60,8 +60,10 @@ const renderHandlers = (overrides: { onRunInProgress?: (sessionId: string, messa
   return { dispatch, log, processing, background, stored };
 };
 
-test('a plan-usage frame is never stored as a transcript row', () => {
+test('a plan-usage frame, Claude\'s or Codex\'s, is never stored as a transcript row', () => {
   const { dispatch, stored } = renderHandlers();
-  dispatch({ kind: 'plan_usage', fiveHour: { utilization: 38, resetsAt: '2026-11-29T20:00:00.000Z' } });
+  const usage = { fiveHour: { utilization: 38, resetsAt: Date.parse('2026-11-29T20:00:00.000Z') }, observedAt: 1 };
+  dispatch({ kind: 'plan_usage', provider: 'claude', usage });
+  dispatch({ kind: 'plan_usage', provider: 'codex', usage });
   assert.equal(stored.length, 0);
 });

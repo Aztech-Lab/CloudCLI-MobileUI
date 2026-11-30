@@ -108,7 +108,7 @@ const CONTROL_FRAMES: Record<ControlFrameKind, { frame: Record<string, unknown>;
   session_upserted: { frame: {}, owner: [] },
   loading_progress: { frame: {}, owner: [] },
   scheduled_messages_changed: { frame: {}, owner: [] },
-  plan_usage: { frame: { usage: { fiveHour: null, observedAt: 1 } }, owner: [] },
+  plan_usage: { frame: { provider: 'claude', usage: { fiveHour: null, observedAt: 1 } }, owner: [] },
   connection_pong: { frame: {}, owner: [] },
   session_created: { frame: {}, owner: [] },
   live_tokens: { frame: { turnOutputTokens: 1_400, agentOutputTokens: {} }, owner: ['liveTokensStore'] },
@@ -129,7 +129,8 @@ test('every control kind reaches its owner and is never stored', () => {
 });
 
 test.each([
-  { kind: 'plan_usage', usage: { fiveHour: null, observedAt: 1 } },
+  { kind: 'plan_usage', provider: 'claude', usage: { fiveHour: { utilization: 38, resetsAt: 2 }, observedAt: 1 } },
+  { kind: 'plan_usage', provider: 'codex', usage: { fiveHour: { utilization: 23, resetsAt: 2 }, observedAt: 1 } },
   { kind: 'connection_pong' },
 ])('the $kind frame, which names no session, is never stored', (frame) => {
   const { dispatch, stored, calls } = render();

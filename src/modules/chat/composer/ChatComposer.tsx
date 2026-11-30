@@ -33,6 +33,7 @@ import AttachmentRejectionNotice from '@/modules/chat/composer/AttachmentRejecti
 import VoiceInputButton from '@/modules/chat/composer/VoiceInputButton';
 import PermissionRequestsBanner from '@/modules/chat/composer/PermissionRequestsBanner';
 import PlanUsagePill from '@/modules/chat/composer/PlanUsagePill';
+import type { PlanUsageProvider } from '@/modules/chat/utils/planUsage';
 import QueuedMessageCard from '@/modules/chat/composer/QueuedMessageCard';
 import { queuedDeliveryOf } from '@/modules/chat/composer/queuedDelivery';
 import SteeredMessageCard from '@/modules/chat/composer/SteeredMessageCard';
@@ -103,8 +104,8 @@ type ChatComposerProps = {
   onWithdrawSteer?: (messageId: string) => void;
   /** False until the capability matrix has loaded, or for a provider it does not list; passed through to the send menu and the background-send dialog so neither offers a side question that would be refused. */
   supportsSideQuestions?: boolean;
-  /** [local] Shows the claude.ai plan's 5-hour usage pill (Claude only). */
-  showPlanUsage?: boolean;
+  /** [local] Whose 5-hour plan usage the pill shows (Claude, Codex); null shows none. */
+  planUsageProvider?: PlanUsageProvider | null;
   /** Whether the provider can take a message into a running turn; gates the send menu's Steer row the same way `supportsSideQuestions` gates its row. */
   supportsSteering?: boolean;
   /** [local] "Send now" stops the current step and starts a new turn (Codex) instead of being read inside the turn. */
@@ -201,7 +202,7 @@ function ChatComposer({
   onDeleteQueuedDraft,
   onSendMenuChoice,
   supportsSideQuestions,
-  showPlanUsage = false,
+  planUsageProvider = null,
   supportsSteering = false,
   sendNowInterruptsTurn = false,
   adoptsBackground = false,
@@ -587,7 +588,7 @@ function ChatComposer({
               providerLabel={providerLabel}
             />
 
-            {showPlanUsage && <PlanUsagePill />}
+            {planUsageProvider && <PlanUsagePill provider={planUsageProvider} />}
 
             {(isLoading || activity?.background) && hasAnyInput && !isRecording && !isTranscribing ? (
               // The caret-trigger menu only replaces the plain button when there is

@@ -11,6 +11,7 @@ import { TranscriptSessionContext } from '@/modules/chat/context/TranscriptSessi
 import { createTaskStopActions, ToolCardActionsContext } from '@/modules/chat/context/ToolCardActionsContext';
 import { SendFlightContext } from '@/modules/chat/context/SendFlightContext';
 import { SendFlights } from '@/modules/chat/utils/sendFlight';
+import { planUsageProviderOf } from '@/modules/chat/utils/planUsage';
 import { api } from '@/shared/api';
 import type {
   ChatMessage,
@@ -737,7 +738,7 @@ function ChatInterface({
           isTextareaExpanded={isTextareaExpanded}
           sendByCtrlEnter={sendByCtrlEnter}
           supportsSideQuestions={supportsSideQuestions}
-          showPlanUsage={provider === 'claude'}
+          planUsageProvider={planUsageProviderOf(provider)}
         />
         </div>
       </div>

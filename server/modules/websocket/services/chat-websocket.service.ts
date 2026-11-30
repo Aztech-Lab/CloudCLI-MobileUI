@@ -5,8 +5,8 @@ import type { WebSocket } from 'ws';
 
 import { sessionsDb } from '@/modules/database/index.js';
 import {
-  claudePlanUsage,
   MAX_CONCURRENT_SIDE_QUESTIONS_PER_SESSION,
+  planUsageRegistry,
   providerCapabilitiesService,
   providerModelsService,
   sessionsService,
@@ -1102,6 +1102,18 @@ export async function runDetachedChatTurn(
   );
 }
 
+/**
+ * [local] The plan-usage service of the provider a `plan-usage.*` frame names;
+ * a provider without plan usage is refused with a protocol error.
+ */
+function planUsageServiceOrRefuse(ws: WebSocket, data: AnyRecord) {
+  const service = planUsageRegistry.serviceFor(data.provider);
+  if (!service) {
+    sendProtocolError(ws, 'UNSUPPORTED_PROVIDER', `Provider "${String(data.provider)}" has no plan usage.`);
+  }
+  return service;
+}
+
 export function handleChatConnection(
   ws: WebSocket,
   request: AuthenticatedWebSocketRequest,
@@ -1156,13 +1168,13 @@ export function handleChatConnection(
         case 'chat.permission-response':
           handlePermissionResponse(data, dependencies);
           return;
-        // [local] The plan's rate-limit windows: answered at once with the
-        // current value, then pushed as they change (docs/fork/PLAN_USAGE.md).
+        // [local] A provider's plan usage: answered at once with the current
+        // value, then pushed as it changes (docs/fork/PLAN_USAGE.md).
         case 'plan-usage.subscribe':
-          claudePlanUsage.subscribe(ws);
+          planUsageServiceOrRefuse(ws, data)?.subscribe(ws);
           return;
         case 'plan-usage.unsubscribe':
-          claudePlanUsage.unsubscribe(ws);
+          planUsageServiceOrRefuse(ws, data)?.unsubscribe(ws);
           return;
         // [local] The browser cannot see the protocol-level heartbeat, so after
         // a resume it pings here to tell a live socket from a half-open one.
@@ -1183,6 +1195,6 @@ export function handleChatConnection(
   ws.on('close', () => {
     console.log('[INFO] Chat client disconnected');
     connectedClients.delete(ws);
-    claudePlanUsage.unsubscribe(ws);
+    planUsageRegistry.unsubscribeAll(ws);
   });
 }

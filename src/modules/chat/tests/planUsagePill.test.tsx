@@ -5,8 +5,9 @@ import '@/modules/i18n';
 import type { ServerEvent } from '@/shared/types';
 
 /**
- * The composer's plan-usage pill: subscribes over the chat socket while it is
- * mounted, shows the server's `plan_usage` frames, and counts down on its own.
+ * The composer's plan-usage pill: subscribes to its provider over the chat
+ * socket while it is mounted, shows the server's `plan_usage` frames for that
+ * provider only, and counts down on its own.
  */
 
 const socket = vi.hoisted(() => ({
@@ -31,8 +32,8 @@ const { default: PlanUsagePill } = await import('@/modules/chat/composer/PlanUsa
 const MIN = 60 * 1000;
 const NOW = new Date('2026-11-29T12:00:00Z').getTime();
 
-const push = (fiveHour: unknown, observedAt = NOW) => act(() => {
-  socket.listeners.forEach((listener) => listener({ kind: 'plan_usage', usage: { fiveHour, observedAt } }));
+const push = (fiveHour: unknown, observedAt = NOW, provider = 'claude') => act(() => {
+  socket.listeners.forEach((listener) => listener({ kind: 'plan_usage', provider, usage: { fiveHour, observedAt } }));
 });
 
 const pill = (container: HTMLElement) => container.querySelector<HTMLElement>('[data-slot="composer-plan-usage-pill"]');
@@ -47,16 +48,39 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test('subscribes while mounted and shows nothing until a value arrives', () => {
-  const { container, unmount } = render(<PlanUsagePill />);
-  expect(socket.sent).toEqual([{ type: 'plan-usage.subscribe' }]);
+test('subscribes to its provider while mounted and shows nothing until a value arrives', () => {
+  const { container, unmount } = render(<PlanUsagePill provider="claude" />);
+  expect(socket.sent).toEqual([{ type: 'plan-usage.subscribe', provider: 'claude' }]);
   expect(pill(container)).toBeNull();
   unmount();
-  expect(socket.sent).toEqual([{ type: 'plan-usage.subscribe' }, { type: 'plan-usage.unsubscribe' }]);
+  expect(socket.sent).toEqual([
+    { type: 'plan-usage.subscribe', provider: 'claude' },
+    { type: 'plan-usage.unsubscribe', provider: 'claude' },
+  ]);
+});
+
+test('a Codex session shows the Codex figure, a Claude session Claude\'s', () => {
+  const { container, rerender } = render(<PlanUsagePill provider="codex" />);
+  push({ utilization: 38, resetsAt: NOW + 134 * MIN }, NOW, 'claude');
+  expect(pill(container)).toBeNull();
+  push({ utilization: 12, resetsAt: NOW + 4 * 60 * MIN }, NOW, 'codex');
+  expect(pill(container)?.textContent).toContain('12% · 4h00m');
+  push({ utilization: 90, resetsAt: NOW + 10 * MIN }, NOW, 'claude');
+  expect(pill(container)?.textContent).toContain('12% · 4h00m');
+
+  socket.sent.length = 0;
+  rerender(<PlanUsagePill provider="claude" />);
+  expect(socket.sent).toEqual([
+    { type: 'plan-usage.unsubscribe', provider: 'codex' },
+    { type: 'plan-usage.subscribe', provider: 'claude' },
+  ]);
+  expect(pill(container)).toBeNull();
+  push({ utilization: 38, resetsAt: NOW + 134 * MIN }, NOW, 'claude');
+  expect(pill(container)?.textContent).toContain('38% · 2h14m');
 });
 
 test('reads percent and countdown, and ticks down on its own', () => {
-  const { container } = render(<PlanUsagePill />);
+  const { container } = render(<PlanUsagePill provider="claude" />);
   push({ utilization: 38, resetsAt: NOW + 2 * 60 * MIN + 14 * MIN });
   expect(pill(container)?.textContent).toContain('38% · 2h14m');
   expect(pill(container)?.dataset.level).toBe('normal');
@@ -66,7 +90,7 @@ test('reads percent and countdown, and ticks down on its own', () => {
 });
 
 test('takes the accent above 80%, the limit reading like any other value', () => {
-  const { container } = render(<PlanUsagePill />);
+  const { container } = render(<PlanUsagePill provider="claude" />);
   push({ utilization: 80, resetsAt: NOW + 42 * MIN });
   expect(pill(container)?.className).not.toContain('text-primary');
 
@@ -80,7 +104,7 @@ test('takes the accent above 80%, the limit reading like any other value', () =>
 });
 
 test('goes away at the reset, and shows nothing for a stale value', () => {
-  const { container } = render(<PlanUsagePill />);
+  const { container } = render(<PlanUsagePill provider="claude" />);
   push({ utilization: 38, resetsAt: NOW + 30_000 });
   expect(pill(container)).not.toBeNull();
   act(() => { vi.advanceTimersByTime(30_000); });

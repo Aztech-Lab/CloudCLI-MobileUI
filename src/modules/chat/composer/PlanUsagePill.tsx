@@ -3,23 +3,28 @@ import { useTranslation } from 'react-i18next';
 
 import { cn } from '@/shared/utils';
 import { usePlanUsage } from '@/modules/chat/hooks/usePlanUsage';
-import { msUntilPillChanges, planUsagePill, type PlanUsageLevel } from '@/modules/chat/utils/planUsage';
+import { msUntilPillChanges, planUsagePill, type PlanUsageLevel, type PlanUsageProvider } from '@/modules/chat/utils/planUsage';
 
 const LEVEL_CLASS: Record<PlanUsageLevel, string> = {
   normal: 'text-muted-foreground',
   high: 'text-primary',
 };
 
+type PlanUsagePillProps = {
+  /** Whose plan: the session's provider (Claude's claude.ai plan, Codex's ChatGPT plan). */
+  provider: PlanUsageProvider;
+};
+
 /**
- * Rendered by chat's ChatComposer for Claude, beside the model and mode pills:
- * how much of the plan's 5-hour window is used and when it resets
- * (`38% · 2h14m`), in the accent above 80%. Nothing while the value is unknown
- * or stale. It re-renders when its text next changes, never on a polling beat.
- * A readout, not a control: it has no tap action.
+ * Rendered by chat's ChatComposer for Claude and Codex, beside the model and
+ * mode pills: how much of the session provider's 5-hour plan window is used
+ * and when it resets (`38% · 2h14m`), in the accent above 80%. Nothing while
+ * the value is unknown or stale. It re-renders when its text next changes,
+ * never on a polling beat. A readout, not a control: it has no tap action.
  */
-function PlanUsagePill() {
+function PlanUsagePill({ provider }: PlanUsagePillProps) {
   const { t } = useTranslation('chat');
-  const { usage, receivedAt } = usePlanUsage();
+  const { usage, receivedAt } = usePlanUsage(provider);
   const [tickedAt, setTickedAt] = useState(Date.now);
   // The present: the last tick, or the frame's arrival when that is later.
   const now = Math.max(tickedAt, receivedAt);

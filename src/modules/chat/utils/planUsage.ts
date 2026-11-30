@@ -1,10 +1,23 @@
-import type { PlanUsageSnapshot, PlanUsageWindow } from '@/shared/types';
+import type { LLMProvider, PlanUsageSnapshot, PlanUsageWindow } from '@/shared/types';
 
 /**
  * The composer's plan-usage pill, as pure functions of the server's last
- * snapshot and the time: whether there is anything worth showing, whether it
- * takes the accent, and what it reads. See docs/fork/PLAN_USAGE.md.
+ * snapshot and the time: which providers have one, whether there is anything
+ * worth showing, whether it takes the accent, and what it reads.
+ * See docs/fork/PLAN_USAGE.md.
  */
+
+/** The providers whose plan usage the server reports: the claude.ai plan and the ChatGPT plan Codex runs on. */
+export const PLAN_USAGE_PROVIDERS = ['claude', 'codex'] as const satisfies readonly LLMProvider[];
+
+export type PlanUsageProvider = (typeof PLAN_USAGE_PROVIDERS)[number];
+
+const PLAN_USAGE_PROVIDER_SET: ReadonlySet<string> = new Set(PLAN_USAGE_PROVIDERS);
+
+/** The provider whose plan usage a session of `provider` shows, or null (Cursor, OpenCode) for none. */
+export const planUsageProviderOf = (provider: LLMProvider): PlanUsageProvider | null => (
+  PLAN_USAGE_PROVIDER_SET.has(provider) ? provider as PlanUsageProvider : null
+);
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;

@@ -560,7 +560,7 @@ export type SideQuestion = {
   finishedAt: string | null;
 };
 
-/** The claude.ai plan's 5-hour window as the server last saw it: `utilization` in percent (can pass 100), `resetsAt` epoch ms. */
+/** A plan's 5-hour window (claude.ai or ChatGPT) as the server last saw it: `utilization` in percent (can pass 100), `resetsAt` epoch ms. */
 export type PlanUsageWindow = {
   utilization: number;
   resetsAt: number;

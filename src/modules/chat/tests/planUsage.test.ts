@@ -6,6 +6,7 @@ import {
   formatCountdown,
   msUntilPillChanges,
   planUsagePill,
+  planUsageProviderOf,
   usageLevel,
 } from '@/modules/chat/utils/planUsage';
 import type { PlanUsageSnapshot } from '@/shared/types';
@@ -93,5 +94,14 @@ describe('msUntilPillChanges', () => {
     expect(msUntilPillChanges(snapshot(38, 45_000), NOW)).toBe(45_000);
     expect(msUntilPillChanges(snapshot(38, 0), NOW)).toBeNull();
     expect(msUntilPillChanges(null, NOW)).toBeNull();
+  });
+});
+
+describe('planUsageProviderOf', () => {
+  test('Claude and Codex sessions show their own plan; Cursor and OpenCode none', () => {
+    expect(planUsageProviderOf('claude')).toBe('claude');
+    expect(planUsageProviderOf('codex')).toBe('codex');
+    expect(planUsageProviderOf('cursor')).toBeNull();
+    expect(planUsageProviderOf('opencode')).toBeNull();
   });
 });

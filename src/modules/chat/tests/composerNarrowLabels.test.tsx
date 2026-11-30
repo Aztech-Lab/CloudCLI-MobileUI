@@ -74,10 +74,11 @@ test('a language without short names keeps its full name, never English', async 
 });
 
 test('the plan usage keeps its one form', () => {
-  const { container } = render(<PlanUsagePill />);
+  const { container } = render(<PlanUsagePill provider="codex" />);
   act(() => {
     socket.listeners.forEach((listener) => listener({
       kind: 'plan_usage',
+      provider: 'codex',
       usage: { fiveHour: { utilization: 38, resetsAt: Date.now() + (2 * 60 + 14) * 60_000 - 1000 }, observedAt: Date.now() },
     }));
   });

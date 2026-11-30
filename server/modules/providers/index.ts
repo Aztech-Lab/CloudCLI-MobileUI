@@ -22,9 +22,9 @@ export { reapOrphanedOpenCodeServers } from './list/opencode/opencode-runtime.pr
 // the same Codex install that chats run.
 export { resolveCodexCommandLine } from './list/codex/codex-cli.js';
 
-// [local] claudePlanUsage: used by the websocket module's chat gateway to
-// subscribe sockets to the plan's rate-limit windows (`plan_usage` frames).
-export { claudePlanUsage } from './list/claude/claude-runtime.provider.js';
+// [local] planUsageRegistry: used by the websocket module's chat gateway to
+// subscribe sockets to a provider's plan usage (`plan_usage` frames).
+export { planUsageRegistry } from './services/plan-usage.registry.js';
 
 export { initializeSessionsWatcher } from './services/sessions-watcher.service.js';
 export { closeSessionsWatcher } from './services/sessions-watcher.service.js';
