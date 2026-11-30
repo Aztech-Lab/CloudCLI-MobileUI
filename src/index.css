@@ -642,6 +642,10 @@
     width: 6.25%;
     color: hsl(var(--foreground));
     animation: shimmer-copy var(--shimmer-duration) linear infinite;
+    /* A truncated label ends in an ellipsis; without its own, the bright copy would show the
+       clipped text there as the band passes. A label that fits never overflows its copy. */
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   @keyframes shimmer-band {
