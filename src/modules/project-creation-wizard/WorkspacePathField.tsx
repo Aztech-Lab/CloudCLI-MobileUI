@@ -27,10 +27,16 @@ export default function WorkspacePathField({
   const [showPathDropdown, setShowPathDropdown] = useState(false);
   const [showFolderBrowser, setShowFolderBrowser] = useState(false);
 
+  // Too short a path to look up shows no suggestions, adjusted during render. This
+  // also drops a lookup that lands after the path was shortened.
+  const canSuggest = value.trim().length > 2;
+  if (!canSuggest && (pathSuggestions.length > 0 || showPathDropdown)) {
+    setPathSuggestions([]);
+    setShowPathDropdown(false);
+  }
+
   useEffect(() => {
-    if (value.trim().length <= 2) {
-      setPathSuggestions([]);
-      setShowPathDropdown(false);
+    if (!canSuggest) {
       return;
     }
 
@@ -61,7 +67,7 @@ export default function WorkspacePathField({
     return () => {
       window.clearTimeout(timerId);
     };
-  }, [value]);
+  }, [canSuggest, value]);
 
   const handleSuggestionSelect = useCallback(
     (suggestion: FolderSuggestion) => {
