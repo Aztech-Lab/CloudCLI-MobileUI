@@ -145,7 +145,6 @@ html.dark:where([data-skin="bp-night"]) :is(.transition-all, .transition-colors,
 }
 html.dark:where([data-skin="bp-night"]) .animate-shimmer { animation-duration: 2.6s !important; }
 html.dark:where([data-skin="bp-night"]) .animate-pulse { animation-duration: 2.4s !important; }
-html.dark:where([data-skin="bp-night"]) * { -webkit-tap-highlight-color: transparent; }
 @media (prefers-reduced-motion: reduce) { html.dark:where([data-skin="bp-night"]) * { transition: none !important; animation: none !important; } }
 
 /* ============ Type ============ */
@@ -156,8 +155,13 @@ html.dark:where([data-skin="bp-night"]) :is(body, .font-sans, .font-serif, .pros
 }
 html.dark:where([data-skin="bp-night"]) :is(code, pre, kbd, .font-mono) { font-family: var(--n-mono) !important; font-feature-settings: "calt" 0; }
 html.dark:where([data-skin="bp-night"]) :is(.tabular-nums, time, [class*="text-[11px]"], .text-xs) { font-variant-numeric: tabular-nums; }
-/* a slim pink thumb wherever a scrollbar shows (iOS draws its own overlay bars) */
-html.dark:where([data-skin="bp-night"]) * { scrollbar-width: thin; scrollbar-color: rgb(var(--n-pink-rgb) / 0.55) transparent; }
+/* Every element: no grey tap flash (controls draw their own press), and a slim pink thumb wherever
+   a scrollbar shows (iOS draws its own overlay bars). One universal rule: each `*` rule is matched
+   against every element on every style recalc. */
+html.dark:where([data-skin="bp-night"]) * {
+  -webkit-tap-highlight-color: transparent;
+  scrollbar-width: thin; scrollbar-color: rgb(var(--n-pink-rgb) / 0.55) transparent;
+}
 html.dark:where([data-skin="bp-night"]) ::-webkit-scrollbar { width: 4px; height: 4px; }
 html.dark:where([data-skin="bp-night"]) ::-webkit-scrollbar-thumb { background: rgb(var(--n-pink-rgb) / 0.55); border-radius: 4px; }
 /* the text caret is pink in every field, the composer included */
