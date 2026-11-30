@@ -380,7 +380,7 @@ test('a failed initial load shows a retry control even with no pinned sessions',
   assert.equal(Boolean(screen.queryByTestId('pinned-sessions-section')), false);
 });
 
-test('double taps serialize mutations and a focus refresh picks up another device\'s pins', async () => {
+test('double taps serialize mutations and a resume refresh picks up another device\'s pins', async () => {
   const { result } = renderHook(() => useSessionPins(), { wrapper });
   await waitFor(() => assert.equal(result.current?.ready, true));
   const save = deferred<ReturnType<typeof response>>();
@@ -391,8 +391,21 @@ test('double taps serialize mutations and a focus refresh picks up another devic
   assert.equal(result.current?.pendingSessionId, 'a');
   await act(async () => { save.resolve(response([])); await first; });
   mocks.load.mockResolvedValue(response([B]));
-  fireEvent(window, new Event('focus'));
+  fireEvent(document, new Event('visibilitychange'));
   await waitFor(() => assert.deepEqual(result.current?.sessions, [B]));
+});
+
+test('a resume reads the pins once, though the browser also focuses the window', async () => {
+  const { result } = renderHook(() => useSessionPins(), { wrapper });
+  await waitFor(() => assert.equal(result.current?.ready, true));
+  const before = mocks.load.mock.calls.length;
+  // Safari fires visibilitychange and then focus on the same resume; let the
+  // first read finish in between so in-flight coalescing cannot hide a second.
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+  await waitFor(() => assert.equal(mocks.load.mock.calls.length, before + 1));
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+  assert.equal(mocks.load.mock.calls.length, before + 1);
 });
 
 test('standalone recent rows retain their existing controls without a pin provider', () => {

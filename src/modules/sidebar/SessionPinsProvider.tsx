@@ -93,9 +93,11 @@ export function SessionPinsProvider({ projects, children }: { projects: Project[
       if (document.visibilityState !== 'hidden') void refresh();
     };
     // Also catch pins changed on another device, including after a suspended
-    // mobile tab returns. No browser storage is the source of truth.
+    // mobile tab returns. No browser storage is the source of truth. A resume
+    // is one visibilitychange; window focus is not a second trigger: it fires
+    // on the same resume (twice the reads), and while the page stays visible
+    // behind another window the poll keeps running anyway.
     const timer = window.setInterval(refreshVisible, 10_000);
-    window.addEventListener('focus', refreshVisible);
     document.addEventListener('visibilitychange', refreshVisible);
     return () => {
       mountedRef.current = false;
@@ -103,7 +105,6 @@ export function SessionPinsProvider({ projects, children }: { projects: Project[
       for (const controller of controllers) controller.abort();
       window.clearTimeout(initialTimer);
       window.clearInterval(timer);
-      window.removeEventListener('focus', refreshVisible);
       document.removeEventListener('visibilitychange', refreshVisible);
     };
   }, [refresh]);
