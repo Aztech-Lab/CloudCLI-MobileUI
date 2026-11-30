@@ -1003,6 +1003,16 @@
     }
   }
 
+  /* WebKit (iOS Safari) paints a child that animates on its own layer (the
+     chevron's rotation, the body's reveal, the header's press wash) without its
+     rounded overflow:hidden parent's clip, so a card's corners flashed square as
+     it opened. A stacking context plus a mask makes WebKit clip those layers to
+     the radius too. */
+  [data-slot="transcript-card"]:is([data-placement="card"], [data-placement="inset"]) {
+    isolation: isolate;
+    -webkit-mask-image: -webkit-radial-gradient(white, black);
+  }
+
   @keyframes chat-activity-enter {
     0% {
       opacity: 0;
