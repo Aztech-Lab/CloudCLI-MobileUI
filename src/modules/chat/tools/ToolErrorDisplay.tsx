@@ -3,7 +3,8 @@ import { ChevronRight } from 'lucide-react';
 
 import { cn } from '@/shared/utils';
 import { Markdown } from '@/modules/chat/transcript/Markdown';
-import { TranscriptCard, TranscriptCardBody, useCardPaddingX } from '@/modules/chat/tools/TranscriptCard';
+import { useCardPaddingX } from '@/modules/chat/tools/cardPlacement';
+import { TranscriptCard, TranscriptCardBody } from '@/modules/chat/tools/TranscriptCard';
 
 type ToolErrorDisplayProps = {
   /** Full error text; rendered as markdown when expanded. */

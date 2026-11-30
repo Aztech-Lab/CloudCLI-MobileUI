@@ -12,7 +12,8 @@ import {
   STARFIELD_ELEMENT_ID,
   unmountStarfield,
 } from '@/themes/aztecan/starfield';
-import { SkinProvider, useSkin } from '@/shared/context/SkinContext';
+import { useSkin } from '@/shared/context/SkinContext';
+import { SkinProvider } from '@/shared/context/SkinProvider';
 import { resetUserPreferences, writeUserPreference } from '@/shared/userSettings';
 
 /**

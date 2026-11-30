@@ -15,7 +15,7 @@ overrides — no component has to change.
 | Fonts | `--font-sans`, `--font-serif`, `--font-mono` | `tailwind.tokens.js` | `font-sans` (the page default), `font-serif`, `font-mono`, `code`/`pre` |
 | Dark-mode literals | `--dark-surface`, `--dark-option-bg`, `--dark-option-fg` (RGB channels) | `src/index.css` | dark focus surfaces / ring offsets, dark `<select>` options |
 | Terminal | `--terminal-{dark\|light}-<key>` for `background`, `foreground`, `cursor`, `cursor-accent`, `selection-background`, `selection-foreground`, the 16 ANSI colours (`black` … `bright-white`), and `--terminal-{dark\|light}-minimum-contrast-ratio` | optional, no defaults in CSS | xterm, through `resolveTerminalColors` (`src/modules/shell/hooks/useShellTerminal.ts`) |
-| Browser chrome | `--app-theme-color-dark`, `--app-theme-color-light` | optional, no defaults in CSS | `<meta name="theme-color">` (`src/shared/context/ThemeContext.tsx`) |
+| Browser chrome | `--app-theme-color-dark`, `--app-theme-color-light` | optional, no defaults in CSS | `<meta name="theme-color">` (`src/shared/context/ThemeProvider.tsx`) |
 
 Notes:
 
@@ -103,7 +103,7 @@ App-side consumers read only the registry:
 | `src/shared/skinOptions.ts` | `options` |
 | `src/shared/assistantBubble.ts` | `assistantBubble` |
 | `src/shared/themeMode.ts` → `ThemeContext` | `appearance` |
-| `SkinProvider` (`src/shared/context/SkinContext.tsx`) | the above, and `effects` |
+| `SkinProvider` (`src/shared/context/SkinProvider.tsx`) | the above, and `effects` |
 | Settings › Appearance (`AppearanceSettingsTab.tsx`) | `THEMES` (order, `labelKey`), `options`, `appearance` |
 | `src/main.tsx` | `virtual:theme-stylesheets` (generated from `stylesheet`) |
 | `index.html` boot script | data generated from the registry at build time |

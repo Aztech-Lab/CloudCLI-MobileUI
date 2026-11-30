@@ -4,7 +4,8 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, test, vi } from 'vitest';
 
-import { AuthProvider, useAuth } from '@/modules/auth/context/AuthContext';
+import { useAuth } from '@/modules/auth/context/AuthContext';
+import { AuthProvider } from '@/modules/auth/context/AuthProvider';
 import { i18n } from '@/modules/i18n';
 import { storeAuthToken } from '@/shared/authToken';
 

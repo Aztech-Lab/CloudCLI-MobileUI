@@ -1,12 +1,12 @@
 import { BrowserRouter as Router, Route, Routes } from 'react-router-dom';
 import { I18nextProvider } from 'react-i18next';
 
-import { SkinProvider } from '@/shared/context/SkinContext';
-import { ThemeProvider } from '@/shared/context/ThemeContext';
-import { UiPreferencesProvider } from '@/shared/context/UiPreferencesContext';
+import { SkinProvider } from '@/shared/context/SkinProvider';
+import { ThemeProvider } from '@/shared/context/ThemeProvider';
+import { UiPreferencesProvider } from '@/shared/context/UiPreferencesProvider';
 import { AuthProvider, ProtectedRoute } from '@/modules/auth';
 import { TaskMasterProvider,TasksSettingsProvider } from '@/modules/task-master';
-import { WebSocketProvider } from '@/shared/context/WebSocketContext';
+import { WebSocketProvider } from '@/shared/context/WebSocketProvider';
 import { PluginsProvider } from '@/modules/plugins';
 import { ProjectWorkspaceRoute } from '@/modules/project-workspace';
 import { i18n } from '@/modules/i18n';

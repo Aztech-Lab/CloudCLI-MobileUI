@@ -44,7 +44,8 @@ test('the poll carries each task through whole, nested flag included', async () 
     }),
   });
 
-  const { SessionProtectionProvider, useProcessingSessions } = await import('@/shared/context/SessionProtectionContext');
+  const { SessionProtectionProvider } = await import('@/shared/context/SessionProtectionProvider');
+  const { useProcessingSessions } = await import('@/shared/context/SessionProtectionContext');
   const wrapper = ({ children }: { children: React.ReactNode }) =>
     React.createElement(SessionProtectionProvider, null, children);
   const { result } = renderHook(() => useProcessingSessions(), { wrapper });
@@ -78,7 +79,8 @@ test('one task entry in a shape the client does not read hides only itself', asy
     }),
   });
 
-  const { SessionProtectionProvider, useProcessingSessions } = await import('@/shared/context/SessionProtectionContext');
+  const { SessionProtectionProvider } = await import('@/shared/context/SessionProtectionProvider');
+  const { useProcessingSessions } = await import('@/shared/context/SessionProtectionContext');
   const wrapper = ({ children }: { children: React.ReactNode }) =>
     React.createElement(SessionProtectionProvider, null, children);
   const { result } = renderHook(() => useProcessingSessions(), { wrapper });
@@ -93,7 +95,8 @@ test('a hidden page skips the poll and catches up the moment it is shown', async
   Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
   runningSessions.mockResolvedValue({ ok: true, json: async () => ({ data: { sessions: [] } }) });
   try {
-    const { SessionProtectionProvider, useProcessingSessions } = await import('@/shared/context/SessionProtectionContext');
+    const { SessionProtectionProvider } = await import('@/shared/context/SessionProtectionProvider');
+    const { useProcessingSessions } = await import('@/shared/context/SessionProtectionContext');
     const wrapper = ({ children }: { children: React.ReactNode }) =>
       React.createElement(SessionProtectionProvider, null, children);
     renderHook(() => useProcessingSessions(), { wrapper });

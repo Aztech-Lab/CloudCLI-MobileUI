@@ -4,9 +4,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import '@/modules/i18n';
 import AppearanceSettingsTab from '@/modules/settings/tabs/AppearanceSettingsTab';
-import { SkinProvider } from '@/shared/context/SkinContext';
-import { ThemeProvider } from '@/shared/context/ThemeContext';
-import { UiPreferencesProvider } from '@/shared/context/UiPreferencesContext';
+import { SkinProvider } from '@/shared/context/SkinProvider';
+import { ThemeProvider } from '@/shared/context/ThemeProvider';
+import { UiPreferencesProvider } from '@/shared/context/UiPreferencesProvider';
 import { resetUserPreferences, writeUserPreference } from '@/shared/userSettings';
 import { THEMES } from '@/themes/registry';
 

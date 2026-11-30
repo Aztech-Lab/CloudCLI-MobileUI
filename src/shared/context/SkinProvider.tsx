@@ -1,30 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { SkinContext } from '@/shared/context/SkinContext';
+import type { SkinContextValue } from '@/shared/context/SkinContext';
 import { applySkin, applySkinWebFonts, readStoredSkin, writeSkin } from '@/shared/skin';
 import { applySkinOptions, readStoredSkinOptions, writeSkinOption } from '@/shared/skinOptions';
 import { subscribeToUserPreferences } from '@/shared/userSettings';
 import { themeById, type ThemeId } from '@/themes/registry';
 import type { ThemeOptionValue, ThemeOptionValues } from '@/themes/types';
-
-type SkinContextValue = {
-  /** The active theme's id (src/themes/registry.ts). */
-  skin: ThemeId;
-  setSkin: (skin: ThemeId) => void;
-  /** The active theme's option values, every declared option present. */
-  skinOptions: ThemeOptionValues;
-  setSkinOption: (optionId: string, value: ThemeOptionValue) => void;
-};
-
-const SkinContext = createContext<SkinContextValue | null>(null);
-
-export const useSkin = () => {
-  const context = useContext(SkinContext);
-  if (!context) {
-    throw new Error('useSkin must be used within a SkinProvider');
-  }
-  return context;
-};
 
 /**
  * [local] Mounted once by App, beside ThemeProvider. Keeps `data-skin` and the

@@ -11,7 +11,7 @@ import { normalizedToChatMessages } from '@/modules/chat/hooks/useChatMessages';
 import MessageComponent from '@/modules/chat/transcript/MessageComponent';
 import { readBackgroundTaskId } from '@/modules/chat/utils/backgroundTasks';
 import { createCachedDiffCalculator } from '@/modules/chat/utils/messageTransforms';
-import { UiPreferencesProvider } from '@/shared/context/UiPreferencesContext';
+import { UiPreferencesProvider } from '@/shared/context/UiPreferencesProvider';
 import type { NormalizedMessage, ToolUseResultSummary } from '@/shared/types';
 import { pickToolUseResult } from '@shared/toolUseResult';
 

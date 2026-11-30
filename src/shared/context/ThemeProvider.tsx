@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import {
@@ -7,30 +7,12 @@ import {
   writeAssistantBubble,
   type AssistantBubbleStyle,
 } from '@/shared/assistantBubble';
+import { ThemeContext } from '@/shared/context/ThemeContext';
+import type { ThemeContextValue } from '@/shared/context/ThemeContext';
 import { readStoredThemeMode, resolveIsDarkMode, themeIsDarkOnly } from '@/shared/themeMode';
 import { readThemeToken } from '@/shared/utils';
 import type { ThemeMode } from '@/shared/types';
 import { subscribeToUserPreferences, writeUserPreference } from '@/shared/userSettings';
-
-type ThemeContextValue = {
-  isDarkMode: boolean;
-  toggleDarkMode: () => void;
-  themeMode: ThemeMode;
-  setThemeMode: (mode: ThemeMode) => void;
-  /** [local] How the agent's spoken replies are framed: off, translucent or solid. */
-  assistantBubble: AssistantBubbleStyle;
-  setAssistantBubble: (style: AssistantBubbleStyle) => void;
-};
-
-const ThemeContext = createContext<ThemeContextValue | null>(null);
-
-export const useTheme = () => {
-  const context = useContext(ThemeContext);
-  if (!context) {
-    throw new Error('useTheme must be used within a ThemeProvider');
-  }
-  return context;
-};
 
 /** Mounted once by App so every module can read and switch the colour theme through useTheme. */
 export const ThemeProvider = ({ children }: { children: ReactNode }) => {

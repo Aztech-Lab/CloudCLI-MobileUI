@@ -6,7 +6,7 @@ import { renderHook } from '@testing-library/react';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ThemeProvider } from '@/shared/context/ThemeContext';
+import { ThemeProvider } from '@/shared/context/ThemeProvider';
 import { resetUserPreferences, writeUserPreference } from '@/shared/userSettings';
 import { themeById, type ThemeId } from '@/themes/registry';
 

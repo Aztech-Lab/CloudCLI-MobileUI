@@ -2,7 +2,8 @@ import { act, renderHook } from '@testing-library/react';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { SkinProvider, useSkin } from '@/shared/context/SkinContext';
+import { useSkin } from '@/shared/context/SkinContext';
+import { SkinProvider } from '@/shared/context/SkinProvider';
 import { SKIN_ATTRIBUTE } from '@/shared/skin';
 import { applySkinOptions, readStoredSkinOptions, skinOptionAttribute, writeSkinOption } from '@/shared/skinOptions';
 import { readUserPreference, resetUserPreferences, writeUserPreference } from '@/shared/userSettings';

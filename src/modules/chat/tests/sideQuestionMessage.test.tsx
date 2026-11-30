@@ -5,7 +5,7 @@ import { afterEach, beforeEach, test, vi } from 'vitest';
 
 import '@/modules/i18n';
 import MessageComponent from '@/modules/chat/transcript/MessageComponent';
-import { UiPreferencesProvider } from '@/shared/context/UiPreferencesContext';
+import { UiPreferencesProvider } from '@/shared/context/UiPreferencesProvider';
 import type { ChatMessage, SideQuestionStatus } from '@/shared/types';
 
 /**

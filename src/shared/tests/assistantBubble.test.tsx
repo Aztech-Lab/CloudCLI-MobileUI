@@ -9,7 +9,8 @@ import {
   isAssistantBubbleStyle,
   readStoredAssistantBubble,
 } from '@/shared/assistantBubble';
-import { ThemeProvider, useTheme } from '@/shared/context/ThemeContext';
+import { useTheme } from '@/shared/context/ThemeContext';
+import { ThemeProvider } from '@/shared/context/ThemeProvider';
 import { readUserPreference, resetUserPreferences, writeUserPreference } from '@/shared/userSettings';
 
 /**

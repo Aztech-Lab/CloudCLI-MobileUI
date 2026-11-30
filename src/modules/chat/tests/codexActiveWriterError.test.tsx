@@ -7,7 +7,7 @@ import { i18n } from '@/modules/i18n';
 import zhCNChat from '@/modules/i18n/locales/zh-CN/chat.json';
 import { normalizedToChatMessages } from '@/modules/chat/hooks/useChatMessages';
 import MessageComponent from '@/modules/chat/transcript/MessageComponent';
-import { UiPreferencesProvider } from '@/shared/context/UiPreferencesContext';
+import { UiPreferencesProvider } from '@/shared/context/UiPreferencesProvider';
 import type { ChatMessage, NormalizedMessage } from '@/shared/types';
 
 /**

@@ -61,7 +61,7 @@ class FakeWebSocket {
   }
 }
 
-const { WebSocketProvider } = await import('@/shared/context/WebSocketContext');
+const { WebSocketProvider } = await import('@/shared/context/WebSocketProvider');
 const { default: WorkspaceHeader } = await import('@/modules/project-workspace/WorkspaceHeader');
 
 const PROJECT: Project = {

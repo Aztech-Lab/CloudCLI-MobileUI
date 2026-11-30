@@ -6,7 +6,7 @@ import { createTaskStopActions, ToolCardActionsContext } from '@/modules/chat/co
 import { SubagentPanel } from '@/modules/chat/tools/SubagentPanel';
 import MessageComponent from '@/modules/chat/transcript/MessageComponent';
 import { createCachedDiffCalculator } from '@/modules/chat/utils/messageTransforms';
-import { UiPreferencesProvider } from '@/shared/context/UiPreferencesContext';
+import { UiPreferencesProvider } from '@/shared/context/UiPreferencesProvider';
 import type { ChatMessage, LiveTaskStatus, SubagentInfo } from '@/shared/types';
 
 /**

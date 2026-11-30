@@ -19,7 +19,7 @@ import {
   SendFlights,
   underdampedSpring,
 } from '@/modules/chat/utils/sendFlight';
-import { UiPreferencesProvider } from '@/shared/context/UiPreferencesContext';
+import { UiPreferencesProvider } from '@/shared/context/UiPreferencesProvider';
 import type { ChatMessage } from '@/shared/types';
 
 const box = (left: number, top: number, width: number, height: number) => ({ left, top, width, height });

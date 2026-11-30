@@ -10,7 +10,7 @@ import { normalizedToChatMessages } from '@/modules/chat/hooks/useChatMessages';
 import { useChatRealtimeHandlers } from '@/modules/chat/hooks/useChatRealtimeHandlers';
 import type { SessionStore } from '@/modules/chat/hooks/useSessionStore';
 import MessageComponent from '@/modules/chat/transcript/MessageComponent';
-import { UiPreferencesProvider } from '@/shared/context/UiPreferencesContext';
+import { UiPreferencesProvider } from '@/shared/context/UiPreferencesProvider';
 import type { NormalizedMessage, PendingSteer, ProjectSession, ServerEvent, SteerOutcome } from '@/shared/types';
 
 /**

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, test, vi } from 'vitest';
 
 import '@/modules/i18n';
 import ChatComposer from '@/modules/chat/composer/ChatComposer';
-import { UiPreferencesProvider } from '@/shared/context/UiPreferencesContext';
+import { UiPreferencesProvider } from '@/shared/context/UiPreferencesProvider';
 import type { SessionActivity } from '@/shared/types';
 import * as useVoiceInputModule from '@/modules/chat/hooks/useVoiceInput';
 

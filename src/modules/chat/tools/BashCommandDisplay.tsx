@@ -4,7 +4,8 @@ import { ChevronRight, Copy, Check } from 'lucide-react';
 
 import { cn,copyTextToClipboard } from '@/shared/utils';
 import { ToolStatusBadge } from '@/modules/chat/tools/ToolStatusBadge';
-import { TranscriptCard, TranscriptCardBody, useCardPaddingX } from '@/modules/chat/tools/TranscriptCard';
+import { useCardPaddingX } from '@/modules/chat/tools/cardPlacement';
+import { TranscriptCard, TranscriptCardBody } from '@/modules/chat/tools/TranscriptCard';
 import { useIsExportingTranscript } from '@/modules/chat/context/TranscriptRenderContext';
 import { useDisclosure } from '@/modules/chat/context/TranscriptSessionContext';
 import type { ToolStatus } from '@/shared/types';

@@ -12,7 +12,7 @@ import {
   historyCardDedupeKey,
   reconcileLiveCardsWithHistory,
 } from '@/modules/chat/utils/sessionMessageReconciliation';
-import { UiPreferencesProvider } from '@/shared/context/UiPreferencesContext';
+import { UiPreferencesProvider } from '@/shared/context/UiPreferencesProvider';
 import type { ChatMessage, NormalizedMessage } from '@/shared/types';
 
 /**

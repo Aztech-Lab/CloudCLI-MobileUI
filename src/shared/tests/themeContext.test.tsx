@@ -4,7 +4,8 @@ import { act, renderHook } from '@testing-library/react';
 import React from 'react';
 import { afterEach, beforeEach, test } from 'vitest';
 
-import { ThemeProvider, useTheme } from '@/shared/context/ThemeContext';
+import { useTheme } from '@/shared/context/ThemeContext';
+import { ThemeProvider } from '@/shared/context/ThemeProvider';
 import {
   readUserPreference,
   resetUserPreferences,

@@ -72,7 +72,8 @@ class FakeWebSocket {
   }
 }
 
-const { WebSocketProvider, useWebSocket } = await import('@/shared/context/WebSocketContext');
+const { WebSocketProvider } = await import('@/shared/context/WebSocketProvider');
+const { useWebSocket } = await import('@/shared/context/WebSocketContext');
 
 /** Every status the provider rendered, in order, so a one-render flash is caught too. */
 let seen: string[] = [];

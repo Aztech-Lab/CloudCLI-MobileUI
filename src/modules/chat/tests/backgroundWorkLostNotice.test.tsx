@@ -9,7 +9,7 @@ import zhCNChat from '@/modules/i18n/locales/zh-CN/chat.json';
 import zhTWChat from '@/modules/i18n/locales/zh-TW/chat.json';
 import { normalizedToChatMessages } from '@/modules/chat/hooks/useChatMessages';
 import MessageComponent from '@/modules/chat/transcript/MessageComponent';
-import { UiPreferencesProvider } from '@/shared/context/UiPreferencesContext';
+import { UiPreferencesProvider } from '@/shared/context/UiPreferencesProvider';
 import type { ChatMessage, NormalizedMessage } from '@/shared/types';
 
 /**

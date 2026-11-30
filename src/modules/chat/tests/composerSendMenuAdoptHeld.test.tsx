@@ -9,7 +9,7 @@ import '@/modules/i18n';
 import BackgroundSendDialog from '@/modules/chat/composer/BackgroundSendDialog';
 import ChatComposer from '@/modules/chat/composer/ChatComposer';
 import ComposerSendMenu from '@/modules/chat/composer/ComposerSendMenu';
-import { UiPreferencesProvider } from '@/shared/context/UiPreferencesContext';
+import { UiPreferencesProvider } from '@/shared/context/UiPreferencesProvider';
 import type { SessionActivity } from '@/shared/types';
 
 /**

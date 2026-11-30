@@ -20,7 +20,7 @@ import { MemoryCitations } from '@/modules/chat/transcript/MemoryCitations';
 import { useDismissSideQuestion } from '@/modules/chat/hooks/useSideQuestions';
 import { useSendFlightLanding } from '@/modules/chat/context/SendFlightContext';
 import { MoveToBackgroundButton } from '@/modules/chat/tools/MoveToBackgroundButton';
-import { useCardPlacement } from '@/modules/chat/tools/TranscriptCard';
+import { useCardPlacement } from '@/modules/chat/tools/cardPlacement';
 import { parseToolPayload } from '@/modules/chat/utils/messageTransforms';
 
 type MessageComponentProps = {

@@ -1,16 +1,17 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-} from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import type { ReactNode } from 'react';
 
 import {
+  BackgroundSessionIdsContext,
+  BusySessionIdsContext,
+  SessionProtectionActionsContext,
+  SessionProtectionStateContext,
+} from '@/shared/context/SessionProtectionContext';
+import type { SessionProtectionActions } from '@/shared/context/SessionProtectionContext';
+import {
   useSessionProtection,
 } from '@/shared/hooks/useSessionProtection';
-import type { BackgroundTaskSummary, GetSessionActivity, IsSessionProcessing, MarkSessionBackground, MarkSessionIdle, MarkSessionProcessing, SessionActivity, SessionActivityMap, SyncProcessingSessions } from '@/shared/types';
+import type { BackgroundTaskSummary, SessionActivity, SessionActivityMap } from '@/shared/types';
 import { api } from '@/shared/api';
 
 type RunningSessionApiItem = {
@@ -27,20 +28,6 @@ type RunningSessionsApiPayload = {
     sessions?: RunningSessionApiItem[];
   };
 };
-
-type SessionProtectionActions = {
-  markSessionProcessing: MarkSessionProcessing;
-  markSessionIdle: MarkSessionIdle;
-  markSessionBackground: MarkSessionBackground;
-  syncProcessingSessions: SyncProcessingSessions;
-  isSessionProcessing: IsSessionProcessing;
-  getSessionActivity: GetSessionActivity;
-};
-
-const SessionProtectionStateContext = createContext<SessionActivityMap | null>(null);
-const SessionProtectionActionsContext = createContext<SessionProtectionActions | null>(null);
-const BusySessionIdsContext = createContext<ReadonlySet<string> | null>(null);
-const BackgroundSessionIdsContext = createContext<ReadonlySet<string> | null>(null);
 
 /**
  * The set of session ids whose activity passes `include`, with a stable
@@ -218,46 +205,4 @@ export function SessionProtectionProvider({ children }: { children: ReactNode })
       </BusySessionIdsContext.Provider>
     </SessionProtectionActionsContext.Provider>
   );
-}
-
-/**
- * Membership-only view of the busy sessions, background work included. Prefer
- * this over useProcessingSessions wherever the activity details are not
- * rendered.
- */
-export function useBusySessionIdSet(): ReadonlySet<string> {
-  const busySessionIds = useContext(BusySessionIdsContext);
-  if (!busySessionIds) {
-    throw new Error('useBusySessionIdSet must be used within SessionProtectionProvider');
-  }
-  return busySessionIds;
-}
-
-/**
- * The busy sessions that are only running background tasks — no response in
- * flight. A subset of useBusySessionIdSet, with the same stable identity, for
- * the sidebar to draw those rows differently.
- */
-export function useBackgroundSessionIdSet(): ReadonlySet<string> {
-  const backgroundSessionIds = useContext(BackgroundSessionIdsContext);
-  if (!backgroundSessionIds) {
-    throw new Error('useBackgroundSessionIdSet must be used within SessionProtectionProvider');
-  }
-  return backgroundSessionIds;
-}
-
-export function useProcessingSessions(): SessionActivityMap {
-  const processingSessions = useContext(SessionProtectionStateContext);
-  if (!processingSessions) {
-    throw new Error('useProcessingSessions must be used within SessionProtectionProvider');
-  }
-  return processingSessions;
-}
-
-export function useSessionProtectionActions(): SessionProtectionActions {
-  const actions = useContext(SessionProtectionActionsContext);
-  if (!actions) {
-    throw new Error('useSessionProtectionActions must be used within SessionProtectionProvider');
-  }
-  return actions;
 }

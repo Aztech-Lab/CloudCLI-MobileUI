@@ -56,9 +56,8 @@ vi.mock('@/shared/context/WebSocketContext', () => ({
   useWebSocket: () => WEBSOCKET,
 }));
 
-const { TaskMasterProvider, useTaskMaster } = await import(
-  '@/modules/task-master/context/TaskMasterContext'
-);
+const { TaskMasterProvider } = await import('@/modules/task-master/context/TaskMasterProvider');
+const { useTaskMaster } = await import('@/modules/task-master/context/TaskMasterContext');
 
 const SELECTED = { projectId: 'p1', name: 'p1', displayName: 'p1', fullPath: '/tmp/p1' };
 

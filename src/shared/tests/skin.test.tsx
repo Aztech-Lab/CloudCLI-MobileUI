@@ -2,7 +2,8 @@ import { act, renderHook } from '@testing-library/react';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { SkinProvider, useSkin } from '@/shared/context/SkinContext';
+import { useSkin } from '@/shared/context/SkinContext';
+import { SkinProvider } from '@/shared/context/SkinProvider';
 import { applySkin, applySkinWebFonts, readStoredSkin, SKIN_ATTRIBUTE, WEB_FONTS_LINK_ID } from '@/shared/skin';
 import { readUserPreference, resetUserPreferences, writeUserPreference } from '@/shared/userSettings';
 import { DEFAULT_THEME_ID, isThemeId, STOCK_THEME_ID, THEMES } from '@/themes/registry';

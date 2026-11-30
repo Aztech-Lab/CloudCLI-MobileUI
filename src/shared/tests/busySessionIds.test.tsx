@@ -19,8 +19,8 @@ vi.mock('@/shared/api', () => ({
 }));
 
 const renderContexts = async () => {
+  const { SessionProtectionProvider } = await import('@/shared/context/SessionProtectionProvider');
   const {
-    SessionProtectionProvider,
     useBackgroundSessionIdSet,
     useBusySessionIdSet,
     useProcessingSessions,
