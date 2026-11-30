@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useAuth } from '@/modules/auth';
 import { IS_PLATFORM } from '@/shared/utils';
 import { expireAuthSession, isAuthTokenExpired } from '@/shared/authToken';
+import { SocketLiveness } from '@/shared/socketLiveness';
 import type { ServerEvent } from '@/shared/types';
 
 
@@ -38,9 +39,10 @@ type WebSocketContextType = {
    */
   connectionStatus: ConnectionStatus;
   /**
-   * Reconnects a socket that is down now, skipping the queued retry; a socket that is
-   * open or still connecting is left alone. Coming back to the page calls it, and so
-   * can the UI (the sidebar's pull to refresh).
+   * Reconnects a socket that is down now, skipping the queued retry. An open socket
+   * must answer a ping within 3 s or it is replaced too (a half-open socket after an
+   * iOS resume still reads OPEN); one still connecting is left alone. Coming back to
+   * the page calls it, and so can the UI (the sidebar's pull to refresh).
    */
   reconnect: () => void;
 };
@@ -66,6 +68,15 @@ const buildWebSocketUrl = (token: string | null) => {
   return `${protocol}//${window.location.host}/ws?token=${encodeURIComponent(token)}`; // OSS mode: Use same host:port that served the page
 };
 
+/** Lets go of a socket on purpose: with its handlers detached, its close can never schedule a retry. */
+const abandonSocket = (socket: WebSocket) => {
+  socket.onopen = null;
+  socket.onmessage = null;
+  socket.onclose = null;
+  socket.onerror = null;
+  socket.close();
+};
+
 const useWebSocketProviderState = (): WebSocketContextType => {
   const wsRef = useRef<WebSocket | null>(null);
   const unmountedRef = useRef(false); // Track if component is unmounted
@@ -81,6 +92,7 @@ const useWebSocketProviderState = (): WebSocketContextType => {
   // not read as a lost connection, or every page load would flash the indicator.
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('connecting');
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const [liveness] = useState(() => new SocketLiveness());
   const { isLoading: isAuthLoading, token, user } = useAuth();
 
   const dispatch = useCallback((event: ServerEvent) => {
@@ -119,6 +131,7 @@ const useWebSocketProviderState = (): WebSocketContextType => {
       };
 
       websocket.onmessage = (event) => {
+        liveness.heard();
         try {
           const data = JSON.parse(event.data) as ServerEvent;
           dispatch(data);
@@ -136,6 +149,7 @@ const useWebSocketProviderState = (): WebSocketContextType => {
         // closing a socket on purpose, so a token refresh never gets here.
         setConnectionStatus('disconnected');
         wsRef.current = null;
+        liveness.cancel();
 
         // Attempt to reconnect after 3 seconds
         reconnectTimeoutRef.current = setTimeout(() => {
@@ -151,7 +165,7 @@ const useWebSocketProviderState = (): WebSocketContextType => {
     } catch (error) {
       console.error('Error creating WebSocket connection:', error);
     }
-  }, [dispatch, isAuthLoading, token, user]); // reconnect with current authentication state
+  }, [dispatch, isAuthLoading, liveness, token, user]); // reconnect with current authentication state
 
   // Declared after `connect` so the effect body does not reference it before
   // initialization. `connect` is memoized on [dispatch, isAuthLoading, token,
@@ -172,15 +186,12 @@ const useWebSocketProviderState = (): WebSocketContextType => {
       if (reconnectTimeoutRef.current) {
         clearTimeout(reconnectTimeoutRef.current);
       }
+      liveness.cancel();
       const activeSocket = wsRef.current;
       if (activeSocket) {
         // Prevent the intentionally closed, old-token socket from scheduling
         // a reconnect after the refreshed-token effect has already started.
-        activeSocket.onopen = null;
-        activeSocket.onmessage = null;
-        activeSocket.onclose = null;
-        activeSocket.onerror = null;
-        activeSocket.close();
+        abandonSocket(activeSocket);
         wsRef.current = null;
       }
       // What comes next is a socket with a refreshed token, or none after a
@@ -189,23 +200,42 @@ const useWebSocketProviderState = (): WebSocketContextType => {
       // before must not show as "Reconnecting" after the next sign-in.
       setConnectionStatus('connecting');
     };
-  }, [connect, isAuthLoading, user]); // reconnect after authentication or token refresh
+  }, [connect, isAuthLoading, liveness, user]); // reconnect after authentication or token refresh
 
-  const reconnect = useCallback(() => {
-    if (document.hidden || unmountedRef.current) return;
+  const reconnect = useCallback(function reconnect() {
+    if (unmountedRef.current) return;
     if (!IS_PLATFORM && (isAuthLoading || !user)) return;
+    if (document.hidden) {
+      // A ping sent just before the page was hidden gets no answer while it is
+      // suspended; the next resume checks again.
+      liveness.cancel();
+      return;
+    }
     const socket = wsRef.current;
-    if (socket && socket.readyState <= WebSocket.OPEN) return;
+    if (socket?.readyState === WebSocket.OPEN) {
+      liveness.check(socket, () => {
+        if (wsRef.current !== socket) return;
+        // Half-open: its close may never come. Let it go and connect again now.
+        abandonSocket(socket);
+        wsRef.current = null;
+        setConnectionStatus('disconnected');
+        reconnect();
+      });
+      return;
+    }
+    if (socket?.readyState === WebSocket.CONNECTING) return;
     if (reconnectTimeoutRef.current) {
       clearTimeout(reconnectTimeoutRef.current);
       reconnectTimeoutRef.current = null;
     }
     connect();
-  }, [connect, isAuthLoading, user]);
+  }, [connect, isAuthLoading, liveness, user]);
 
   // A phone back from the lock screen or another app finds its socket dead, and
   // the close may only be reported now — with the 3 s reconnect queued behind
-  // it. Coming back to the page (or back online) reconnects at once instead.
+  // it — or never, when the socket is half-open and still reads OPEN. Coming
+  // back to the page (or back online) reconnects a closed socket at once and
+  // pings an open one.
   useEffect(() => {
     document.addEventListener('visibilitychange', reconnect);
     window.addEventListener('pageshow', reconnect);

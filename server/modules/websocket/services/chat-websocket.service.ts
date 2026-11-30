@@ -1164,6 +1164,11 @@ export function handleChatConnection(
         case 'plan-usage.unsubscribe':
           claudePlanUsage.unsubscribe(ws);
           return;
+        // [local] The browser cannot see the protocol-level heartbeat, so after
+        // a resume it pings here to tell a live socket from a half-open one.
+        case 'connection.ping':
+          sendJson(ws, { kind: 'connection_pong' });
+          return;
         default:
           sendProtocolError(ws, 'UNKNOWN_MESSAGE_TYPE', `Unknown message type "${messageType}".`);
           return;

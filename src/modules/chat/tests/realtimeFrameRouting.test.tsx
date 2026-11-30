@@ -108,6 +108,7 @@ const CONTROL_FRAMES: Record<ControlFrameKind, { frame: Record<string, unknown>;
   loading_progress: { frame: {}, owner: [] },
   scheduled_messages_changed: { frame: {}, owner: [] },
   plan_usage: { frame: { usage: { fiveHour: null, observedAt: 1 } }, owner: [] },
+  connection_pong: { frame: {}, owner: [] },
   session_created: { frame: {}, owner: [] },
 };
 
@@ -124,10 +125,13 @@ test('every control kind reaches its owner and is never stored', () => {
   }
 });
 
-test('the plan usage frame, which names no session, is never stored', () => {
+test.each([
+  { kind: 'plan_usage', usage: { fiveHour: null, observedAt: 1 } },
+  { kind: 'connection_pong' },
+])('the $kind frame, which names no session, is never stored', (frame) => {
   const { dispatch, stored, calls } = render();
 
-  dispatch({ kind: 'plan_usage', usage: { fiveHour: null, observedAt: 1 } });
+  dispatch(frame);
 
   assert.deepEqual(stored, []);
   assert.deepEqual(calls, []);

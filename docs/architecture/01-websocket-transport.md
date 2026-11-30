@@ -502,6 +502,7 @@ stateDiagram-v2
   Connecting --> WaitingRetry: onclose before the handshake finished
   Open --> WaitingRetry: onclose and wsRef still points at this socket
   WaitingRetry --> Connecting: after 3000 ms
+  Open --> Connecting: resume ping unanswered for 3000 ms, abandoned and replaced
   Open --> Detached: cleanup nulls the handlers and closes
   Connecting --> Detached: cleanup nulls the handlers and closes
   Detached --> Connecting: effect re-runs after a token refresh
@@ -566,6 +567,35 @@ seconds — not one. Both branches are covered in
 The commit that added this (`2edfef2e`) names the actual motivation: reverse proxies drop
 websockets that look idle, and a chat socket waiting on a long model turn looks exactly
 like that.
+
+### The browser's own check after a resume
+
+**RULE: coming back to the page reconnects a closed socket at once and pings an open one; an
+open socket that stays silent for 3 seconds after the ping is abandoned and replaced.**
+
+The protocol-level ping above is invisible to page JavaScript, and it only helps the server.
+After iOS resumes a suspended page, its socket can still read `OPEN` while the connection
+under it is gone; no `close` arrives for as long as the OS keeps the dead TCP state, so the
+3-second retry never starts. `reconnect()` in `WebSocketContext.tsx` (run on
+`visibilitychange`, `pageshow` and `online`, and by the sidebar's pull to refresh) therefore
+asks the socket itself:
+
+- **closed or closing:** connect now, dropping the queued retry;
+- **connecting:** leave it alone;
+- **open:** `SocketLiveness.check` (`src/shared/socketLiveness.ts`) sends
+  `{ type: 'connection.ping' }`, which the chat gateway answers with a `connection_pong`
+  frame. Any frame that arrives within 3 seconds counts as the answer. Without one, the
+  socket is abandoned like a token-refresh swap (handlers detached, then closed, so its
+  late `close` cannot queue a retry), the status turns `disconnected`, and a new socket
+  connects at once; its `onopen` dispatches `websocket_reconnected` as after any drop.
+
+One check is in flight at a time (a resume fires `pageshow` and `visibilitychange`). Hiding
+the page cancels it, since a suspended page cannot hear the answer, and a socket that closes
+meanwhile cancels it too, leaving the ordinary retry in charge. `connection_pong` is a
+gateway frame (`realtimeFrameKinds.ts`), so the chat handler routes it as control and never
+stores it. Tests: `src/shared/tests/socketLiveness.test.ts`,
+`src/shared/tests/webSocketConnectionStatus.test.tsx`,
+`server/modules/websocket/tests/chat-connection-ping.test.ts`.
 
 ## The `/shell` socket
 

@@ -34,6 +34,7 @@ export const GATEWAY_FRAME_KINDS = [
   'loading_progress',
   'scheduled_messages_changed',
   'plan_usage',
+  'connection_pong',
 ] as const;
 
 /**

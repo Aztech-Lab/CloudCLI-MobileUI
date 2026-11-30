@@ -62,7 +62,8 @@ one rule set for every skin; a mouse keeps the old behaviour.
 The standalone app has no reload button. In the sidebar's list, a pull down from the very top past 70px of
 finger travel runs the same refresh as the header's "Refresh projects and sessions" button. Both go through
 `refreshAndReconnect` in `Sidebar.tsx`: `reconnect()` from `WebSocketContext` (the path that also runs when the
-page becomes visible again; a no-op for a socket that is open or connecting), then the controller's
+page becomes visible again; a socket still connecting is left alone and an open one must answer a ping within
+3 s, see `docs/architecture/01-websocket-transport.md`), then the controller's
 `refreshProjects`.
 
 | Piece | Role |

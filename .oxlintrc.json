@@ -108,7 +108,8 @@
           "src/shared/skin.ts",
           "src/shared/skinOptions.ts",
           "src/shared/themeMode.ts",
-          "src/shared/touchGesture.ts"
+          "src/shared/touchGesture.ts",
+          "src/shared/socketLiveness.ts"
         ],
         "mode": "file"
       },

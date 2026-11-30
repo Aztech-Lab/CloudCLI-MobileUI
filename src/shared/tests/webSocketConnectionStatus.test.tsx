@@ -35,6 +35,7 @@ class FakeWebSocket {
   static instances: FakeWebSocket[] = [];
 
   readyState = FakeWebSocket.CONNECTING;
+  sent: string[] = [];
   onopen: (() => void) | null = null;
   onmessage: ((event: { data: string }) => void) | null = null;
   onclose: (() => void) | null = null;
@@ -44,7 +45,9 @@ class FakeWebSocket {
     FakeWebSocket.instances.push(this);
   }
 
-  send() {}
+  send(data: string) {
+    this.sent.push(data);
+  }
 
   // A real socket closed by the page still fires `close`; firing it here means
   // a swap that forgot to detach its handler would be caught.
@@ -56,6 +59,10 @@ class FakeWebSocket {
   serverOpens() {
     this.readyState = FakeWebSocket.OPEN;
     this.onopen?.();
+  }
+
+  serverSends(frame: object) {
+    this.onmessage?.({ data: JSON.stringify(frame) });
   }
 
   /** The network or the server ends the socket (or refuses the handshake). */
@@ -85,6 +92,10 @@ function RecordStatus() {
 const renderProvider = () => render(<WebSocketProvider><RecordStatus /></WebSocketProvider>);
 const socket = (index: number) => FakeWebSocket.instances[index] as FakeWebSocket;
 const lastStatus = () => seen[seen.length - 1];
+const pings = (index: number) => socket(index).sent.filter((frame) => JSON.parse(frame).type === 'connection.ping').length;
+const setHidden = (hidden: boolean) => {
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+};
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -99,6 +110,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  Reflect.deleteProperty(document, 'hidden');
 });
 
 test('the first handshake reads as connecting, never as a lost connection', () => {
@@ -224,12 +236,71 @@ test('coming back to the page reconnects a dropped socket at once, not 3 s later
   assert.equal(lastStatus(), 'connected');
 });
 
-test('coming back to the page leaves an open socket alone', () => {
+test('coming back to the page pings an open socket and keeps it when the server answers', () => {
   renderProvider();
   act(() => socket(0).serverOpens());
   act(() => { document.dispatchEvent(new Event('visibilitychange')); });
   act(() => { window.dispatchEvent(new Event('online')); });
+  assert.equal(pings(0), 1, 'one ping for both events');
+
+  act(() => socket(0).serverSends({ kind: 'connection_pong' }));
+  act(() => { vi.advanceTimersByTime(10_000); });
   assert.equal(FakeWebSocket.instances.length, 1);
+  assert.equal(lastStatus(), 'connected');
+});
+
+test('a half-open socket that stays silent after the resume ping is replaced at once', () => {
+  const frames: string[] = [];
+  function RecordFrames() {
+    const { subscribe } = useWebSocket();
+    useEffect(() => subscribe((event) => { frames.push(String(event.kind)); }), [subscribe]);
+    return null;
+  }
+  render(<WebSocketProvider><RecordStatus /><RecordFrames /></WebSocketProvider>);
+  act(() => socket(0).serverOpens());
+
+  // iOS resumed the page: pageshow and visibilitychange, and the socket still reads OPEN.
+  act(() => { window.dispatchEvent(new Event('pageshow')); });
+  act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  assert.equal(pings(0), 1);
+  act(() => { vi.advanceTimersByTime(2_999); });
+  assert.equal(FakeWebSocket.instances.length, 1, 'not before the timeout');
+
+  act(() => { vi.advanceTimersByTime(1); });
+  assert.equal(FakeWebSocket.instances.length, 2, 'a new socket right away');
+  assert.equal(socket(0).readyState, FakeWebSocket.CLOSED, 'the dead socket was closed');
+  assert.equal(lastStatus(), 'disconnected');
+
+  // Closing the dead socket queued no retry of its own.
+  act(() => { vi.advanceTimersByTime(3000); });
+  assert.equal(FakeWebSocket.instances.length, 2);
+  act(() => socket(1).serverOpens());
+  assert.equal(lastStatus(), 'connected');
+  assert.deepEqual(frames, ['websocket_reconnected'], 'the views catch up as after any reconnect');
+});
+
+test('a resume ping still unanswered when the page is hidden again does not condemn the socket', () => {
+  renderProvider();
+  act(() => socket(0).serverOpens());
+  act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  setHidden(true);
+  act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  act(() => { vi.advanceTimersByTime(10_000); });
+  assert.equal(FakeWebSocket.instances.length, 1);
+
+  // The next resume checks again.
+  setHidden(false);
+  act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  assert.equal(pings(0), 2);
+});
+
+test('a socket that closes while its ping is pending takes the ordinary retry, once', () => {
+  renderProvider();
+  act(() => socket(0).serverOpens());
+  act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  act(() => socket(0).serverDrops());
+  act(() => { vi.advanceTimersByTime(3000); });
+  assert.equal(FakeWebSocket.instances.length, 2, 'only the 3 s retry, no second socket from the probe');
 });
 
 test('the UI can reconnect a dropped socket at once, and leaves a live one alone', () => {

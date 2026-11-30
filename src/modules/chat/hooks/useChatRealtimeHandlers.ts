@@ -369,6 +369,8 @@ export function useChatRealtimeHandlers({
       scheduled_messages_changed: ownedElsewhere,
       // Owned by the plan-usage pill's own subscription; it names no session.
       plan_usage: ownedElsewhere,
+      // The answer to WebSocketContext's liveness ping after a resume; it names no session.
+      connection_pong: ownedElsewhere,
       // Swallowed by the server's session writer; never forwarded.
       session_created: ownedElsewhere,
 
