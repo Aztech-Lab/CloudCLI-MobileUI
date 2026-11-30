@@ -1,4 +1,5 @@
 import type { NormalizedMessage } from '@/shared/types';
+import { readMessageTime } from '@/modules/chat/utils/messageTime';
 
 const LOCAL_USER_DEDUPE_WINDOW_MS = 5 * 60 * 1000;
 const LOCAL_USER_DEDUPE_CLOCK_SKEW_MS = 10_000;
@@ -30,11 +31,6 @@ function userTurnFingerprintsMatch(
     && local.imageCount === server.imageCount
     && local.fileCount === server.fileCount
   );
-}
-
-function readMessageTime(message: NormalizedMessage): number | null {
-  const time = Date.parse(message.timestamp);
-  return Number.isFinite(time) ? time : null;
 }
 
 function findServerEchoForLocalUser(

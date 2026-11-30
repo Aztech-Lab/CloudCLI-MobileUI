@@ -16,6 +16,7 @@ import {
   reconcileLiveCardsWithHistory,
   removeOptimisticUserEchoes,
 } from '@/modules/chat/utils/sessionMessageReconciliation';
+import { readMessageTime } from '@/modules/chat/utils/messageTime';
 import {
   hasReachedCachedTailTimeBoundary,
   mergeLatestServerPage,
@@ -130,16 +131,6 @@ async function requestSessionHistoryPage(
   };
 }
 
-/**
- * Compute merged messages: server + realtime, deduped by id and adjacent
- * assistant echo (same trimmed text), so finalized stream rows do not stack
- * on top of the persisted copy before realtime is cleared.
- */
-function readMessageTime(m: NormalizedMessage): number | null {
-  const time = Date.parse(m.timestamp);
-  return Number.isFinite(time) ? time : null;
-}
-
 function compareMessagesChronologically(a: NormalizedMessage, b: NormalizedMessage): number {
   const timeA = readMessageTime(a) ?? 0;
   const timeB = readMessageTime(b) ?? 0;
@@ -169,19 +160,18 @@ function readSortTime(message: NormalizedMessage, replacementFloor: number): num
 }
 
 /**
- * Count how many user turns precede `message` in a chronologically merged view
- * of server + realtime rows. Used to match a realtime row to the correct turn
- * on disk when several turns share identical assistant text.
+ * Count how many user turns precede `message` in `chronological`, the server
+ * and realtime rows merged by time. Used to match a realtime row to the correct
+ * turn on disk when several turns share identical assistant text.
  */
 function getUserTurnOrdinalBefore(
   message: NormalizedMessage,
-  serverMessages: NormalizedMessage[],
-  realtimeMessages: NormalizedMessage[],
+  chronological: NormalizedMessage[],
 ): number {
   const messageTime = readMessageTime(message);
   let userCount = 0;
 
-  for (const candidate of [...serverMessages, ...realtimeMessages].sort(compareMessagesChronologically)) {
+  for (const candidate of chronological) {
     if (candidate.id === message.id) {
       break;
     }
@@ -239,14 +229,14 @@ function findServerTurnRangeByOrdinal(
 function isAssistantTextEchoedInSameTurnOnServer(
   message: NormalizedMessage,
   serverMessages: NormalizedMessage[],
-  realtimeMessages: NormalizedMessage[],
+  chronological: () => NormalizedMessage[],
 ): boolean {
   const assistantText = (message.content || '').trim();
   if (!assistantText) {
     return false;
   }
 
-  const turnOrdinal = getUserTurnOrdinalBefore(message, serverMessages, realtimeMessages);
+  const turnOrdinal = getUserTurnOrdinalBefore(message, chronological());
   const turnRange = findServerTurnRangeByOrdinal(serverMessages, turnOrdinal);
   if (!turnRange) {
     return false;
@@ -313,6 +303,10 @@ function pruneRealtimeSupersededByServer(
   }
 
   const serverIds = new Set(serverMessages.map((message) => message.id));
+  // One chronological view for every row checked below, sorted on first use.
+  let chronologicalView: NormalizedMessage[] | null = null;
+  const chronological = () =>
+    (chronologicalView ??= [...serverMessages, ...realtimeMessages].sort(compareMessagesChronologically));
   // [local] A live card the history holds under another id is that card (Codex).
   const reconciledRealtimeMessages = removeOptimisticUserEchoes(
     serverMessages,
@@ -325,14 +319,14 @@ function pruneRealtimeSupersededByServer(
     }
 
     if (message.kind === 'stream_delta' || message.id === `__streaming_${message.sessionId}`) {
-      if (isAssistantTextEchoedInSameTurnOnServer(message, serverMessages, realtimeMessages)) {
+      if (isAssistantTextEchoedInSameTurnOnServer(message, serverMessages, chronological)) {
         return false;
       }
       return true;
     }
 
     if (message.kind === 'text' && message.role === 'assistant') {
-      if (isAssistantTextEchoedInSameTurnOnServer(message, serverMessages, realtimeMessages)) {
+      if (isAssistantTextEchoedInSameTurnOnServer(message, serverMessages, chronological)) {
         return false;
       }
       return true;
@@ -352,6 +346,11 @@ function pruneRealtimeSupersededByServer(
   });
 }
 
+/**
+ * Compute merged messages: server + realtime, deduped by id and adjacent
+ * assistant echo (same trimmed text), so finalized stream rows do not stack
+ * on top of the persisted copy before realtime is cleared.
+ */
 function computeMerged(server: NormalizedMessage[], realtime: NormalizedMessage[]): NormalizedMessage[] {
   if (realtime.length === 0) {
     return dedupeAdjacentAssistantEchoes(server);
