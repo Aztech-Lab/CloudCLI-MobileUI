@@ -8,11 +8,14 @@ import { Codex } from '@openai/codex-sdk';
 import type { Thread } from '@openai/codex-sdk';
 
 import { codexAppServer } from '@/modules/providers/list/codex/codex-app-server.client.js';
+import { isCodexProtocolMismatchError } from '@/modules/providers/list/codex/codex-app-server.connection.js';
 import {
   codexAppServerRuntime,
+  codexPlanUsage,
   mapCodexAppServerItem,
   resolveCodexRuntimeMode,
 } from '@/modules/providers/list/codex/codex-app-server.runtime.js';
+import { parseRateLimitsRead } from '@/modules/providers/list/codex/codex-plan-usage.js';
 import {
   CODEX_THREAD_ACTIVE_WRITER_ERROR_CODE,
   CODEX_THREAD_ACTIVE_WRITER_MESSAGE,
@@ -225,6 +228,12 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
       if (!agent) return fail(-32600, 'thread not loaded: ' + m.params.threadId);
       const turns = m.params.includeTurns && agent.text ? [{ id: 't', items: [{ type: 'agentMessage', id: 'am', text: agent.text }] }] : [];
       return reply({ thread: { id: m.params.threadId, status: { type: agent.status, ...(agent.status === 'active' ? { activeFlags: [] } : {}) }, turns } });
+    }
+    // [local] The plan usage (codex-plan-usage.ts), shaped as Codex 0.169 answers it.
+    case 'account/rateLimits/read': {
+      const resetsAt = Math.floor(Date.now() / 1000) + 7200;
+      const rateLimits = { limitId: 'codex', primary: { usedPercent: 41, windowDurationMins: 300, resetsAt }, secondary: { usedPercent: 9, windowDurationMins: 10080, resetsAt: resetsAt + 86400 } };
+      return reply({ rateLimits, rateLimitsByLimitId: { codex: rateLimits } });
     }
     default:
       return fail(-32601, 'unknown method');
@@ -1762,4 +1771,51 @@ test('a server restart that ends Codex background terminals and agents leaves th
     }
     await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
+});
+
+// ---- [local] Plan usage (docs/fork/PLAN_USAGE.md) ----------------------------------
+
+const rateLimitsUpdate = (usedPercent: number) => ['notifyRaw', 'account/rateLimits/updated', {
+  rateLimits: {
+    limitId: 'codex',
+    primary: { usedPercent, windowDurationMins: 300, resetsAt: Math.floor(Date.now() / 1000) + 3600 },
+    secondary: null,
+  },
+}] as Step;
+
+test('the plan usage is read through the shared child while it runs, and a run\'s rate-limit notification updates it', async () => {
+  await withFake({ turns: [['wait'], [rateLimitsUpdate(37), 'complete']] }, async (fake) => {
+    const context = makeContext({ providerSessionId: 'thread-old' });
+    const run = codexRuntime.run('long task', { sessionId: 'app-pu', cwd: process.cwd() }, makeWriter().writer, context);
+    await waitFor(() => codexAppServerRuntime.isRunning('app-pu'), 'the turn to start');
+
+    await codexPlanUsage.refresh();
+    const reads = byMethod(await fake.requests(), 'account/rateLimits/read');
+    assert.deepEqual(reads.map((request) => request.params), [{ excludeResetCreditDetails: true }]);
+    assert.equal((await fake.pids()).length, 1, 'no second app-server was started for it');
+    assert.equal(codexPlanUsage.current()?.fiveHour?.utilization, 41);
+
+    await codexRuntime.abort('app-pu');
+    await run;
+    await codexRuntime.run('next', { sessionId: 'app-pu', cwd: process.cwd() }, makeWriter().writer, context);
+    assert.equal(codexPlanUsage.current()?.fiveHour?.utilization, 37);
+  });
+});
+
+test('with no app-server running, a read goes through a short-lived one that is gone afterwards', async () => {
+  await withFake({ missing: ['account/rateLimits/read'] }, async () => {
+    await assert.rejects(
+      codexAppServer.requestOnce('account/rateLimits/read', { excludeResetCreditDetails: true }),
+      (error) => isCodexProtocolMismatchError(error),
+      'a missing method reads as a protocol mismatch, as on the shared connection',
+    );
+  });
+  await withFake({}, async (fake) => {
+    const answer = await codexAppServer.requestOnce('account/rateLimits/read', { excludeResetCreditDetails: true });
+    const reading = parseRateLimitsRead(answer);
+    assert.equal(reading.kind === 'ok' ? reading.fiveHour?.utilization : null, 41);
+    assert.equal(codexAppServerRuntime.isAppServerRunning(), false, 'the shared child was not started for it');
+    const [pid] = await fake.pids();
+    await waitFor(() => !isAlive(pid), 'the short-lived app-server to exit');
+  });
 });

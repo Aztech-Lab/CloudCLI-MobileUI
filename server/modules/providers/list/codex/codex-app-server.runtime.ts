@@ -89,6 +89,7 @@ import {
   CodexAppServerUnavailableError,
   isCodexProtocolMismatchError,
 } from './codex-app-server.connection.js';
+import { CODEX_PLAN_USAGE_PROTOCOL, createCodexPlanUsage } from './codex-plan-usage.js';
 import {
   CODEX_IMAGE_ONLY_PROMPT,
   createCodexActiveWriterErrorMessage,
@@ -121,6 +122,8 @@ export const CODEX_APP_SERVER_PROTOCOL_USAGE = {
     'thread/backgroundTerminals/terminate',
     'thread/backgroundTerminals/clean',
     'thread/read',
+    // [local] The plan usage pill (codex-plan-usage.ts).
+    CODEX_PLAN_USAGE_PROTOCOL.read.method,
   ],
   /**
    * Request parameters the runtime relies on beyond the method itself, checked
@@ -167,6 +170,8 @@ export const CODEX_APP_SERVER_PROTOCOL_USAGE = {
     ItemStartedNotification: ['commandExecution', 'command', 'collabAgentToolCall', 'receiverThreadIds'],
     // The send refused because another program holds the thread (its text).
     ErrorNotification: ['error', 'message', 'willRetry'],
+    // [local] The account's rate limits, read and pushed (codex-plan-usage.ts).
+    ...CODEX_PLAN_USAGE_PROTOCOL.readFields,
   },
   /** Client → server notifications. */
   clientNotifications: ['initialized'],
@@ -186,6 +191,8 @@ export const CODEX_APP_SERVER_PROTOCOL_USAGE = {
     'serverRequest/resolved',
     // Stage 4: a spawned subagent's thread (its nickname).
     'thread/started',
+    // [local] The account's rate limits as a run moves them (codex-plan-usage.ts).
+    CODEX_PLAN_USAGE_PROTOCOL.updated,
   ],
   /**
    * Server → client requests this runtime answers: the first four through the
@@ -285,6 +292,18 @@ const connection = new CodexAppServerConnection({
   get restartBackoffMs() { return settings.restartBackoffMs; },
   get maxRestartBackoffMs() { return settings.maxRestartBackoffMs; },
 });
+
+/**
+ * [local] The ChatGPT plan's 5-hour window for the composer's pill
+ * (docs/fork/PLAN_USAGE.md). Runs keep it fresh through the shared child's
+ * rate-limit notifications; a read goes through that child while it is up,
+ * and otherwise through a short-lived one (the exec runtime and an idle
+ * app-server runtime have none), never starting the shared one for it.
+ */
+const planUsage = createCodexPlanUsage({
+  request: (method, params) => (connection.isRunning() ? connection.request(method, params) : codexAppServer.requestOnce(method, params)),
+});
+connection.onNotification(planUsage.observeNotification);
 
 type SandboxMode = 'read-only' | 'workspace-write' | 'danger-full-access';
 
@@ -1964,6 +1983,8 @@ function shutdownAppServerRuntime(): void {
   }
   connection.stop('CloudCLI is shutting down.');
 }
+
+export { planUsage as codexPlanUsage };
 
 export const codexAppServerRuntime = {
   settings,

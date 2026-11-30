@@ -68,11 +68,13 @@ test('the methods the runtime uses are the reviewed set', () => {
   // A snapshot: a new method here is a deliberate change, reviewed with the
   // runtime code that uses it (stage 2 added turn/steer; stage 3 the
   // approval answers, questions and automatic-review override; stage 4 the
-  // background terminals and the subagents' status).
+  // background terminals and the subagents' status; the plan usage pill the
+  // account's rate limits).
   assert.deepEqual([...CODEX_APP_SERVER_PROTOCOL_USAGE.requests], [
     'initialize', 'thread/start', 'thread/resume', 'turn/start', 'turn/steer', 'turn/interrupt', 'thread/unsubscribe',
     'thread/approveGuardianDeniedAction',
     'thread/backgroundTerminals/list', 'thread/backgroundTerminals/terminate', 'thread/backgroundTerminals/clean', 'thread/read',
+    'account/rateLimits/read',
   ]);
   assert.deepEqual(CODEX_APP_SERVER_PROTOCOL_USAGE.requestParams, {
     TurnStartParams: ['threadId', 'input', 'clientUserMessageId'],
@@ -89,6 +91,7 @@ test('the methods the runtime uses are the reviewed set', () => {
     'turn/plan/updated', 'thread/tokenUsage/updated', 'error', 'thread/closed',
     'item/fileChange/patchUpdated', 'item/autoApprovalReview/completed', 'serverRequest/resolved',
     'thread/started',
+    'account/rateLimits/updated',
   ]);
   assert.deepEqual([...CODEX_APP_SERVER_PROTOCOL_USAGE.serverRequests], [
     'item/commandExecution/requestApproval', 'item/fileChange/requestApproval', 'item/permissions/requestApproval',
@@ -111,6 +114,8 @@ test('the methods the runtime uses are the reviewed set', () => {
     ThreadStartedNotification: ['agentNickname', 'parentThreadId'],
     ItemStartedNotification: ['commandExecution', 'command', 'collabAgentToolCall', 'receiverThreadIds'],
     ErrorNotification: ['error', 'message', 'willRetry'],
+    GetAccountRateLimitsResponse: ['rateLimits', 'rateLimitsByLimitId', 'primary', 'secondary', 'usedPercent', 'windowDurationMins', 'resetsAt'],
+    AccountRateLimitsUpdatedNotification: ['rateLimits', 'limitId', 'primary', 'secondary', 'usedPercent', 'windowDurationMins', 'resetsAt'],
   });
 });
 

@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { stat } from 'node:fs/promises';
 import readline from 'node:readline';
 
+import { CodexAppServerRpcError } from '@/modules/providers/list/codex/codex-app-server.connection.js';
 import { createCodexProcessEnv, resolveCodexCli } from '@/modules/providers/list/codex/codex-cli.js';
 import {
   AppError,
@@ -359,6 +360,21 @@ export const codexAppServer = {
       }
       return models;
     }, input.signal);
+  },
+
+  /**
+   * [local] One request on a short-lived app-server, for a read that has no
+   * live connection to go through (the plan usage, codex-plan-usage.ts).
+   * Starts no thread and no turn; the child is gone when this settles. A
+   * JSON-RPC error rejects as the shared connection's does
+   * (CodexAppServerRpcError), so callers read both transports' errors alike.
+   */
+  async requestOnce(method: string, params: unknown): Promise<unknown> {
+    return withAppServer(({ call }) => call(method, params).catch((error: unknown) => {
+      throw error instanceof AppError && error.code === 'CODEX_APP_SERVER_ERROR'
+        ? new CodexAppServerRpcError(method, error.message, (error.details as { rpcCode?: number } | undefined)?.rpcCode)
+        : error;
+    }));
   },
 
   /**
