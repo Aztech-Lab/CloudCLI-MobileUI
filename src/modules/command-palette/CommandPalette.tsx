@@ -83,12 +83,11 @@ function CommandPalette({
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  React.useEffect(() => {
-    if (!open) {
-      setSearch('');
-      setPages([]);
-    }
-  }, [open]);
+  // A closed palette forgets its query and drill-down, adjusted during render.
+  if (!open && (search !== '' || pages.length > 0)) {
+    setSearch('');
+    setPages([]);
+  }
 
   const projectId = selectedProject?.projectId;
 

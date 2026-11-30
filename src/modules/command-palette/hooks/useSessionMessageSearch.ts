@@ -32,11 +32,17 @@ export function useSessionMessageSearch(
   const [items, setItems] = useState<SessionMessageMatch[]>([]);
   const seqRef = useRef(0);
   const esRef = useRef<EventSource | null>(null);
+  const trimmed = query.trim();
+  const isActive = enabled && Boolean(projectId) && trimmed.length >= MIN_QUERY;
+
+  // An inactive search shows nothing, adjusted during render. While active, the last
+  // results stay up until the next query's arrive.
+  if (!isActive && items.length > 0) {
+    setItems([]);
+  }
 
   useEffect(() => {
-    const trimmed = query.trim();
-    if (!enabled || !projectId || trimmed.length < MIN_QUERY) {
-      setItems([]);
+    if (!isActive) {
       esRef.current?.close();
       esRef.current = null;
       return;
@@ -88,7 +94,7 @@ export function useSessionMessageSearch(
     return () => {
       clearTimeout(handle);
     };
-  }, [projectId, query, enabled]);
+  }, [isActive, projectId, trimmed]);
 
   useEffect(() => {
     return () => {

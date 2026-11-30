@@ -136,14 +136,19 @@ export function useFileTreeData(
     }
   }, [projectId, scopeSessionId, scopeRoot, setFiles]);
 
+  // With no project there is nothing loading and nothing failed, whatever the last
+  // project left behind. Adjusted during render.
+  if (!(projectId && cacheKey) && (loading || refreshing || error !== null || missingFolder !== null)) {
+    setLoading(false);
+    setRefreshing(false);
+    setError(null);
+    setMissingFolder(null);
+  }
+
   useEffect(() => {
     // File-tree requests use the DB projectId; the backend resolves it to the
     // project's absolute path through the projects table.
     if (!projectId || !cacheKey) {
-      setLoading(false);
-      setRefreshing(false);
-      setError(null);
-      setMissingFolder(null);
       return;
     }
 

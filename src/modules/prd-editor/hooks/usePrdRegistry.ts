@@ -47,6 +47,7 @@ export function usePrdRegistry({ projectId }: UsePrdRegistryArgs): UsePrdRegistr
   }, [projectId]);
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- fetching from the server is what this effect synchronises with
     void refreshExistingPrds();
   }, [refreshExistingPrds]);
 

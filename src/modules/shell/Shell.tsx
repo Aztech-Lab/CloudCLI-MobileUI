@@ -154,14 +154,15 @@ export default function Shell({
     };
   }, []);
 
-  // Clear stale prompt options and cancel pending timer on disconnect
+  // Clear stale prompt options on disconnect (adjusted during render) and cancel
+  // the pending check.
+  if (!isConnected && cliPromptOptions !== null) {
+    setCliPromptOptions(null);
+  }
   useEffect(() => {
-    if (!isConnected) {
-      if (promptCheckTimer.current) {
-        clearTimeout(promptCheckTimer.current);
-        promptCheckTimer.current = null;
-      }
-      setCliPromptOptions(null);
+    if (!isConnected && promptCheckTimer.current) {
+      clearTimeout(promptCheckTimer.current);
+      promptCheckTimer.current = null;
     }
   }, [isConnected]);
 
