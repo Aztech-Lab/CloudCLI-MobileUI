@@ -739,7 +739,10 @@ html.dark:where([data-skin="bp-night"]) .peer:checked ~ .peer-checked\:bg-emeral
 html.dark:where([data-skin="bp-night"]) :is(input, textarea, select):not(.chat-input-placeholder):focus-visible {  /* the composer form draws its own focus glow */ outline: none; border-color: var(--n-pink) !important; box-shadow: 0 0 0 3px var(--n-pink-tint) !important; }
 /* the focus ring is pink: keyboard focus outlines, and the components' fixed blue focus rings
    (the rest read --ring, already pink) */
-html.dark:where([data-skin="bp-night"]) :focus-visible { outline-color: var(--n-pink); }
+/* Pink focus rings, but only where a ring is drawn: components that hide theirs
+   (focus:outline-none sets a transparent outline) keep it hidden. Recolouring those
+   drew a 2px pink line along the composer's textarea, clipped to its bottom edge. */
+html.dark:where([data-skin="bp-night"]) :focus-visible:not(.focus\:outline-none, .focus-visible\:outline-none) { outline-color: var(--n-pink); }
 html.dark:where([data-skin="bp-night"]) :is(.focus\:ring-blue-500, .focus\:ring-blue-400):focus { --tw-ring-color: rgb(var(--n-pink-rgb) / 0.6) !important; }
 
 /* ============ Unfolded (sidebar + chat) ============ */
