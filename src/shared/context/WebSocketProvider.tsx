@@ -42,6 +42,9 @@ const useWebSocketProviderState = (): WebSocketContextType => {
   // Three values rather than a boolean: a first handshake still in flight must
   // not read as a lost connection, or every page load would flash the indicator.
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('connecting');
+  // The open socket, as state: consumers re-run on a new connection (each one a new
+  // socket), which a read of wsRef during render could not promise.
+  const [openSocket, setOpenSocket] = useState<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const [liveness] = useState(() => new SocketLiveness());
   const { isLoading: isAuthLoading, token, user } = useAuth();
@@ -74,6 +77,7 @@ const useWebSocketProviderState = (): WebSocketContextType => {
 
       websocket.onopen = () => {
         setConnectionStatus('connected');
+        setOpenSocket(websocket);
         if (hasConnectedRef.current) {
           // This is a reconnect — signal so components can catch up on missed messages
           dispatch({ kind: 'websocket_reconnected', timestamp: Date.now() });
@@ -99,6 +103,7 @@ const useWebSocketProviderState = (): WebSocketContextType => {
         // connection too. The effect cleanup detaches this handler before
         // closing a socket on purpose, so a token refresh never gets here.
         setConnectionStatus('disconnected');
+        setOpenSocket(null);
         wsRef.current = null;
         liveness.cancel();
 
@@ -150,6 +155,7 @@ const useWebSocketProviderState = (): WebSocketContextType => {
       // handshake: the socket closed here is no longer live, and a drop seen
       // before must not show as "Reconnecting" after the next sign-in.
       setConnectionStatus('connecting');
+      setOpenSocket(null);
     };
   }, [connect, isAuthLoading, liveness, user]); // reconnect after authentication or token refresh
 
@@ -170,6 +176,7 @@ const useWebSocketProviderState = (): WebSocketContextType => {
         abandonSocket(socket);
         wsRef.current = null;
         setConnectionStatus('disconnected');
+        setOpenSocket(null);
         reconnect();
       });
       return;
@@ -216,13 +223,13 @@ const useWebSocketProviderState = (): WebSocketContextType => {
 
   const value: WebSocketContextType = useMemo(() =>
   ({
-    ws: wsRef.current,
+    ws: openSocket,
     sendMessage,
     subscribe,
     isConnected: connectionStatus === 'connected',
     connectionStatus,
     reconnect,
-  }), [sendMessage, subscribe, connectionStatus, reconnect]);
+  }), [openSocket, sendMessage, subscribe, connectionStatus, reconnect]);
 
   return value;
 };

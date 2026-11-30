@@ -319,3 +319,34 @@ test('the UI can reconnect a dropped socket at once, and leaves a live one alone
   act(() => { vi.advanceTimersByTime(3000); });
   assert.equal(FakeWebSocket.instances.length, 2, 'the queued retry was dropped');
 });
+
+test('ws is the open socket: null while a handshake is pending, a new socket for each connection', () => {
+  const exposed: unknown[] = [];
+  function RecordSocket() {
+    exposed.push(useWebSocket().ws);
+    return null;
+  }
+  const view = render(<WebSocketProvider><RecordSocket /></WebSocketProvider>);
+  assert.equal(exposed.at(-1), null);
+
+  act(() => socket(0).serverOpens());
+  assert.equal(exposed.at(-1), socket(0));
+
+  act(() => socket(0).serverDrops());
+  assert.equal(exposed.at(-1), null);
+  act(() => {
+    vi.advanceTimersByTime(3000);
+  });
+  assert.equal(FakeWebSocket.instances.length, 2);
+  assert.equal(exposed.at(-1), null, 'the retry is still connecting');
+  act(() => socket(1).serverOpens());
+  assert.equal(exposed.at(-1), socket(1));
+
+  // A token refresh swaps the socket: consumers see the new one once it opens.
+  AUTH.current = { user: AUTH.user, token: 'token-2', isLoading: false };
+  view.rerender(<WebSocketProvider><RecordSocket /></WebSocketProvider>);
+  assert.equal(FakeWebSocket.instances.length, 3);
+  assert.equal(exposed.at(-1), null);
+  act(() => socket(2).serverOpens());
+  assert.equal(exposed.at(-1), socket(2));
+});
