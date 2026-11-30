@@ -118,18 +118,14 @@ export function TranscriptCardHeader({ open, onToggle, icon, label, description,
 }
 
 /**
- * The opened part, below a hairline. It grows from nothing as it mounts
- * (`transcript-card-reveal`, index.css), the same grid-rows reveal as the thinking
- * row, so no frame shows the space without its content. Cards inside it are insets.
+ * The opened part, below a hairline. It appears at once: no reveal animation and
+ * no extra layers, so nothing on a tap can flash the card's corners. Cards inside
+ * it are insets.
  */
 export function TranscriptCardBody({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <div data-slot="transcript-card-body" className="transcript-card-reveal border-t border-border/50">
-      <div className="min-h-0 overflow-hidden">
-        <CardPlacementContext.Provider value="inset">
-          <div className={className}>{children}</div>
-        </CardPlacementContext.Provider>
-      </div>
+    <div data-slot="transcript-card-body" className={cn('border-t border-border/50', className)}>
+      <CardPlacementContext.Provider value="inset">{children}</CardPlacementContext.Provider>
     </div>
   );
 }

@@ -966,28 +966,13 @@
     animation: settings-fade-in 150ms ease-out;
   }
 
-  /* A transcript card's body (TranscriptCard.tsx) grows from nothing as it mounts:
-     the thinking row's grid-rows reveal, started by @starting-style because the body
-     only exists while open. The height follows its content, so no frame shows empty
-     space; the card's overflow clips the rest. */
-  .transcript-card-reveal {
-    display: grid;
-    grid-template-rows: 1fr;
-    transition: grid-template-rows 200ms ease-out;
-  }
-
-  @starting-style {
-    .transcript-card-reveal {
-      grid-template-rows: 0fr;
-    }
-  }
-
   /* A card's corners never depend on clipping. iOS Safari paints a pressed or
      animating child (the header's press wash, the body's reveal) on a layer of
      its own that its rounded overflow:hidden parent does not clip, so the corners
      flashed square on a tap. Instead the header and the body carry the card's own
      radius: the header all four corners while closed, its top two once open; the
-     body its bottom two. Whatever iOS layers, it paints rounded corners. */
+     body its bottom two. The header has no press wash and the body no reveal
+     animation (bp-night.css, TranscriptCard.tsx): nothing extra to layer. */
   :is([data-slot="transcript-card"][data-placement="card"], [data-slot="transcript-card"][data-placement="inset"]) > [data-slot="transcript-card-header"] {
     border-radius: inherit;
   }
@@ -1005,8 +990,7 @@
     border-bottom-left-radius: 0;
     border-bottom-right-radius: 0;
   }
-  :is([data-slot="transcript-card"][data-placement="card"], [data-slot="transcript-card"][data-placement="inset"]) > [data-slot="transcript-card-body"],
-  :is([data-slot="transcript-card"][data-placement="card"], [data-slot="transcript-card"][data-placement="inset"]) > [data-slot="transcript-card-body"] > div {
+  :is([data-slot="transcript-card"][data-placement="card"], [data-slot="transcript-card"][data-placement="inset"]) > [data-slot="transcript-card-body"] {
     border-bottom-left-radius: inherit;
     border-bottom-right-radius: inherit;
   }

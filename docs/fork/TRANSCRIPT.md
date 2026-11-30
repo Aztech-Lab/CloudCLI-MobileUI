@@ -62,7 +62,7 @@ Every expandable transcript item is one card, `tools/TranscriptCard.tsx`: the ag
 |---|---|---|
 | `TranscriptCard` | `data-slot="transcript-card"`, `data-placement` | framed, `overflow: hidden`, exactly as wide as the prose column |
 | `TranscriptCardHeader` | `data-slot="transcript-card-header"` | chevron · icon · label · description · status, then the actions (stop) beside the toggle; square, clipped by the card |
-| `TranscriptCardBody` | `data-slot="transcript-card-body"` | below a hairline, square; grows from nothing as it mounts (`.transcript-card-reveal`, index.css) |
+| `TranscriptCardBody` | `data-slot="transcript-card-body"` | below a hairline; appears at once (no reveal animation), its bottom corners carry the card radius |
 | `TranscriptCardInset` | `data-slot="transcript-card-inset"` | a box inside a body: task, result, phases, script |
 | `TranscriptCardRows` | `data-slot="transcript-card-rows"` | a group's children as rows divided by hairlines |
 
