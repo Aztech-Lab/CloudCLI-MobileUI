@@ -11,6 +11,15 @@ export default {
     "./index.html",
     "./src/**/*.{js,ts,jsx,tsx}",
   ],
+  // [local] Content scanning reads every word of the source as a possible class,
+  // and every class in index.css's @layer rules answers to variants and the !
+  // modifier. Negations in code (`!user`, `!error`, `!container`) therefore made
+  // Tailwind emit "important" copies of the mobile @media block in which every
+  // selector without that class was dropped: about 5 KB of rules with empty
+  // selectors, which esbuild reports as CSS syntax errors. None of these is a
+  // class anywhere in the app. src/shared/tests/tailwindOutput.test.ts keeps
+  // the output free of such rules.
+  blocklist: ["!user", "!error", "!container"],
   theme: {
     container: {
       center: true,
