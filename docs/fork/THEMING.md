@@ -370,6 +370,35 @@ they name exists. The `theme-color` meta starts at `#000000`; once React runs, `
 default `#141414` or the theme's `--app-theme-color-dark`. BP Night sets it to `#000000`, the canvas, so the status
 bar and the page meet without a seam; OTSR and Aztecan keep their own.
 
+## Looping animations
+
+An animation that runs for as long as a turn does animates only `transform` and `opacity`. The compositor
+runs those without the main thread. Any other property (`box-shadow`, `background-position`, colours, sizes) is a
+style recalc and a repaint on every frame for the whole turn. Two did that, and on the phone they cost more than
+everything else on the screen combined:
+
+| | Before | Now |
+|---|---|---|
+| Status dot breath (BP Night) | `box-shadow` keyframes on the dot | the dot fades; its glow is two static layers: `::before` (the resting 4px halo) fades out, `::after` (the full two-ring halo) grows from scale 0.55 to 1 |
+| Shimmer label (shared, every theme) | `background-position` sweep on `background-clip: text` | a masked band slides (`transform`) and the bright copy of the text inside it slides back, so the mask moves and the text stays put (`index.css`, "Shimmer") |
+
+Measured with a running turn on the activity indicator (466×678, touch emulation, headless Chrome, 3 interleaved
+runs): main thread 180–250 ms/s became 31–50 ms/s, style recalcs about 59/s became 7–10/s, paints 120–180/s became
+2/s. The rest is the off-screen sidebar's SVG spinner (SVG transforms are not composited) and the 1 s
+elapsed-time render.
+
+**Keeping the look.** The shimmer's band travels the old background's exact path (the geometry is in the CSS
+comment), so frames match the old ones up to glyph anti-aliasing. A box-shadow breath cannot be reproduced exactly
+by opacity and scale, so the dot's two layers were fitted: a harness rendered the box-shadow keyframes paused at
+each point of the cycle next to candidate layer settings and scored them by pixel RMS. Two-keyframe linear settings
+were chosen. They differ from the box-shadow by an RMS of 0.48 grey levels averaged over the cycle (the
+straight crossfade of the two halos scored 0.78 and looked softer at mid-breath). Per-frame curves would reach
+0.44: not worth extra keyframes.
+
+**Reduced motion.** The shimmer rests where the old sweep rested. BP Night's dot rests lit with its resting glow.
+Before, the dot's `!important` animation outweighed the theme's reduced-motion rule and kept breathing; its
+animations are now declared only under `prefers-reduced-motion: no-preference`.
+
 ## The theme library
 
 The design a theme implements lives in [`themes/`](../../themes/README.md) (at the repository root, not `src/themes/`)
