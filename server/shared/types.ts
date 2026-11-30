@@ -829,6 +829,13 @@ export type SubagentInfo = {
    * lets the UI say so instead of silently showing a partial timeline.
    */
   activityCount?: number;
+  /**
+   * [local] Output tokens of the agent's requests, from its transcript: exact,
+   * and so far for one still running. Claude only.
+   */
+  outputTokens?: number;
+  /** [local] How long the agent ran, from its transcript; only for one that has ended. Claude only. */
+  durationMs?: number;
 };
 
 /**

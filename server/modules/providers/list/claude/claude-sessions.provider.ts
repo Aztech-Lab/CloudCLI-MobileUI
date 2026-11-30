@@ -95,7 +95,21 @@ type ClaudeSubagentTranscript = {
   model?: string;
   /** When the agent's first row was written: the moment it was spawned. */
   startedAt?: string;
+  /** [local] When its last row was written: the end of its run, once it has ended. */
+  endedAt?: string;
+  /**
+   * [local] Output tokens of every request the agent made. A request's rows
+   * (one per content block) share its message id and its usage, so each id
+   * counts once; the CLI writes the final count into the transcript.
+   */
+  outputTokens: number;
 };
+
+/** [local] An agent's run time from its transcript, or undefined while either end is unknown. */
+function readTranscriptDurationMs(transcript: ClaudeSubagentTranscript): number | undefined {
+  const duration = Date.parse(transcript.endedAt ?? '') - Date.parse(transcript.startedAt ?? '');
+  return Number.isFinite(duration) && duration >= 0 ? duration : undefined;
+}
 
 /**
  * Flattens one subagent transcript into the shared activity timeline.
@@ -106,8 +120,9 @@ type ClaudeSubagentTranscript = {
  */
 async function readClaudeSubagentTranscript(filePath: string): Promise<ClaudeSubagentTranscript> {
   const activity: SubagentActivity[] = [];
-  const transcript: ClaudeSubagentTranscript = { activity };
+  const transcript: ClaudeSubagentTranscript = { activity, outputTokens: 0 };
   const toolsById = new Map<string, SubagentActivity>();
+  const outputTokensByRequest = new Map<string, number>();
 
   try {
     for await (const line of readFileLines(filePath)) {
@@ -124,10 +139,20 @@ async function readClaudeSubagentTranscript(filePath: string): Promise<ClaudeSub
         if (timestamp && !transcript.startedAt) {
           transcript.startedAt = timestamp;
         }
+        if (timestamp) {
+          transcript.endedAt = timestamp;
+        }
 
         if (entry.message?.role === 'assistant' && Array.isArray(entry.message?.content)) {
           if (typeof entry.message.model === 'string') {
             transcript.model = entry.message.model;
+          }
+          const outputTokens = Number(entry.message.usage?.output_tokens);
+          if (typeof entry.message.id === 'string' && Number.isFinite(outputTokens) && outputTokens > 0) {
+            outputTokensByRequest.set(
+              entry.message.id,
+              Math.max(outputTokensByRequest.get(entry.message.id) ?? 0, outputTokens),
+            );
           }
 
           for (const part of entry.message.content as AnyRecord[]) {
@@ -187,6 +212,7 @@ async function readClaudeSubagentTranscript(filePath: string): Promise<ClaudeSub
     console.warn(`Error parsing agent file ${filePath}:`, message);
   }
 
+  transcript.outputTokens = [...outputTokensByRequest.values()].reduce((sum, tokens) => sum + tokens, 0);
   return transcript;
 }
 
@@ -724,7 +750,9 @@ async function getSessionMessages(
     // cannot say whether the agent finished (see the loop below).
     const subagentsById = new Map<string, {
       activity: SubagentActivity[];
-      info: Omit<SubagentInfo, 'status'>;
+      info: Omit<SubagentInfo, 'status' | 'durationMs'>;
+      /** [local] Its run time, published once the agent is known to have ended. */
+      durationMs?: number;
     }>();
     for (const agentId of agentIds) {
       const located = await findClaudeSubagentTranscript(projectDir, providerSessionId, agentId);
@@ -748,7 +776,9 @@ async function getSessionMessages(
           description: meta.description,
           model: transcript.model,
           activityCount: transcript.activity.length,
+          outputTokens: transcript.outputTokens > 0 ? transcript.outputTokens : undefined,
         },
+        durationMs: readTranscriptDurationMs(transcript),
       });
     }
 
@@ -853,6 +883,8 @@ async function getSessionMessages(
           model: subagent?.info.model
             ?? (typeof message.toolUseResult?.resolvedModel === 'string' ? message.toolUseResult.resolvedModel : undefined),
           status,
+          // [local] A running agent's card times itself from its launch.
+          durationMs: status === 'running' ? undefined : subagent?.durationMs,
         };
       } else if (launch === 'workflow') {
         // The notification's own word is kept here, `stopped` included: a

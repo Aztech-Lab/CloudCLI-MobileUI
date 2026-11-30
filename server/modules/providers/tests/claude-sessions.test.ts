@@ -447,6 +447,85 @@ test('Claude history keeps a background agent running until its outcome is repor
   }
 });
 
+/**
+ * [local] Rewrites the agent's transcript as the CLI writes a real one: two
+ * requests, each split into one row per content block, every row carrying its
+ * request's message id and final usage.
+ */
+async function writeMeteredAgentTranscript(projectDirectory: string): Promise<void> {
+  const row = (timestamp: string, id: string, outputTokens: number, block: Record<string, unknown>) => ({
+    type: 'assistant',
+    isSidechain: true,
+    agentId: AGENT_ID,
+    timestamp,
+    message: { id, role: 'assistant', model: 'claude-opus-5', content: [block], usage: { input_tokens: 3, output_tokens: outputTokens } },
+  });
+  const lines = [
+    { type: 'user', isSidechain: true, agentId: AGENT_ID, timestamp: '2026-08-21T10:00:02.000Z', message: { role: 'user', content: 'Look around' } },
+    row('2026-08-21T10:00:30.000Z', 'msg_a', 1_200, { type: 'thinking', thinking: 'Plan the survey.' }),
+    row('2026-08-21T10:00:30.500Z', 'msg_a', 1_200, { type: 'tool_use', id: 'toolu_child_1', name: 'Read', input: { file_path: '/repo/package.json' } }),
+    { type: 'user', isSidechain: true, agentId: AGENT_ID, timestamp: '2026-08-21T10:00:31.000Z', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_child_1', content: '{}' }] } },
+    row('2026-08-21T10:01:14.000Z', 'msg_b', 1_100, { type: 'text', text: 'Two packages.' }),
+  ];
+  await writeFile(
+    path.join(projectDirectory, SESSION_ID, 'subagents', `agent-${AGENT_ID}.jsonl`),
+    `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`,
+    'utf8',
+  );
+}
+
+test('Claude history gives a finished agent its exact output tokens and run time', { concurrency: false }, async () => {
+  const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'claude-metered-agent-'));
+
+  try {
+    const parentPath = await writeClaudeSubagentSession(tempRoot);
+    await writeMeteredAgentTranscript(tempRoot);
+
+    await withIsolatedDatabase(async () => {
+      const now = new Date().toISOString();
+      sessionsDb.createSession(SESSION_ID, 'claude', tempRoot, 'Subagent session', now, now, parentPath);
+
+      const history = await new ClaudeSessionsProvider().fetchHistory(SESSION_ID, { providerSessionId: SESSION_ID });
+      const agentRow = history.messages.find((message) => message.kind === 'tool_use' && message.toolId === AGENT_TOOL_USE_ID);
+
+      assert.equal(agentRow?.subagent?.status, 'completed');
+      // Each request counts once, however many rows it was written as.
+      assert.equal(agentRow?.subagent?.outputTokens, 2_300);
+      // From its first row (the prompt) to its last.
+      assert.equal(agentRow?.subagent?.durationMs, 72_000);
+    });
+  } finally {
+    await rm(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test('Claude history gives a running agent its tokens so far and leaves its time to the card', { concurrency: false }, async () => {
+  const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'claude-metered-live-agent-'));
+
+  try {
+    const parentPath = await writeClaudeSubagentSession(tempRoot);
+    await writeMeteredAgentTranscript(tempRoot);
+    await dropTaskNotification(parentPath);
+
+    await withIsolatedDatabase(async () => {
+      const now = new Date().toISOString();
+      sessionsDb.createSession(SESSION_ID, 'claude', tempRoot, 'Subagent session', now, now, parentPath);
+
+      const liveRunStartedAt = Date.parse('2026-08-21T09:59:00.000Z');
+      const history = await new ClaudeSessionsProvider({ getLiveRunStartTime: () => liveRunStartedAt }).fetchHistory(SESSION_ID, {
+        providerSessionId: SESSION_ID,
+      });
+      const agentRow = history.messages.find((message) => message.kind === 'tool_use' && message.toolId === AGENT_TOOL_USE_ID);
+
+      assert.equal(agentRow?.subagent?.status, 'running');
+      assert.equal(agentRow?.subagent?.outputTokens, 2_300);
+      assert.equal(agentRow?.subagent?.durationMs, undefined);
+    });
+  } finally {
+    await rm(tempRoot, { recursive: true, force: true });
+  }
+});
+
 test('Claude history reports a background agent stopped once its session process is gone', { concurrency: false }, async () => {
   const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'claude-stopped-agent-'));
 
