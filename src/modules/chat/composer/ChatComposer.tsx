@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ChangeEvent,
   ClipboardEvent,
@@ -156,8 +156,11 @@ type ChatComposerProps = {
  * Rendered by chat's ChatInterface as the whole input area: textarea, pending
  * attachments, queued message, permission banner, voice input and the
  * model/permission popovers that drive the next turn.
+ *
+ * Memoized: the chat view re-renders on every streamed row, and none of that
+ * reaches the composer's props.
  */
-export default function ChatComposer({
+function ChatComposer({
   pendingPermissionRequests,
   handlePermissionDecision,
   handleGrantToolPermission,
@@ -663,3 +666,5 @@ export default function ChatComposer({
     </div>
   );
 }
+
+export default memo(ChatComposer);

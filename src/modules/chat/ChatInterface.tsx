@@ -36,6 +36,9 @@ import ThreadHeldElsewhereStatus from '@/modules/chat/transcript/ThreadHeldElsew
 import ChatComposer from '@/modules/chat/composer/ChatComposer';
 import CommandResultModal from '@/modules/chat/modals/CommandResultModal';
 
+/** One empty list, so typing a command query does not hand the composer a new array each render. */
+const NO_COMMANDS: never[] = [];
+
 type ChatInterfaceProps = {
   isActive: boolean;
   selectedProject: Project | null;
@@ -712,7 +715,7 @@ function ChatInterface({
           onCommandSelect={handleCommandSelect}
           onCloseCommandMenu={resetCommandMenuState}
           isCommandMenuOpen={showCommandMenu}
-          frequentCommands={commandQuery ? [] : frequentCommands}
+          frequentCommands={commandQuery ? NO_COMMANDS : frequentCommands}
           getRootProps={getRootProps as (...args: unknown[]) => Record<string, unknown>}
           getInputProps={getInputProps as (...args: unknown[]) => Record<string, unknown>}
           openAttachmentPicker={openAttachmentPicker}

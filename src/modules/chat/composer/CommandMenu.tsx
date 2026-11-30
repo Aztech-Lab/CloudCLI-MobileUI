@@ -155,8 +155,6 @@ export default function CommandMenu({
     return t(`chat:composer.commands.${key}`, { defaultValue: command.description });
   };
   const selectedItemRef = useRef<HTMLDivElement | null>(null);
-  const menuPosition = getMenuPosition(position);
-
   useEffect(() => {
     if (!isOpen) {
       return;
@@ -187,6 +185,10 @@ export default function CommandMenu({
   if (!isOpen) {
     return null;
   }
+
+  // Only while open: reading the window size forces a layout pass when the page
+  // has just changed, and the composer renders this closed on every keystroke.
+  const menuPosition = getMenuPosition(position);
 
   const hasFrequentCommands = frequentCommands.length > 0;
   const frequentCommandKeys = new Set(frequentCommands.map(getCommandKey));
