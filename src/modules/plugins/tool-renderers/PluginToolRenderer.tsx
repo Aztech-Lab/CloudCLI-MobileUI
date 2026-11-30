@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
@@ -50,9 +50,13 @@ export default function PluginToolRenderer({
     sessionId,
   };
   const contextRef = useRef(context);
-  contextRef.current = context;
   const navigateRef = useRef(navigate);
-  navigateRef.current = navigate;
+  // Written once committed, before the effects below read them, never from a render
+  // React throws away.
+  useLayoutEffect(() => {
+    contextRef.current = context;
+    navigateRef.current = navigate;
+  });
 
   const releaseHandle = () => {
     const handle = handleRef.current;
@@ -113,6 +117,7 @@ export default function PluginToolRenderer({
     } catch (error) {
       console.error(`[Plugin:${plugin.name}] renderTool update failed for ${toolName}:`, error);
       releaseHandle();
+      // oxlint-disable-next-line react/set-state-in-effect -- the plugin is an external system: its update can only fail here, and the host rendering comes back
       setState('failed');
     }
   }, [contextKey, state, plugin.name, toolName]);

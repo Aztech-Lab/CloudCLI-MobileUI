@@ -505,14 +505,18 @@ export function useMcpServers({ selectedProvider, currentProjects }: UseMcpServe
   );
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- fetching from the server is what this effect synchronises with
     void refreshServers();
   }, [refreshServers]);
 
-  useEffect(() => {
+  // Another provider closes the form and clears the last outcome, adjusted during render.
+  const [formProvider, setFormProvider] = useState(selectedProvider);
+  if (selectedProvider !== formProvider) {
+    setFormProvider(selectedProvider);
     setServerForm(null);
     setDeleteError(null);
     setSaveStatus(null);
-  }, [selectedProvider]);
+  }
 
   useEffect(() => {
     if (saveStatus === null) {

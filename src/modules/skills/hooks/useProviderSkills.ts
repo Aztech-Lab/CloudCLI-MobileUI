@@ -333,6 +333,7 @@ export function useProviderSkills({ selectedProvider, currentProjects }: UseProv
   }, [refreshSkills, selectedProvider]);
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- fetching from the server is what this effect synchronises with
     void refreshSkills();
 
     return () => {
@@ -340,9 +341,12 @@ export function useProviderSkills({ selectedProvider, currentProjects }: UseProv
     };
   }, [refreshSkills]);
 
-  useEffect(() => {
+  // Another provider clears the last outcome, adjusted during render.
+  const [statusProvider, setStatusProvider] = useState(selectedProvider);
+  if (selectedProvider !== statusProvider) {
+    setStatusProvider(selectedProvider);
     setSaveStatus(null);
-  }, [selectedProvider]);
+  }
 
   useEffect(() => {
     if (saveStatus === null) {

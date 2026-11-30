@@ -21,6 +21,7 @@ export function useBrowserUseEnabled() {
   }, []);
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- fetching from the server is what this effect synchronises with
     void loadBrowserUseSettings();
     window.addEventListener('browserUseSettingsChanged', loadBrowserUseSettings);
     return () => window.removeEventListener('browserUseSettingsChanged', loadBrowserUseSettings);

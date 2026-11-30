@@ -283,12 +283,22 @@ export function useSettingsController({ isOpen, initialTab }: UseSettingsControl
     [],
   );
 
+  // Opening the modal, or opening it on another tab, shows the requested tab,
+  // adjusted during render.
+  const [tabRequest, setTabRequest] = useState({ isOpen, initialTab });
+  if (tabRequest.isOpen !== isOpen || tabRequest.initialTab !== initialTab) {
+    setTabRequest({ isOpen, initialTab });
+    if (isOpen) {
+      setActiveTab(normalizeMainTab(initialTab));
+    }
+  }
+
   useEffect(() => {
     if (!isOpen) {
       return;
     }
 
-    setActiveTab(normalizeMainTab(initialTab));
+    // oxlint-disable-next-line react/set-state-in-effect -- reads the stored settings and fetches the server's each time the modal opens
     void loadSettings();
     void refreshProviderAuthStatuses();
   }, [initialTab, isOpen, loadSettings, refreshProviderAuthStatuses]);

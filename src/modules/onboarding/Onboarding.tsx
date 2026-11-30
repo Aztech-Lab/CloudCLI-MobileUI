@@ -60,6 +60,7 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
   }, []);
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- fetching from the server is what this effect synchronises with
     void loadGitConfig();
     void refreshProviderAuthStatuses();
   }, [loadGitConfig, refreshProviderAuthStatuses]);

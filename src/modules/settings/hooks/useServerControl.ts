@@ -88,6 +88,7 @@ export function useServerControl({ isOpen, isActive }: UseServerControlArgs) {
   // The status runs a script (about a second on Windows): only while the tab is shown.
   useEffect(() => {
     if (!isOpen || !isActive) return undefined;
+    // oxlint-disable-next-line react/set-state-in-effect -- fetching from the server is what this effect synchronises with
     void refresh();
     const interval = window.setInterval(() => void refresh(), scheduled ? 3_000 : POLL_INTERVAL_MS);
     return () => window.clearInterval(interval);

@@ -51,19 +51,26 @@ export default function BrowserUseSettingsTab() {
     const settingsResponse = await api.browserUse.settings();
     const settingsData = await readApiJson<{ data: { settings: BrowserUseSettings } }>(settingsResponse);
     setSettings(settingsData.data.settings);
-  }, [t]);
+  }, []);
 
   const loadStatus = useCallback(async () => {
     const statusResponse = await api.browserUse.status();
     const statusData = await readApiJson<{ data: BrowserUseStatus }>(statusResponse);
     setStatus(statusData.data);
-  }, [t]);
+  }, []);
 
-  useEffect(() => {
+  // A language switch loads again, so the errors are in the new language; the reload
+  // starts from a clean slate, adjusted during render.
+  const [loadedLocale, setLoadedLocale] = useState(() => t);
+  if (t !== loadedLocale) {
+    setLoadedLocale(() => t);
     setError(null);
     setIsSettingsLoading(true);
     setIsStatusLoading(true);
+  }
 
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- fetching from the server is what this effect synchronises with
     void loadSettings()
       .catch((err) => setError(localizeApiError(err, 'browserUseSettings.loadSettingsFailed', t)))
       .finally(() => setIsSettingsLoading(false));

@@ -51,7 +51,9 @@ export default function PluginTabContent({
 }: PluginTabContentProps) {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  // A failed load, tagged with the load attempt it belongs to: a stale overlay never
+  // covers a different (or successfully loaded) plugin.
+  const [failedLoad, setFailedLoad] = useState<{ attempt: string; error: string } | null>(null);
   const { isDarkMode } = useTheme();
   const { plugins } = usePlugins();
 
@@ -62,6 +64,8 @@ export default function PluginTabContent({
   const moduleRef = useRef<any>(null);
 
   const plugin = plugins.find(p => p.name === pluginName);
+  const loadAttempt = `${pluginName}\u0000${plugin?.entry ?? ''}\u0000${Boolean(plugin?.enabled)}`;
+  const loadError = failedLoad?.attempt === loadAttempt ? failedLoad.error : null;
 
   // Keep contextRef current and notify the mounted plugin on every context change
   useEffect(() => {
@@ -74,9 +78,6 @@ export default function PluginTabContent({
   }, [isDarkMode, selectedProject, selectedSession]);
 
   useEffect(() => {
-    // Drop any previous plugin's error before this load attempt starts, so a
-    // stale overlay never covers a different (or successfully loaded) plugin.
-    setLoadError(null);
     if (!containerRef.current || !plugin?.enabled) return;
 
     let active = true;
@@ -125,7 +126,7 @@ export default function PluginTabContent({
       } catch (err) {
         if (!active) return;
         console.error(`[Plugin:${pluginName}] Failed to load:`, err);
-        setLoadError(String(err));
+        setFailedLoad({ attempt: loadAttempt, error: String(err) });
       }
     })();
 
@@ -135,7 +136,7 @@ export default function PluginTabContent({
       contextCallbacks.clear();
       moduleRef.current = null;
     };
-  }, [pluginName, plugin?.entry, plugin?.enabled]); // re-mount when plugin or enabled state changes
+  }, [pluginName, plugin?.entry, plugin?.enabled, loadAttempt]); // re-mount when plugin or enabled state changes
 
   return (
     <div className="relative h-full w-full overflow-auto overscroll-contain">

@@ -228,6 +228,7 @@ export function useCredentialsSettings({
   }, []);
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- fetching from the server is what this effect synchronises with
     void fetchData();
   }, [fetchData]);
 

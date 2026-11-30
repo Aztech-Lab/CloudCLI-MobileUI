@@ -208,6 +208,7 @@ export default function BrowserUsePanel({ isVisible, onShowSettings }: BrowserUs
 
   useEffect(() => {
     if (!isVisible) return;
+    // oxlint-disable-next-line react/set-state-in-effect -- fetching from the server is what this effect synchronises with
     void refresh();
   }, [isVisible, refresh]);
 
