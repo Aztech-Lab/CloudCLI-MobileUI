@@ -868,7 +868,7 @@ html.dark:where([data-skin-family="night"]) ::selection { background: var(--n-se
    header, a copy button or a chevron shows itself the iOS way: a soft wash the
    instant the finger lands, fading out after it lifts. */
 html.dark:where([data-skin-family="night"]) .chat-messages-pane button { transition: background-color 0.2s var(--n-ease); }
-html.dark:where([data-skin-family="night"]) .chat-messages-pane button:not(:disabled):active {
+html.dark:where([data-skin-family="night"]) .chat-messages-pane button:not(:disabled, [data-slot="transcript-card-header"] > button):active {
   background-color: rgb(var(--n-white-rgb) / 0.06) !important;
   transition-duration: 0s;
 }
