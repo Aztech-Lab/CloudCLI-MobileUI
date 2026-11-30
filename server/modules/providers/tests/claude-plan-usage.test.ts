@@ -7,20 +7,21 @@ import test from 'node:test';
 import { ClaudeSessionsProvider } from '@/modules/providers/list/claude/claude-sessions.provider.js';
 import { CLAUDE_PREDEFINED_MODELS } from '@/modules/providers/list/claude/claude-models.provider.js';
 import {
-  createPlanUsageService,
+  createClaudePlanUsage,
   parseRateLimitInfo,
   parseUsageResponse,
-  PLAN_USAGE_REFRESH_MS,
 } from '@/modules/providers/list/claude/claude-plan-usage.js';
 import type { ClaudeQuery } from '@/modules/providers/list/claude/claude-query-control.js';
 import { claudePlanUsage, queryClaudeSDK } from '@/modules/providers/list/claude/claude-runtime.provider.js';
 import type { PlanUsageEvent, ProviderRuntimeContext } from '@/shared/types.js';
+import { PLAN_USAGE_REFRESH_MS } from '@/modules/providers/services/plan-usage.service.js';
 import { idleQueryControls } from '@/modules/providers/tests/fixtures/claude-query-controls.js';
 
 /**
- * The plan-usage service keeps the claude.ai plan's 5-hour window from two
- * sources (run events, and the experimental usage request on a live
- * process) and pushes them to subscribed sockets. See docs/fork/PLAN_USAGE.md.
+ * Claude's two sources for the plan-usage service: the claude.ai plan's
+ * 5-hour window from run events and from the experimental usage request on a
+ * live process. The service's own throttle and timer are tested in
+ * plan-usage.service.test.ts. See docs/fork/PLAN_USAGE.md.
  */
 
 const RESET_S = 1_900_000_000;
@@ -118,10 +119,10 @@ test('a usage answer of an unknown shape is malformed; one without plan limits i
 // ---- The service -------------------------------------------------------------------
 
 test('subscribing sends the current value at once, and every event is broadcast', () => {
-  const service = createPlanUsageService({ liveQuery: () => null, now: clock().now });
+  const service = createClaudePlanUsage({ liveQuery: () => null, now: clock().now });
   const socket = subscriber();
   service.subscribe(socket);
-  assert.deepEqual([...socket.frames], [{ kind: 'plan_usage', usage: null }]);
+  assert.deepEqual([...socket.frames], [{ kind: 'plan_usage', provider: 'claude', usage: null }]);
 
   service.observeRateLimit({ status: 'allowed', rateLimitType: 'five_hour', utilization: 0.5, resetsAt: RESET_S });
   assert.equal(socket.frames.length, 2);
@@ -140,7 +141,7 @@ test('events and usage answers merge into one window, the latest observation win
   const time = clock();
   const { query } = liveQueryAnswering(usageAnswer({ utilization: 52, resets_at: RESET_ISO }));
   let live = false;
-  const service = createPlanUsageService({ liveQuery: () => (live ? query : null), now: time.now });
+  const service = createClaudePlanUsage({ liveQuery: () => (live ? query : null), now: time.now });
   const socket = subscriber();
   service.subscribe(socket);
   live = true;
@@ -160,7 +161,7 @@ test('events and usage answers merge into one window, the latest observation win
 test('a run that reports the window keeps the endpoint unasked: it rate-limits', async () => {
   const time = clock();
   const { query, calls } = liveQueryAnswering(usageAnswer({ utilization: 52, resets_at: RESET_ISO }));
-  const service = createPlanUsageService({ liveQuery: () => query, now: time.now });
+  const service = createClaudePlanUsage({ liveQuery: () => query, now: time.now });
 
   service.observeRateLimit({ status: 'allowed', rateLimitType: 'five_hour', utilization: 0.4, resetsAt: RESET_S });
   time.advance(PLAN_USAGE_REFRESH_MS - 1);
@@ -172,45 +173,12 @@ test('a run that reports the window keeps the endpoint unasked: it rate-limits',
   assert.equal(calls.length, 1, 'once the reading is a full interval old, the process is asked');
 });
 
-test('the usage request is throttled to once per refresh interval and never overlaps', async () => {
-  const time = clock();
-  let resolve: (value: unknown) => void = () => {};
-  const { query, calls } = liveQueryAnswering(() => new Promise((r) => { resolve = r; }));
-  const service = createPlanUsageService({ liveQuery: () => query, now: time.now });
-
-  const first = service.refresh();
-  void service.refresh();
-  assert.equal(calls.length, 1, 'a second refresh while one is out sends nothing');
-  assert.deepEqual(calls[0], { skipBehaviors: true });
-  resolve(usageAnswer({ utilization: 38, resets_at: RESET_ISO }));
-  await first;
-  assert.equal(service.current()?.fiveHour?.utilization, 38);
-
-  time.advance(PLAN_USAGE_REFRESH_MS - 1);
-  await service.refresh();
-  assert.equal(calls.length, 1, 'within the interval nothing is asked');
-
-  time.advance(1);
-  const third = service.refresh();
-  resolve(usageAnswer({ utilization: 39, resets_at: RESET_ISO }));
-  await third;
-  assert.equal(calls.length, 2);
-  assert.equal(service.current()?.fiveHour?.utilization, 39);
-});
-
-test('with no live process nothing is asked, and the last value stands', async () => {
-  const service = createPlanUsageService({ liveQuery: () => null, now: clock().now });
-  service.observeRateLimit({ status: 'allowed', rateLimitType: 'five_hour', utilization: 0.2, resetsAt: RESET_S });
-  await service.refresh();
-  assert.equal(service.current()?.fiveHour?.utilization, 20);
-});
-
 test('an SDK without the usage request falls back to events, logged once', async () => {
   const time = clock();
   const logs: string[] = [];
   const query = idleQueryControls() as unknown as ClaudeQuery;
   let asked = 0;
-  const service = createPlanUsageService({ liveQuery: () => { asked += 1; return query; }, now: time.now, log: (m) => logs.push(m) });
+  const service = createClaudePlanUsage({ liveQuery: () => { asked += 1; return query; }, now: time.now, log: (m: string) => logs.push(m) });
 
   await service.refresh();
   time.advance(PLAN_USAGE_REFRESH_MS);
@@ -226,7 +194,7 @@ test('a malformed answer turns the request off, logged once; events still count'
   const time = clock();
   const logs: string[] = [];
   const { query, calls } = liveQueryAnswering({ rate_limits: 'nope' });
-  const service = createPlanUsageService({ liveQuery: () => query, now: time.now, log: (m) => logs.push(m) });
+  const service = createClaudePlanUsage({ liveQuery: () => query, now: time.now, log: (m: string) => logs.push(m) });
 
   await service.refresh();
   time.advance(PLAN_USAGE_REFRESH_MS);
@@ -242,19 +210,19 @@ test('a malformed answer turns the request off, logged once; events still count'
 test('an account without plan limits is not asked again', async () => {
   const time = clock();
   const { query, calls } = liveQueryAnswering({ rate_limits_available: false, rate_limits: null });
-  const service = createPlanUsageService({ liveQuery: () => query, now: time.now, log: () => {} });
+  const service = createClaudePlanUsage({ liveQuery: () => query, now: time.now, log: () => {} });
   await service.refresh();
   time.advance(PLAN_USAGE_REFRESH_MS);
   await service.refresh();
   assert.equal(calls.length, 1);
 });
 
-test('a refused request is skipped, logged once, and asked again a minute later', async () => {
+test('a refused request is skipped, logged once, and asked again an interval later', async () => {
   const time = clock();
   const logs: string[] = [];
   let fail = true;
   const { query, calls } = liveQueryAnswering(() => (fail ? Promise.reject(new Error('busy')) : Promise.resolve(usageAnswer({ utilization: 10, resets_at: RESET_ISO }))));
-  const service = createPlanUsageService({ liveQuery: () => query, now: time.now, log: (m) => logs.push(m) });
+  const service = createClaudePlanUsage({ liveQuery: () => query, now: time.now, log: (m: string) => logs.push(m) });
 
   await service.refresh();
   time.advance(PLAN_USAGE_REFRESH_MS);
@@ -267,36 +235,6 @@ test('a refused request is skipped, logged once, and asked again a minute later'
   await service.refresh();
   assert.equal(service.current()?.fiveHour?.utilization, 10);
 });
-
-test('the refresh runs while anyone subscribes, and stops with the last one', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const time = clock();
-  const { query, calls } = liveQueryAnswering(usageAnswer({ utilization: 38, resets_at: RESET_ISO }));
-  const service = createPlanUsageService({ liveQuery: () => query, now: time.now });
-  const flush = async () => { for (let i = 0; i < 5; i += 1) await Promise.resolve(); };
-
-  const first = subscriber();
-  const second = subscriber();
-  service.subscribe(first);
-  service.subscribe(second);
-  await flush();
-  assert.equal(calls.length, 1, 'the first subscribe asks at once; the second is throttled');
-  assert.equal(second.frames.at(-1)?.usage?.fiveHour?.utilization, 38, 'every subscriber hears the answer');
-
-  time.advance(PLAN_USAGE_REFRESH_MS);
-  t.mock.timers.tick(PLAN_USAGE_REFRESH_MS);
-  await flush();
-  assert.equal(calls.length, 2, 'a minute later it asks again');
-
-  service.unsubscribe(first);
-  service.unsubscribe(second);
-  time.advance(PLAN_USAGE_REFRESH_MS);
-  t.mock.timers.tick(PLAN_USAGE_REFRESH_MS);
-  await flush();
-  assert.equal(calls.length, 2, 'with nobody watching nothing is asked');
-});
-
-// ---- Through a run -----------------------------------------------------------------
 
 test('a run feeds its rate_limit_event to the service, and its live process answers the refresh', async () => {
   const cwd = await mkdtemp(path.join(os.tmpdir(), 'claude-plan-usage-'));

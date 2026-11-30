@@ -1,29 +1,20 @@
 import { requestPlanUsage, type ClaudeQuery, type PlanUsageAnswer } from '@/modules/providers/list/claude/claude-query-control.js';
-import type { AnyRecord, PlanUsageEvent, PlanUsageSnapshot, PlanUsageWindow } from '@/shared/types.js';
+import {
+  createPlanUsageService,
+  type PlanUsageReading,
+  type PlanUsageServiceDeps,
+} from '@/modules/providers/services/plan-usage.service.js';
+import type { AnyRecord, PlanUsageWindow } from '@/shared/types.js';
 
 /**
- * [local] The claude.ai plan's 5-hour window, as the last Claude run or usage
- * request reported it, pushed to the chat sockets that watch it.
- * See docs/fork/PLAN_USAGE.md.
+ * [local] The claude.ai plan's 5-hour window: Claude's two sources for the
+ * provider-neutral plan-usage service (run events, and the experimental usage
+ * request on a live process). See docs/fork/PLAN_USAGE.md.
  */
 
-/**
- * How old the reading may get before a live process is asked again, while anyone
- * watches. The answer comes from the claude.ai usage endpoint, which rate-limits
- * (HTTP 429) and which Claude Code itself polls too; runs keep the reading fresh
- * through their rate_limit events at no cost, so asking is only for quiet stretches.
- */
-export const PLAN_USAGE_REFRESH_MS = 10 * 60 * 1000;
-
-/** Who receives `plan_usage` frames; a chat socket in production. */
-export type PlanUsageSubscriber = { send(frame: string): void };
-
-type PlanUsageDeps = {
+type ClaudePlanUsageDeps = Omit<PlanUsageServiceDeps, 'provider' | 'ask'> & {
   /** A live process to ask, or null when none is running. Never starts one. */
   liveQuery: () => ClaudeQuery | null;
-  now?: () => number;
-  refreshMs?: number;
-  log?: (message: string) => void;
 };
 
 // ---- Reading the SDK's output (a trust boundary) --------------------------------
@@ -93,119 +84,39 @@ const ANSWER_OUTCOMES: Record<Exclude<PlanUsageAnswer['kind'], 'answer'> | Exclu
   'no-answer': { disable: false, message: 'a usage request went unanswered' },
 };
 
-export function createPlanUsageService({
-  liveQuery,
-  now = Date.now,
-  refreshMs = PLAN_USAGE_REFRESH_MS,
-  log = (message) => console.warn(`[Claude SDK] Plan usage: ${message}`),
-}: PlanUsageDeps) {
-  const state = {
-    snapshot: null as PlanUsageSnapshot | null,
-    subscribers: new Set<PlanUsageSubscriber>(),
-    timer: null as ReturnType<typeof setTimeout> | null,
-    lastAskedAt: Number.NEGATIVE_INFINITY,
-    inFlight: false,
-    disabled: false,
-    logged: new Set<string>(),
-  };
+const failed = (reason: keyof typeof ANSWER_OUTCOMES, detail?: string): PlanUsageReading => {
+  const { disable, message } = ANSWER_OUTCOMES[reason];
+  return { kind: 'failed', reason, disable, message: detail ? `${message} (${detail})` : message };
+};
 
-  const frame = (): string => JSON.stringify({ kind: 'plan_usage', usage: state.snapshot } satisfies PlanUsageEvent);
-
-  const broadcast = (): void => {
-    const payload = frame();
-    state.subscribers.forEach((subscriber) => subscriber.send(payload));
-  };
-
-  const apply = (fiveHour: PlanUsageWindow | null): void => {
-    state.snapshot = { fiveHour, observedAt: now() };
-    broadcast();
-  };
-
-  const settleFailure = (kind: keyof typeof ANSWER_OUTCOMES, detail?: string): void => {
-    const outcome = ANSWER_OUTCOMES[kind];
-    state.disabled ||= outcome.disable;
-    if (!state.logged.has(kind)) {
-      state.logged.add(kind);
-      log(detail ? `${outcome.message} (${detail})` : outcome.message);
-    }
-  };
-
-  const settleAnswer = (answer: PlanUsageAnswer): void => {
-    if (answer.kind !== 'answer') {
-      settleFailure(answer.kind, answer.kind === 'no-answer' ? answer.reason : undefined);
-      return;
-    }
-    const reading = parseUsageResponse(answer.value);
-    if (reading.kind === 'ok') {
-      apply(reading.fiveHour);
-    } else {
-      settleFailure(reading.kind, reading.kind === 'malformed' ? reading.detail : undefined);
-    }
-  };
-
-  /** The latest of the last request and the last reading, whichever source it came from. */
-  const freshAt = (): number => Math.max(state.lastAskedAt, state.snapshot?.observedAt ?? Number.NEGATIVE_INFINITY);
-
-  /** Asks a live process, unless the reading is fresher than `refreshMs`, a request is out, or none is running. */
-  async function refresh(): Promise<void> {
-    if (state.disabled || state.inFlight || now() - freshAt() < refreshMs) {
-      return;
-    }
-    const query = liveQuery();
-    if (!query) {
-      return;
-    }
-    state.inFlight = true;
-    state.lastAskedAt = now();
-    const answer = await requestPlanUsage(query);
-    state.inFlight = false;
-    settleAnswer(answer);
+/** Asks a live process for its usage and reads the answer. */
+async function askLiveProcess(query: ClaudeQuery): Promise<PlanUsageReading> {
+  const answer = await requestPlanUsage(query);
+  if (answer.kind !== 'answer') {
+    return failed(answer.kind, answer.kind === 'no-answer' ? answer.reason : undefined);
   }
+  const reading = parseUsageResponse(answer.value);
+  return reading.kind === 'ok' ? reading : failed(reading.kind, reading.kind === 'malformed' ? reading.detail : undefined);
+}
 
-  // The next refresh is timed from the last request, not on a fixed beat, so a
-  // request a subscribe made between beats never makes the next one wait twice.
-  function scheduleRefresh(): void {
-    if (state.timer || state.disabled || state.subscribers.size === 0) {
-      return;
-    }
-    const wait = Math.max(freshAt() + refreshMs - now(), 0) || refreshMs;
-    state.timer = setTimeout(() => {
-      state.timer = null;
-      void refresh().then(scheduleRefresh);
-    }, wait);
-    state.timer.unref();
-  }
-
+/** The plan-usage service for Claude, plus where a run's `rate_limit_event` goes. */
+export function createClaudePlanUsage({ liveQuery, ...options }: ClaudePlanUsageDeps) {
+  const service = createPlanUsageService({
+    ...options,
+    provider: 'claude',
+    ask: () => {
+      const query = liveQuery();
+      return query ? askLiveProcess(query) : null;
+    },
+  });
   return {
+    ...service,
     /** Every `rate_limit_event`'s `rate_limit_info`, from any Claude run. */
     observeRateLimit(info: unknown): void {
       const fiveHour = parseRateLimitInfo(info);
       if (fiveHour) {
-        apply(fiveHour);
+        service.observe(fiveHour);
       }
-    },
-
-    refresh,
-
-    /** Sends the current value at once, and keeps the refresh going while anyone subscribes. */
-    subscribe(subscriber: PlanUsageSubscriber): void {
-      state.subscribers.add(subscriber);
-      subscriber.send(frame());
-      void refresh().then(scheduleRefresh);
-    },
-
-    unsubscribe(subscriber: PlanUsageSubscriber): void {
-      state.subscribers.delete(subscriber);
-      if (state.subscribers.size === 0 && state.timer) {
-        clearTimeout(state.timer);
-        state.timer = null;
-      }
-    },
-
-    current(): PlanUsageSnapshot | null {
-      return state.snapshot;
     },
   };
 }
-
-export type PlanUsageService = ReturnType<typeof createPlanUsageService>;

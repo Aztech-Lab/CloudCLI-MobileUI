@@ -930,7 +930,10 @@ export type ClaudeQueryControls = {
   usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET?(opts?: { skipBehaviors?: boolean }): Promise<unknown>;
 };
 
-/** [local] The claude.ai plan's 5-hour rate-limit window, as the plan-usage service keeps it. */
+/** [local] The providers whose plan usage the composer shows (docs/fork/PLAN_USAGE.md). */
+export type PlanUsageProvider = Extract<LLMProvider, 'claude' | 'codex'>;
+
+/** [local] A plan's 5-hour rate-limit window (claude.ai or ChatGPT), as the plan-usage service keeps it. */
 export type PlanUsageWindow = {
   /** Percentage of the window used; can pass 100. */
   utilization: number;
@@ -945,9 +948,10 @@ export type PlanUsageSnapshot = {
   observedAt: number;
 };
 
-/** [local] The `plan_usage` frame sent to subscribed chat sockets. */
+/** [local] The `plan_usage` frame sent to the chat sockets subscribed to that provider. */
 export type PlanUsageEvent = {
   kind: 'plan_usage';
+  provider: PlanUsageProvider;
   usage: PlanUsageSnapshot | null;
 };
 
