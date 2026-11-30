@@ -1,11 +1,10 @@
-import fsSync from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import readline from 'node:readline';
 
 import { sessionsDb } from '@/modules/database/index.js';
 import { codexAppServer } from '@/modules/providers/list/codex/codex-app-server.client.js';
 import { resolveRunnableWorkspaceRoots } from '@/modules/providers/list/codex/codex-workspace-roots.js';
+import { readFileLines } from '@/shared/file-lines.js';
 import { parseFilesInputTag, toImageAttachments } from '@/shared/image-attachments.js';
 import type { IProviderSessions } from '@/shared/interfaces.js';
 import { prepareTranscriptMessages } from '@/shared/message-unification.js';
@@ -228,44 +227,36 @@ async function* readCodexRolloutLines(
     if (endByteOffset === 0) return;
   }
   const nextAncestors = new Set(ancestors).add(canonicalPath);
-  const stream = fsSync.createReadStream(canonicalPath, {
-    ...(endByteOffset !== undefined ? { end: endByteOffset - 1 } : {}),
-  });
-  const lines = readline.createInterface({ input: stream, crlfDelay: Infinity });
+  const lines = readFileLines(canonicalPath, { end: endByteOffset === undefined ? undefined : endByteOffset - 1 });
   let readMetadata = false;
-  try {
-    for await (const line of lines) {
-      let entry: AnyRecord | undefined;
-      if (!readMetadata) {
-        try { entry = readObjectRecord(JSON.parse(line)) ?? undefined; } catch { /* Skip malformed rows. */ }
-      }
-      if (entry?.type === 'session_meta') {
-        readMetadata = true;
-        const payload = readObjectRecord(entry.payload);
-        if (payload?.history_base != null) {
-          const base = readObjectRecord(payload.history_base);
-          const threadId = readNonEmptyString(base?.thread_id);
-          const offset = base?.end_byte_offset;
-          if (!threadId || !/^[a-zA-Z0-9-]+$/.test(threadId)
-            || typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0) {
-            throw new AppError('Codex fork history has an invalid source boundary.', {
-              code: 'CODEX_HISTORY_SOURCE_INVALID', statusCode: 502,
-            });
-          }
-          const sourcePath = await findCodexHistorySource(canonicalPath, threadId);
-          if (!sourcePath) {
-            throw new AppError('The source transcript referenced by this Codex fork is unavailable.', {
-              code: 'CODEX_HISTORY_SOURCE_UNAVAILABLE', statusCode: 502,
-            });
-          }
-          yield* readCodexRolloutLines(sourcePath, offset, nextAncestors);
-        }
-      }
-      yield line;
+  for await (const line of lines) {
+    let entry: AnyRecord | undefined;
+    if (!readMetadata) {
+      try { entry = readObjectRecord(JSON.parse(line)) ?? undefined; } catch { /* Skip malformed rows. */ }
     }
-  } finally {
-    lines.close();
-    stream.destroy();
+    if (entry?.type === 'session_meta') {
+      readMetadata = true;
+      const payload = readObjectRecord(entry.payload);
+      if (payload?.history_base != null) {
+        const base = readObjectRecord(payload.history_base);
+        const threadId = readNonEmptyString(base?.thread_id);
+        const offset = base?.end_byte_offset;
+        if (!threadId || !/^[a-zA-Z0-9-]+$/.test(threadId)
+          || typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0) {
+          throw new AppError('Codex fork history has an invalid source boundary.', {
+            code: 'CODEX_HISTORY_SOURCE_INVALID', statusCode: 502,
+          });
+        }
+        const sourcePath = await findCodexHistorySource(canonicalPath, threadId);
+        if (!sourcePath) {
+          throw new AppError('The source transcript referenced by this Codex fork is unavailable.', {
+            code: 'CODEX_HISTORY_SOURCE_UNAVAILABLE', statusCode: 502,
+          });
+        }
+        yield* readCodexRolloutLines(sourcePath, offset, nextAncestors);
+      }
+    }
+    yield line;
   }
 }
 
@@ -1089,16 +1080,7 @@ async function readCodexSubagentTranscript(filePath: string): Promise<CodexSubag
   const transcript: CodexSubagentTranscript = { activity };
   const pendingResults = new Map<string, SubagentActivity>();
 
-  let fileStream;
-  try {
-    fileStream = fsSync.createReadStream(filePath);
-  } catch {
-    return transcript;
-  }
-
-  const rl = readline.createInterface({ input: fileStream, crlfDelay: Infinity });
-
-  for await (const line of rl) {
+  for await (const line of readFileLines(filePath)) {
     if (!line.trim()) {
       continue;
     }

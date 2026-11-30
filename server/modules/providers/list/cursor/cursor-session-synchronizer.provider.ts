@@ -1,10 +1,9 @@
-import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import readline from 'node:readline';
 
 import { sessionsDb } from '@/modules/database/index.js';
+import { readFileLines } from '@/shared/file-lines.js';
 import {
   extractFirstValidJsonlData,
   findFilesRecursivelyCreatedAfter,
@@ -101,15 +100,10 @@ export class CursorSessionSynchronizer implements IProviderSessionSynchronizer {
    */
   private async extractProjectPathFromWorkerLog(filePath: string): Promise<string | null> {
     try {
-      const fileStream = fs.createReadStream(filePath, { encoding: 'utf8' });
-      const lineReader = readline.createInterface({ input: fileStream, crlfDelay: Infinity });
-
-      for await (const line of lineReader) {
+      for await (const line of readFileLines(filePath)) {
         const match = line.match(/workspacePath=(.*)$/);
         const projectPath = match?.[1]?.trim();
         if (projectPath) {
-          lineReader.close();
-          fileStream.close();
           return projectPath;
         }
       }

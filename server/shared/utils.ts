@@ -1,5 +1,4 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
-import fs from 'node:fs';
 import {
   access,
   lstat,
@@ -13,12 +12,12 @@ import {
 } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
 import spawn from 'cross-spawn';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 
+import { readFileLines } from '@/shared/file-lines.js';
 import { parseFrontMatter } from '@/shared/frontmatter.js';
 import type {
   AnyRecord,
@@ -1315,10 +1314,7 @@ export async function buildLookupMap(
   const lookup = new Map<string, string>();
 
   try {
-    const fileStream = fs.createReadStream(filePath);
-    const lineReader = readline.createInterface({ input: fileStream, crlfDelay: Infinity });
-
-    for await (const line of lineReader) {
+    for await (const line of readFileLines(filePath)) {
       const trimmed = line.trim();
       if (!trimmed) {
         continue;
@@ -1358,11 +1354,8 @@ export async function extractFirstValidJsonlData<T>(
   filePath: string,
   extractor: (parsedJson: unknown) => T | null | undefined
 ): Promise<T | null> {
-  const fileStream = fs.createReadStream(filePath);
-  const lineReader = readline.createInterface({ input: fileStream, crlfDelay: Infinity });
-
   try {
-    for await (const line of lineReader) {
+    for await (const line of readFileLines(filePath)) {
       const trimmed = line.trim();
       if (!trimmed) {
         continue;
@@ -1384,11 +1377,6 @@ export async function extractFirstValidJsonlData<T>(
     }
   } catch {
     // Ignore malformed or missing artifacts so full scans keep progressing.
-  } finally {
-    // Close on every exit (match, no match, or stream error) so a malformed
-    // artifact cannot leak the file descriptor across repeated watcher scans.
-    lineReader.close();
-    fileStream.close();
   }
 
   return null;

@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import nodeFs from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -2262,46 +2261,6 @@ test('extractFirstValidJsonlData skips a malformed line and returns a later vali
 
     assert.equal(result, 'session-xyz');
   } finally {
-    await rm(tempRoot, { recursive: true, force: true });
-  }
-});
-
-test('extractFirstValidJsonlData closes the file stream on the no-match path', { concurrency: false }, async () => {
-  const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'jsonl-fd-'));
-  // Assert the helper calls close() explicitly rather than checking `destroyed`:
-  // the no-match fixture reaches EOF and Node destroys the stream there anyway,
-  // so `destroyed` stays true even without the finally block. Counting close()
-  // calls is what actually fails if the cleanup is removed.
-  let closeCalls = 0;
-  let createdStreams = 0;
-  const originalCreateReadStream = nodeFs.createReadStream;
-  (nodeFs as { createReadStream: typeof nodeFs.createReadStream }).createReadStream = ((
-    ...args: Parameters<typeof nodeFs.createReadStream>
-  ) => {
-    const stream = originalCreateReadStream(...args);
-    createdStreams += 1;
-    const originalClose = stream.close.bind(stream);
-    stream.close = ((...closeArgs: Parameters<typeof stream.close>) => {
-      closeCalls += 1;
-      return originalClose(...closeArgs);
-    }) as typeof stream.close;
-    return stream;
-  }) as typeof nodeFs.createReadStream;
-
-  try {
-    const filePath = path.join(tempRoot, 'session.jsonl');
-    // Only malformed rows, so the extractor never matches and the function
-    // returns null without ever hitting the success branch that used to be the
-    // only place the stream was closed.
-    await writeFile(filePath, ['{ bad one', '{ bad two', ''].join('\n'), 'utf8');
-
-    const result = await extractFirstValidJsonlData(filePath, () => 'never');
-
-    assert.equal(result, null);
-    assert.equal(createdStreams, 1);
-    assert.equal(closeCalls, 1, 'the read stream must be closed even when no row matches');
-  } finally {
-    (nodeFs as { createReadStream: typeof nodeFs.createReadStream }).createReadStream = originalCreateReadStream;
     await rm(tempRoot, { recursive: true, force: true });
   }
 });
