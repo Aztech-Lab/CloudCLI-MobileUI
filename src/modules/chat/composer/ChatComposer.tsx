@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type {
   ChangeEvent,
   ClipboardEvent,
@@ -155,6 +155,8 @@ type ChatComposerProps = {
   sendByCtrlEnter?: boolean;
 };
 
+const CLOSED_COMMAND_MENU_POSITION = { top: 0, left: 16, bottom: 90 };
+
 /**
  * Rendered by chat's ChatInterface as the whole input area: textarea, pending
  * attachments, queued message, permission banner, voice input and the
@@ -245,17 +247,21 @@ function ChatComposer({
   const { t } = useTranslation('chat');
   const fileDropdownRef = useRef<HTMLDivElement | null>(null);
   const selectedFileRef = useRef<HTMLDivElement | null>(null);
-  const commandMenuPosition = useMemo(() => {
+  // The menu anchors to the textarea, measured as it opens, before paint.
+  const [openCommandMenuPosition, setOpenCommandMenuPosition] = useState(CLOSED_COMMAND_MENU_POSITION);
+  useLayoutEffect(() => {
     if (!isCommandMenuOpen) {
-      return { top: 0, left: 16, bottom: 90 };
+      return;
     }
     const textareaRect = textareaRef.current?.getBoundingClientRect();
-    return {
+    // oxlint-disable-next-line react/set-state-in-effect -- measuring layout: the textarea's position is only known once it is laid out
+    setOpenCommandMenuPosition({
       top: textareaRect ? Math.max(16, textareaRect.top - 316) : 0,
       left: textareaRect ? textareaRect.left : 16,
       bottom: textareaRect ? window.innerHeight - textareaRect.top + 8 : 90,
-    };
+    });
   }, [isCommandMenuOpen, textareaRef]);
+  const commandMenuPosition = isCommandMenuOpen ? openCommandMenuPosition : CLOSED_COMMAND_MENU_POSITION;
 
   useEffect(() => {
     const dropdown = fileDropdownRef.current;

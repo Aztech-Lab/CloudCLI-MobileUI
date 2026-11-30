@@ -74,10 +74,12 @@ export const Reasoning = React.memo<ReasoningProps>(
     const [hasAutoClosed, setHasAutoClosed] = React.useState(false);
     const startTimeRef = React.useRef<number | null>(null);
 
-    // Sync external duration prop
-    React.useEffect(() => {
+    // A new external duration replaces the measured one, adjusted during render.
+    const [appliedDurationProp, setAppliedDurationProp] = React.useState(durationProp);
+    if (durationProp !== appliedDurationProp) {
+      setAppliedDurationProp(durationProp);
       if (durationProp !== undefined) setDuration(durationProp);
-    }, [durationProp]);
+    }
 
     // Track streaming start/end for duration
     React.useEffect(() => {

@@ -19,20 +19,14 @@ type ChatMessageImagesProps = {
  * sessions recorded before attachments moved to the global store.
  */
 function useChatImageSrc(image: ChatImage, projectId?: string | null): { src: string | null; failed: boolean } {
-  const [src, setSrc] = useState<string | null>(image.data || null);
-  const [failed, setFailed] = useState(false);
+  // The fetched blob, tagged with the request it answers, so a result for an
+  // earlier path or project is never shown for the current one.
+  const requestKey = `${projectId ?? ''}\u0000${image.path ?? ''}`;
+  const [loaded, setLoaded] = useState<{ key: string; src: string | null; failed: boolean } | null>(null);
 
   useEffect(() => {
-    if (image.data) {
-      setSrc(image.data);
-      setFailed(false);
-      return;
-    }
-
     const imagePath = image.path;
-    if (!imagePath) {
-      setSrc(null);
-      setFailed(true);
+    if (image.data || !imagePath) {
       return;
     }
 
@@ -48,7 +42,6 @@ function useChatImageSrc(image: ChatImage, projectId?: string | null): { src: st
     ];
 
     const load = async () => {
-      setFailed(false);
       for (const requestCandidate of candidateRequests) {
         try {
           const response = await requestCandidate();
@@ -57,7 +50,7 @@ function useChatImageSrc(image: ChatImage, projectId?: string | null): { src: st
           }
           const blob = await response.blob();
           objectUrl = URL.createObjectURL(blob);
-          setSrc(objectUrl);
+          setLoaded({ key: requestKey, src: objectUrl, failed: false });
           return;
         } catch (error) {
           if (error instanceof Error && error.name === 'AbortError') {
@@ -65,8 +58,7 @@ function useChatImageSrc(image: ChatImage, projectId?: string | null): { src: st
           }
         }
       }
-      setSrc(null);
-      setFailed(true);
+      setLoaded({ key: requestKey, src: null, failed: true });
     };
 
     void load();
@@ -77,9 +69,17 @@ function useChatImageSrc(image: ChatImage, projectId?: string | null): { src: st
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [image.data, image.path, projectId]);
+  }, [image.data, image.path, projectId, requestKey]);
 
-  return { src, failed };
+  if (image.data) {
+    return { src: image.data, failed: false };
+  }
+  if (!image.path) {
+    return { src: null, failed: true };
+  }
+  return loaded?.key === requestKey
+    ? { src: loaded.src, failed: loaded.failed }
+    : { src: null, failed: false };
 }
 
 /**

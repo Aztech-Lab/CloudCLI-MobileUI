@@ -52,29 +52,22 @@ function describeBackgroundTasks(allTasks: BackgroundTaskSummary[], t: TFunction
  */
 export default function ActivityIndicator({ activity, sessionId = null, onAbort, isInputFocused = false }: ActivityIndicatorProps) {
   const { t } = useTranslation('chat');
-  const [renderedActivity, setRenderedActivity] = useState<SessionActivity | null>(activity);
-  const [isExiting, setIsExiting] = useState(false);
+  // The last activity shown, kept after `activity` clears so the tab can animate out.
+  const [lastActivity, setLastActivity] = useState<SessionActivity | null>(activity);
+  if (activity && activity !== lastActivity) {
+    setLastActivity(activity);
+  }
+  const renderedActivity = activity ?? lastActivity;
+  const isExiting = !activity && lastActivity !== null;
   const startedAt = renderedActivity?.startedAt ?? null;
   const elapsedSeconds = useElapsedSeconds(startedAt);
   const turnOutputTokens = useTurnOutputTokens(sessionId);
 
   useEffect(() => {
-    if (activity) {
-      setRenderedActivity(activity);
-      setIsExiting(false);
-      return;
-    }
-
-    if (!renderedActivity) return;
-
-    setIsExiting(true);
-    const timer = setTimeout(() => {
-      setRenderedActivity(null);
-      setIsExiting(false);
-    }, EXIT_ANIMATION_MS);
-
+    if (!isExiting) return;
+    const timer = setTimeout(() => setLastActivity(null), EXIT_ANIMATION_MS);
     return () => clearTimeout(timer);
-  }, [activity, renderedActivity]);
+  }, [isExiting]);
 
   if (!renderedActivity) return null;
 

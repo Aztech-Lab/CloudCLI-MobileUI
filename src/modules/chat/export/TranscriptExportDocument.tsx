@@ -14,6 +14,21 @@ type TranscriptExportDocumentProps = {
   selectedProject?: Project | null;
 };
 
+type TranscriptRow = ReturnType<typeof groupConsecutiveTools>[number];
+
+/**
+ * The message each row follows: the last message of the rows before it. A tool
+ * group with no messages passes on the one before it.
+ */
+const previousMessagePerRow = (rows: TranscriptRow[]): (ChatMessage | null)[] => {
+  const previousMessages: (ChatMessage | null)[] = [];
+  rows.reduce<ChatMessage | null>((previous, row) => {
+    previousMessages.push(previous);
+    return isToolGroupItem(row) ? row.messages[row.messages.length - 1] || previous : row;
+  }, null);
+  return previousMessages;
+};
+
 /**
  * The transcript, rendered for a document instead of a screen.
  *
@@ -37,7 +52,7 @@ export function TranscriptExportDocument({
   // Thinking blocks are included: an export is a record of what happened, and
   // the on-screen toggle is about noise in a live conversation.
   const grouped = groupConsecutiveTools(messages, true);
-  let previousMessage: ChatMessage | null = null;
+  const previousMessages = previousMessagePerRow(grouped);
 
   return (
     <I18nextProvider i18n={i18n}>
@@ -45,14 +60,11 @@ export function TranscriptExportDocument({
         <div className="chat-export-transcript">
           {grouped.map((item, index) => {
             if (isToolGroupItem(item)) {
-              const groupPreviousMessage = previousMessage;
-              previousMessage = item.messages[item.messages.length - 1] || previousMessage;
-
               return (
                 <ToolGroupContainer
                   key={`group-${index}`}
                   group={item}
-                  prevMessage={groupPreviousMessage}
+                  prevMessage={previousMessages[index]}
                   createDiff={createDiff}
                   getMessageKey={(message: ChatMessage) => String(message.timestamp)}
                   showRawParameters={false}
@@ -63,14 +75,11 @@ export function TranscriptExportDocument({
               );
             }
 
-            const messagePreviousMessage = previousMessage;
-            previousMessage = item;
-
             return (
               <MessageComponent
                 key={`message-${index}`}
                 message={item}
-                prevMessage={messagePreviousMessage}
+                prevMessage={previousMessages[index]}
                 createDiff={createDiff}
                 showRawParameters={false}
                 showThinking

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft,
@@ -51,6 +51,13 @@ export default function ModelLibraryPanel({
 }: ModelLibraryPanelProps) {
   const { t } = useTranslation();
   const [selectedProvider, setSelectedProvider] = useState(initialProvider);
+  // A new initialProvider from the consumer selects that provider's tab, adjusted during
+  // render (react.dev, "Adjusting some state when a prop changes").
+  const [appliedInitialProvider, setAppliedInitialProvider] = useState(initialProvider);
+  if (initialProvider !== appliedInitialProvider) {
+    setAppliedInitialProvider(initialProvider);
+    setSelectedProvider(initialProvider);
+  }
   const [editing, setEditing] = useState<ProviderModelOption | null>(null);
   const [model, setModel] = useState('');
   const [modelId, setModelId] = useState('');
@@ -72,10 +79,6 @@ export default function ModelLibraryPanel({
   // model being edited. A failure that lands after a tab switch waits on the
   // tab that issued it.
   const [customModelsOnlyErrors, setCustomModelsOnlyErrors] = useState<Partial<Record<LLMProvider, string>>>({});
-
-  useEffect(() => {
-    setSelectedProvider(initialProvider);
-  }, [initialProvider]);
 
   const options = useMemo(
     () => providerModelCatalog[selectedProvider]?.OPTIONS ?? [],

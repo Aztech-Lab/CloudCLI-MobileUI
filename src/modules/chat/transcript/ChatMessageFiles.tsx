@@ -1,4 +1,5 @@
 import { DownloadIcon, FileArchiveIcon, FileCodeIcon, FileIcon, FileTextIcon } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { api } from '@/shared/api';
@@ -15,19 +16,32 @@ const formatFileSize = (size?: number) => {
   return `${(size / (1024 * 1024)).toFixed(1)} MB`;
 };
 
-const getFileIcon = (file: ChatAttachment) => {
+type FileKind = 'text' | 'archive' | 'code' | 'other';
+
+const FILE_KIND_ICONS: Record<FileKind, LucideIcon> = {
+  text: FileTextIcon,
+  archive: FileArchiveIcon,
+  code: FileCodeIcon,
+  other: FileIcon,
+};
+
+const getFileKind = (file: ChatAttachment): FileKind => {
   const name = (file.name || file.path || '').toLowerCase();
   const mimeType = file.mimeType || '';
-  if (mimeType.startsWith('text/') || /\.(md|txt|pdf|docx?)$/.test(name)) return FileTextIcon;
-  if (/\.(zip|rar|7z|tar|gz)$/.test(name)) return FileArchiveIcon;
-  if (/\.(js|jsx|ts|tsx|py|rb|go|rs|java|c|cpp|css|html|json|ya?ml)$/.test(name)) return FileCodeIcon;
-  return FileIcon;
+  if (mimeType.startsWith('text/') || /\.(md|txt|pdf|docx?)$/.test(name)) return 'text';
+  if (/\.(zip|rar|7z|tar|gz)$/.test(name)) return 'archive';
+  if (/\.(js|jsx|ts|tsx|py|rb|go|rs|java|c|cpp|css|html|json|ya?ml)$/.test(name)) return 'code';
+  return 'other';
 };
+
+function FileTypeIcon({ file, className }: { file: ChatAttachment; className: string }) {
+  const Icon = FILE_KIND_ICONS[getFileKind(file)];
+  return <Icon className={className} aria-hidden />;
+}
 
 function ChatMessageFile({ file }: { file: ChatAttachment }) {
   const [isDownloading, setIsDownloading] = useState(false);
   const name = file.name || file.path?.split(/[\\/]/).pop() || 'Attached file';
-  const FileTypeIcon = getFileIcon(file);
   const size = formatFileSize(file.size);
 
   const download = async () => {
@@ -61,7 +75,7 @@ function ChatMessageFile({ file }: { file: ChatAttachment }) {
       aria-label={`Download ${name}`}
     >
       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-        <FileTypeIcon className="h-5 w-5" aria-hidden />
+        <FileTypeIcon file={file} className="h-5 w-5" />
       </div>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium text-foreground" title={name}>{name}</p>

@@ -52,6 +52,9 @@ export function ScheduleMessagePopover({ disabled, onSchedule }: ScheduleMessage
   // Seeded an hour out, because a picker that opens on "now" is never what
   // scheduling means.
   const [customValue, setCustomValue] = useState(() => toLocalInputValue(new Date(Date.now() + 3_600_000)));
+  // When the menu last opened: the quick offsets read their times from it, so the
+  // clock is read in the click, not during render.
+  const [openedAt, setOpenedAt] = useState(0);
 
   const commit = (scheduledFor: Date) => {
     onSchedule(scheduledFor);
@@ -68,6 +71,9 @@ export function ScheduleMessagePopover({ disabled, onSchedule }: ScheduleMessage
         disabled={disabled}
         onClick={() => {
           updateAnchor();
+          if (!isOpen) {
+            setOpenedAt(Date.now());
+          }
           setIsOpen((current) => !current);
         }}
         aria-haspopup="menu"
@@ -91,7 +97,7 @@ export function ScheduleMessagePopover({ disabled, onSchedule }: ScheduleMessage
             <ComposerMenuItem
               key={minutes}
               label={t(`schedule.in.${minutes}`)}
-              description={new Date(Date.now() + minutes * 60_000).toLocaleTimeString([], {
+              description={new Date(openedAt + minutes * 60_000).toLocaleTimeString([], {
                 hour: '2-digit',
                 minute: '2-digit',
               })}

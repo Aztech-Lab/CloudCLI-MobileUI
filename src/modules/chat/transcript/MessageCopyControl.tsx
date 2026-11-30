@@ -56,6 +56,14 @@ const MessageCopyControl = ({
   const [selectedFormat, setSelectedFormat] = useState<CopyFormat>(defaultFormat);
   const [copied, setCopied] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  // A new default format (messageType changed) resets the choice and closes the menu,
+  // adjusted during render rather than in an effect.
+  const [appliedDefaultFormat, setAppliedDefaultFormat] = useState<CopyFormat>(defaultFormat);
+  if (defaultFormat !== appliedDefaultFormat) {
+    setAppliedDefaultFormat(defaultFormat);
+    setSelectedFormat(defaultFormat);
+    setIsDropdownOpen(false);
+  }
   const [menuStyle, setMenuStyle] = useState<CSSProperties>({});
   const dropdownRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -106,11 +114,6 @@ const MessageCopyControl = ({
     }
     return convertMarkdownToPlainText(content);
   }, [content, selectedFormat]);
-
-  useEffect(() => {
-    setSelectedFormat(defaultFormat);
-    setIsDropdownOpen(false);
-  }, [defaultFormat]);
 
   useEffect(() => {
     if (!isDropdownOpen) return;

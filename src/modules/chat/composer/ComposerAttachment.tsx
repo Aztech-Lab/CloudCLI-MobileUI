@@ -19,17 +19,18 @@ const formatFileSize = (size: number) => {
  * thumbnail or file chip and remove control.
  */
 const ComposerAttachment = ({ file, onRemove }: ComposerAttachmentProps) => {
-  const [preview, setPreview] = useState<string | undefined>(undefined);
+  const [objectUrl, setObjectUrl] = useState<{ file: File; url: string } | null>(null);
   const [expanded, setExpanded] = useState(false);
   const isImage = file.type.startsWith('image/');
+  const preview = isImage && objectUrl?.file === file ? objectUrl.url : undefined;
 
   useEffect(() => {
     if (!isImage) {
-      setPreview(undefined);
       return;
     }
     const url = URL.createObjectURL(file);
-    setPreview(url);
+    // oxlint-disable-next-line react/set-state-in-effect -- the object URL is an external resource, created and revoked with this effect
+    setObjectUrl({ file, url });
     return () => URL.revokeObjectURL(url);
   }, [file, isImage]);
 
