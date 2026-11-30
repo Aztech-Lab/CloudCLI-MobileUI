@@ -157,9 +157,14 @@ export function Tooltip({
     return () => document.removeEventListener('pointerdown', handlePointerDown, true);
   }, [isVisible]);
 
+  // A hidden tooltip forgets its position, adjusted during render, so it is measured
+  // afresh the next time it shows.
+  if (!isVisible && tooltipStyle !== null) {
+    setTooltipStyle(null);
+  }
+
   useEffect(() => {
     if (!isVisible) {
-      setTooltipStyle(null);
       return;
     }
 

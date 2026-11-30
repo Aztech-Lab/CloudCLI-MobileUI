@@ -249,12 +249,14 @@ export function TaskMasterProvider({ children }: { children: React.ReactNode }) 
   useEffect(() => {
     if (!isAuthLoading && user && token) {
       void refreshSelectedProjectTaskMaster();
+      // oxlint-disable-next-line react/set-state-in-effect -- fetching from the server is what this effect synchronises with
       void refreshMCPStatus();
     }
   }, [isAuthLoading, refreshMCPStatus, refreshSelectedProjectTaskMaster, token, user]);
 
   useEffect(() => {
     if (currentProject?.projectId && user && token) {
+      // oxlint-disable-next-line react/set-state-in-effect -- fetching from the server is what this effect synchronises with
       void refreshTasks();
     }
   }, [currentProject?.projectId, refreshTasks, token, user]);

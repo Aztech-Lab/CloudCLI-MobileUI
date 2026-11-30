@@ -12,6 +12,8 @@ import type { AuthContextValue, AuthUser } from '@/modules/auth/context/AuthCont
 
 const AUTH_TOKEN_STORAGE_KEY = 'auth-token';
 
+const PLATFORM_USER: AuthUser = { username: 'platform-user' };
+
 const AUTH_ERROR_MESSAGES = {
   authStatusCheckFailed: 'errors.authStatusCheckFailed',
   loginFailed: 'errors.loginFailed',
@@ -62,7 +64,8 @@ const clearStoredToken = () => {
 /** Used by App to expose the session, and its login/logout actions, to every module through useAuth. */
 export function AuthProvider({ children }: AuthProviderProps) {
   const { t } = useTranslation('auth');
-  const [user, setUser] = useState<AuthUser | null>(null);
+  // Platform mode has no login: its one user is signed in from the first render.
+  const [user, setUser] = useState<AuthUser | null>(() => (IS_PLATFORM ? PLATFORM_USER : null));
   const [token, setToken] = useState<string | null>(() => readStoredToken());
   const [isLoading, setIsLoading] = useState(true);
   const [needsSetup, setNeedsSetup] = useState(false);
@@ -211,14 +214,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   useEffect(() => {
     if (IS_PLATFORM) {
-      setUser({ username: 'platform-user' });
-      setNeedsSetup(false);
+      // oxlint-disable-next-line react/set-state-in-effect -- fetching from the server is what this effect synchronises with
       void checkOnboardingStatus().finally(() => {
         setIsLoading(false);
       });
       return;
     }
 
+    // oxlint-disable-next-line react/set-state-in-effect -- fetching from the server is what this effect synchronises with
     void checkAuthStatus();
   }, [checkAuthStatus, checkOnboardingStatus]);
 
