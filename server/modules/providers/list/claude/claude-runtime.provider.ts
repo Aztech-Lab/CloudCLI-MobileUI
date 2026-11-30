@@ -31,6 +31,7 @@ import {
 } from '@/modules/providers/list/claude/claude-models.provider.js';
 import { resolveClaudeCodeExecutablePath } from '@/shared/claude-cli-path.js';
 import { askClaudeSideQuestion } from '@/modules/providers/list/claude/claude-side-question.provider.js';
+import { OutputTokenMeter } from '@/modules/providers/list/claude/claude-output-tokens.js';
 import {
   createNotificationEvent,
   notifyBackgroundWorkCompleted,
@@ -770,6 +771,12 @@ function mapCliOptionsToSDK(options: AnyRecord = {}) {
   };
 
   sdkOptions.settingSources = ['project', 'user', 'local'];
+
+  // [local] Only the stream events say how many tokens a request produced: an
+  // assistant message carries its request's usage as it stood at the start.
+  // They feed the live output-token count and are never forwarded
+  // (claude-output-tokens.ts).
+  sdkOptions.includePartialMessages = true;
 
   // The SDK resumes with the provider-native session id, never the app id.
   // `resumeFromScratch` is set when the very first prompt of a conversation was
@@ -1794,6 +1801,11 @@ async function queryClaudeSDK(
   let reportedContextWindow: number | null = getReportedClaudeContextWindow(providerSessionId) ?? null;
   let mainThreadModel: string | null = null;
   let lastSentTokenBudget: TokenBudget | null = null;
+  // [local] The turn's and each running agent's output tokens, published as
+  // `live_tokens` frames (claude-output-tokens.ts).
+  const outputTokens = new OutputTokenMeter((snapshot) => {
+    ws.send(createNormalizedMessage({ kind: 'live_tokens', ...snapshot, sessionId: capturedSessionId || sessionId || null, provider: 'claude' }));
+  });
 
   // [local] Adoption state: a later send can be written into this run's held
   // process (`adoptTurn` below) instead of replacing it. Only a run the chat
@@ -3044,8 +3056,10 @@ async function queryClaudeSDK(
       // measures silence, so any message pushes it back.
       if (message.type === 'system' && message.subtype === 'init') {
         cliTurnActive = true;
+        outputTokens.resetTurn();
       } else if (message.type === 'result') {
         cliTurnActive = false;
+        outputTokens.resetTurn();
       }
       if (adoptedPendingId && adoptWatchdogActive) {
         armAdoptWatchdog();
@@ -3053,6 +3067,16 @@ async function queryClaudeSDK(
       // [local] Keeps `foregroundToolCalls` current: a main-thread tool_use
       // starts a call, its tool_result (not an echo of stdin) ends it.
       trackForegroundToolCalls(message, foregroundToolCalls);
+
+      // [local] Nothing of a stopped message's turn is counted. Stream events
+      // (`includePartialMessages`) exist for the count alone: the transcript
+      // rows come from the complete messages that follow them.
+      if (!doomedTurnActive) {
+        outputTokens.observe(message);
+      }
+      if (message.type === 'stream_event') {
+        continue;
+      }
 
       // The CLI's echo of a message it read from stdin (see `extraArgs`).
       if (message.type === 'user' && message.isReplay === true) {
@@ -3362,6 +3386,7 @@ async function queryClaudeSDK(
     loopEnded = true;
     clearAdoptWatchdog();
     clearRelayGrace();
+    outputTokens.dispose();
     finishAdoptedTurn();
     releasePromptStream();
   }
