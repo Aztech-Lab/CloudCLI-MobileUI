@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 
 import { api } from '@/shared/api';
@@ -95,6 +95,20 @@ const normalizeSessionProvider = (session: ProjectSession): ProjectSession => ({
   ...session,
   __provider: getSessionProvider(session),
 });
+
+/** The loaded project that lists a session, with that session; null when no loaded page has it. */
+const findLoadedSession = (
+  projects: Project[],
+  sessionId: string,
+): { project: Project; session: ProjectSession } | null => {
+  for (const project of projects) {
+    const session = project.sessions?.find((candidate) => candidate.id === sessionId);
+    if (session) {
+      return { project, session };
+    }
+  }
+  return null;
+};
 
 const projectsHaveChanges = (
   prevProjects: Project[],
@@ -444,13 +458,16 @@ export function useProjectsState({
    * re-subscribing on every state change would risk missing events.
    */
   const selectedSessionRef = useRef(selectedSession);
-  selectedSessionRef.current = selectedSession;
   const selectedProjectRef = useRef(selectedProject);
-  selectedProjectRef.current = selectedProject;
   const projectsRef = useRef(projects);
-  projectsRef.current = projects;
   const sessionIdRef = useRef(sessionId);
-  sessionIdRef.current = sessionId;
+  // Written once committed (before any event can run), never from a render React throws away.
+  useLayoutEffect(() => {
+    selectedSessionRef.current = selectedSession;
+    selectedProjectRef.current = selectedProject;
+    projectsRef.current = projects;
+    sessionIdRef.current = sessionId;
+  }, [selectedSession, selectedProject, projects, sessionId]);
   /** URL session id whose backend lookup already ran (or is in flight) — one attempt per id. */
   const sessionLookupRef = useRef<string | null>(null);
   /**
@@ -705,15 +722,15 @@ export function useProjectsState({
       return;
     }
 
+    // oxlint-disable-next-line react/set-state-in-effect -- fetching from the server is what this effect synchronises with
     void hydrateProjectTaskMaster(selectedProject.projectId);
   }, [hydrateProjectTaskMaster, selectedProject?.projectId]);
 
-  // Auto-select the project when there is only one, so the user lands on the new session page
-  useEffect(() => {
-    if (!isLoadingProjects && projects.length === 1 && !selectedProject && !sessionId) {
-      setSelectedProject(projects[0]);
-    }
-  }, [isLoadingProjects, projects, selectedProject, sessionId]);
+  // Auto-select the project when there is only one, so the user lands on the new session
+  // page. Adjusted during render.
+  if (!isLoadingProjects && projects.length === 1 && !selectedProject && !sessionId) {
+    setSelectedProject(projects[0]);
+  }
 
   // Realtime sidebar updates. The backend pushes per-session deltas
   // (`session_upserted`) instead of full project snapshots, so each event is
@@ -885,32 +902,40 @@ export function useProjectsState({
     };
   }, []);
 
-  useEffect(() => {
+  // Opening a session clears its attention mark, adjusted during render.
+  const [attentionClearedFor, setAttentionClearedFor] = useState<{
+    selectedSessionId: string | undefined;
+    sessionId: string | undefined;
+  } | null>(null);
+  if (
+    !attentionClearedFor
+    || attentionClearedFor.selectedSessionId !== selectedSession?.id
+    || attentionClearedFor.sessionId !== sessionId
+  ) {
+    setAttentionClearedFor({ selectedSessionId: selectedSession?.id, sessionId });
     clearSessionAttention(selectedSession?.id ?? sessionId ?? null);
-  }, [clearSessionAttention, selectedSession?.id, sessionId]);
+  }
+
+  // The URL's session, when a loaded project lists it, selects that project and
+  // session. Adjusted during render; the effect below resolves the rest.
+  // Project membership is resolved through `projectId` after the migration.
+  const loadedUrlSession = sessionId ? findLoadedSession(projects, sessionId) : null;
+  if (loadedUrlSession) {
+    const normalizedSession = normalizeSessionProvider(loadedUrlSession.session);
+    if (selectedProject?.projectId !== loadedUrlSession.project.projectId) {
+      setSelectedProject(loadedUrlSession.project);
+    }
+    if (
+      selectedSession?.id !== loadedUrlSession.session.id
+      || selectedSession.__provider !== normalizedSession.__provider
+    ) {
+      setSelectedSession(normalizedSession);
+    }
+  }
 
   useEffect(() => {
-    if (!sessionId) {
+    if (!sessionId || findLoadedSession(projects, sessionId)) {
       return;
-    }
-
-    // Project membership is resolved through `projectId` after the migration.
-    for (const project of projects) {
-      const match = project.sessions?.find((session) => session.id === sessionId);
-      if (match) {
-        const normalizedSession = normalizeSessionProvider(match);
-        const shouldUpdateProject = selectedProject?.projectId !== project.projectId;
-        const shouldUpdateSession =
-          selectedSession?.id !== sessionId || selectedSession.__provider !== normalizedSession.__provider;
-
-        if (shouldUpdateProject) {
-          setSelectedProject(project);
-        }
-        if (shouldUpdateSession) {
-          setSelectedSession(normalizedSession);
-        }
-        return;
-      }
     }
 
     if (selectedSession?.id === sessionId) {

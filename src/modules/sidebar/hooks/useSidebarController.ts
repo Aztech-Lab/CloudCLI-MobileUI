@@ -99,41 +99,44 @@ export function useSidebarController({
   keepProjectsExpanded = false,
 }: UseSidebarControllerArgs) {
   const paletteOps = usePaletteOps();
-  // Remember whether a saved set existed before the first persistence effect.
-  const restoredExpandedProjects = useRef<Set<string> | null>(null);
+  // The saved set, when one existed as the preference took effect (on mount or on a
+  // later toggle); null when there was none.
+  const [restoredExpandedProjects, setRestoredExpandedProjects] = useState<Set<string> | null>(
+    () => (keepProjectsExpanded ? readExpandedProjects() : null),
+  );
   // Project expansion is browser-local; the opt-in preference follows the user.
-  const [expandedProjects, setExpandedProjects] = useState<Set<string>>(() => {
-    restoredExpandedProjects.current = keepProjectsExpanded ? readExpandedProjects() : null;
-    return restoredExpandedProjects.current ?? new Set();
-  });
-  // Detect preference hydration as well as a live toggle without overwriting saved groups.
-  const previousKeepProjectsExpanded = useRef(keepProjectsExpanded);
-  // Distinguish the initial restored selection from subsequent navigation.
-  const selectionExpansion = useRef<{ seenSelection: boolean; projectId?: string }>({ seenSelection: false });
-  useEffect(() => {
-    const wasEnabled = previousKeepProjectsExpanded.current;
-    previousKeepProjectsExpanded.current = keepProjectsExpanded;
+  const [expandedProjects, setExpandedProjects] = useState<Set<string>>(() => restoredExpandedProjects ?? new Set());
+  // Detect preference hydration as well as a live toggle without overwriting saved groups,
+  // adjusted during render: turning it off keeps one group open, turning it on restores
+  // the saved set.
+  const [appliedKeepProjectsExpanded, setAppliedKeepProjectsExpanded] = useState(keepProjectsExpanded);
+  if (keepProjectsExpanded !== appliedKeepProjectsExpanded) {
+    setAppliedKeepProjectsExpanded(keepProjectsExpanded);
     if (!keepProjectsExpanded) {
-      if (wasEnabled && expandedProjects.size > 1) {
+      if (expandedProjects.size > 1) {
         const retainedId = selectedProject?.projectId && expandedProjects.has(selectedProject.projectId)
           ? selectedProject.projectId
           : [...expandedProjects][0];
         setExpandedProjects(new Set([retainedId]));
       }
-      return;
-    }
-    if (!wasEnabled) {
+    } else {
       const saved = readExpandedProjects();
-      restoredExpandedProjects.current = saved;
+      setRestoredExpandedProjects(saved);
       if (saved) {
         setExpandedProjects(saved);
-        return;
       }
+    }
+  }
+  // Distinguish the initial restored selection from subsequent navigation.
+  const selectionExpansion = useRef<{ seenSelection: boolean; projectId?: string }>({ seenSelection: false });
+  useEffect(() => {
+    if (!keepProjectsExpanded) {
+      return;
     }
     try {
       localStorage.setItem(EXPANDED_PROJECTS_STORAGE_KEY, JSON.stringify([...expandedProjects]));
     } catch { /* Keep navigation working when browser storage is unavailable. */ }
-  }, [expandedProjects, keepProjectsExpanded, selectedProject?.projectId]);
+  }, [expandedProjects, keepProjectsExpanded]);
   // Running groups start expanded and remember manual collapses independently of Projects.
   const [collapsedRunningProjects, setCollapsedRunningProjects] = useState<Set<string>>(new Set());
   // The one rename the sidebar has open, as a single value so a project and a
@@ -200,9 +203,22 @@ export function useSidebarController({
     return () => clearInterval(timer);
   }, []);
 
-  useEffect(() => {
-    setInitialSessionsLoaded(new Set());
-  }, [projects]);
+  // Which projects have their first session page, adjusted during render as the
+  // project list loads: a new list starts empty, a settled one marks every project
+  // that came with its sessions.
+  const [sessionsLoadedFor, setSessionsLoadedFor] = useState<{ projects: Project[]; isLoading: boolean } | null>(null);
+  if (sessionsLoadedFor?.projects !== projects || sessionsLoadedFor.isLoading !== isLoading) {
+    setSessionsLoadedFor({ projects, isLoading });
+    if (projects.length > 0 && !isLoading) {
+      setInitialSessionsLoaded(new Set(
+        projects
+          .filter((project) => project.sessions && project.sessions.length >= 0)
+          .map((project) => project.projectId),
+      ));
+    } else if (sessionsLoadedFor?.projects !== projects) {
+      setInitialSessionsLoaded(new Set());
+    }
+  }
 
   useEffect(() => {
     // Auto-expand only when the selected project identity changes.
@@ -215,7 +231,7 @@ export function useSidebarController({
     if (!selectedProjectId) return;
     selectionExpansion.current.seenSelection = true;
     // A saved set is authoritative on reload, including an intentionally empty set.
-    if (isInitialSelection && keepProjectsExpanded && restoredExpandedProjects.current !== null) return;
+    if (isInitialSelection && keepProjectsExpanded && restoredExpandedProjects !== null) return;
 
     setExpandedProjects((prev) => {
       if (prev.has(selectedProjectId)) {
@@ -225,19 +241,7 @@ export function useSidebarController({
       next.add(selectedProjectId);
       return next;
     });
-  }, [selectedProject?.projectId, keepProjectsExpanded]);
-
-  useEffect(() => {
-    if (projects.length > 0 && !isLoading) {
-      const loadedProjects = new Set<string>();
-      projects.forEach((project) => {
-        if (project.sessions && project.sessions.length >= 0) {
-          loadedProjects.add(project.projectId);
-        }
-      });
-      setInitialSessionsLoaded(loadedProjects);
-    }
-  }, [projects, isLoading]);
+  }, [selectedProject?.projectId, keepProjectsExpanded, restoredExpandedProjects]);
 
   // The sort order used to be polled once a second (plus a `storage` listener
   // for other tabs) because nothing announced a change. The preference store
@@ -383,6 +387,7 @@ export function useSidebarController({
   }, [onRefresh]);
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- fetching from the server is what this effect synchronises with
     void fetchArchivedSessions();
   }, [fetchArchivedSessions]);
 
@@ -391,6 +396,7 @@ export function useSidebarController({
       return;
     }
 
+    // oxlint-disable-next-line react/set-state-in-effect -- fetching from the server is what this effect synchronises with
     reloadRecentConversations();
   }, [debouncedSearchQuery, reloadRecentConversations, searchMode]);
 
@@ -436,10 +442,15 @@ export function useSidebarController({
 
     // Refresh archive contents when the archived tab opens so restore actions
     // and background synchronizer updates are reflected without a full reload.
+    // oxlint-disable-next-line react/set-state-in-effect -- fetching from the server is what this effect synchronises with
     void fetchArchivedSessions();
   }, [fetchArchivedSessions, searchMode]);
 
-  useEffect(() => {
+  // A refreshed project list settles the optimistic stars it confirms or drops,
+  // adjusted during render.
+  const [starsSettledFor, setStarsSettledFor] = useState(projects);
+  if (projects !== starsSettledFor) {
+    setStarsSettledFor(projects);
     setOptimisticStarByProjectId((previous) => {
       if (previous.size === 0) {
         return previous;
@@ -464,7 +475,7 @@ export function useSidebarController({
 
       return changed ? next : previous;
     });
-  }, [projects]);
+  }
 
   // Debounce search text updates so both project filtering and conversation
   // SSE requests avoid running on every keypress.
@@ -478,6 +489,17 @@ export function useSidebarController({
     };
   }, [searchFilter]);
 
+  // A new query (or leaving the Conversations tab) clears the previous search's
+  // results, adjusted during render; the effect below streams the new ones.
+  const isConversationSearch = searchMode === 'conversations' && debouncedSearchQuery.length >= 2;
+  const [searchStartedFor, setSearchStartedFor] = useState({ query: debouncedSearchQuery, mode: searchMode });
+  if (searchStartedFor.query !== debouncedSearchQuery || searchStartedFor.mode !== searchMode) {
+    setSearchStartedFor({ query: debouncedSearchQuery, mode: searchMode });
+    setConversationResults(null);
+    setSearchProgress(null);
+    setIsSearching(isConversationSearch);
+  }
+
   // Debounced conversation search with SSE streaming
   useEffect(() => {
     if (eventSourceRef.current) {
@@ -486,17 +508,11 @@ export function useSidebarController({
     }
 
     const query = debouncedSearchQuery;
-    if (searchMode !== 'conversations' || query.length < 2) {
+    if (!isConversationSearch) {
       searchSeqRef.current += 1;
-      setConversationResults(null);
-      setSearchProgress(null);
-      setIsSearching(false);
       return;
     }
 
-    setIsSearching(true);
-    setConversationResults(null);
-    setSearchProgress(null);
     const seq = ++searchSeqRef.current;
 
     if (seq !== searchSeqRef.current) {
@@ -595,7 +611,7 @@ export function useSidebarController({
         eventSourceRef.current = null;
       }
     };
-  }, [debouncedSearchQuery, searchMode]);
+  }, [debouncedSearchQuery, isConversationSearch]);
 
   // All sidebar state keys (expanded, starred, loading, etc.) use the DB
   // `projectId` as their identifier after the migration.

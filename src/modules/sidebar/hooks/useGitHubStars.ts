@@ -10,8 +10,32 @@ type CachedStars = {
   timestamp: number;
 };
 
+type RepositoryStars = {
+  cacheKey: string;
+  count: number;
+};
+
+/** The cached count for a repository, while it is younger than the TTL. */
+const readFreshCachedStars = (cacheKey: string): RepositoryStars | null => {
+  try {
+    const cached = localStorage.getItem(cacheKey);
+    if (cached) {
+      const parsed: CachedStars = JSON.parse(cached);
+      if (Date.now() - parsed.timestamp < CACHE_TTL) {
+        return { cacheKey, count: parsed.count };
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+};
+
 export const useGitHubStars = (owner: string, repo: string) => {
-  const [starCount, setStarCount] = useState<number | null>(null);
+  const cacheKey = `${CACHE_KEY_PREFIX}:${owner}/${repo}`;
+  // Starts from the cache, so a fresh cached count shows on the first render.
+  const [stars, setStars] = useState<RepositoryStars | null>(() => readFreshCachedStars(cacheKey));
+  const starCount = stars?.cacheKey === cacheKey ? stars.count : null;
   const [isDismissed, setIsDismissed] = useState(() => {
     try {
       return localStorage.getItem(DISMISS_KEY) === 'true';
@@ -21,22 +45,7 @@ export const useGitHubStars = (owner: string, repo: string) => {
   });
 
   useEffect(() => {
-    if (isDismissed) return;
-    const cacheKey = `${CACHE_KEY_PREFIX}:${owner}/${repo}`;
-
-    // Check cache first
-    try {
-      const cached = localStorage.getItem(cacheKey);
-      if (cached) {
-        const parsed: CachedStars = JSON.parse(cached);
-        if (Date.now() - parsed.timestamp < CACHE_TTL) {
-          setStarCount(parsed.count);
-          return;
-        }
-      }
-    } catch {
-      // ignore
-    }
+    if (isDismissed || starCount !== null) return;
 
     const fetchStars = async () => {
       try {
@@ -45,7 +54,7 @@ export const useGitHubStars = (owner: string, repo: string) => {
         const data = await response.json();
         const count = data.stargazers_count;
         if (typeof count === 'number') {
-          setStarCount(count);
+          setStars({ cacheKey, count });
           try {
             localStorage.setItem(cacheKey, JSON.stringify({ count, timestamp: Date.now() }));
           } catch {
@@ -58,7 +67,7 @@ export const useGitHubStars = (owner: string, repo: string) => {
     };
 
     void fetchStars();
-  }, [owner, repo, isDismissed]);
+  }, [cacheKey, owner, repo, isDismissed, starCount]);
 
   const dismiss = useCallback(() => {
     setIsDismissed(true);
