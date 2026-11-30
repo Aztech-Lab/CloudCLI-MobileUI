@@ -54,7 +54,7 @@ on app chrome only: buttons and other controls (`role` button, tab, tablist, men
 the sidebar (`[data-surface="sidebar"]`), the composer's toolbar (`[data-slot="prompt-input-footer"]`) and the
 background-tasks strip (`[data-slot="bg-tasks"]`). Fields (`input`, `textarea`, `select`, editable content) get
 their selection and callout back even inside chrome. Message bodies, code blocks and file contents are outside
-every chrome selector and stay selectable; `src/shared/tests/touchChromeSelection.test.ts` pins both lists. It is
+every chrome selector and stay selectable; `src/shared/tests/touchChromeSelection.dom.test.ts` pins both lists. It is
 one rule set for every skin; a mouse keeps the old behaviour.
 
 ## Pull to refresh in the session list

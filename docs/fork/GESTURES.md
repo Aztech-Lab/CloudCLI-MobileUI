@@ -29,7 +29,7 @@ unfolded), touch only.
 - **The axis is decided on the first move**, and kept for the whole touch, by one rule:
   `dominantDirection` names the larger component of the move, vertical winning a tie. The pull
   claims `'down'` (`dy >= |dx|`), the drawer `'left'` (`-dx > |dy|`). A move has exactly one
-  direction, so the claims are disjoint by construction (`src/shared/tests/touchGesture.test.ts`
+  direction, so the claims are disjoint by construction (`src/shared/tests/touchGesture.dom.test.ts`
   checks every first move in a 25×25 px square), and a touch in the drawer's list is a scroll, a
   pull or a drag, never two of them.
 - **Layers do not share touches.** The drawer is a fixed overlay, so the tab swipe never sees

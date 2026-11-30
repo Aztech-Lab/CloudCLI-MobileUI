@@ -6,7 +6,7 @@ import { AUTH_SESSION_EXPIRED_EVENT, AUTH_TOKEN_REFRESHED_EVENT } from '@/shared
 
 /**
  * The consumer side of the JWT lifecycle that authToken.ts owns.
- * authToken.test.ts covers the primitives; nothing covered the request helper
+ * authToken.dom.test.ts covers the primitives; nothing covered the request helper
  * that calls them on every API call in the app.
  *
  * IS_PLATFORM is resolved at module scope from a build-time flag and decides

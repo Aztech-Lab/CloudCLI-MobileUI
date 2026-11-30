@@ -166,7 +166,7 @@ plugin replaces from the registry (`src/themes/boot.ts`), in dev and in the buil
   `html.dark[data-skin="bp-night"] { background: #000; color-scheme: dark; }`, so the canvas is black from the first
   frame, like the launch screen.
 
-So the two copies cannot drift. `src/shared/tests/bootScript.test.ts` renders `index.html` through the same function
+So the two copies cannot drift. `src/shared/tests/bootScript.dom.test.ts` renders `index.html` through the same function
 the plugin uses, runs the real script, and requires the same attributes and `dark` class as React's own resolution
 (`skin.ts`, `themeMode.ts`, `assistantBubble.ts`) for every theme and the edge cases.
 
@@ -210,7 +210,7 @@ chamfered, …), declared as data in its definition's `options`:
 Generated content belongs to the theme that needs it, not to the app. A definition lists `effects`: React components
 that `SkinProvider` renders while the theme is active, passing the theme's option values. Each one manages its own
 DOM in an effect and renders nothing. Aztecan's sky is `aztecan/StarfieldEffect.ts`: it draws the starfield
-(`aztecan/starfield.ts`, seeded, tested in `aztecan/tests/starfield.test.ts`) into `#aztecan-starfield` once per page
+(`aztecan/starfield.ts`, seeded, tested in `aztecan/tests/starfield.dom.test.ts`) into `#aztecan-starfield` once per page
 load, again when the stars option changes, and removes it when the theme is left or the option is off. CSS does the
 animating.
 
@@ -240,7 +240,7 @@ the key. Translate at least `en`, `zh-CN` and `zh-TW`.
 - `src/themes/tests/registry.test.ts`: every definition sits in the folder named by its id, its stylesheet exists,
   its label key exists in `en`; the default and stock ids are registered; and no theme id appears in app code or
   `index.html` outside `src/themes/`.
-- `src/shared/tests/bootScript.test.ts`: the boot script and React agree (above).
+- `src/shared/tests/bootScript.dom.test.ts`: the boot script and React agree (above).
 - `src/shared/tests/skin.test.tsx`, `skinOptions.test.tsx`, `assistantBubble.test.tsx`, `themeContext.test.tsx`: the
   store, the attributes, the bubble default and the dark-only rule.
 
@@ -266,7 +266,7 @@ sat. Every rule needs both the attribute and dark mode, and a dark-only theme is
 
 The theme was called `night` until it was renamed BP Night (`bp-night`). A stored `skin: "night"` is no longer a
 registered id, so it resolves to the default theme, which is BP Night: no migration is needed (tested in
-`skin.test.tsx` and `bootScript.test.ts`). The `--n-*` custom properties keep their prefix; they are internal.
+`skin.test.tsx` and `bootScript.dom.test.ts`). The `--n-*` custom properties keep their prefix; they are internal.
 
 BP Night is written against the components' markup (Tailwind classes and `data-slot` hooks), not only tokens,
 because it reshapes the composer toolbar, the sidebar rows and the header. When a component's markup changes,

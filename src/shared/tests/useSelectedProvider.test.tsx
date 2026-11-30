@@ -17,7 +17,7 @@ import {
  * The git panel used to listen only for the cross-tab `storage` event, which
  * does not fire in the tab that performed the write — so switching provider in
  * the composer left the panel attributing generated commit messages to the old
- * provider for the rest of the session. selectedProvider.test.ts covers the
+ * provider for the rest of the session. selectedProvider.dom.test.ts covers the
  * emitting half; this covers the half that had the bug.
  */
 

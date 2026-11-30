@@ -9,7 +9,7 @@ import type { ThemeDefinition } from './types';
  * class and the agent-bubble style in the head, so the first paint is already
  * the right look. Its logic is written in index.html; its data is generated here
  * and inlined by the Vite plugin, in dev and in the build, so it cannot drift from
- * the registry. src/shared/tests/bootScript.test.ts renders index.html with
+ * the registry. src/shared/tests/bootScript.dom.test.ts renders index.html with
  * `renderThemeBoot` and checks the script against React's own resolution.
  */
 

@@ -6,7 +6,7 @@ import { themeById } from '@/themes/registry';
 /**
  * What the stored `theme` preference resolves to. ThemeProvider keeps the
  * `dark` class on <html> in step with it; index.html's boot script applies the
- * same rule before React mounts (src/shared/tests/bootScript.test.ts holds the
+ * same rule before React mounts (src/shared/tests/bootScript.dom.test.ts holds the
  * two together).
  */
 
