@@ -45,21 +45,18 @@ export default function CodeEditorMediaPreview({
   onToggleFullscreen,
   labels,
 }: CodeEditorMediaPreviewProps) {
-  const [url, setUrl] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  // Identifies which file the current `url` was loaded for. Rendering is gated on
-  // this so a blob from a previously-opened file can never show under the new
-  // file (the editor reuses this component instance across files).
-  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  // The outcome of a load, tagged with the file it was loaded for. Rendering reads
+  // it only while the key matches, so a blob or a failure from a previously-opened
+  // file can never show under the new file (the editor reuses this component
+  // instance across files), and a load still in flight reads as loading.
+  const [loaded, setLoaded] = useState<{ key: string; url: string | null } | null>(null);
   const sourceKey = `${projectId ?? ''}:${file.path}:${kind}`;
+  const current = loaded?.key === sourceKey ? loaded : null;
+  const loading = Boolean(projectId) && current === null;
+  const error = !projectId || (current && !current.url) ? labels.error : null;
 
   useEffect(() => {
     if (!projectId) {
-      setUrl(null);
-      setLoadedKey(null);
-      setError(labels.error);
-      setLoading(false);
       return;
     }
 
@@ -68,10 +65,6 @@ export default function CodeEditorMediaPreview({
 
     const loadMedia = async () => {
       try {
-        setLoading(true);
-        setError(null);
-        setUrl(null);
-
         // The content endpoint requires the auth header, so we fetch the bytes
         // ourselves and hand the media element a blob URL instead of a bare src.
         // Fetching a blob (rather than streaming) also lets <video>/<audio> seek.
@@ -115,16 +108,13 @@ export default function CodeEditorMediaPreview({
           return;
         }
 
-        setUrl(objectUrl);
-        setLoadedKey(sourceKey);
+        setLoaded({ key: sourceKey, url: objectUrl });
       } catch (loadError: unknown) {
         if (loadError instanceof Error && loadError.name === 'AbortError') {
           return;
         }
         console.error('Error loading preview:', loadError);
-        setError(labels.error);
-      } finally {
-        setLoading(false);
+        setLoaded({ key: sourceKey, url: null });
       }
     };
 
@@ -136,11 +126,11 @@ export default function CodeEditorMediaPreview({
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [file.path, file.name, projectId, kind, sourceKey, labels.error]);
+  }, [file.path, file.name, projectId, kind, sourceKey]);
 
   // Only expose the blob once it matches the file currently being shown, so a
   // stale URL from the previous file is never rendered during a switch.
-  const currentUrl = url && loadedKey === sourceKey ? url : null;
+  const currentUrl = current?.url ?? null;
 
   // SVGs render safely inline via <img> (scripts don't execute there), but the
   // open-in-new-tab link is a top-level navigation. A blob URL inherits the
