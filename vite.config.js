@@ -1,4 +1,6 @@
+import { readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import path from 'node:path'
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -9,6 +11,16 @@ import { themesPlugin } from './src/themes/vitePlugin.ts'
 // version the server process is actually running. Reading package.json here and
 // injecting it keeps the frontend free of imports that reach outside src/.
 const pkg = createRequire(import.meta.url)('./package.json')
+
+// [local] Every language but English is one chunk, fetched when it becomes the language
+// (src/modules/i18n/config.ts); without this each namespace file would be a chunk of its own.
+const LOCALES_DIR = fileURLToPath(new URL('./src/modules/i18n/locales', import.meta.url))
+const localeChunks = Object.fromEntries(readdirSync(LOCALES_DIR)
+  .filter((language) => language !== 'en')
+  .map((language) => [
+    `locale-${language}`,
+    readdirSync(path.join(LOCALES_DIR, language)).map((file) => path.join(LOCALES_DIR, language, file)),
+  ]))
 
 export default defineConfig(({ mode }) => {
   // Load env file based on `mode` in the current working directory.
@@ -73,7 +85,8 @@ export default defineConfig(({ mode }) => {
               '@codemirror/lang-python',
               '@codemirror/theme-one-dark'
             ],
-            'vendor-xterm': ['@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-clipboard', '@xterm/addon-webgl']
+            'vendor-xterm': ['@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-clipboard', '@xterm/addon-webgl'],
+            ...localeChunks
           }
         }
       }

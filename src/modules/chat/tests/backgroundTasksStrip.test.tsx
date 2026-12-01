@@ -689,7 +689,9 @@ describe('listStripTasks', () => {
 });
 
 describe('describeRunningCount', () => {
-  it('counts in the reader\'s language', () => {
+  it('counts in the reader\'s language', async () => {
+    // Only English is bundled; the others register once loaded.
+    await i18n.loadLanguages(['zh-CN', 'zh-TW']);
     expect(describeRunningCount(3, i18n.getFixedT('en'))).toBe('3 running');
     expect(describeRunningCount(2, i18n.getFixedT('zh-CN'))).toBe('2 个运行中');
     expect(describeRunningCount(2, i18n.getFixedT('zh-TW'))).toBe('2 個執行中');

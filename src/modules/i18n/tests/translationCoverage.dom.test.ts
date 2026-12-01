@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { describe, expect, test } from 'vitest';
+import { beforeAll, describe, expect, test } from 'vitest';
 
 import { i18n } from '@/modules/i18n';
 import zhCNGit from '@/modules/i18n/locales/zh-CN/git.json';
@@ -27,6 +27,9 @@ const LOCALES_DIR = path.resolve(
 );
 
 const CHINESE_LOCALES = ['zh-CN', 'zh-TW'] as const;
+
+// Only English is bundled; any other language registers its bundles once it is loaded.
+beforeAll(() => i18n.loadLanguages([...CHINESE_LOCALES]));
 
 /** Flattens a bundle into `a.b.c` -> leaf value, the form i18next resolves. */
 const flatten = (

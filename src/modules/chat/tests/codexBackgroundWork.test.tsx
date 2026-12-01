@@ -160,7 +160,9 @@ describe('Codex background work on the client', () => {
     expect(screen.queryByRole('button', { name: /Stop all/ })).toBeNull();
   });
 
-  it('has the new strings in Chinese', () => {
+  it('has the new strings in Chinese', async () => {
+    // Only English is bundled; the others register once loaded.
+    await i18n.loadLanguages(['zh-CN', 'zh-TW']);
     expect(i18n.getFixedT('zh-CN')('workflow.stopAllBackgroundCommands')).toBe('停止全部后台命令');
     expect(i18n.getFixedT('zh-TW')('workflow.stopAllBackgroundCommands')).toBe('停止全部背景命令');
     expect(i18n.getFixedT('zh-CN')('workflow.stopAllBackgroundCommandsHint')).toMatch(/代理会继续运行/);
