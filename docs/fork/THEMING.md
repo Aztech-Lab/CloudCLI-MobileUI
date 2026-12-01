@@ -443,6 +443,13 @@ straight crossfade of the two halos scored 0.78 and looked softer at mid-breath)
 Before, the dot's `!important` animation outweighed the theme's reduced-motion rule and kept breathing; its
 animations are now declared only under `prefers-reduced-motion: no-preference`.
 
+**Behind the closed drawer.** `index.css` pauses every animation inside the closed mobile drawer, and the status
+dots by their hook as well: a theme's `animation` shorthand resets the play state, and its `::before`/`::after`
+layers are not matched by `*`. Before, each recently active session's dot kept its three animations running behind
+the closed drawer: 60 style recalcs a second and 100–160 ms of main thread per second whenever anything else
+was drawing frames (466×678, headless Chrome); now none. An `!important` animation shorthand on any other element
+in the drawer would still escape the pause, so a theme should not loop one there.
+
 ## The theme library
 
 The design a theme implements lives in [`themes/`](../../themes/README.md) (at the repository root, not `src/themes/`)

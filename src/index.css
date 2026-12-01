@@ -638,6 +638,18 @@
     animation-play-state: paused;
   }
 
+  /* The status dots too, which a theme animates through their hook: BP Night's
+     breath sets `animation: … !important` on the dot (a shorthand, so the play
+     state is reset to running) and animates its ::before and ::after, which `*`
+     never matches. Every recently active session kept three animations running
+     behind the closed drawer, a style recalc on every frame. :root lifts the rule
+     above a theme's `html.dark …` selectors. */
+  :root [data-surface="sidebar-overlay"][data-state="closed"] [data-slot="status-dot"],
+  :root [data-surface="sidebar-overlay"][data-state="closed"] [data-slot="status-dot"]::before,
+  :root [data-surface="sidebar-overlay"][data-state="closed"] [data-slot="status-dot"]::after {
+    animation-play-state: paused !important;
+  }
+
   [data-surface="sidebar-overlay"] > [data-slot="sidebar-backdrop"] {
     transition: opacity var(--drawer-duration) var(--drawer-ease);
   }
