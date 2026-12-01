@@ -127,7 +127,7 @@ export const BackgroundTasksStrip = memo(({ messages, tasks, sessionId, onReveal
     );
   }
   return (
-    <div {...status} className={cn('flex flex-col', FRAME)}>
+    <div {...status} data-state={expanded ? 'open' : 'closed'} className={cn('flex flex-col', FRAME)}>
       <div className="flex min-w-0 items-center gap-1.5">
         <BackgroundTaskRow entry={lead} touchSized {...rowProps} />
         <BackgroundTasksToggle count={entries.length} expanded={expanded} controls={listId} onToggle={toggle} />

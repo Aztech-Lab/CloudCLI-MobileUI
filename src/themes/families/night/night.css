@@ -79,7 +79,10 @@ html.dark:where([data-skin-family="night"]) body { background: var(--n-0); color
  * Blur recomputes every frame while content scrolls underneath (2.6x paints in the
  * scroll benchmark) and is invisible on a black canvas anyway. Surfaces are solid.
  */
-html.dark:where([data-skin-family="night"]) [class*="backdrop-blur"] { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html.dark:where([data-skin-family="night"]) .backdrop-blur,
+html.dark:where([data-skin-family="night"]) .backdrop-blur-sm,
+html.dark:where([data-skin-family="night"]) .backdrop-blur-md,
+html.dark:where([data-skin-family="night"]) .backdrop-blur-xl { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 
 /* ============ Stable transcript height ============
  * Scrolling must never change the height of what is above the reading position.
@@ -99,7 +102,8 @@ html.dark:where([data-skin-family="night"]) [data-slot="load-all-pill"] {
 html.dark:where([data-skin-family="night"]) [data-slot="load-all-pill"] svg { color: var(--n-accent) !important; }
 /* "Showing X of Y · scroll up" and "Loading older messages…" swap while history loads:
    same fixed height, so the swap moves nothing */
-html.dark:where([data-skin-family="night"]) .chat-messages-pane > .chat-content-width > :is(div.border-b.py-2.text-center, div.py-3.text-center) {
+html.dark:where([data-skin-family="night"]) .chat-messages-pane > .chat-content-width > div.border-b.py-2.text-center,
+html.dark:where([data-skin-family="night"]) .chat-messages-pane > .chat-content-width > div.py-3.text-center {
   box-sizing: border-box; height: 40px; padding: 0 !important;
   display: flex; align-items: center; justify-content: center;
   font-family: var(--n-mono); font-size: 11px; letter-spacing: 0.04em; color: var(--n-text-3) !important;
@@ -122,13 +126,25 @@ html.dark:where([data-skin-family="night"]) .animate-pulse { animation-duration:
 @media (prefers-reduced-motion: reduce) { html.dark:where([data-skin-family="night"]) * { transition: none !important; animation: none !important; } }
 
 /* ============ Type ============ */
-html.dark:where([data-skin-family="night"]) :is(body, .font-sans, .font-serif, .prose, button, input, textarea, select) {
+html.dark:where([data-skin-family="night"]) body,
+html.dark:where([data-skin-family="night"]) .font-serif,
+html.dark:where([data-skin-family="night"]) .prose,
+html.dark:where([data-skin-family="night"]) button,
+html.dark:where([data-skin-family="night"]) input,
+html.dark:where([data-skin-family="night"]) textarea,
+html.dark:where([data-skin-family="night"]) select {
   font-family: var(--n-font) !important;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
-html.dark:where([data-skin-family="night"]) :is(code, pre, kbd, .font-mono) { font-family: var(--n-mono) !important; font-feature-settings: "calt" 0; }
-html.dark:where([data-skin-family="night"]) :is(.tabular-nums, time, [class*="text-[11px]"], .text-xs) { font-variant-numeric: tabular-nums; }
+html.dark:where([data-skin-family="night"]) code,
+html.dark:where([data-skin-family="night"]) pre,
+html.dark:where([data-skin-family="night"]) kbd,
+html.dark:where([data-skin-family="night"]) .font-mono { font-family: var(--n-mono) !important; font-feature-settings: "calt" 0; }
+html.dark:where([data-skin-family="night"]) .tabular-nums,
+html.dark:where([data-skin-family="night"]) time,
+html.dark:where([data-skin-family="night"]) .text-\[11px\],
+html.dark:where([data-skin-family="night"]) .text-xs { font-variant-numeric: tabular-nums; }
 /* Every element: no grey tap flash (controls draw their own press), and a slim accent thumb wherever
    a scrollbar shows (iOS draws its own overlay bars). One universal rule: each `*` rule is matched
    against every element on every style recalc. */
@@ -139,7 +155,9 @@ html.dark:where([data-skin-family="night"]) * {
 html.dark:where([data-skin-family="night"]) ::-webkit-scrollbar { width: 4px; height: 4px; }
 html.dark:where([data-skin-family="night"]) ::-webkit-scrollbar-thumb { background: var(--n-scroll-thumb); border-radius: 4px; }
 /* the text caret is accent in every field, the composer included */
-html.dark:where([data-skin-family="night"]) :is(input, textarea, [contenteditable="true"]) { caret-color: var(--n-accent); }
+html.dark:where([data-skin-family="night"]) input,
+html.dark:where([data-skin-family="night"]) textarea,
+html.dark:where([data-skin-family="night"]) [contenteditable="true"] { caret-color: var(--n-accent); }
 
 /* ============ Poster labels and HUD type ============
  * Small labels (CLAUDE, THOUGHT, task kinds, card and section captions) are poster type: SF Pro,
@@ -149,21 +167,21 @@ html.dark:where([data-skin-family="night"]) :is(input, textarea, [contenteditabl
  * mono is a poster label too (settings sections, list headers, badges).
  */
 html.dark:where([data-skin-family="night"]) .uppercase:not(.font-mono) { font-family: var(--n-font) !important; font-weight: 700 !important; letter-spacing: 0.12em !important; }
-html.dark:where([data-skin-family="night"]) .chat-message.assistant [class*="text-sm font-medium text-gray-900"] {
+html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="message-author"] {
   font-family: var(--n-font) !important;
   font-size: 11px !important; font-weight: 700 !important;
   letter-spacing: 0.14em; text-transform: uppercase;
   color: var(--n-text) !important;
 }
-html.dark:where([data-skin-family="night"]) .chat-message.assistant [class*="gap-2 text-[11px] text-gray-400"],
-html.dark:where([data-skin-family="night"]) .chat-message.assistant [class*="gap-2 text-[11px] text-gray-400"] span,
-html.dark:where([data-skin-family="night"]) .chat-message.assistant [class*="gap-2 text-[11px] text-gray-400"] button {
+html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="message-meta"],
+html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="message-meta"] span,
+html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="message-meta"] button {
   font-family: var(--n-mono) !important;
   font-size: 10.5px !important; letter-spacing: 0.06em;
   color: var(--n-text-3) !important; opacity: 1 !important;
 }
-html.dark:where([data-skin-family="night"]) .chat-message.assistant [class*="gap-2 text-[11px] text-gray-400"] { margin-top: 4px !important; }
-html.dark:where([data-skin-family="night"]) .chat-message.assistant [class*="gap-2 text-[11px] text-gray-400"] svg { width: 12px; height: 12px; }
+html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="message-meta"] { margin-top: 4px !important; }
+html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="message-meta"] svg { width: 12px; height: 12px; }
 /* Thinking row, CLI-style: "THOUGHT 14s  first line of the summary  ›"; a tap opens the whole summary */
 html.dark:where([data-skin-family="night"]) .reasoning-trigger { font-size: 13.5px !important; line-height: 1.5; color: var(--n-text-2) !important; }
 html.dark:where([data-skin-family="night"]) .reasoning-label {
@@ -173,14 +191,14 @@ html.dark:where([data-skin-family="night"]) .reasoning-label {
 html.dark:where([data-skin-family="night"]) .reasoning-seconds { font-family: var(--n-mono); color: var(--n-text-3); font-weight: 500; letter-spacing: 0.02em; text-transform: none; }
 html.dark:where([data-skin-family="night"]) .reasoning-summary { color: var(--n-text-2); }
 html.dark:where([data-skin-family="night"]) .reasoning-trigger svg { color: var(--n-text-3); }
-html.dark:where([data-skin-family="night"]) .reasoning-trigger + * {
+html.dark:where([data-skin-family="night"]) .reasoning-content {
   margin-top: 6px !important; padding-left: 12px;
   border-left: var(--n-hair) solid var(--n-accent-line);
   font-size: 13.5px !important; line-height: 1.6 !important; color: var(--n-text-2) !important;
 }
-html.dark:where([data-skin-family="night"]) .reasoning-trigger + * p,
-html.dark:where([data-skin-family="night"]) .reasoning-trigger + * li,
-html.dark:where([data-skin-family="night"]) .reasoning-trigger + * span { font-family: var(--n-font) !important; color: var(--n-text-2) !important; }
+html.dark:where([data-skin-family="night"]) .reasoning-content p,
+html.dark:where([data-skin-family="night"]) .reasoning-content li,
+html.dark:where([data-skin-family="night"]) .reasoning-content span { font-family: var(--n-font) !important; color: var(--n-text-2) !important; }
 /* header path (machine information), steps-card title (a poster label) */
 html.dark:where([data-skin-family="night"]) header.pwa-header-safe h2 + div { font-family: var(--n-mono) !important; letter-spacing: 0.02em; }
 html.dark:where([data-skin-family="night"]) .mb-1\.5.text-xs.font-medium.text-muted-foreground { font-weight: 700 !important; text-transform: uppercase; letter-spacing: 0.12em; font-size: 10.5px !important; }
@@ -200,7 +218,9 @@ html.dark:where([data-skin-family="night"]) .dark\:text-gray-300 { color: var(--
 html.dark:where([data-skin-family="night"]) .dark\:text-gray-400,
 html.dark:where([data-skin-family="night"]) .dark\:text-gray-500 { color: var(--n-text-2) !important; }
 /* Blue fills become the accent with near-black ink on top (white on a light accent fails AA) */
-html.dark:where([data-skin-family="night"]) :is(.bg-blue-600, .bg-blue-500, .checked\:bg-blue-600:checked) { background-color: var(--n-accent) !important; color: var(--n-accent-ink) !important; }
+html.dark:where([data-skin-family="night"]) .bg-blue-600,
+html.dark:where([data-skin-family="night"]) .bg-blue-500,
+html.dark:where([data-skin-family="night"]) .checked\:bg-blue-600:checked { background-color: var(--n-accent) !important; color: var(--n-accent-ink) !important; }
 html.dark:where([data-skin-family="night"]) :is(.bg-blue-600, .bg-blue-500) .text-white { color: var(--n-accent-ink) !important; }
 /* A disabled accent fill is a wash with accent text, not a dimmed fill: muddy accent with faint ink is unreadable */
 html.dark:where([data-skin-family="night"]) button:disabled:is(.bg-primary, .bg-blue-600, .bg-blue-500, .bg-foreground) {
@@ -289,7 +309,7 @@ html.dark:where([data-skin-family="night"]) .chat-messages-pane { padding-right:
 /* ============ Sidebar ============ */
 html.dark:where([data-skin-family="night"]) .md\:select-none { background: var(--n-0) !important; }
 html.dark:where([data-skin-family="night"]) .relative.h-full.flex-shrink-0.border-r { border-right: var(--n-hair) solid var(--n-line) !important; }
-html.dark:where([data-skin-family="night"]) [class*="w-[85vw]"] {
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar-drawer"] {
   width: 82vw !important; max-width: 340px !important;
   border-right: var(--n-hair) solid var(--n-line-2) !important;
   background: var(--n-0) !important;
@@ -323,7 +343,7 @@ html.dark:where([data-skin-family="night"]) svg[aria-label="Claude"] > path:firs
 html.dark:where([data-skin-family="night"]) svg[aria-label="Claude"] > path:nth-child(2) { fill: var(--n-text); }
 /* The login card's mark: the app's factory in the accent on a canvas tile, like the sidebar tile,
    instead of the stock glyph on a solid primary tile */
-html.dark:where([data-skin-family="night"]) :has(> img[data-slot="brand-mark"]) {
+html.dark:where([data-skin-family="night"]) [data-slot="brand-tile"] {
   background: var(--n-0) !important;
   box-shadow: inset 0 0 0 var(--n-hair) var(--n-accent-line) !important;
 }
@@ -333,7 +353,7 @@ html.dark:where([data-skin-family="night"]) img[data-slot="brand-mark"] {
 /* The login screen stays dark: no haze behind the card, and the card is the raised surface with
    the faint accent hairline like every other card */
 html.dark:where([data-skin-family="night"]) .pointer-events-none.fixed.inset-0 > .rounded-full.blur-3xl { display: none; }
-html.dark:where([data-skin-family="night"]) .rounded-2xl:has(> .text-center img[data-slot="brand-mark"]) {
+html.dark:where([data-skin-family="night"]) [data-slot="auth-card"] {
   background: var(--n-1) !important; border-color: var(--n-accent-line) !important;
   box-shadow: none !important; --tw-ring-shadow: 0 0 #0000 !important;
 }
@@ -366,13 +386,16 @@ html.dark:where([data-skin-family="night"]) .md\:select-none .flex-shrink-0.gap-
   background: transparent !important;
   color: var(--n-text-2) !important;
 }
-html.dark:where([data-skin-family="night"]) .md\:select-none :is(h1 ~ div button, .flex-shrink-0.gap-1\.5 > button):active { background: var(--n-3) !important; transform: scale(0.94); }
+html.dark:where([data-skin-family="night"]) .md\:select-none h1 ~ div button:active,
+html.dark:where([data-skin-family="night"]) .md\:select-none .flex-shrink-0.gap-1\.5 > button:active { background: var(--n-3) !important; transform: scale(0.94); }
 html.dark:where([data-skin-family="night"]) .md\:select-none .flex-shrink-0.gap-1\.5 > button.bg-primary\/90 {  /* new session: a accent wash; the send key stays the only solid block */
   background: var(--n-accent-tint) !important;
   color: var(--n-accent) !important;
   box-shadow: inset 0 0 0 var(--n-hair) var(--n-accent-line) !important;
 }
-html.dark:where([data-skin-family="night"]) .md\:select-none :is(a[href*="/issues/new"], a[href*="discord.gg"], .group\/star) { display: none !important; }
+html.dark:where([data-skin-family="night"]) .md\:select-none a[href*="/issues/new"],
+html.dark:where([data-skin-family="night"]) .md\:select-none a[href*="discord.gg"],
+html.dark:where([data-skin-family="night"]) .md\:select-none .group\/star { display: none !important; }
 html.dark:where([data-skin-family="night"]) .md\:select-none > .flex-shrink-0:last-child a,
 html.dark:where([data-skin-family="night"]) .md\:select-none > .flex-shrink-0:last-child button { border-radius: var(--n-r-inner) !important; background: transparent !important; border: 0 !important; }
 html.dark:where([data-skin-family="night"]) .md\:select-none > .flex-shrink-0:last-child :is(a, button) span { font-size: 13px !important; }
@@ -419,12 +442,15 @@ html.dark:where([data-skin-family="night"]) .pb-safe-area-inset-bottom [class*="
   background: var(--n-0) !important;
   box-shadow: inset 0 0 0 var(--n-hair) var(--n-line) !important;
 }
+/* one :is() on purpose: its weight (the second argument's) keeps every h3 under .pb-safe-area-inset-bottom
+   (Settings' section titles too) at 500 against the poster-label rule */
 html.dark:where([data-skin-family="night"]) .pb-safe-area-inset-bottom :is(h3, .sticky.top-0 > button .text-sm.text-foreground) {
   font-size: 13.5px !important;
   font-weight: 500 !important;
   color: var(--n-text) !important;
 }
-html.dark:where([data-skin-family="night"]) .pb-safe-area-inset-bottom .sticky.top-0 :is(p.text-xs, .text-xs) { font-size: 12px !important; color: var(--n-text-3) !important; }
+html.dark:where([data-skin-family="night"]) .pb-safe-area-inset-bottom .sticky.top-0 p.text-xs,
+html.dark:where([data-skin-family="night"]) .pb-safe-area-inset-bottom .sticky.top-0 .text-xs { font-size: 12px !important; color: var(--n-text-3) !important; }
 html.dark:where([data-skin-family="night"]) .pb-safe-area-inset-bottom .sticky.top-0 .opacity-40 { opacity: 0.25; }
 
 /* Mobile row actions: flat icons */
@@ -538,11 +564,13 @@ html.dark:where([data-skin-family="night"]) [data-slot="transcript-card-inset"] 
 }
 html.dark:where([data-skin-family="night"]) [data-slot="transcript-card"][data-placement="row"] { background: transparent !important; box-shadow: none !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="transcript-card"][data-tone="error"]:not([data-placement="row"]) { border-color: rgb(var(--n-red-rgb) / 0.4) !important; }
-html.dark:where([data-skin-family="night"]) :is([data-slot="transcript-card-body"], [data-slot="transcript-card-rows"] > *) { border-color: var(--n-line) !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="transcript-card-body"],
+html.dark:where([data-skin-family="night"]) [data-slot="transcript-card-rows"] > div { border-color: var(--n-line) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="transcript-card-label"] { font-family: var(--n-mono) !important; font-size: 12.5px; color: var(--n-name) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="transcript-card-description"] { font-size: 12.5px; color: var(--n-text-2); }
 html.dark:where([data-skin-family="night"]) [data-slot="transcript-card-status"] { font-family: var(--n-mono); font-size: 11px; letter-spacing: 0.02em; }
-html.dark:where([data-skin-family="night"]) [data-slot="transcript-card-icon"] > * { color: var(--n-accent) !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="transcript-card-icon"] > span,
+html.dark:where([data-skin-family="night"]) [data-slot="transcript-card-icon"] > svg { color: var(--n-accent) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="transcript-card-chevron"] { color: var(--n-text-3) !important; transition: transform 0.2s var(--n-ease) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="transcript-card-body"] { font-size: 13px; line-height: 1.5; color: var(--n-text-2); }
 html.dark:where([data-skin-family="night"]) [data-slot="transcript-card-body"] .text-xs:not(.font-mono),
@@ -550,7 +578,7 @@ html.dark:where([data-skin-family="night"]) [data-slot="transcript-card-body"] .
 html.dark:where([data-skin-family="night"]) [data-slot="transcript-card-body"] .prose { color: var(--n-text) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="transcript-card-inset"] { padding: 8px 10px !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="transcript-card-inset-label"] { font-family: var(--n-font); font-size: 10.5px !important; font-weight: 700; letter-spacing: 0.12em; color: var(--n-text-3) !important; }
-html.dark:where([data-skin-family="night"]) .chat-message [class*="border-l-2"] { border-left-color: var(--n-line-2) !important; }
+html.dark:where([data-skin-family="night"]) .chat-message .border-l-2 { border-left-color: var(--n-line-2) !important; }
 
 /* ============ Composer ============
  * A raised tray with an accent hairline; tools flattened into one row like the CLI status line:
@@ -632,14 +660,17 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t :is([data-slot="composer-model-pill"], [data-slot="composer-mode-pill"], [data-slot="composer-plan-usage-pill"]) * { color: rgb(var(--pill)) !important; }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-model-pill"] { --pill: var(--n-name-rgb); }   /* pale blush */
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-model-pill"] > span + span { margin-left: 0.4em; }   /* "Opus 5.5 · High" */
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t :is([data-slot="composer-mode-pill"], [data-slot="composer-plan-usage-pill"][data-level="high"]) { --pill: var(--n-accent-rgb); }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-mode-pill"],
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-plan-usage-pill"][data-level="high"] { --pill: var(--n-accent-rgb); }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-mode-pill"] > svg { display: none !important; }
 /* If the row still runs out of room (send options, voice button), only the model and mode
    pills give way, ending in an ellipsis; icon buttons, plan usage and send keep their size. */
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-model-pill"],
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-mode-pill"] { flex: 0 1 auto !important; min-width: 0 !important; }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t :is([data-slot="composer-model-pill"], [data-slot="composer-mode-pill"]) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t :is(.relative.inline-block, [data-slot="composer-plan-usage-pill"], [data-slot="composer-send"]) { flex-shrink: 0 !important; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t .relative.inline-block,
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-plan-usage-pill"],
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-send"] { flex-shrink: 0 !important; }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-model-pill"]:active,
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-mode-pill"]:active { background: rgb(var(--pill) / 0.22) !important; }
 
@@ -688,7 +719,7 @@ html.dark:where([data-skin-family="night"]) .chat-messages-pane > .sticky [role=
 }
 html.dark:where([data-skin-family="night"]) .chat-messages-pane > .sticky [role="status"] button { border-radius: var(--n-r-pill) !important; }
 /* several tasks opened into a list: a rounded card, so the rows read as a list and nothing shows through a pill's corners */
-html.dark:where([data-skin-family="night"]) .chat-messages-pane > .sticky [role="status"]:has([data-slot="bg-tasks-list"][data-state="open"]) {
+html.dark:where([data-skin-family="night"]) .chat-messages-pane > .sticky [role="status"][data-slot="bg-tasks"][data-state="open"] {
   border-radius: var(--n-r-card) !important; padding: 2px 8px 6px !important;
 }
 /* the task-kind labels only: the destructive "Stop all background work" keeps its own colour and case */
@@ -702,12 +733,12 @@ html.dark:where([data-skin-family="night"]) [data-slot="stop-task"] { color: var
 html.dark:where([data-skin-family="night"]) [data-slot="stop-task"]:active { background: var(--n-accent-tint) !important; color: var(--n-accent) !important; }
 
 /* queued message card: solid hairline, not dashed */
-html.dark:where([data-skin-family="night"]) .chat-composer-shell [class*="border-dashed"][class*="rounded-t-none"],
-html.dark:where([data-skin-family="night"]) [class*="border-dashed"][class*="rounded-t-none"][class*="chat-content-width"] {
+html.dark:where([data-skin-family="night"]) .chat-composer-shell .border-dashed.rounded-t-none,
+html.dark:where([data-skin-family="night"]) .border-dashed.rounded-t-none.chat-content-width {
   border-style: solid !important; border-color: var(--n-accent-line) !important;
   background: var(--n-1) !important;
 }
-html.dark:where([data-skin-family="night"]) [class*="border-dashed"][class*="rounded-t-none"][class*="chat-content-width"] .uppercase { color: var(--n-accent) !important; }
+html.dark:where([data-skin-family="night"]) .border-dashed.rounded-t-none.chat-content-width .uppercase { color: var(--n-accent) !important; }
 
 /* ============ Menus, dialogs, popovers ============ */
 /* Black with the faint accent hairline, like the cards and the composer.
@@ -737,7 +768,9 @@ html.dark:where([data-skin-family="night"]) .modal-backdrop > [role="dialog"] { 
 html.dark:where([data-skin-family="night"]) [role="menuitem"] { font-size: 13px; border-radius: var(--n-r-inner) !important; }
 html.dark:where([data-skin-family="night"]) [role="menuitem"]:focus { background: var(--n-3) !important; }
 @media (hover: hover) { html.dark:where([data-skin-family="night"]) [role="menuitem"]:hover { background: var(--n-3) !important; } }
-html.dark:where([data-skin-family="night"]) :is(input:not([type="checkbox"]), textarea, select):not(.chat-input-placeholder):not([data-slot="sidebar-search"]) {
+html.dark:where([data-skin-family="night"]) input:not([type="checkbox"]):not(.chat-input-placeholder):not([data-slot="sidebar-search"]),
+html.dark:where([data-skin-family="night"]) textarea:not(.chat-input-placeholder):not([data-slot="sidebar-search"]),
+html.dark:where([data-skin-family="night"]) select:not(.chat-input-placeholder):not([data-slot="sidebar-search"]) {
   background: var(--n-0) !important;
   border-color: var(--n-line) !important;
   color: var(--n-text) !important;
@@ -809,8 +842,10 @@ html.dark:where([data-skin-family="night"]) .md\:select-none .rounded-lg.bg-mute
 
 /* Status dots & badges breathe light instead of color */
 html.dark:where([data-skin-family="night"]) .bg-primary.rounded-full,
-html.dark:where([data-skin-family="night"]) [class*="rounded-full"][class*="bg-green"],
-html.dark:where([data-skin-family="night"]) [class*="rounded-full"][class*="bg-emerald"] { box-shadow: 0 0 8px var(--n-accent-glow); }
+html.dark:where([data-skin-family="night"]) .rounded-full[class*="bg-green"],
+html.dark:where([data-skin-family="night"]) .after\:rounded-full[class*="bg-green"],
+html.dark:where([data-skin-family="night"]) .rounded-full[class*="bg-emerald"],
+html.dark:where([data-skin-family="night"]) .after\:rounded-full[class*="bg-emerald"] { box-shadow: 0 0 8px var(--n-accent-glow); }
 
 /* ============ Readability pass (WCAG AA everywhere) ============ */
 
@@ -880,33 +915,41 @@ html.dark:where([data-skin-family="night"]) .chat-messages-pane button:not(:disa
    Apple's minimum is 44pt; many of CloudCLI's controls are 20-30px. Each keeps
    its look and gets an invisible ::after that widens where a tap lands — up
    and down mostly, so neighbours side by side do not steal each other's taps. */
-html.dark:where([data-skin-family="night"]) :is(
-  .chat-composer-shell form > .border-t :is([data-slot="composer-model-pill"], [data-slot="composer-mode-pill"]),
-  header .touch-manipulation.shrink-0.rounded-md,
-  .chat-messages-pane :is([data-slot="copy-message"], [data-slot="copy-format"]),
-  [data-slot="sidebar-refresh"], [data-slot="sidebar-new-project"], [data-slot="sidebar-hide"],
-  button.rounded-md.py-1\.5.min-w-0,
-  [data-slot="favorite-toggle"], [data-slot="session-pin"],
-  button.h-8.w-8.rounded-lg,
-  [data-slot="sidebar-mode-tabs"] button[aria-haspopup="menu"]
-) { position: relative; }
-html.dark:where([data-skin-family="night"]) :is(
-  .chat-composer-shell form > .border-t :is([data-slot="composer-model-pill"], [data-slot="composer-mode-pill"]),
-  header .touch-manipulation.shrink-0.rounded-md,
-  .chat-messages-pane :is([data-slot="copy-message"], [data-slot="copy-format"]),
-  [data-slot="sidebar-refresh"], [data-slot="sidebar-new-project"], [data-slot="sidebar-hide"],
-  button.rounded-md.py-1\.5.min-w-0,
-  [data-slot="favorite-toggle"], [data-slot="session-pin"],
-  button.h-8.w-8.rounded-lg,
-  [data-slot="sidebar-mode-tabs"] button[aria-haspopup="menu"]
-)::after { content: ""; position: absolute; inset: -9px -2px; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-model-pill"],
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-mode-pill"],
+html.dark:where([data-skin-family="night"]) header .touch-manipulation.shrink-0.rounded-md,
+html.dark:where([data-skin-family="night"]) .chat-messages-pane [data-slot="copy-message"],
+html.dark:where([data-skin-family="night"]) .chat-messages-pane [data-slot="copy-format"],
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-refresh"],
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-new-project"],
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-hide"],
+html.dark:where([data-skin-family="night"]) button.rounded-md.py-1\.5.min-w-0,
+html.dark:where([data-skin-family="night"]) [data-slot="favorite-toggle"],
+html.dark:where([data-skin-family="night"]) [data-slot="session-pin"],
+html.dark:where([data-skin-family="night"]) button.h-8.w-8.rounded-lg,
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-mode-tabs"] button[aria-haspopup="menu"] { position: relative; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-model-pill"]::after,
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-mode-pill"]::after,
+html.dark:where([data-skin-family="night"]) header .touch-manipulation.shrink-0.rounded-md::after,
+html.dark:where([data-skin-family="night"]) .chat-messages-pane [data-slot="copy-message"]::after,
+html.dark:where([data-skin-family="night"]) .chat-messages-pane [data-slot="copy-format"]::after,
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-refresh"]::after,
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-new-project"]::after,
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-hide"]::after,
+html.dark:where([data-skin-family="night"]) button.rounded-md.py-1\.5.min-w-0::after,
+html.dark:where([data-skin-family="night"]) [data-slot="favorite-toggle"]::after,
+html.dark:where([data-skin-family="night"]) [data-slot="session-pin"]::after,
+html.dark:where([data-skin-family="night"]) button.h-8.w-8.rounded-lg::after,
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-mode-tabs"] button[aria-haspopup="menu"]::after { content: ""; position: absolute; inset: -9px -2px; }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-model-pill"]::after,
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-mode-pill"]::after { inset: -10px -3px; }
-html.dark:where([data-skin-family="night"]) .chat-messages-pane [data-slot="copy-message"]::after,
-html.dark:where([data-skin-family="night"]) .chat-messages-pane [data-slot="copy-format"]::after { inset: -12px -4px; }
 /* composer icons (attach, commands) and the menu button: a few px more each way */
-html.dark:where([data-skin-family="night"]) :is(.chat-composer-shell form > .border-t [data-slot="composer-attach"], .chat-composer-shell form > .border-t .relative.inline-block > button, header .pwa-menu-button) { position: relative; }
-html.dark:where([data-skin-family="night"]) :is(.chat-composer-shell form > .border-t [data-slot="composer-attach"], .chat-composer-shell form > .border-t .relative.inline-block > button, header .pwa-menu-button)::after { content: ""; position: absolute; inset: -6px -2px; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-attach"],
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t .relative.inline-block > button,
+html.dark:where([data-skin-family="night"]) header .pwa-menu-button { position: relative; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-attach"]::after,
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t .relative.inline-block > button::after,
+html.dark:where([data-skin-family="night"]) header .pwa-menu-button::after { content: ""; position: absolute; inset: -6px -2px; }
 /* the workspace tabs sit in a horizontal scroller, which clips vertically too:
    it gets 6px of room above and below, given back with a negative margin so
    nothing moves (rule at "Workspace views") */
@@ -959,13 +1002,28 @@ html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl {
   background: transparent !important;
   box-shadow: var(--n-bubble-edge) !important;
 }
-html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl :is(.break-words, .prose, .prose :is(p, li, strong, em, h1, h2, h3, h4, blockquote, td, th, span)) {
+html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl .break-words,
+html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl .prose,
+html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl .prose p,
+html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl .prose li,
+html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl .prose strong,
+html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl .prose em,
+html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl .prose h1,
+html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl .prose h2,
+html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl .prose h3,
+html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl .prose h4,
+html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl .prose blockquote,
+html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl .prose td,
+html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl .prose th,
+html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl .prose span {
   color: var(--n-text) !important;
   font-size: 15px !important;
   line-height: 1.5 !important;
 }
-html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl :is(a, .prose a) { color: var(--n-accent) !important; }
-html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl :is(code, .prose code):not(pre code) { color: var(--n-accent) !important; background: rgb(0 0 0 / 0.3); border: var(--n-hair) solid var(--n-accent-line); }
+html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl a,
+html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl .prose a { color: var(--n-accent) !important; }
+html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl code:not(pre code),
+html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl .prose code:not(pre code) { color: var(--n-accent) !important; background: rgb(0 0 0 / 0.3); border: var(--n-hair) solid var(--n-accent-line); }
 html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl .prose pre { background: rgb(0 0 0 / 0.4) !important; border: var(--n-hair) solid rgb(var(--n-accent-rgb) / 0.2) !important; }
 html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl .prose pre * { color: var(--n-text) !important; }
 html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl .prose li::marker { color: var(--n-accent); }
@@ -994,5 +1052,6 @@ html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl > .m
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  html.dark:where([data-skin-family="night"]) :is([data-surface="sidebar-drawer"], button[data-slot="sidebar-backdrop"]) { transition-duration: 0s !important; }
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar-drawer"],
+  html.dark:where([data-skin-family="night"]) button[data-slot="sidebar-backdrop"] { transition-duration: 0s !important; }
 }
