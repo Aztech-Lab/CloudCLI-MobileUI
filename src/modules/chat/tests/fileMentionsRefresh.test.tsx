@@ -218,3 +218,57 @@ test('Escape before any file matched stops a late refetch from showing the dropd
   });
   assert.equal(enterHandled, false);
 });
+
+test('a keystroke runs the hook once: the `@` query is derived, not set during render', async () => {
+  getFiles.mockReset();
+  getFiles.mockResolvedValue(treeResponse(['a.txt']));
+  const textareaRef: RefObject<HTMLTextAreaElement> = { current: null };
+  let runs = 0;
+  const hook = renderHook(
+    ({ input }: { input: string }) => {
+      runs += 1;
+      return useFileMentions({ selectedProject: project, input, setInput: vi.fn(), textareaRef });
+    },
+    { initialProps: { input: '' } },
+  );
+  await waitFor(() => assert.equal(getFiles.mock.calls.length, 1));
+
+  for (const input of ['h', 'he', 'hey']) {
+    runs = 0;
+    hook.rerender({ input });
+    assert.equal(runs, 1);
+  }
+  assert.equal(hook.result.current.showFileDropdown, false);
+});
+
+test('arrow keys move the highlight, and typing on drops it', async () => {
+  getFiles.mockReset();
+  getFiles.mockResolvedValue(treeResponse(['a.txt', 'ab.txt', 'b.txt']));
+
+  const { result, type, shownNames } = renderMentions();
+  await waitFor(() => assert.equal(getFiles.mock.calls.length, 1));
+
+  type('@a');
+  await waitFor(() => assert.deepEqual(shownNames(), ['a.txt', 'ab.txt']));
+  assert.equal(result.current.selectedFileIndex, -1);
+
+  act(() => {
+    result.current.handleFileMentionsKeyDown(keyEvent('ArrowDown'));
+  });
+  act(() => {
+    result.current.handleFileMentionsKeyDown(keyEvent('ArrowDown'));
+  });
+  assert.equal(result.current.selectedFileIndex, 1);
+  act(() => {
+    result.current.handleFileMentionsKeyDown(keyEvent('ArrowDown'));
+  });
+  assert.equal(result.current.selectedFileIndex, 0);
+  act(() => {
+    result.current.handleFileMentionsKeyDown(keyEvent('ArrowUp'));
+  });
+  assert.equal(result.current.selectedFileIndex, 1);
+
+  type('@ab');
+  assert.equal(result.current.selectedFileIndex, -1);
+  assert.deepEqual(shownNames(), ['ab.txt']);
+});

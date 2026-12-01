@@ -54,15 +54,50 @@ const haveSameFiles = (left: MentionableFile[], right: MentionableFile[]) =>
     (file, index) => file.path === right[index].path && file.relativePath === right[index].relativePath,
   );
 
+/** The text, cursor and file list the `@` dropdown was last read against. */
+type MentionMoment = { input: string; cursorPosition: number; fileList: MentionableFile[] };
+
+const NO_FILES: MentionableFile[] = [];
+
+/** The `@` query the cursor sits in: the last `@` before it, with no space since. */
+const readMentionQuery = (input: string, cursorPosition: number): { atIndex: number; query: string } | null => {
+  const textBeforeCursor = input.slice(0, cursorPosition);
+  const atIndex = textBeforeCursor.lastIndexOf('@');
+  const query = textBeforeCursor.slice(atIndex + 1);
+  return atIndex === -1 || query.includes(' ') ? null : { atIndex, query };
+};
+
+/** The first ten files whose name or path holds the query, ignoring case. */
+const matchFiles = (files: MentionableFile[], query: string): MentionableFile[] => {
+  const needle = query.toLowerCase();
+  return files
+    .filter((file) => file.name.toLowerCase().includes(needle) || file.path.toLowerCase().includes(needle))
+    .slice(0, 10);
+};
+
 export function useFileMentions({ selectedProject, input, setInput, textareaRef }: UseFileMentionsOptions) {
   const projectId = selectedProject?.projectId;
   const [fileList, setFileList] = useState<MentionableFile[]>([]);
   const [fileMentions, setFileMentions] = useState<string[]>([]);
-  const [filteredFiles, setFilteredFiles] = useState<MentionableFile[]>([]);
-  const [showFileDropdown, setShowFileDropdown] = useState(false);
-  const [selectedFileIndex, setSelectedFileIndex] = useState(-1);
   const [cursorPosition, setCursorPosition] = useState(0);
-  const [atSymbolPosition, setAtSymbolPosition] = useState(-1);
+
+  // The `@` query at the cursor is derived from the text and the cursor, never
+  // kept in state: a state update per keystroke made the composer render twice
+  // for each key. Escape and the highlighted row hold for one moment (this text,
+  // cursor and file list); any move of the three re-opens the dropdown and
+  // drops the highlight, as recomputing the query on every move did.
+  const moment = useMemo<MentionMoment>(() => ({ input, cursorPosition, fileList }), [input, cursorPosition, fileList]);
+  const mention = useMemo(() => readMentionQuery(input, cursorPosition), [input, cursorPosition]);
+  const [dismissedAt, setDismissedAt] = useState<MentionMoment | null>(null);
+  const [highlight, setHighlight] = useState<{ at: MentionMoment; index: number } | null>(null);
+  const atSymbolPosition = mention?.atIndex ?? -1;
+  const showFileDropdown = mention !== null && dismissedAt !== moment;
+  const selectedFileIndex = highlight?.at === moment ? highlight.index : -1;
+  const filteredFiles = useMemo(
+    () => (mention ? matchFiles(fileList, mention.query) : NO_FILES),
+    [fileList, mention],
+  );
+
   // The file-list request still in flight. Starting a new one aborts it, so an
   // older response can never overwrite a newer list.
   const fileListRequestRef = useRef<AbortController | null>(null);
@@ -87,8 +122,8 @@ export function useFileMentions({ selectedProject, input, setInput, textareaRef 
         return;
       }
       const nextFileList = flattenFileTree(files);
-      // Keeping the same array when nothing changed stops the filter effect
-      // below from re-running and resetting the highlighted row.
+      // Keeping the same array when nothing changed keeps the mention moment,
+      // and with it the highlighted row.
       setFileList((previousFileList) =>
         haveSameFiles(previousFileList, nextFileList) ? previousFileList : nextFileList,
       );
@@ -104,7 +139,6 @@ export function useFileMentions({ selectedProject, input, setInput, textareaRef 
   useEffect(() => {
     const fetchProjectFiles = async () => {
       setFileList([]);
-      setFilteredFiles([]);
       if (!projectId) {
         return;
       }
@@ -134,41 +168,6 @@ export function useFileMentions({ selectedProject, input, setInput, textareaRef 
 
     refreshProjectFiles();
   }, [showFileDropdown, projectId, loadProjectFiles]);
-
-  // The `@` query at the cursor opens, filters or closes the dropdown whenever the
-  // text, the cursor or the file list moves, adjusted during render. Between those
-  // moves, selecting a file or Escape may close it.
-  const [mentionSource, setMentionSource] = useState<{
-    input: string;
-    cursorPosition: number;
-    fileList: MentionableFile[];
-  } | null>(null);
-  if (
-    mentionSource?.input !== input
-    || mentionSource.cursorPosition !== cursorPosition
-    || mentionSource.fileList !== fileList
-  ) {
-    setMentionSource({ input, cursorPosition, fileList });
-    const textBeforeCursor = input.slice(0, cursorPosition);
-    const lastAtIndex = textBeforeCursor.lastIndexOf('@');
-    const textAfterAt = textBeforeCursor.slice(lastAtIndex + 1);
-
-    if (lastAtIndex === -1 || textAfterAt.includes(' ')) {
-      setShowFileDropdown(false);
-      setAtSymbolPosition(-1);
-    } else {
-      setAtSymbolPosition(lastAtIndex);
-      setShowFileDropdown(true);
-      setSelectedFileIndex(-1);
-      setFilteredFiles(fileList
-        .filter(
-          (file) =>
-            file.name.toLowerCase().includes(textAfterAt.toLowerCase()) ||
-            file.path.toLowerCase().includes(textAfterAt.toLowerCase()),
-        )
-        .slice(0, 10));
-    }
-  }
 
   const activeFileMentions = useMemo(() => {
     if (!input || fileMentions.length === 0) {
@@ -241,9 +240,6 @@ export function useFileMentions({ selectedProject, input, setInput, textareaRef 
         previousMentions.includes(file.path) ? previousMentions : [...previousMentions, file.path],
       );
 
-      setShowFileDropdown(false);
-      setAtSymbolPosition(-1);
-
       if (!textareaRef.current) {
         return;
       }
@@ -274,7 +270,7 @@ export function useFileMentions({ selectedProject, input, setInput, textareaRef 
         // matched yet) and take the next Enter. Drop it; re-opening the
         // dropdown fetches again.
         fileListRequestRef.current?.abort();
-        setShowFileDropdown(false);
+        setDismissedAt(moment);
         return true;
       }
 
@@ -284,17 +280,13 @@ export function useFileMentions({ selectedProject, input, setInput, textareaRef 
 
       if (event.key === 'ArrowDown') {
         event.preventDefault();
-        setSelectedFileIndex((previousIndex) =>
-          previousIndex < filteredFiles.length - 1 ? previousIndex + 1 : 0,
-        );
+        setHighlight({ at: moment, index: selectedFileIndex < filteredFiles.length - 1 ? selectedFileIndex + 1 : 0 });
         return true;
       }
 
       if (event.key === 'ArrowUp') {
         event.preventDefault();
-        setSelectedFileIndex((previousIndex) =>
-          previousIndex > 0 ? previousIndex - 1 : filteredFiles.length - 1,
-        );
+        setHighlight({ at: moment, index: selectedFileIndex > 0 ? selectedFileIndex - 1 : filteredFiles.length - 1 });
         return true;
       }
 
@@ -310,7 +302,7 @@ export function useFileMentions({ selectedProject, input, setInput, textareaRef 
 
       return false;
     },
-    [showFileDropdown, filteredFiles, selectedFileIndex, selectFile],
+    [showFileDropdown, filteredFiles, selectedFileIndex, selectFile, moment],
   );
 
   return {
