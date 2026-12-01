@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -7,6 +7,7 @@ import test from 'node:test';
 import { closeConnection, initializeDatabase, sessionsDb } from '@/modules/database/index.js';
 import { ClaudeSessionsProvider } from '@/modules/providers/list/claude/claude-sessions.provider.js';
 import { ClaudeSessionSynchronizer } from '@/modules/providers/list/claude/claude-session-synchronizer.provider.js';
+import { AppendOnlyJsonlRows } from '@/shared/append-only-jsonl.js';
 import { buildLookupMap, extractFirstValidJsonlData } from '@/shared/utils.js';
 
 async function withIsolatedDatabase(runTest: () => void | Promise<void>): Promise<void> {
@@ -244,6 +245,59 @@ test('Claude history folds an agent task notification into the call that spawned
       assert.equal(strayNotification, undefined, 'the folded notification must not also render on its own');
     });
   } finally {
+    await rm(tempRoot, { recursive: true, force: true });
+  }
+});
+
+/** Deep-freezes every row the transcript reader hands out, so code that writes to one throws. */
+function freezeTranscriptRows(): () => void {
+  const deepFreeze = (value: unknown): void => {
+    if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
+      Object.freeze(value);
+      Object.values(value).forEach(deepFreeze);
+    }
+  };
+  const read = AppendOnlyJsonlRows.prototype.read;
+  AppendOnlyJsonlRows.prototype.read = async function frozenRead(this: AppendOnlyJsonlRows, filePath: string) {
+    const rows = await read.call(this, filePath);
+    rows.forEach(deepFreeze);
+    return rows;
+  };
+  return () => {
+    AppendOnlyJsonlRows.prototype.read = read;
+  };
+}
+
+test('Claude history of a growing transcript reads on from its rows without changing them', { concurrency: false }, async () => {
+  const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'claude-growing-'));
+  const restore = freezeTranscriptRows();
+
+  try {
+    const parentPath = await writeClaudeSubagentSession(tempRoot);
+    const lines = (await readFile(parentPath, 'utf8')).split('\n').filter(Boolean);
+    const notification = lines.pop()!;
+    await writeFile(parentPath, `${lines.join('\n')}\n`, 'utf8');
+
+    await withIsolatedDatabase(async () => {
+      const now = new Date().toISOString();
+      sessionsDb.createSession(SESSION_ID, 'claude', tempRoot, 'Subagent session', now, now, parentPath);
+      const agentRow = async () => (await new ClaudeSessionsProvider().fetchHistory(SESSION_ID, {
+        providerSessionId: SESSION_ID,
+      })).messages.find((message) => message.kind === 'tool_use' && message.toolId === AGENT_TOOL_USE_ID);
+
+      // Launched by a process that is gone and never reported: its card is
+      // stopped and the launch acknowledgement is hidden, on a copy of the row.
+      const before = await agentRow();
+      assert.equal(before?.subagent?.status, 'stopped');
+      assert.equal(before?.toolResult?.content, '');
+
+      await appendFile(parentPath, `${notification}\n`, 'utf8');
+      const after = await agentRow();
+      assert.equal(after?.subagent?.status, 'completed');
+      assert.equal(after?.toolResult?.content, 'The repo has two packages.');
+    });
+  } finally {
+    restore();
     await rm(tempRoot, { recursive: true, force: true });
   }
 });

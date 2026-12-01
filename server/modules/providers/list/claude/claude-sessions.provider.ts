@@ -16,6 +16,7 @@ import type {
   WorkflowAgentProgress,
   WorkflowInfo,
 } from '@/shared/types.js';
+import { AppendOnlyJsonlRows } from '@/shared/append-only-jsonl.js';
 import { readFileLines } from '@/shared/file-lines.js';
 import { extractTaggedContent } from '@/shared/tagged-content.js';
 import { parseFilesInputTag } from '@/shared/image-attachments.js';
@@ -475,18 +476,20 @@ function readLaunchToolUseId(message: AnyRecord): string | null {
   return null;
 }
 
-/** Swaps a launch acknowledgement for the work's actual answer. */
-function replaceLaunchToolResultContent(message: AnyRecord, replacement: string): void {
+/** The row with its launch acknowledgement swapped for the work's actual answer; the row itself is left as it is. */
+function withLaunchToolResultContent(message: AnyRecord, replacement: string): AnyRecord {
   const content = message.message?.content;
   if (!Array.isArray(content)) {
-    return;
+    return message;
   }
 
-  for (const part of content) {
-    if (part?.type === 'tool_result') {
-      part.content = replacement;
-    }
-  }
+  return {
+    ...message,
+    message: {
+      ...message.message,
+      content: content.map((part: AnyRecord) => (part?.type === 'tool_result' ? { ...part, content: replacement } : part)),
+    },
+  };
 }
 
 /**
@@ -497,23 +500,22 @@ function replaceLaunchToolResultContent(message: AnyRecord, replacement: string)
  * sent message makes a second path appear alongside the first.
  */
 async function readTranscriptRows(jsonlPath: string, providerSessionId: string): Promise<AnyRecord[]> {
-  const rows: AnyRecord[] = [];
-  for await (const line of readFileLines(jsonlPath)) {
-    if (!line.trim()) {
-      continue;
-    }
-    try {
-      const entry = JSON.parse(line) as AnyRecord;
-      if (entry.sessionId === providerSessionId && !isClaudeNonTurnMessageRow(entry)) {
-        rows.push(entry);
-      }
-    } catch {
-      // A row can be half-written while the CLI is streaming into the file.
-    }
-  }
-
-  return rows;
+  return (await transcriptRows.read(jsonlPath)).filter((row) => row.sessionId === providerSessionId);
 }
+
+/**
+ * [local] The turn rows of the transcripts read lately, so a live session's
+ * history is parsed only as far as it grew since the last read. The rows are
+ * shared between reads: everything below leaves them as they are.
+ *
+ * The budget is heap: kept rows cost about their size on disk (an 84 MB
+ * transcript retained 75 MB more than its normalized history alone). A
+ * larger transcript is parsed whole on every read, as before.
+ */
+const transcriptRows = new AppendOnlyJsonlRows((row) => !isClaudeNonTurnMessageRow(row), {
+  maxEntries: 4,
+  maxTotalBytes: 128 * 1024 * 1024,
+});
 
 /** True for a row the user typed, as opposed to a tool result or an injected note. */
 function isUserPromptRow(row: AnyRecord): boolean {
@@ -821,12 +823,15 @@ async function getSessionMessages(
     const launchedByLiveRun = (message: AnyRecord): boolean =>
       liveRunStartedAt !== null && Date.parse(String(message.timestamp ?? '')) >= liveRunStartedAt;
 
-    for (const message of messages) {
-      const launch = readBackgroundLaunch(message.toolUseResult);
+    // [local] The rows are shared with later reads (`transcriptRows`), so a
+    // launch row is decorated on a copy.
+    const decoratedMessages = messages.map((row) => {
+      const launch = readBackgroundLaunch(row.toolUseResult);
       if (!launch) {
-        continue;
+        return row;
       }
 
+      let message: AnyRecord = { ...row };
       const toolUseId = readLaunchToolUseId(message);
       const notification = toolUseId ? notificationsByToolUseId.get(toolUseId) : undefined;
       // A workflow and a backgrounded shell command have no foreground form;
@@ -920,7 +925,7 @@ async function getSessionMessages(
       }
 
       if (notification) {
-        replaceLaunchToolResultContent(message, notification.result || notification.summary);
+        message = withLaunchToolResultContent(message, notification.result || notification.summary);
         for (const sourceUuid of notification.sourceUuids) {
           foldedNotificationUuids.add(sourceUuid);
         }
@@ -930,11 +935,12 @@ async function getSessionMessages(
         // user must never read. A backgrounded command's acknowledgement is
         // different: it names the output file, which is the only handle on
         // the command's output until it reports, so it stays.
-        replaceLaunchToolResultContent(message, '');
+        message = withLaunchToolResultContent(message, '');
       }
-    }
+      return message;
+    });
 
-    const sortedMessages = messages
+    const sortedMessages = decoratedMessages
       .filter((message) => !foldedNotificationUuids.has(String(message.uuid ?? '')))
       .sort(
       (a, b) => new Date(a.timestamp || 0).getTime() - new Date(b.timestamp || 0).getTime(),

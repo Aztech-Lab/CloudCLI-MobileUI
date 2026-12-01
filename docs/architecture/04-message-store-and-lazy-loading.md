@@ -369,6 +369,27 @@ slices with that same helper. Either way the caller cannot tell which path serve
 | Concurrency | `pendingLoads` — concurrent requests for one session share a single parse. |
 | Invalidation | None, by design. Anything that changes history (a turn, an edit, a rewind, a fork) touches the file, so the next `stat` misses. |
 
+A miss still used to cost a whole parse, and a live session misses all the time: its file grows
+with every row, and the client re-reads the newest page whenever a turn ends. [local] Claude's
+reader therefore keeps a second layer under this one, `AppendOnlyJsonlRows`
+(`server/shared/append-only-jsonl.ts`): the parsed rows of the last few transcripts it read,
+and how far into each file it got. A transcript that has only grown is parsed from there, so a
+miss on a live session parses the rows written since the last read instead of the file.
+
+| Aspect | Behaviour |
+| --- | --- |
+| Key | Transcript path. |
+| Continues when | Same device and inode, at least as long as what was read, and the same bytes at the start of the file and just before where the last read stopped (256 each). Otherwise the file is read from the start. |
+| Partial lines | Only newline-ended lines are kept. A last line without one is parsed and returned with that read, as a plain read would, and read again next time. |
+| Rows | Shared between reads and never mutated: the reader decorates background launch rows on copies. |
+| Budget | 4 transcripts and 128 MB of file bytes, LRU. Kept rows hold their tool results whole and cost about their size on disk in heap, so a transcript larger than the whole budget is not kept and is parsed whole on every read, as before. |
+| Concurrency | Reads of one file run one after another, each from where the last stopped. |
+
+Measured on a 63 MB synthetic tool-heavy transcript (isolated server, three reads after a
+one-row append each): 480–650 ms of server CPU per read before, 50–140 ms after, the rest being
+the normalization of the whole transcript; the server's RSS after them 356–377 MB before,
+252–264 MB after. The price is heap: an 84 MB real transcript retained 75 MB more.
+
 `sessions.service.test.ts` → *"history pages are sliced from the cached full transcript and see
 appended rows"* is the test that pins this: page, append a row, re-read, and the newest page
 reflects the append while an older page still honours the tail-offset contract.
