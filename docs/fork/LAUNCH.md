@@ -51,3 +51,12 @@ Left to Rollup, they split along the dynamic imports above.
 `vendor-react`. A new static import of a lazy module's internals (rather than its index), or a
 new heavy component exported statically from an index, puts its code back on the first screen;
 the build's chunk list shows it in `index-*.js`.
+
+## The launch's requests
+
+Over the VPN every round trip that waits on the one before it is paid on each launch. Before the
+workspace can mount, `AuthProvider` asks whether setup is needed (`/api/auth/status`), then, with a
+stored token, for the user (`/api/auth/user`) and their onboarding state
+(`/api/user/onboarding-status`). The last two are independent reads with the same token and go
+out together; the status check stays first, because a fresh install with a stale token must land
+on the setup form, not on a "session expired" error.

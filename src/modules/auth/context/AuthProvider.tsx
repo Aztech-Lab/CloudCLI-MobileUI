@@ -190,7 +190,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
         return;
       }
 
-      const userResponse = await api.auth.user();
+      // The user and their onboarding state are independent reads with the same token: one
+      // round trip over the VPN instead of two on every launch (docs/fork/LAUNCH.md).
+      const [userResponse] = await Promise.all([api.auth.user(), checkOnboardingStatus()]);
       if (!userResponse.ok) {
         clearSession();
         return;
@@ -203,7 +205,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
       }
 
       setUser(userPayload.user);
-      await checkOnboardingStatus();
     } catch (caughtError) {
       console.error('[Auth] Auth status check failed:', caughtError);
       setError(tRef.current(AUTH_ERROR_MESSAGES.authStatusCheckFailed));
