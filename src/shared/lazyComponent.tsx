@@ -27,13 +27,18 @@ export function lazyComponent<C extends ComponentType<any>>(
   load: Loader<C>,
   { preload }: LazyOptions,
 ): ComponentType<ComponentProps<C>> {
-  // One request however often it is asked for; a failed one may be tried again.
+  // One request however often it is asked for; a failed one may be tried again. A chunk of an
+  // older build resolves to nothing while staleChunkReload reloads the page: the component then
+  // keeps waiting, rendering nothing, instead of tripping the error boundary on its way out.
   let pending: ReturnType<Loader<C>> | null = null;
   const fetchChunk = () => {
-    pending ??= load().catch((error: unknown) => {
-      pending = null;
-      throw error;
-    });
+    pending ??= load().then(
+      (module) => module ?? new Promise<never>(() => undefined),
+      (error: unknown) => {
+        pending = null;
+        throw error;
+      },
+    );
     return pending;
   };
   if (preload === 'idle') idleQueue.push(fetchChunk);
