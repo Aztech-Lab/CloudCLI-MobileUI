@@ -83,3 +83,48 @@ stored token, for the user (`/api/auth/user`) and their onboarding state
 (`/api/user/onboarding-status`). The last two are independent reads with the same token and go
 out together; the status check stays first, because a fresh install with a stale token must land
 on the setup form, not on a "session expired" error.
+
+Once the workspace is up, every piece of data the first screen reads is requested once. Each one
+has a single owner, and an effect that fetches is keyed by the value it actually sends, never by
+the object that carries it. That matters because the selected project is handed back as a new
+object while the launch is still under way: its TaskMaster details land a few hundred milliseconds
+after the project list, and every effect that listed `selectedProject` used to run again then.
+
+| Data | Owner | What used to ask twice |
+| --- | --- | --- |
+| The open session's first page | the session load effect in `useChatSessionState`, keyed by session and project id | the new project object re-ran it while the first page was still loading, which the effect took for "not loaded yet"; a load in flight now counts as the load. The `chat.subscribe` frame went out twice for the same reason |
+| Slash commands and Claude skills | `useProjectSlashCommands`, keyed by the workspace path | the new project object |
+| The provider capability matrix | `shared/hooks/useProviderCapabilities` (module cache, one shared request) | the chat composer kept a second copy with its own request |
+| Pinned sessions | `SessionPinsProvider` | it refreshed on every new projects array; now only when a project comes, goes or is renamed, or one of its session lists changes, and the launch's first list is a baseline (the sidebar passes `null` until it has loaded) |
+| The project's file list | the `@` dropdown in `useFileMentions` | it was read on every launch for a dropdown that may never open; it is now read when the dropdown opens, as it already was on every later opening |
+
+Measured the same way as above (4× CPU, warm, opening the 160-turn session, until 6 s after the
+transcript shows), a launch makes 30 API requests instead of 36 and sends one `chat.subscribe`
+instead of two. The time to the transcript did not move beyond the run-to-run spread (about
+±150 ms on the shared test machine): the transcript appears about 700 ms after its one page
+arrives, which is React rendering it, and the second read used to land inside that time. What
+the change saves is the work around it: six round trips over the VPN, the server's side of each,
+and a second replacement of the transcript with the same rows.
+
+The pins poll, the refresh on resume (`visibilitychange`), the chat's refresh after `complete`, on
+reconnect and on an external change are unchanged. Two requests still go out twice, by design or
+for later: `providers/sessions/running` is a poll, and the project's TaskMaster details are read
+both by the workspace (for the sidebar) and by the TaskMaster context.
+
+## After a deploy
+
+Asset names carry a content hash and a deploy replaces the whole set, so a page that was opened
+before it asks for chunks the server no longer has the first time it needs one (a panel whose
+idle preload had not run yet, another language, Mermaid, the export), and the 404 would trip the
+error boundary. `shared/staleChunkReload.ts`, registered in `main.tsx`, reloads the page once
+instead, onto the new index.html and its new names.
+
+Every dynamic import in the build goes through Vite's preload helper, which dispatches
+`vite:preloadError` on the window when the chunk itself, or a stylesheet or chunk it needs, fails
+to load. The module calls `preventDefault` (the helper then resolves the import to `undefined`
+instead of throwing; `lazyComponent` keeps such a component waiting, rendering nothing, so the
+error boundary does not flash while the page unloads) and reloads. The attempt is stamped in
+`sessionStorage`, which lasts as long as the tab and survives the reload: a second failure within
+ten seconds of it is let through to the error boundary as before, so a server that is down or a
+chunk that is really missing cannot turn into a reload loop. A failed idle preload reloads too:
+right after launch is the cheapest moment to move onto the new build.
