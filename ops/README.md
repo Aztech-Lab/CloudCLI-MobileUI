@@ -16,6 +16,13 @@ bash ops/stop.sh
 
 `start.sh` 每次启动时会自动检测本机内网 IP，并打印访问地址（目前是 `http://10.218.108.45:3001`）。
 
+**开机自启。** `ops/cloudcli-boot.service` 在开机时调用 `start.sh`（等到网络拿到 IP 再启动）。你的账号开了 linger，所以不用登录就会启动。已经启用过一次；换了仓库位置要重新启用：
+
+```bash
+systemctl --user enable ~/code/CloudCLI-MobileUI/ops/cloudcli-boot.service   # 启用
+systemctl --user disable cloudcli-boot.service                              # 关掉开机自启
+```
+
 重启 CloudCLI（`stop.sh` / `start.sh`）只结束网页服务本身：在会话里用 `nohup` / `setsid` /
 `systemd-run` 放到后台的实验会继续跑完（服务以 `KillMode=process` 运行，每次启动用新的服务名 `cloudcli-<时间戳>`，
 记在 `~/.cloudcli/server.unit`）。正在进行的对话会断开，刷新页面后继续。

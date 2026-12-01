@@ -2,6 +2,7 @@
 # Start CloudCLI UI (Claude Code session manager).
 #   bash ops/start.sh         -> listen on this machine's ASU network IP (reachable over VPN)
 #   bash ops/start.sh local   -> listen on 127.0.0.1 only (use for first-time account setup)
+# At boot, ops/cloudcli-boot.service runs it (enabled once; see ops/README.md).
 set -euo pipefail
 
 PORT="${SERVER_PORT:-3001}"
@@ -15,8 +16,10 @@ export NVM_DIR="$HOME/.nvm"
 . "$NVM_DIR/nvm.sh"
 nvm use 22 >/dev/null
 
-if [[ -f "$PID_FILE" ]] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
-  echo "Already running (pid $(cat "$PID_FILE")). Run 'bash ops/stop.sh' first."
+# Running means the unit start.sh last named is active. A pid file alone is not proof:
+# after a reboot its pid can belong to some other process.
+if [[ -f "$UNIT_FILE" ]] && systemctl --user is-active --quiet "$(cat "$UNIT_FILE")"; then
+  echo "Already running (unit $(cat "$UNIT_FILE")). Run 'bash ops/stop.sh' first."
   exit 1
 fi
 
