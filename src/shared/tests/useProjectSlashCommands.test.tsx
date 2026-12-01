@@ -127,3 +127,25 @@ test('a disabled consumer does not request until it is enabled', async () => {
   await waitFor(() => assert.equal(result.current.commands.length, 1));
   assert.equal(listCommands.mock.calls.length, 1);
 });
+
+test('a refreshed copy of the same project does not fetch the list again; a new workspace does', async () => {
+  listCommands.mockResolvedValue(jsonResponse({ builtIn: [], custom: [] }));
+  listSkills.mockResolvedValue(jsonResponse({ success: true, data: { skills: [] } }));
+
+  const { useProjectSlashCommands } = await import('@/shared/hooks/useProjectSlashCommands');
+  const { result, rerender } = renderHook(
+    ({ current }: { current: Project }) => useProjectSlashCommands(current, 'claude'),
+    { initialProps: { current: project } },
+  );
+  await waitFor(() => assert.equal(result.current.isLoading, false));
+
+  // TaskMaster details land on the selected project at launch as a new object.
+  rerender({ current: { ...project, taskmaster: { hasTaskmaster: true } } });
+  await waitFor(() => assert.equal(result.current.isLoading, false));
+  assert.equal(listCommands.mock.calls.length, 1);
+  assert.equal(listSkills.mock.calls.length, 1);
+
+  rerender({ current: { ...project, fullPath: '/work/other-repo' } });
+  await waitFor(() => assert.equal(listCommands.mock.calls.length, 2));
+  assert.deepEqual(listCommands.mock.calls[1], ['/work/other-repo']);
+});

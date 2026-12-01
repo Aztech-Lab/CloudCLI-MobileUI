@@ -88,6 +88,11 @@ export function useProjectSlashCommands(
   // on the next successful fetch.
   const [error, setError] = useState(false);
 
+  // The list depends on the project's workspace only, so the effect is keyed by
+  // it: a refreshed copy of the same project (new metadata, such as TaskMaster
+  // details arriving at launch) must not fetch the list again.
+  const workspacePath = selectedProject ? selectedProject.fullPath || selectedProject.path || '' : null;
+
   useEffect(() => {
     if (!enabled) {
       return undefined;
@@ -96,7 +101,7 @@ export function useProjectSlashCommands(
     let cancelled = false;
 
     const fetchCommands = async () => {
-      if (!selectedProject) {
+      if (workspacePath === null) {
         setCommands([]);
         setIsLoading(false);
         setError(false);
@@ -107,8 +112,7 @@ export function useProjectSlashCommands(
       setError(false);
 
       try {
-        const workspacePath = selectedProject.fullPath || selectedProject.path || '';
-        const response = await api.commands.list(workspacePath || selectedProject.path);
+        const response = await api.commands.list(workspacePath);
 
         if (!response.ok) {
           throw new Error('Failed to fetch commands');
@@ -151,7 +155,7 @@ export function useProjectSlashCommands(
     return () => {
       cancelled = true;
     };
-  }, [enabled, selectedProject, provider]);
+  }, [enabled, workspacePath, provider]);
 
   return { commands, isLoading, error };
 }
