@@ -110,10 +110,9 @@ html.dark:where([data-skin="volt"]) .chat-composer-shell:has([data-slot="activit
 }
 
 /* ============ Signature: the activity tab and the strip ============ */
-/* the label's shimmer: a grey label with the slash's near-white core passing through it, lit by
-   a lime halo. Colours only: the band's motion is the shared transform sweep (index.css). */
-html.dark:where([data-skin="volt"]) .chat-activity-tab .shimmer { color: var(--n-text-2); }
-html.dark:where([data-skin="volt"]) .chat-activity-tab .shimmer-band::before { color: rgb(var(--v-core-rgb)); text-shadow: 0 0 8px var(--v-halo); }
+/* the label's breath: the slash's near-white core with a lime halo, dimming and brightening
+   with the shared opacity breath (index.css, "Shimmer"). Colours only. */
+html.dark:where([data-skin="volt"]) .chat-activity-tab .shimmer { color: rgb(var(--v-core-rgb)); text-shadow: 0 0 8px var(--v-halo); }
 html.dark:where([data-skin="volt"]) .chat-messages-pane > .sticky [role="status"] [data-slot="bg-task-tokens"] { color: var(--n-text-3) !important; }
 
 /* ============ Signature: diffs ============
