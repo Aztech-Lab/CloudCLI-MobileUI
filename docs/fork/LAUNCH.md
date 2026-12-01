@@ -7,6 +7,26 @@ no service worker over plain HTTP, see [PWA.md](PWA.md)), so a launch costs litt
 of that CPU every time. This page is about keeping that work to what the first screen needs: the
 session list and the open transcript.
 
+## What a launch costs
+
+Measured on the built app in an isolated sandbox (the smoke check's pattern, synthetic data:
+three projects, about thirty sessions, a 160-turn transcript), headless Chrome at 466×678 with
+4× and 6× CPU throttling to stand in for the phone, five runs each, medians. "Warm" is the
+phone's usual case: the assets in the HTTP cache, no service worker.
+
+| 4× CPU, warm | before | after |
+| --- | --- | --- |
+| JavaScript on the first screen | 4.66 MB (1.40 MB gzip), 4 files | 1.88 MB (0.56 MB gzip), 2 files |
+| Main chunk evaluation (one long task) | 1,225 ms | 774 ms |
+| First contentful paint | 2,620 ms | 1,704 ms |
+| Session list shown | 3,897 ms | 3,017 ms |
+| Transcript shown | 4,725 ms | 3,854 ms |
+
+At 6× the same changes take first paint from 3,088 to 2,188 ms and the transcript from 6,538 to
+5,246 ms. Most of what remains before the transcript is React rendering the workspace and the
+transcript, style recalculation (about 650 ms at 4×, spread over many selectors) and the main
+chunk itself: the chat module, KaTeX, the Prism grammars and the markdown pipeline.
+
 ## Languages
 
 English is bundled, because it is the fallback for every missing key. Every other language is one
@@ -40,6 +60,9 @@ after the load event, `main.tsx` starts `preloadIdleComponents`, which fetches o
 period (Safari has no `requestIdleCallback`, so a short timer there), each evaluating in a task
 of its own. By the time a panel is opened its code is in memory, and it opens as it did when it
 was part of the main chunk. A preload that fails is tried again when the component first renders.
+Measured, the panels open as fast as before or faster (the terminal in about 280 ms at 4× instead
+of 470); the preload itself is about 550 ms of long tasks at 4× after the transcript has shown,
+the longest about 180 ms.
 
 **Manual chunks.** Only `vendor-react` and the languages are grouped by hand. CodeMirror and xterm
 used to be manual vendor chunks; a manual chunk also takes in the shared dependencies of what it
