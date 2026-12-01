@@ -214,7 +214,8 @@
       "bpNight": "BP Night",
       "default": "Original",
       "otsr": "OTSR",
-      "aztecan": "Aztecan"
+      "aztecan": "Aztecan",
+      "volt": "Volt"
     },
     "skinOptions": {
       "otsr": {

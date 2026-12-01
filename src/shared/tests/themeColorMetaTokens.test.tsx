@@ -96,4 +96,13 @@ describe('theme-color meta tokens', () => {
     renderHook(() => null, { wrapper });
     expect(themeColor()).toBe('#0f1112');
   });
+
+  // Volt's canvas is black with an olive cast; the status bar takes the same colour, so the two meet without a seam.
+  it('paints the browser chrome in the Volt canvas under Volt', () => {
+    loadSkinStylesheet('volt');
+    writeUserPreference('theme', 'dark');
+    document.documentElement.setAttribute('data-skin', 'volt');
+    renderHook(() => null, { wrapper });
+    expect(themeColor()).toBe('#050703');
+  });
 });

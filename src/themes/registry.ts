@@ -3,6 +3,7 @@ import { bpNightTheme } from './bp-night';
 import { defaultTheme } from './default';
 import { otsrTheme } from './otsr';
 import type { ThemeDefinition } from './types';
+import { voltTheme } from './volt';
 
 /**
  * [local] The one list of themes (docs/fork/THEMING.md, "The registry"). The app
@@ -12,7 +13,7 @@ import type { ThemeDefinition } from './types';
  * Order is the picker order and the stylesheet order.
  */
 
-export const THEMES = [bpNightTheme, defaultTheme, otsrTheme, aztecanTheme] as const;
+export const THEMES = [bpNightTheme, voltTheme, defaultTheme, otsrTheme, aztecanTheme] as const;
 
 export type ThemeId = (typeof THEMES)[number]['id'];
 

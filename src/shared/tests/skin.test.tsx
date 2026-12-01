@@ -34,9 +34,10 @@ afterEach(() => {
 const webFontsHref = () => document.getElementById(WEB_FONTS_LINK_ID)?.getAttribute('href') ?? null;
 
 describe('skin ids', () => {
-  it('knows the BP Night, stock, OTSR and Aztecan themes, nothing else', () => {
-    expect(THEMES.map((theme) => theme.id)).toEqual(['bp-night', 'default', 'otsr', 'aztecan']);
+  it('knows the BP Night, Volt, stock, OTSR and Aztecan themes, nothing else', () => {
+    expect(THEMES.map((theme) => theme.id)).toEqual(['bp-night', 'volt', 'default', 'otsr', 'aztecan']);
     expect(isThemeId('bp-night')).toBe(true);
+    expect(isThemeId('volt')).toBe(true);
     expect(isThemeId('otsr')).toBe(true);
     expect(isThemeId('aztecan')).toBe(true);
     expect(isThemeId('neon')).toBe(false);

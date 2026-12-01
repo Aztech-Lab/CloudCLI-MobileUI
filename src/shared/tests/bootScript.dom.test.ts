@@ -117,6 +117,7 @@ describe('index.html boot script', () => {
   it.each([
     [{ skin: 'bp-night', theme: 'light' }, true],
     [{ skin: 'bp-night', theme: 'dark' }, true],
+    [{ skin: 'volt', theme: 'light' }, true],
     [{ skin: 'otsr', theme: 'light' }, false],
     [{ skin: 'default', theme: 'light' }, false],
   ])('makes %j dark: %s, as React does (a dark-only theme ignores Light)', (stored, dark) => {
