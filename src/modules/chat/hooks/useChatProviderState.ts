@@ -12,6 +12,7 @@ import type { PendingPermissionRequest, PermissionMode,
   SessionEstablishedContext } from '@/shared/types';
 import { DEFAULT_EFFORT_VALUE } from '@/shared/constants';
 import { readSelectedProvider, writeSelectedProvider } from '@/shared/selectedProvider';
+import { useProviderCapabilities } from '@/shared/hooks/useProviderCapabilities';
 
 const FALLBACK_PROVIDER_EFFORT_VALUES: Partial<Record<LLMProvider, readonly string[]>> = {
   // Superset used only before the model catalog loads; `ultracode` belongs to the
@@ -70,40 +71,6 @@ const FALLBACK_PERMISSION_MODES: Record<LLMProvider, PermissionMode[]> = {
   cursor: ['default', 'acceptEdits', 'bypassPermissions', 'plan'],
   codex: ['default', 'approveForMe', 'acceptEdits', 'bypassPermissions'],
   opencode: ['default', 'acceptEdits', 'bypassPermissions', 'plan'],
-};
-
-type ProviderCapabilities = {
-  provider: LLMProvider;
-  permissionModes: string[];
-  defaultPermissionMode: string;
-  supportsImages: boolean;
-  supportsFiles: boolean;
-  supportsAbort: boolean;
-  supportsPermissionRequests: boolean;
-  supportsTokenUsage: boolean;
-  supportsEffort?: boolean;
-  supportsMessageEditing?: boolean;
-  supportsSessionForking?: boolean;
-  supportsSideQuestions?: boolean;
-  supportsSteering?: boolean;
-  // [local] Whether a steered message can be withdrawn before the agent reads it.
-  supportsSteerWithdrawal?: boolean;
-  // [local] Whether "Send now" stops the current step and starts a new turn (Codex).
-  sendNowInterruptsTurn?: boolean;
-  // [local] Whether a running tool call can be moved to the background.
-  supportsMoveToBackground?: boolean;
-  // [local] Whether a send can join the session's held process, keeping its background work running.
-  supportsBackgroundAdoption?: boolean;
-  supportsContextClearing?: boolean;
-  // [local] Whether the chat shows that the thread is open in another program (Codex app-server).
-  showsThreadHeldElsewhere?: boolean;
-};
-
-type ProviderCapabilitiesApiResponse = {
-  success?: boolean;
-  data?: {
-    providers?: ProviderCapabilities[];
-  };
 };
 
 type UseChatProviderStateArgs = {
@@ -223,9 +190,7 @@ export function useChatProviderState({
    * Null until `/api/providers/capabilities` resolves; the static fallback
    * map covers that window.
    */
-  const [providerCapabilities, setProviderCapabilities] = useState<
-    Partial<Record<LLMProvider, ProviderCapabilities>> | null
-  >(null);
+  const providerCapabilities = useProviderCapabilities();
 
   const [providerModelCatalog, setProviderModelCatalog] = useState<
     Partial<Record<LLMProvider, ProviderModelsDefinition>>
@@ -303,33 +268,6 @@ export function useChatProviderState({
     // oxlint-disable-next-line react/set-state-in-effect -- fetching from the server is what this effect synchronises with
     void loadProviderModels();
   }, [loadProviderModels]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadCapabilities = async () => {
-      try {
-        const response = await api.providers.capabilities();
-        const body = (await response.json()) as ProviderCapabilitiesApiResponse;
-        if (cancelled || !body.success || !Array.isArray(body.data?.providers)) {
-          return;
-        }
-
-        const byProvider: Partial<Record<LLMProvider, ProviderCapabilities>> = {};
-        for (const capabilities of body.data.providers) {
-          byProvider[capabilities.provider] = capabilities;
-        }
-        setProviderCapabilities(byProvider);
-      } catch (error) {
-        console.error('Error loading provider capabilities:', error);
-      }
-    };
-
-    void loadCapabilities();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   const getPermissionModesForProvider = useCallback((targetProvider: LLMProvider): PermissionMode[] => {
     const capabilityModes = providerCapabilities?.[targetProvider]?.permissionModes;
