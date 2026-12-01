@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { AttachmentUploads } from '@/modules/chat/attachments/attachmentUploads';
 import type { AttachmentUploadState } from '@/modules/chat/attachments/attachmentUploads';
+import { prepareAttachment } from '@/modules/chat/attachments/prepareAttachment';
 import { xhrAttachmentTransport } from '@/modules/chat/attachments/xhrAttachmentTransport';
 
 /**
@@ -9,11 +10,8 @@ import { xhrAttachmentTransport } from '@/modules/chat/attachments/xhrAttachment
  * step with its attachment list. Uploads of files that leave the list stop,
  * and requests in flight restart when the app returns from the background.
  */
-/** Every file goes as it was attached. */
-const asAttached = async (file: File): Promise<File> => file;
-
 export function useAttachmentUploadStore(attachedFiles: readonly File[]): AttachmentUploads {
-  const [uploads] = useState(() => new AttachmentUploads(xhrAttachmentTransport, asAttached));
+  const [uploads] = useState(() => new AttachmentUploads(xhrAttachmentTransport, prepareAttachment));
 
   useEffect(() => {
     uploads.sync(attachedFiles);
