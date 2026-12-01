@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 
 import express from 'express';
 import type { RequestHandler } from 'express';
 import multer from 'multer';
 
+import { abortableDiskStorage } from '@/modules/assets/abortable-disk-storage.js';
 import { createAssetUploadMiddleware } from '@/modules/assets/upload.middleware.js';
 
 const REQUEST_ID = '12345678-1234-4234-8234-123456789abc';
@@ -161,3 +165,64 @@ test('an aborted client logs one terminal event without a false success status',
     assert.equal((terminal[0] as { status?: number }).status, undefined);
   });
 });
+
+const BOUNDARY = 'example';
+const part = `--${BOUNDARY}\r\nContent-Disposition: form-data; name="files"; filename="synthetic.txt"\r\n\r\n`;
+const rawUpload = (url: string, bodyBytes: number) => {
+  const request = http.request(url, { method: 'POST', headers: {
+    'Content-Type': `multipart/form-data; boundary=${BOUNDARY}`,
+    'Content-Length': part.length + bodyBytes,
+    'X-Upload-Request-ID': REQUEST_ID,
+  } });
+  request.on('error', () => undefined);
+  return { request };
+};
+const eventsOf = (logs: unknown[]) => logs.map((entry) => (entry as { event: string }).event);
+
+/** The assets routes' storage, in a fresh synthetic folder. */
+async function withDiskStorage(run: (directory: string, upload: RequestHandler) => Promise<void>) {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'cloudcli-upload-test-'));
+  try {
+    await run(directory, multer({
+      storage: abortableDiskStorage({ destination: async () => directory, filename: (_request, file) => file.originalname }),
+    }).array('files', 2));
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+const waitFor = async (condition: () => boolean | Promise<boolean>) => {
+  for (let attempt = 0; attempt < 100 && !(await condition()); attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+};
+
+test('[local] a client that goes away mid-file ends the request and leaves no partial file', { timeout: 5000 }, async () => {
+  await withDiskStorage(async (directory, upload) => {
+    await withUploadServer(async (url, logs, requestStarted) => {
+      const { request } = rawUpload(url, 1000);
+      request.write(part);
+      request.write('x'.repeat(100));
+      await requestStarted;
+      await waitFor(async () => (await readdir(directory)).length === 1);
+      request.destroy();
+      await waitFor(() => eventsOf(logs).includes('attachment_upload_failed'));
+      assert.deepEqual(eventsOf(logs), ['attachment_upload_aborted', 'attachment_upload_failed']);
+      await waitFor(async () => (await readdir(directory)).length === 0);
+      assert.deepEqual(await readdir(directory), []);
+    }, upload);
+  });
+});
+
+test('[local] the abortable disk storage stores a complete upload', async () => {
+  await withDiskStorage(async (directory, upload) => {
+    await withUploadServer(async (url) => {
+      const response = await fetch(url, { method: 'POST', body: multipart(1, 5) });
+      assert.equal(response.status, 200);
+      await response.json();
+      assert.deepEqual(await readdir(directory), ['synthetic-0.txt']);
+      assert.equal((await readFile(path.join(directory, 'synthetic-0.txt'))).length, 5);
+    }, upload);
+  });
+});
+

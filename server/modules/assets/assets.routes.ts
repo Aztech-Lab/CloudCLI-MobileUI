@@ -1,6 +1,7 @@
 import express from 'express';
 import multer from 'multer';
 
+import { abortableDiskStorage } from '@/modules/assets/abortable-disk-storage.js';
 import { createAssetUploadMiddleware } from '@/modules/assets/upload.middleware.js';
 import {
   buildStoredAttachmentRecords,
@@ -15,17 +16,14 @@ const IMAGE_UPLOAD_LIMITS = { fileSize: 5 * 1024 * 1024, files: 5 };
 const FILE_UPLOAD_LIMITS = { fileSize: 10 * 1024 * 1024, files: 10 };
 
 // Multer writes uploads straight into the global assets folder; the service
-// owns the folder location and the response record shape.
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    ensureImageAssetsDir()
-      .then((assetsDir) => cb(null, assetsDir))
-      .catch((error) => cb(error as Error, ''));
-  },
-  filename: (req, file, cb) => {
+// owns the folder location and the response record shape. [local] The storage
+// removes the partial file of an upload that ends early.
+const storage = abortableDiskStorage({
+  destination: ensureImageAssetsDir,
+  filename: (req, file) => {
     const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
     const sanitizedName = file.originalname.replace(/[^a-zA-Z0-9.-]/g, '_');
-    cb(null, `${uniqueSuffix}-${sanitizedName}`);
+    return `${uniqueSuffix}-${sanitizedName}`;
   },
 });
 
