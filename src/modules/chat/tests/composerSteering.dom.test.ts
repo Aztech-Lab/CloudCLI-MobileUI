@@ -5,6 +5,7 @@ import { afterEach, beforeEach, test, vi } from 'vitest';
 
 import { i18n } from '@/modules/i18n';
 import { useChatComposerState } from '@/modules/chat/hooks/useChatComposerState';
+import { installFetchBackedXhr } from '@/modules/chat/tests/fixtures/fetchBackedXhr';
 import { resetChatDrafts } from '@/shared/chatDrafts';
 import type { PermissionMode, Project, ProjectSession } from '@/shared/types';
 
@@ -112,6 +113,7 @@ beforeEach(async () => {
   queued = new Map();
   resetChatDrafts();
   localStorage.clear();
+  installFetchBackedXhr();
   vi.stubGlobal('fetch', vi.fn(fakeServer));
   await i18n.changeLanguage('en');
 });

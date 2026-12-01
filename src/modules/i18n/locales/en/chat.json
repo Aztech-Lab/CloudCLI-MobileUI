@@ -193,6 +193,18 @@
       "tooMany": "is over the {{maxCount}}-file limit",
       "dismiss": "Dismiss"
     },
+    "attachmentUpload": {
+      "uploading": "Uploading attachments…",
+      "retry": "Retry uploading {{name}}",
+      "noticeOne": "{{reason}} — tap the file to retry.",
+      "noticeMany": "{{count}} files didn't upload — tap one to retry.",
+      "failed": {
+        "stalled": "Upload stalled",
+        "network": "Connection lost during upload",
+        "server": "The server couldn't take the file",
+        "error": "Upload failed"
+      }
+    },
     "attachImages": "Attach images",
     "send": "Send",
     "stop": "Stop",

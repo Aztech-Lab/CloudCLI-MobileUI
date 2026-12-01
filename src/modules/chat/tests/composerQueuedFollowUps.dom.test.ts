@@ -5,6 +5,7 @@ import { afterEach, beforeEach, test, vi } from 'vitest';
 
 import { i18n } from '@/modules/i18n';
 import { useChatComposerState } from '@/modules/chat/hooks/useChatComposerState';
+import { installFetchBackedXhr } from '@/modules/chat/tests/fixtures/fetchBackedXhr';
 import { readDraftText, resetChatDrafts, writeDraftText } from '@/shared/chatDrafts';
 import type { BackgroundSendChoice, ChatMessage, PermissionMode, Project, ProjectSession, SessionActivityMap } from '@/shared/types';
 
@@ -214,6 +215,7 @@ beforeEach(() => {
   appendRequestCount = 0;
   resetChatDrafts();
   localStorage.clear();
+  installFetchBackedXhr();
   vi.stubGlobal('fetch', vi.fn(fakeServer));
 });
 

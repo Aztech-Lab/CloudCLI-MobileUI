@@ -16,7 +16,6 @@ import { readUserPreference } from '@/shared/userSettings';
 import type { BackgroundTaskSummary, CommandModalPayload, CostCommandData, HelpCommandData, MarkSessionBackground, MarkSessionProcessing, ModelCommandData, PendingSteer, QueuedDraft, SessionActivityMap, StatusCommandData, SteerOutcome,QueuedSendOptions,ChatAttachment,ChatMessage,PendingPermissionRequest,PermissionMode,SessionEstablishedContext,Project,ProjectSession,LLMProvider,SlashCommand } from '@/shared/types';
 import { grantClaudeToolPermission } from '@/modules/chat/utils/chatPermissions';
 import { createUuidV4 } from '@/modules/chat/utils/uuid';
-import { uploadAttachmentFiles } from '@/modules/chat/utils/uploadAttachmentFiles';
 import {
   appendQueuedMessage,
   clearQueuedMessage,
@@ -337,6 +336,7 @@ export function useChatComposerState({
   const {
     attachedFiles,
     setAttachedFiles,
+    attachmentUploads,
     removeAttachment,
     attachmentRejections,
     dismissAttachmentRejections,
@@ -346,6 +346,24 @@ export function useChatComposerState({
     isDragActive,
     openAttachmentPicker,
   } = useComposerAttachments();
+  // [local] The files a send is waiting on, while their uploads finish. The
+  // send key shows their progress, so the wait is never silent.
+  const [uploadWait, setUploadWait] = useState<readonly File[] | null>(null);
+  /**
+   * The descriptors of a send's files, from the uploads that started when
+   * they were attached; null when one failed or was removed meanwhile (its
+   * chip says why, and the message stays in the composer). Always settles:
+   * every upload attempt ends within the stall window.
+   */
+  const awaitAttachmentUploads = useCallback(async (files: File[]): Promise<unknown[] | null> => {
+    if (attachmentUploads.allUploaded(files)) {
+      return attachmentUploads.whenUploaded(files);
+    }
+    setUploadWait(files);
+    const descriptors = await attachmentUploads.whenUploaded(files);
+    setUploadWait(null);
+    return descriptors;
+  }, [attachmentUploads]);
   const [isTextareaExpanded, setIsTextareaExpanded] = useState(false);
   const [commandModalPayload, setCommandModalPayload] = useState<CommandModalPayload | null>(null);
 
@@ -1195,8 +1213,8 @@ export function useChatComposerState({
       }
 
       // A turn is already in flight: stash this message instead of sending it.
-      // Upload attached files now so the queued record contains durable image
-      // descriptors that can be sent even if another session is open later.
+      // The queued record holds the uploaded descriptors, which can be sent
+      // even if another session is open later.
       // [local] Not for the retry of a refused message: the turn its own send
       // marked is the one that never started.
       if (isLoading && !adoptRetry) {
@@ -1224,17 +1242,8 @@ export function useChatComposerState({
           && !currentInput.trimStart().startsWith('/');
         const queuedOptions = buildSendOptions(currentInput);
         const queuedSessionKey = sessionKey;
-        let uploadedAttachments: unknown[] = [];
-        try {
-          uploadedAttachments = await uploadAttachmentFiles(currentAttachments, createUuidV4());
-        } catch (error) {
-          const message = error instanceof Error ? error.message : 'Unknown error';
-          console.error('Queued file upload failed:', error);
-          addMessage({
-            type: 'error',
-            content: `Failed to upload files: ${message}`,
-            timestamp: new Date(),
-          });
+        const uploadedAttachments = await awaitAttachmentUploads(currentAttachments);
+        if (!uploadedAttachments) {
           return;
         }
 
@@ -1295,20 +1304,11 @@ export function useChatComposerState({
 
       const messageContent = currentInput;
 
-      let uploadedAttachments = previouslyUploadedAttachments;
-      if (uploadedAttachments.length === 0 && currentAttachments.length > 0) {
-        try {
-          uploadedAttachments = await uploadAttachmentFiles(currentAttachments, createUuidV4());
-        } catch (error) {
-          const message = error instanceof Error ? error.message : 'Unknown error';
-          console.error('File upload failed:', error);
-          addMessage({
-            type: 'error',
-            content: `Failed to upload files: ${message}`,
-            timestamp: new Date(),
-          });
-          return;
-        }
+      const uploadedAttachments = previouslyUploadedAttachments.length > 0
+        ? previouslyUploadedAttachments
+        : await awaitAttachmentUploads(currentAttachments);
+      if (!uploadedAttachments) {
+        return;
       }
 
       const resolvedProjectPath = selectedProject.fullPath || selectedProject.path || '';
@@ -1552,6 +1552,7 @@ export function useChatComposerState({
       askBeforeSendingOverBackgroundWork,
       askSideQuestionAndClear,
       attachedFiles,
+      awaitAttachmentUploads,
       buildSendOptions,
       currentSessionId,
       editingAnchorId,
@@ -1579,11 +1580,13 @@ export function useChatComposerState({
     ],
   );
 
-  // Chat scopes with a submit still awaiting its upload or, for a brand-new
+  // Chat scopes with a submit still awaiting its uploads or, for a brand-new
   // chat, its session id. The composer does not change until that returns (the
-  // text stays, send stays enabled), so on a slow server the user submits
-  // again — and each extra submit of a new chat allocated its own session and
-  // sent it the same first message.
+  // text stays), so on a slow server the user submits again — and each extra
+  // submit of a new chat allocated its own session and sent it the same first
+  // message. [local] A wait on uploads shows on the send key (`uploadWait`) and
+  // always ends: a failed or removed upload ends the submit, and the `finally`
+  // below releases the scope.
   const submittingScopesRef = useRef(new Set<string>());
 
   const handleSubmit = useCallback(
@@ -2106,6 +2109,8 @@ export function useChatComposerState({
     selectFile,
     attachedFiles,
     setAttachedFiles,
+    attachmentUploads,
+    uploadWait,
     removeAttachment,
     attachmentRejections,
     dismissAttachmentRejections,

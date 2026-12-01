@@ -5,6 +5,7 @@ import { afterEach, beforeEach, test, vi } from 'vitest';
 
 import '@/modules/i18n';
 import { useChatComposerState } from '@/modules/chat/hooks/useChatComposerState';
+import { installFetchBackedXhr } from '@/modules/chat/tests/fixtures/fetchBackedXhr';
 import type { PermissionMode, Project, ProjectSession, SessionEstablishedContext } from '@/shared/types';
 
 /**
@@ -101,6 +102,7 @@ beforeEach(() => {
     }
     return Promise.resolve(jsonResponse([]));
   });
+  installFetchBackedXhr();
   vi.stubGlobal('fetch', fetchMock);
   localStorage.clear();
 });

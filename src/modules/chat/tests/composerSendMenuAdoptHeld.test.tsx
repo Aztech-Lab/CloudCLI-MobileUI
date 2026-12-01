@@ -8,6 +8,7 @@ import { afterEach, beforeEach, test, vi } from 'vitest';
 import '@/modules/i18n';
 import BackgroundSendDialog from '@/modules/chat/composer/BackgroundSendDialog';
 import ChatComposer from '@/modules/chat/composer/ChatComposer';
+import { AttachmentUploads } from '@/modules/chat/attachments/attachmentUploads';
 import ComposerSendMenu from '@/modules/chat/composer/ComposerSendMenu';
 import { UiPreferencesProvider } from '@/shared/context/UiPreferencesProvider';
 import type { SessionActivity } from '@/shared/types';
@@ -129,6 +130,9 @@ const composerProps = (overrides: Partial<ComposerProps>): ComposerProps => ({
   onEditQueuedDraft: () => undefined,
   onDeleteQueuedDraft: () => undefined,
   attachedFiles: [],
+  // No attachments, so nothing is ever sent through the transport.
+  attachmentUploads: new AttachmentUploads(vi.fn(), async (file) => file),
+  uploadWait: null,
   onRemoveAttachment: () => undefined,
   attachmentRejections: [],
   onDismissAttachmentRejections: () => undefined,

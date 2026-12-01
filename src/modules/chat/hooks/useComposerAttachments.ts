@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import type { ClipboardEvent } from 'react';
 import { useDropzone } from 'react-dropzone';
 
+import { useAttachmentUploadStore } from '@/modules/chat/attachments/useAttachmentUploads';
 import { MAX_CHAT_ATTACHMENT_COUNT, MAX_CHAT_ATTACHMENT_SIZE_BYTES } from '@/shared/constants';
 import type { AttachmentRejection } from '@/shared/types';
 
@@ -35,7 +36,8 @@ function admitAttachments(
 /**
  * The composer's attachments: the files attached to the next send, the files
  * the latest attempt refused, and the three ways in (picker, drag-and-drop,
- * paste), which all pass through one admission check.
+ * paste), which all pass through one admission check. [local] Each attached
+ * file starts uploading at once (`attachmentUploads`), so a send rarely waits.
  */
 export function useComposerAttachments() {
   const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
@@ -44,6 +46,7 @@ export function useComposerAttachments() {
   // vanishes from a multi-file pick. Each attempt replaces the notice, so it
   // always describes the latest one.
   const [attachmentRejections, setAttachmentRejections] = useState<AttachmentRejection[]>([]);
+  const attachmentUploads = useAttachmentUploadStore(attachedFiles);
 
   const attachFiles = useCallback((files: File[]) => {
     const { accepted, rejections } = admitAttachments(files, attachedFiles.length);
@@ -93,6 +96,7 @@ export function useComposerAttachments() {
   return {
     attachedFiles,
     setAttachedFiles,
+    attachmentUploads,
     removeAttachment,
     attachmentRejections,
     dismissAttachmentRejections,

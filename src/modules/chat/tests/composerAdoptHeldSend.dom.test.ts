@@ -6,6 +6,7 @@ import { afterEach, beforeEach, test, vi } from 'vitest';
 
 import '@/modules/i18n';
 import { useChatComposerState } from '@/modules/chat/hooks/useChatComposerState';
+import { installFetchBackedXhr } from '@/modules/chat/tests/fixtures/fetchBackedXhr';
 import { readQueuedMessage, resetChatDrafts } from '@/shared/chatDrafts';
 import type * as ChatDrafts from '@/shared/chatDrafts';
 import type { BackgroundTaskSummary, ChatMessage, PermissionMode, Project, ProjectSession, SessionActivityMap } from '@/shared/types';
@@ -143,6 +144,7 @@ const typeAndEnter = async (view: View, text: string, files: File[] = []) => {
 const uploads = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('/api/assets/files'));
 
 beforeEach(() => {
+  installFetchBackedXhr();
   vi.stubGlobal('fetch', vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
     if (String(url).includes('/api/assets/files')) {
       return new Response(JSON.stringify({ attachments: [UPLOADED] }), { status: 200, headers: { 'Content-Type': 'application/json' } });

@@ -541,12 +541,9 @@ export const api = {
 
   // Chat attachments, stored globally under ~/.cloudcli/assets
   assets: {
-    uploadFiles: (formData: FormData, requestId?: string) =>
-      authenticatedFetch('/api/assets/files', {
-        method: 'POST',
-        headers: requestId ? { 'X-Upload-Request-ID': requestId } : {},
-        body: formData,
-      }),
+    // [local] One file per request, through XMLHttpRequest for its upload
+    // progress, so this is the URL (see modules/chat/attachments).
+    filesUploadUrl: () => '/api/assets/files',
     file: (storedName: string) => get(`/api/assets/files/${encodeURIComponent(storedName)}`),
     image: (filename: string, options: ApiRequestOptions = {}) =>
       get(`/api/assets/images/${encodeURIComponent(filename)}`, options),

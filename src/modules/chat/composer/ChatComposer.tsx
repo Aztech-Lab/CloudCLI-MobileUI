@@ -30,6 +30,9 @@ import CommandMenu from '@/modules/chat/composer/CommandMenu';
 import ActivityIndicator from '@/modules/chat/composer/ActivityIndicator';
 import ComposerAttachment from '@/modules/chat/composer/ComposerAttachment';
 import AttachmentRejectionNotice from '@/modules/chat/composer/AttachmentRejectionNotice';
+import AttachmentUploadNotice from '@/modules/chat/composer/AttachmentUploadNotice';
+import UploadWaitRing from '@/modules/chat/composer/UploadWaitRing';
+import type { AttachmentUploads } from '@/modules/chat/attachments/attachmentUploads';
 import VoiceInputButton from '@/modules/chat/composer/VoiceInputButton';
 import PermissionRequestsBanner from '@/modules/chat/composer/PermissionRequestsBanner';
 import PlanUsagePill from '@/modules/chat/composer/PlanUsagePill';
@@ -120,6 +123,10 @@ type ChatComposerProps = {
   /** Messages sent into the running turn that the agent has not read yet, each shown as a card above the composer until its echo lands in the transcript. */
   pendingSteers?: PendingSteer[];
   attachedFiles: File[];
+  /** [local] The attachments' uploads, which start when a file is attached. */
+  attachmentUploads: AttachmentUploads;
+  /** [local] The files a send is waiting on; the send key shows their progress meanwhile. */
+  uploadWait: readonly File[] | null;
   onRemoveAttachment: (index: number) => void;
   /** Files the latest attach attempt refused (too large, or past the count limit), listed in a notice above the chips. */
   attachmentRejections: AttachmentRejection[];
@@ -211,6 +218,8 @@ function ChatComposer({
   pendingSteers = NO_PENDING_STEERS,
   onWithdrawSteer,
   attachedFiles,
+  attachmentUploads,
+  uploadWait,
   onRemoveAttachment,
   attachmentRejections,
   onDismissAttachmentRejections,
@@ -326,7 +335,14 @@ function ChatComposer({
   // With an empty composer during a turn the green button is the one-tap Stop,
   // so it says so to screen readers as it did before the send menu existed.
   const submitIsStop = isLoading && !hasAnyInput && !isRecording && !isTranscribing;
-  const submitAriaLabel = submitIsStop ? t('input.stop') : t('input.send');
+  const submitAriaLabel = uploadWait
+    ? t('input.attachmentUpload.uploading')
+    : submitIsStop ? t('input.stop') : t('input.send');
+  // [local] While a send waits on its uploads, the send key draws their
+  // progress in place of its arrow. A tap meanwhile does nothing new.
+  const uploadWaitGlyph = uploadWait
+    ? <UploadWaitRing uploads={attachmentUploads} files={uploadWait} />
+    : undefined;
 
   return (
     <div className="chat-composer-shell relative flex-shrink-0 px-2 pt-0 sm:px-4 md:px-4">
@@ -482,10 +498,12 @@ function ChatComposer({
                       <ComposerAttachment
                         key={`${file.name}-${file.lastModified}-${index}`}
                         file={file}
+                        uploads={attachmentUploads}
                         onRemove={() => onRemoveAttachment(index)}
                       />
                     ))}
                   </div>
+                  <AttachmentUploadNotice uploads={attachmentUploads} files={attachedFiles} />
                 </div>
               )}
             </PromptInputHeader>
@@ -612,6 +630,7 @@ function ChatComposer({
                 sendNowInterruptsTurn={sendNowInterruptsTurn}
                 adoptsBackground={adoptsBackground}
                 sendByCtrlEnter={sendByCtrlEnter}
+                busyGlyph={uploadWaitGlyph}
                 onSelect={(choice) => {
                   if (choice === 'stop') {
                     onAbortSession();
@@ -651,6 +670,7 @@ function ChatComposer({
                         : !hasAnyInput
                 }
                 aria-label={submitAriaLabel}
+                aria-busy={Boolean(uploadWait)}
                 data-slot="composer-send"
                 data-state={submitIsStop ? 'stop' : 'send'}
                 title={submitAriaLabel}
@@ -658,7 +678,7 @@ function ChatComposer({
               >
                 {isTranscribing ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
-                ) : undefined}
+                ) : uploadWaitGlyph}
               </PromptInputSubmit>
             )}
           </div>

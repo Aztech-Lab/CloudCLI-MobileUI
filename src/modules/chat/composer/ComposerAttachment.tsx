@@ -1,10 +1,18 @@
 import { useEffect, useState } from 'react';
-import { FileIcon, XIcon } from 'lucide-react';
+import type { MouseEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import { FileIcon, RotateCwIcon, XIcon } from 'lucide-react';
 
 import { ImageLightbox } from '@/modules/chat/transcript/ChatMessageImages';
+import UploadRing from '@/modules/chat/attachments/UploadRing';
+import type { AttachmentUploads } from '@/modules/chat/attachments/attachmentUploads';
+import { useAttachmentUpload } from '@/modules/chat/attachments/useAttachmentUploads';
+import { cn } from '@/shared/utils';
 
 type ComposerAttachmentProps = {
   file: File;
+  /** [local] Where this file's upload state lives; the chip shows it and retries a failure. */
+  uploads: AttachmentUploads;
   onRemove: () => void;
 };
 
@@ -14,15 +22,23 @@ const formatFileSize = (size: number) => {
   return `${(size / (1024 * 1024)).toFixed(1)} MB`;
 };
 
+// Keeps the focus (and the keyboard) in the composer: on iOS the blur would
+// drop the lifted composer under the finger and the tap would miss.
+const keepFocus = (event: MouseEvent) => event.preventDefault();
+
 /**
  * Rendered by chat's ChatComposer for each pending attachment, showing its
- * thumbnail or file chip and remove control.
+ * thumbnail or file chip and remove control. [local] Also its upload: a ring
+ * while it uploads, and a tap-to-retry when it failed.
  */
-const ComposerAttachment = ({ file, onRemove }: ComposerAttachmentProps) => {
+const ComposerAttachment = ({ file, uploads, onRemove }: ComposerAttachmentProps) => {
+  const { t } = useTranslation('chat');
   const [objectUrl, setObjectUrl] = useState<{ file: File; url: string } | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const upload = useAttachmentUpload(uploads, file);
   const isImage = file.type.startsWith('image/');
   const preview = isImage && objectUrl?.file === file ? objectUrl.url : undefined;
+  const failed = upload?.status === 'failed';
 
   useEffect(() => {
     if (!isImage) {
@@ -34,24 +50,67 @@ const ComposerAttachment = ({ file, onRemove }: ComposerAttachmentProps) => {
     return () => URL.revokeObjectURL(url);
   }, [file, isImage]);
 
+  // Over the thumbnail or the file icon, fading in only if the upload is still
+  // running after a moment (`animate-upload-reveal`).
+  const progress = upload?.status === 'uploading' && (
+    <div
+      aria-hidden
+      className={cn(
+        'pointer-events-none absolute inset-0 flex animate-upload-reveal items-center justify-center text-foreground',
+        isImage ? 'rounded-xl bg-background/50' : 'rounded-lg bg-background/80',
+      )}
+    >
+      <UploadRing progress={upload.progress} className={isImage ? 'h-6 w-6' : 'h-5 w-5'} />
+    </div>
+  );
+  const retry = failed && (
+    <button
+      type="button"
+      onMouseDown={keepFocus}
+      onClick={() => uploads.retry(file)}
+      aria-label={t('input.attachmentUpload.retry', { name: file.name })}
+      data-slot="attachment-upload-retry"
+      className={cn(
+        // Error-text colours, as in AttachmentUploadNotice.
+        'flex items-center justify-center text-red-600 focus:outline-none focus:ring-2 focus:ring-destructive/40 dark:text-red-400',
+        isImage ? 'absolute inset-0 rounded-xl bg-background/60' : 'h-10 w-10 shrink-0 rounded-lg bg-destructive/10',
+      )}
+    >
+      <RotateCwIcon className="h-5 w-5" aria-hidden />
+    </button>
+  );
+
   return (
-    <div className="group relative max-w-full">
+    <div className="group relative max-w-full" data-slot="composer-attachment" data-upload={upload?.status}>
       {isImage ? (
-        <button
-          type="button"
-          onClick={() => preview && setExpanded(true)}
-          aria-label={`Expand ${file.name}`}
-          className="block overflow-hidden rounded-xl border border-border/50 shadow-sm focus:outline-none focus:ring-2 focus:ring-primary/60"
-        >
-          {preview
-            ? <img src={preview} alt={file.name} className="h-20 w-20 cursor-zoom-in object-cover" />
-            : <div className="h-20 w-20 animate-pulse bg-muted" />}
-        </button>
+        <>
+          <button
+            type="button"
+            onClick={() => preview && setExpanded(true)}
+            aria-label={`Expand ${file.name}`}
+            className={cn(
+              'block overflow-hidden rounded-xl border shadow-sm focus:outline-none focus:ring-2 focus:ring-primary/60',
+              failed ? 'border-destructive/60' : 'border-border/50',
+            )}
+          >
+            {preview
+              ? <img src={preview} alt={file.name} className="h-20 w-20 cursor-zoom-in object-cover" />
+              : <div className="h-20 w-20 animate-pulse bg-muted" />}
+          </button>
+          {progress}
+          {retry}
+        </>
       ) : (
-        <div className="flex h-20 w-56 max-w-full items-center gap-3 rounded-xl border border-border/50 bg-background/80 px-3 shadow-sm">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <FileIcon className="h-5 w-5" aria-hidden />
-          </div>
+        <div className={cn(
+          'flex h-20 w-56 max-w-full items-center gap-3 rounded-xl border bg-background/80 px-3 shadow-sm',
+          failed ? 'border-destructive/60' : 'border-border/50',
+        )}>
+          {retry || (
+            <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <FileIcon className="h-5 w-5" aria-hidden />
+              {progress}
+            </div>
+          )}
           <div className="min-w-0">
             <p className="truncate text-sm font-medium text-foreground" title={file.name}>{file.name}</p>
             <p className="mt-0.5 text-xs text-muted-foreground">{formatFileSize(file.size)}</p>

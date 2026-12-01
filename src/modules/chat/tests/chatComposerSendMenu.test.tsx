@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 
 import { createRef } from 'react';
 import type { ComponentProps } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, test, vi } from 'vitest';
 
 import '@/modules/i18n';
 import ChatComposer from '@/modules/chat/composer/ChatComposer';
+import { AttachmentUploads } from '@/modules/chat/attachments/attachmentUploads';
+import type { UploadOutcome } from '@/modules/chat/attachments/attachmentUploads';
 import { UiPreferencesProvider } from '@/shared/context/UiPreferencesProvider';
 import type { SessionActivity } from '@/shared/types';
 import * as useVoiceInputModule from '@/modules/chat/hooks/useVoiceInput';
@@ -59,6 +61,9 @@ const props = (overrides: Partial<Props>): Props => ({
   onEditQueuedDraft: () => undefined,
   onDeleteQueuedDraft: () => undefined,
   attachedFiles: [],
+  // No attachments, so nothing is ever sent through the transport.
+  attachmentUploads: new AttachmentUploads(vi.fn(), async (file) => file),
+  uploadWait: null,
   onRemoveAttachment: () => undefined,
   attachmentRejections: [],
   onDismissAttachmentRejections: () => {},
@@ -303,4 +308,40 @@ test('supportsSideQuestions false leaves the side-question button out of the bac
     .map((button) => button.textContent?.trim() ?? '')
     .filter((name) => name !== '');
   assert.deepEqual(names, ['Cancel', 'Queue', 'Send anyway']);
+});
+
+// [local] The upload states the composer draws (docs/fork/ATTACHMENT_UPLOADS.md).
+
+/** A store whose one upload the test settles by hand. */
+const storeWithUpload = () => {
+  let settle!: (outcome: UploadOutcome) => void;
+  const transport = vi.fn(() => new Promise<UploadOutcome>((resolve) => { settle = resolve; }));
+  const uploads = new AttachmentUploads(transport, async (file) => file);
+  // A file chip: jsdom has no object URLs for an image thumbnail.
+  const file = new File(['notes'], 'notes.txt', { type: 'text/plain' });
+  uploads.sync([file]);
+  return { uploads, file, transport, settle: (outcome: UploadOutcome) => act(async () => { settle(outcome); }) };
+};
+
+test('while a send waits on its uploads, the send key is busy and draws their progress', async () => {
+  const { uploads, file } = storeWithUpload();
+  render(<UiPreferencesProvider><ChatComposer {...props({ attachedFiles: [file], attachmentUploads: uploads, uploadWait: [file], input: 'look', hasInput: true })} /></UiPreferencesProvider>);
+
+  const key = screen.getByRole('button', { name: 'Uploading attachments…' });
+  assert.equal(key.getAttribute('aria-busy'), 'true');
+  assert.ok(key.querySelector('[data-slot="upload-ring"]'), 'the ring replaces the arrow');
+  assert.ok(!key.hasAttribute('disabled'), 'it looks like the send key it is, not a dead one');
+});
+
+test('a failed attachment offers tap-to-retry and says why in one line', async () => {
+  const { uploads, file, transport, settle } = storeWithUpload();
+  render(<UiPreferencesProvider><ChatComposer {...props({ attachedFiles: [file], attachmentUploads: uploads, input: 'look', hasInput: true })} /></UiPreferencesProvider>);
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  await settle({ kind: 'rejected', reason: 'server', retryable: false, detail: 'Each file must be 10 MB or smaller.' });
+
+  assert.equal(screen.getByRole('alert').textContent, 'Each file must be 10 MB or smaller — tap the file to retry.');
+  fireEvent.click(screen.getByRole('button', { name: 'Retry uploading notes.txt' }));
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  assert.equal(transport.mock.calls.length, 2, 'the tap starts a fresh upload');
+  assert.equal(screen.queryByRole('alert'), null);
 });

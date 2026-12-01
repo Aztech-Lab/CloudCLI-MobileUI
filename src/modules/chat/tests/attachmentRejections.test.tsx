@@ -6,6 +6,7 @@ import { afterEach, beforeEach, test, vi } from 'vitest';
 
 import '@/modules/i18n';
 import { useChatComposerState } from '@/modules/chat/hooks/useChatComposerState';
+import { installFetchBackedXhr } from '@/modules/chat/tests/fixtures/fetchBackedXhr';
 import AttachmentRejectionNotice from '@/modules/chat/composer/AttachmentRejectionNotice';
 import { MAX_CHAT_ATTACHMENT_COUNT } from '@/shared/constants';
 import type { PermissionMode, Project } from '@/shared/types';
@@ -73,6 +74,7 @@ const pick = async (files: File[]) => {
 };
 
 beforeEach(() => {
+  installFetchBackedXhr();
   vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('[]', { status: 200 }))));
   localStorage.clear();
 });

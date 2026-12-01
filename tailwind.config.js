@@ -91,11 +91,18 @@ export default {
           from: { opacity: '0', transform: 'translateY(100%)' },
           to: { opacity: '1', transform: 'translateY(0)' },
         },
+        'upload-reveal': {
+          from: { opacity: '0' },
+          to: { opacity: '1' },
+        },
       },
       animation: {
         'dialog-overlay-show': 'dialog-overlay-show 150ms ease-out',
         'dialog-content-show': 'dialog-content-show 150ms ease-out',
         'bottom-sheet-content-show': 'bottom-sheet-content-show 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+        // [local] An attachment's upload progress fades in only if the upload
+        // is still running after 300 ms, so a quick upload never flashes it.
+        'upload-reveal': 'upload-reveal 160ms ease-out 300ms both',
       },
     },
   },

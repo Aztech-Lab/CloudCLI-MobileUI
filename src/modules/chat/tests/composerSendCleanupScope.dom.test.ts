@@ -5,6 +5,7 @@ import { afterEach, beforeEach, test, vi } from 'vitest';
 
 import '@/modules/i18n';
 import { useChatComposerState } from '@/modules/chat/hooks/useChatComposerState';
+import { installFetchBackedXhr } from '@/modules/chat/tests/fixtures/fetchBackedXhr';
 import { readDraftText, resetChatDrafts } from '@/shared/chatDrafts';
 import type { PermissionMode, Project, ProjectSession, SessionActivityMap } from '@/shared/types';
 
@@ -92,6 +93,7 @@ const submit = (view: ReturnType<typeof renderComposer>['view']) =>
 beforeEach(() => {
   pendingUploads = [];
   pendingCreates = [];
+  installFetchBackedXhr();
   vi.stubGlobal('fetch', vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
     if (String(url) === '/api/assets/files' && init?.method === 'POST') {
       return new Promise<Response>((resolve) => { pendingUploads.push({ resolve }); });

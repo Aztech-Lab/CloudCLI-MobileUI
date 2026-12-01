@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { SendHorizonalIcon } from 'lucide-react';
@@ -47,6 +48,8 @@ type ComposerSendMenuProps = {
   adoptsBackground?: boolean;
   /** Mirrors the composer's "send with Ctrl+Enter" setting, so Queue's hint names the key that actually sends; defaults to false, Enter-to-send, like the composer's own default. */
   sendByCtrlEnter?: boolean;
+  /** [local] Drawn in place of the arrow while a send waits on its uploads. */
+  busyGlyph?: ReactNode;
   onSelect: (choice: ComposerSendMenuChoice) => void;
 };
 
@@ -75,7 +78,7 @@ function ShortcutHint({ children }: { children: string }) {
  * first all follow the same rules), and a long-press or right-click opens the
  * menu for the other choices.
  */
-export default function ComposerSendMenu({ state, hasInput, hasText = hasInput, supportsSideQuestions = false, supportsSteering = false, sendNowInterruptsTurn = false, adoptsBackground = false, canAbortSession = true, sendByCtrlEnter = false, onSelect }: ComposerSendMenuProps) {
+export default function ComposerSendMenu({ state, hasInput, hasText = hasInput, supportsSideQuestions = false, supportsSteering = false, sendNowInterruptsTurn = false, adoptsBackground = false, canAbortSession = true, sendByCtrlEnter = false, busyGlyph, onSelect }: ComposerSendMenuProps) {
   const { t } = useTranslation('chat');
   const [isOpen, setIsOpen] = useState(false);
   const close = useCallback(() => setIsOpen(false), []);
@@ -143,13 +146,14 @@ export default function ComposerSendMenu({ state, hasInput, hasText = hasInput, 
         onMouseDown={(event) => event.preventDefault()}
         aria-haspopup="menu"
         aria-expanded={isOpen}
+        aria-busy={Boolean(busyGlyph)}
         aria-label={triggerLabel}
         data-slot="composer-send"
         data-state="options"
         title={t('sendMenu.triggerSteers', { defaultValue: 'Send · hold or right-click for more' })}
         className="h-10 w-10 shrink-0 select-none rounded-lg [-webkit-touch-callout:none]"
       >
-        <SendHorizonalIcon className="h-4 w-4" />
+        {busyGlyph ?? <SendHorizonalIcon className="h-4 w-4" />}
       </Button>
 
       {isOpen && anchor && createPortal(

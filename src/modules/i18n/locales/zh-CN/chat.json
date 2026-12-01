@@ -193,6 +193,18 @@
       "tooMany": "超出了最多 {{maxCount}} 个附件的数量限制",
       "dismiss": "关闭"
     },
+    "attachmentUpload": {
+      "uploading": "正在上传附件…",
+      "retry": "重新上传 {{name}}",
+      "noticeOne": "{{reason}}，轻点文件重试。",
+      "noticeMany": "{{count}} 个文件未上传，轻点文件重试。",
+      "failed": {
+        "stalled": "上传卡住了",
+        "network": "上传时连接中断",
+        "server": "服务器未能接收文件",
+        "error": "上传失败"
+      }
+    },
     "attachImages": "附加图片",
     "send": "发送",
     "stop": "停止",
