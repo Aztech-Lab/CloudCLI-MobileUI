@@ -44,6 +44,7 @@ src/themes/
   default/index.ts    the stock look ("Original"): no stylesheet
   bp-night/index.ts   BP Night, the default theme
   bp-night/bp-night.css
+  volt/index.ts, volt/volt.css   Volt, BP Night's structure in electric lime
   otsr/index.ts, otsr/otsr.css
   aztecan/index.ts, aztecan/aztecan.css, aztecan/starfield.ts, aztecan/StarfieldEffect.ts
   tests/              registry and decoupling checks (aztecan/tests/ for the starfield)
@@ -84,7 +85,7 @@ export const otsrTheme = defineTheme({
 `src/themes/registry.ts` is the one list:
 
 ```ts
-export const THEMES = [bpNightTheme, defaultTheme, otsrTheme, aztecanTheme] as const;
+export const THEMES = [bpNightTheme, voltTheme, defaultTheme, otsrTheme, aztecanTheme] as const;
 export const DEFAULT_THEME_ID: ThemeId = bpNightTheme.id;
 export const STOCK_THEME_ID: ThemeId = defaultTheme.id;
 ```
@@ -249,6 +250,7 @@ the key. Translate at least `en`, `zh-CN` and `zh-TW`.
 | id | name | look | source | design package |
 |---|---|---|---|---|
 | `bp-night` (default) | BP Night | two colours: a true-black OLED canvas and one hot pink, with white and greys; black surfaces drawn by pink hairlines, poster-type labels, SF Pro / SF Mono, no avatars or reply bubble; dark only | designed for this app on an iPhone Duo (outer and unfolded) | none: the stylesheet is the source, see below |
+| `volt` | Volt | BP Night's structure in electric lime: an olive-black canvas, raised olive-grey surfaces drawn by lime hairlines, one chartreuse accent with a two-ring glow on the key accents, pale lime for names; dark only | designed for this app from an energy-slash reference (lime on black) | none: the stylesheet is the source, see [Volt](#volt) |
 | `default` (stock) | Original | the unthemed stylesheet | upstream CloudCLI | none |
 | `otsr` | OTSR | lab white and near-black, copper, square corners | the [OTSR](https://github.com/Aztech-Lab/OTSR) application (`src/tokens.css`) | [`themes/otsr`](../../themes/otsr/README.md) |
 | `aztecan` | Aztecan | a starfield and halo behind frosted glass panels, cyan, Inter, pill tabs | the [Aztech Labs website](https://aztecan.net/) (`styles.bundle.css`); dark only on the site, light derived | [`themes/aztecan`](../../themes/aztecan/README.md) |
@@ -369,6 +371,49 @@ slot, and moving it would reshape them all at once.
 they name exists. The `theme-color` meta starts at `#000000`; once React runs, `ThemeContext` writes the dark
 default `#141414` or the theme's `--app-theme-color-dark`. BP Night sets it to `#000000`, the canvas, so the status
 bar and the page meet without a seam; OTSR and Aztecan keep their own.
+
+## Volt
+
+`src/themes/volt/volt.css` is BP Night's stylesheet rule for rule (the same hooks, layout, radii,
+type, touch targets and motion) with its own palette, surfaces and glows, scoped to
+`html.dark:where([data-skin="volt"])`. Its custom properties are `--v-*` and its keyframes `v-*`
+(keyframe names are global, so they cannot share BP Night's). When a component's markup changes,
+the rules that name it change in both stylesheets.
+
+Colour comes from an energy slash in acid lime on black: a near-white core (`#f2ffd0`), a
+chartreuse edge (`#d4ff2a`/`#ccff00`), a lime body (`#a8e000`–`#8cc800`) falling off into deep
+olive (`#3f5a00`), on black with an olive cast. Full-strength `#ccff00` everywhere would be the
+loudest thing on the screen, so the accent is eased off it, and the glow is spent only on the key
+accents. Ratios are WCAG contrast on the canvas / on the raised surface.
+
+| Token | Value | Role |
+|---|---|---|
+| `--v-0` | `#050703` | the canvas: bars, sidebar, transcript, fields; also the theme-color under the status bar and the first paint |
+| `--v-1` | `#0b0e07` | the raised surface: cards, code blocks, composer, activity tab, menus, dialogs, sheets, the strip, toasts |
+| `--v-3`, `--v-4` | `#182012`, `#242b1b` | press wash, segmented-control thumb |
+| `--v-text`, `--v-text-2`, `--v-text-3` | `#eef2e6` 17.8 / 17.1:1, `#b3b9a7` 10.0 / 9.6:1, `#8b9180` 6.2 / 6.0:1 | text, secondary text, the smallest captions |
+| `--v-lime` (`--v-lime-rgb`) | `#d4f54a` 16.3 / 15.7:1 | the accent: the send key, focus, the open session, the active state, links, the caret, switches |
+| `--v-lime-strong` | `#b5dc2c` | a pressed lime fill |
+| `--v-lime-tint`, `--v-lime-line` | lime at 12%, 24% | washes (lime text on it 12:1), the hairline around raised surfaces |
+| `--v-lime-ink` | `#0e1503`, 15:1 on lime | ink on a lime fill |
+| `--v-pale` | `#e8f5bf` 17.6 / 16.9:1 | names: the model pill (12.4:1 on its wash), agent card labels |
+| `--v-halo`, `--v-aura` | lime at 42%, 16% | the glow's two rings; all of the glow's intensity lives in these two |
+| `--v-red`, `--v-red-pale` | `#ff5a52` 6.6 / 6.3:1, `#ffc9c4` | errors; removed lines in a diff (12:1 on their wash) |
+
+- **The glow is the signature, and it is rationed.** The send key (a lit top edge, the halo and
+  the aura), your bubble's edge (a 1px lime line, a faint inner glow, the aura), the focused
+  composer, the status dots' breath, the activity shimmer's core and the energy slash that sweeps
+  the composer's top edge while a turn started here runs. No glow on icons, text or surfaces.
+- **Surfaces in two steps.** The canvas is nearly pixels-off; what floats on it sits one step up
+  in olive grey with a lime hairline, so cards and menus read as objects without grey slabs.
+- **States by lime intensity and white**, as in BP Night: model pill pale lime, mode pill lime,
+  plan usage white (lime above 80%); running dots breathe lime, background work breathes white.
+- **Diffs** are pale lime on a lime wash with a lime `+`, pale red on a red wash with a red `-`.
+- **Looping motion is compositor-only**: the slash and the dots move by transform and opacity,
+  the shimmer's colours change but its motion stays the shared transform sweep. Under reduced
+  motion the slash is hidden and the dots rest lit.
+- The activity tab's elapsed time and token count are solid `--v-text-3` (6.0:1); the stock
+  `text-muted-foreground/60` they carry is 3.9:1.
 
 ## Looping animations
 
