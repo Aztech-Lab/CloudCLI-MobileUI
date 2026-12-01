@@ -9,7 +9,7 @@ import {
   ASSISTANT_BUBBLE_ATTRIBUTE,
   readStoredAssistantBubble,
 } from '@/shared/assistantBubble';
-import { applySkin, readStoredSkin, SKIN_ATTRIBUTE } from '@/shared/skin';
+import { applySkin, readStoredSkin, SKIN_ATTRIBUTE, SKIN_FAMILY_ATTRIBUTE } from '@/shared/skin';
 import { readStoredThemeMode, resolveIsDarkMode } from '@/shared/themeMode';
 import { resetUserPreferences, writeUserPreferences } from '@/shared/userSettings';
 import { renderThemeBoot } from '@/themes/boot';
@@ -31,13 +31,13 @@ const bootScript = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
   .map((match) => match[1])
   .find((code) => code.includes('var BOOT ='));
 
-const ATTRIBUTES = [SKIN_ATTRIBUTE, ASSISTANT_BUBBLE_ATTRIBUTE];
+const ATTRIBUTES = [SKIN_ATTRIBUTE, SKIN_FAMILY_ATTRIBUTE, ASSISTANT_BUBBLE_ATTRIBUTE];
 
 const clearAttributes = () => {
   ATTRIBUTES.forEach((name) => document.documentElement.removeAttribute(name));
   document.documentElement.classList.remove('dark');
 };
-/** The skin and bubble attributes, then whether <html> is dark. */
+/** The skin, family and bubble attributes, then whether <html> is dark. */
 const readAttributes = () => [
   ...ATTRIBUTES.map((name) => document.documentElement.getAttribute(name)),
   document.documentElement.classList.contains('dark'),
@@ -77,7 +77,7 @@ describe('index.html boot script', () => {
   it('gives a user with no stored preferences the default skin, as React does', () => {
     const { boot, react } = bothResolutions({});
     expect(boot).toEqual(react);
-    expect(boot).toEqual(['bp-night', 'off', true]);
+    expect(boot).toEqual(['bp-night', 'night', 'off', true]);
   });
 
   it.each(THEMES.map((theme) => [theme.id]))('agrees with React on skin %s and its unset bubble style', (skin) => {
@@ -105,13 +105,13 @@ describe('index.html boot script', () => {
 
   it('gives an unknown skin the default skin, as React does', () => {
     const { boot } = bothResolutions({ skin: 'from-a-newer-client' });
-    expect(boot).toEqual(['bp-night', 'off', true]);
+    expect(boot).toEqual(['bp-night', 'night', 'off', true]);
   });
 
   it('gives a skin stored before the rename, "night", BP Night, as React does', () => {
     const { boot, react } = bothResolutions({ skin: 'night' });
     expect(boot).toEqual(react);
-    expect(boot).toEqual(['bp-night', 'off', true]);
+    expect(boot).toEqual(['bp-night', 'night', 'off', true]);
   });
 
   it.each([
@@ -123,13 +123,13 @@ describe('index.html boot script', () => {
   ])('makes %j dark: %s, as React does (a dark-only theme ignores Light)', (stored, dark) => {
     const { boot, react } = bothResolutions(stored);
     expect(boot).toEqual(react);
-    expect(boot[2]).toBe(dark);
+    expect(boot[3]).toBe(dark);
   });
 
   it('applies the defaults when the mirror is unreadable', () => {
     localStorage.setItem('user-preferences', '{not json');
     clearAttributes();
     new Function(bootScript ?? '')();
-    expect(readAttributes()).toEqual(['bp-night', 'off', true]);
+    expect(readAttributes()).toEqual(['bp-night', 'night', 'off', true]);
   });
 });

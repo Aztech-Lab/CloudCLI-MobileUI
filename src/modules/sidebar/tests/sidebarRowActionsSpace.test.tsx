@@ -22,7 +22,8 @@ const { default: SidebarProjectItem } = await import('@/modules/sidebar/SidebarP
 const { pinRowPadding } = await import('@/modules/sidebar/utils/sessionRowPadding');
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
-const nightCss = fs.readFileSync(path.join(REPO_ROOT, 'src', 'themes', 'bp-night', 'bp-night.css'), 'utf8');
+// BP Night's structure lives in the night family's stylesheet (docs/fork/THEMING.md, "Theme families").
+const nightCss = fs.readFileSync(path.join(REPO_ROOT, 'src', 'themes', 'families', 'night', 'night.css'), 'utf8');
 
 const noop = () => {};
 const CALLBACKS = [
@@ -92,7 +93,7 @@ test('BP Night leaves the desktop session row its geometry: padding, border, mar
     .filter((parts) => parts.length >= 2 && parts.at(-2)?.includes('a[class*="rounded-md border p-2"]'))
     .map((parts) => parts.at(-1) ?? '');
 
-  assert.ok(rules.length > 0, 'bp-night.css no longer styles the desktop session row; update this test');
+  assert.ok(rules.length > 0, 'night.css no longer styles the desktop session row; update this test');
   for (const declarations of rules) {
     assert.doesNotMatch(declarations, /(^|[;\s])(padding|margin|border(?!-color)(?!-radius))[\w-]*\s*:/, declarations.trim());
   }

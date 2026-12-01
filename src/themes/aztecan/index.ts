@@ -10,6 +10,7 @@ export const aztecanTheme = defineTheme({
   appearance: 'light-and-dark',
   assistantBubble: 'solid',
   webFonts: [...STOCK_WEB_FONTS, 'Inter:wght@400..800'],
+  family: null,
   stylesheet: 'aztecan.css',
   firstPaintDark: null,
   options: [

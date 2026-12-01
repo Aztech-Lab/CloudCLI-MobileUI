@@ -1,3 +1,4 @@
+import { nightFamily } from '../families/night';
 import { defineTheme } from '../types';
 
 /**
@@ -13,6 +14,7 @@ export const voltTheme = defineTheme({
   appearance: 'dark-only',
   assistantBubble: 'off',
   webFonts: [],
+  family: nightFamily,
   stylesheet: 'volt.css',
   firstPaintDark: '#050703',
   options: [],

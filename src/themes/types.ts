@@ -38,6 +38,18 @@ export type ThemeOptionValues = Record<string, ThemeOptionValue>;
  */
 export type ThemeEffect = ComponentType<{ options: ThemeOptionValues }>;
 
+/**
+ * Rules several themes share (docs/fork/THEMING.md, "Theme families"): one stylesheet
+ * that keys on `data-skin-family="<id>"` and reads tokens each member theme defines.
+ * A member's own stylesheet then holds only its palette and its signature rules.
+ */
+export type ThemeFamily = {
+  /** The `data-skin-family` value; also the folder name under src/themes/families. */
+  readonly id: string;
+  /** File name of the shared stylesheet in the family's folder. */
+  readonly stylesheet: string;
+};
+
 export type ThemeDefinition<Id extends string = string> = {
   /** The stored `skin` preference and the `data-skin` value; also the folder name. */
   readonly id: Id;
@@ -48,6 +60,8 @@ export type ThemeDefinition<Id extends string = string> = {
   readonly assistantBubble: AssistantBubbleStyle;
   /** Google Fonts families the stylesheet names; empty for none. */
   readonly webFonts: readonly string[];
+  /** The family whose shared rules the theme builds on; null for a standalone theme. */
+  readonly family: ThemeFamily | null;
   /** File name of the stylesheet in the theme's folder; null for the stock look. */
   readonly stylesheet: string | null;
   /** The dark canvas colour painted before the app stylesheet arrives; null for the browser's. */
@@ -58,3 +72,5 @@ export type ThemeDefinition<Id extends string = string> = {
 
 /** Keeps the id a literal type, so the registry can derive the union of its ids. */
 export const defineTheme = <const Id extends string>(theme: ThemeDefinition<Id>): ThemeDefinition<Id> => theme;
+
+export const defineThemeFamily = (family: ThemeFamily): ThemeFamily => family;

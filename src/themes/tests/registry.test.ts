@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import en from '@/modules/i18n/locales/en/settings.json';
 import { renderThemeBoot, themeBootData } from '@/themes/boot';
 import { DEFAULT_THEME_ID, isThemeId, STOCK_THEME_ID, THEMES, themeById } from '@/themes/registry';
-import { themeStylesheetsModule } from '@/themes/vitePlugin';
+import { themeStylesheetPaths, themeStylesheetsModule } from '@/themes/vitePlugin';
 
 /**
  * [local] The registry is the one list of themes, and the app is decoupled from
@@ -46,11 +46,33 @@ describe('theme registry', () => {
     expect(typeof lookup(en, labelKey)).toBe('string');
   });
 
-  it('bundles the stylesheets in registry order', () => {
-    const imports = THEMES.filter((theme) => theme.stylesheet !== null)
-      .map((theme) => `import '/src/themes/${theme.id}/${theme.stylesheet}';`);
-    expect(themeStylesheetsModule().split('\n')).toEqual(imports);
+  it('bundles the stylesheets in registry order, a family just before its first member', () => {
+    const paths = themeStylesheetPaths();
+    expect(themeStylesheetsModule().split('\n')).toEqual(paths.map((file) => `import '${file}';`));
+    const themeFiles = THEMES.filter((theme) => theme.stylesheet !== null)
+      .map((theme) => `/src/themes/${theme.id}/${theme.stylesheet}`);
+    expect(paths.filter((file) => !file.startsWith('/src/themes/families/'))).toEqual(themeFiles);
+    THEMES.filter((theme) => theme.family !== null && theme.stylesheet !== null).forEach((theme) => {
+      const family = paths.indexOf(`/src/themes/families/${theme.family?.id}/${theme.family?.stylesheet}`);
+      expect(family).toBeGreaterThanOrEqual(0);
+      expect(family).toBeLessThan(paths.indexOf(`/src/themes/${theme.id}/${theme.stylesheet}`));
+    });
   });
+
+  it.each(THEMES.flatMap((theme) => (theme.family === null ? [] : [[theme.id, theme.family] as const])))(
+    "keeps %s's family stylesheet in the folder named by the family id",
+    (_id, family) => {
+      expect(fs.existsSync(path.join(THEMES_DIR, 'families', family.id, family.stylesheet))).toBe(true);
+    },
+  );
+
+  // data-skin-family sits beside the option attributes (data-skin-<kebab-id>): no option may take its name.
+  it.each(THEMES.map((theme) => [theme.id, theme.options.map((option) => option.id)]))(
+    'declares no %s option that would collide with data-skin-family',
+    (_id, optionIds) => {
+      expect(optionIds).not.toContain('family');
+    },
+  );
 
   it('names no theme in app code: the app reads themes only from the registry', () => {
     const ids = THEMES.map((theme) => theme.id).filter((id) => id !== STOCK_THEME_ID);
@@ -63,10 +85,10 @@ describe('theme registry', () => {
 
   // Labels, titles and placeholders are translated: a rule keyed on the English text stops applying
   // in every other language. Brand names (aria-label="Claude") are the same in every locale.
-  it.each(THEMES.filter((theme) => theme.stylesheet !== null).map((theme) => [theme.id, theme.stylesheet as string]))(
+  it.each(themeStylesheetPaths().map((file) => [file]))(
     'keys %s on stable hooks, never on translated text',
-    (id, stylesheet) => {
-      const css = fs.readFileSync(path.join(THEMES_DIR, id, stylesheet), 'utf8');
+    (file) => {
+      const css = fs.readFileSync(path.join(SRC, '..', file), 'utf8');
       const textKeys = [...css.matchAll(/\[(aria-label|title|placeholder)[\^*$|~]?="([^"]*)"\]/g)]
         .map((match) => match[0])
         .filter((selector) => selector !== '[aria-label="Claude"]');

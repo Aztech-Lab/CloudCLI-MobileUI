@@ -15,8 +15,9 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
  * z-40 that selector stopped matching and the handle fell back to the stock 38px block.
  */
 
+// BP Night's structure lives in the night family's stylesheet (docs/fork/THEMING.md, "Theme families").
 const nightCss = fs.readFileSync(
-  path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../themes/bp-night/bp-night.css'),
+  path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../themes/families/night/night.css'),
   'utf8',
 );
 const HOOK = '[data-slot="quick-settings-handle"][data-state="closed"]';
@@ -29,6 +30,6 @@ describe('QuickSettingsHandle', () => {
   it('exposes its slot and open state, which BP Night styles it by', () => {
     expect(renderHandle(false).matches(HOOK)).toBe(true);
     expect(renderHandle(true).dataset.state).toBe('open');
-    expect(nightCss).toContain(`html.dark:where([data-skin="bp-night"]) ${HOOK} {`);
+    expect(nightCss).toContain(`html.dark:where([data-skin-family="night"]) ${HOOK} {`);
   });
 });

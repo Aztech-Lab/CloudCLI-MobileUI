@@ -8,6 +8,7 @@ export const otsrTheme = defineTheme({
   appearance: 'light-and-dark',
   assistantBubble: 'solid',
   webFonts: STOCK_WEB_FONTS,
+  family: null,
   stylesheet: 'otsr.css',
   firstPaintDark: null,
   options: [

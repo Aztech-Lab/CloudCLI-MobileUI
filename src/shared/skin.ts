@@ -24,23 +24,30 @@ export function webFontsHref(families: readonly string[]): string | null {
 /** The `<html>` attribute the theme stylesheets key on; also set by index.html. */
 export const SKIN_ATTRIBUTE = 'data-skin';
 
+/** The `<html>` attribute a theme family's shared stylesheet keys on; also set by index.html. */
+export const SKIN_FAMILY_ATTRIBUTE = 'data-skin-family';
+
 /** The stored theme, or the default theme for an absent or unknown value. */
 export function readStoredSkin(): ThemeId {
   const stored = readUserPreference<unknown>('skin', DEFAULT_THEME_ID);
   return isThemeId(stored) ? stored : DEFAULT_THEME_ID;
 }
 
+/** Sets `name` on <html> to `value`, or removes it for null. */
+const setRootAttribute = (name: string, value: string | null): void => {
+  if (value === null) document.documentElement.removeAttribute(name);
+  else document.documentElement.setAttribute(name, value);
+};
+
 /**
- * Applies a theme to the document. The stock theme removes the attribute rather
- * than setting `data-skin="default"`, so the unthemed stylesheet needs no selector.
+ * Applies a theme to the document: `data-skin`, and `data-skin-family` for a theme
+ * that builds on a family. The stock theme removes the attribute rather than setting
+ * `data-skin="default"`, so the unthemed stylesheet needs no selector.
  */
 export function applySkin(skin: ThemeId): void {
   if (typeof document === 'undefined') return;
-  if (skin === STOCK_THEME_ID) {
-    document.documentElement.removeAttribute(SKIN_ATTRIBUTE);
-  } else {
-    document.documentElement.setAttribute(SKIN_ATTRIBUTE, skin);
-  }
+  setRootAttribute(SKIN_ATTRIBUTE, skin === STOCK_THEME_ID ? null : skin);
+  setRootAttribute(SKIN_FAMILY_ATTRIBUTE, themeById(skin).family?.id ?? null);
 }
 
 /**

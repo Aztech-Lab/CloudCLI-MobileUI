@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { useSkin } from '@/shared/context/SkinContext';
 import { SkinProvider } from '@/shared/context/SkinProvider';
-import { applySkin, applySkinWebFonts, readStoredSkin, SKIN_ATTRIBUTE, WEB_FONTS_LINK_ID } from '@/shared/skin';
+import { applySkin, applySkinWebFonts, readStoredSkin, SKIN_ATTRIBUTE, SKIN_FAMILY_ATTRIBUTE, WEB_FONTS_LINK_ID } from '@/shared/skin';
 import { readUserPreference, resetUserPreferences, writeUserPreference } from '@/shared/userSettings';
 import { DEFAULT_THEME_ID, isThemeId, STOCK_THEME_ID, THEMES } from '@/themes/registry';
 
@@ -75,6 +75,18 @@ describe('skin ids', () => {
     expect(skinAttribute()).toBe('aztecan');
     applySkin('default');
     expect(skinAttribute()).toBeNull();
+  });
+
+  it("sets a family member's family and removes it for a standalone or the stock skin", () => {
+    const familyAttribute = () => document.documentElement.getAttribute(SKIN_FAMILY_ATTRIBUTE);
+    applySkin('volt');
+    expect(familyAttribute()).toBe('night');
+    applySkin('otsr');
+    expect(familyAttribute()).toBeNull();
+    applySkin('bp-night');
+    expect(familyAttribute()).toBe('night');
+    applySkin('default');
+    expect(familyAttribute()).toBeNull();
   });
 });
 

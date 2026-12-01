@@ -1,3 +1,4 @@
+import { nightFamily } from '../families/night';
 import { defineTheme } from '../types';
 
 /**
@@ -14,6 +15,7 @@ export const bpNightTheme = defineTheme({
   appearance: 'dark-only',
   assistantBubble: 'off',
   webFonts: [],
+  family: nightFamily,
   stylesheet: 'bp-night.css',
   firstPaintDark: '#000',
   options: [],

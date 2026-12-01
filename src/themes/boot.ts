@@ -24,7 +24,7 @@ export type ThemeBootData = {
   default: string;
   /** The theme that sets no `data-skin` attribute. */
   stock: string;
-  themes: Record<string, Pick<ThemeDefinition, 'assistantBubble'> & { darkOnly: boolean }>;
+  themes: Record<string, Pick<ThemeDefinition, 'assistantBubble'> & { darkOnly: boolean; family: string | null }>;
 };
 
 export const themeBootData = (): ThemeBootData => ({
@@ -32,7 +32,7 @@ export const themeBootData = (): ThemeBootData => ({
   stock: STOCK_THEME_ID,
   themes: Object.fromEntries(THEMES.map((theme) => [
     theme.id,
-    { darkOnly: theme.appearance === 'dark-only', assistantBubble: theme.assistantBubble },
+    { darkOnly: theme.appearance === 'dark-only', assistantBubble: theme.assistantBubble, family: theme.family?.id ?? null },
   ])),
 });
 
