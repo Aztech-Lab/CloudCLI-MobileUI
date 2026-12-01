@@ -110,8 +110,6 @@ html.dark:where([data-skin="volt"]) .chat-composer-shell:has([data-slot="activit
 }
 
 /* ============ Signature: the activity tab and the strip ============ */
-/* the elapsed time and token count: solid --n-text-3 (6.0:1), not the stock 60% grey (3.9:1) */
-html.dark:where([data-skin="volt"]) .chat-activity-tab .tabular-nums { color: var(--n-text-3) !important; }
 /* the label's shimmer: a grey label with the slash's near-white core passing through it, lit by
    a lime halo. Colours only: the band's motion is the shared transform sweep (index.css). */
 html.dark:where([data-skin="volt"]) .chat-activity-tab .shimmer { color: var(--n-text-2); }

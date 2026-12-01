@@ -711,7 +711,8 @@ html.dark:where([data-skin-family="night"]) .chat-activity-tab {
   font-family: var(--n-font) !important; font-size: 11px !important; font-weight: 700;
   letter-spacing: 0.12em; text-transform: uppercase;
 }
-html.dark:where([data-skin-family="night"]) .chat-activity-tab .tabular-nums { font-family: var(--n-mono) !important; font-weight: 500; letter-spacing: 0.02em; text-transform: none; }
+/* the elapsed time and token count: solid --n-text-3 (AA), not the stock 60% grey (4.0:1 on black) */
+html.dark:where([data-skin-family="night"]) .chat-activity-tab .tabular-nums { font-family: var(--n-mono) !important; font-weight: 500; letter-spacing: 0.02em; text-transform: none; color: var(--n-text-3) !important; }
 
 /* background tasks strip, pinned at the top of the transcript: one chip per
    running task (tap = jump to its card, ✕ = stop that task only) */
