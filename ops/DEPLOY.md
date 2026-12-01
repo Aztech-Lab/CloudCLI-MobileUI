@@ -1,6 +1,6 @@
 # CloudCLI：部署与回滚
 
-线上服务跑的是分支 **`bp-night-theme-v1.37.11`**，代码就是本仓库 `/media/xinli38/Elements/xins_proj/CloudCLI-MobileUI`（你 fork 的朋友的仓库）。
+线上服务跑的是分支 **`bp-night-theme-v1.37.11`**，代码就是本仓库 `~/code/CloudCLI-MobileUI`（你 fork 的朋友的仓库）。
 
 这个分支的来历：
 - 以朋友的 fork [CloudCLI-MobileUI](https://github.com/xenosxiny/CloudCLI-MobileUI) 的 main 为底；

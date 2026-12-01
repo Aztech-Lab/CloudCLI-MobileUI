@@ -71,7 +71,10 @@ waiting on the filesystem, not CPU:
 - Testing Library (the setup phase) costs about 1.1 s per jsdom file for the same reason.
 
 So the split saves about 9% on the NTFS drive and 5% on ext4, and the drive is the factor of four.
-Keeping `node_modules` on a local disk is a machine decision, outside this repository.
+Keeping `node_modules` on a local disk is a machine decision, outside this repository. On
+2026-12-01 the clone moved to the ext4 system disk (`~/code/CloudCLI-MobileUI`). There, under the
+same one-CPU limit, `npx vitest run` takes 513 s instead of 1948 s, and `npm test` takes 337 s
+instead of 537 s. Keep the clone off NTFS and exFAT drives.
 
 With two CPUs instead of one, the split takes 1853 s on the NTFS drive and 350 s on ext4.
 
