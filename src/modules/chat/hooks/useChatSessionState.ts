@@ -646,25 +646,30 @@ export function useChatSessionState({
 
   // Session replay/subscription remains active regardless of which main tab is
   // visible. Only persisted-history HTTP traffic is visibility-gated below.
+  // Keyed by the session id: a refreshed copy of the session or its project
+  // (new metadata, such as TaskMaster details, for the same conversation) is
+  // not a new subscription.
+  const subscribedSessionId = selectedProject ? selectedSession?.id : undefined;
   useEffect(() => {
-    if (!selectedSession || !selectedProject || !ws) return;
+    if (!subscribedSessionId || !ws) return;
 
-    statusCheckSentAtRef.current.set(selectedSession.id, Date.now());
+    statusCheckSentAtRef.current.set(subscribedSessionId, Date.now());
     sendMessage({
       type: 'chat.subscribe',
       sessions: [{
-        sessionId: selectedSession.id,
-        lastSeq: lastSeqRef.current.get(selectedSession.id) ?? 0,
+        sessionId: subscribedSessionId,
+        lastSeq: lastSeqRef.current.get(subscribedSessionId) ?? 0,
       }],
     });
-  }, [lastSeqRef, selectedProject, selectedSession, sendMessage, statusCheckSentAtRef, ws]);
+  }, [lastSeqRef, sendMessage, statusCheckSentAtRef, subscribedSessionId, ws]);
 
   // Main session loading effect — store-based.
   //
   // The dependency list is deliberately narrower than the values the body
-  // reads. `selectedSession` is tracked by id only, so a websocket-driven list
-  // refresh that hands back a new object for the same session does not reload
-  // it; `currentSessionId` is read as the previously-loaded session (the body
+  // reads. `selectedSession` and `selectedProject` are tracked by id only, so a
+  // websocket-driven list refresh, or project metadata arriving (TaskMaster
+  // details land while the first page is loading), that hands back a new object
+  // for the same session does not reload it; `currentSessionId` is read as the previously-loaded session (the body
   // itself is what advances it), so listing it would re-enter the effect right
   // after every load. Both are always current when the effect does run,
   // because React recreates the closure on each render.
@@ -700,13 +705,17 @@ export function useChatSessionState({
     const sessionKey = `${selectedSessionId}:${selectedProject.projectId}`;
 
     const existingSlot = sessionStore.getSessionSlot(selectedSessionId);
-    const isCurrentHydratedSession =
-      lastLoadedSessionKeyRef.current === sessionKey
-      && Boolean(existingSlot?.fetchedAt);
+    const isCurrentSession = lastLoadedSessionKeyRef.current === sessionKey;
+
+    // The first page is still on its way: that request owns the load, and a
+    // second one would only replace the transcript with the same rows.
+    if (isCurrentSession && existingSlot?.status === 'loading') {
+      return;
+    }
 
     // Returning from another tab must not reset pagination or scroll. Refresh
     // a stale hydrated session through the bounded tail path instead.
-    if (isCurrentHydratedSession) {
+    if (isCurrentSession && existingSlot?.fetchedAt) {
       if (sessionStore.isStale(selectedSessionId)) {
         void requestLatestMessages(selectedSessionId);
       }
@@ -767,7 +776,7 @@ export function useChatSessionState({
     isActive,
     resetStreamingState,
     requestLatestMessages,
-    selectedProject,
+    selectedProject?.projectId,
     selectedSession?.id,
     sessionStore,
   ]);
