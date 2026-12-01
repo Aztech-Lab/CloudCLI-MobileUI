@@ -73,19 +73,12 @@ export default defineConfig(({ mode }) => {
       chunkSizeWarningLimit: 1000,
       rollupOptions: {
         output: {
+          // [local] CodeMirror and xterm used to be manual vendor chunks too. Their panels are
+          // loaded on demand now (src/shared/lazyComponent.tsx), which splits them on its own;
+          // as manual chunks they also captured helpers the whole app shares (the JSX runtime's
+          // interop, Babel's helpers), so every launch loaded CodeMirror (docs/fork/LAUNCH.md).
           manualChunks: {
             'vendor-react': ['react', 'react-dom', 'react-router-dom'],
-            'vendor-codemirror': [
-              '@uiw/react-codemirror',
-              '@codemirror/lang-css',
-              '@codemirror/lang-html',
-              '@codemirror/lang-javascript',
-              '@codemirror/lang-json',
-              '@codemirror/lang-markdown',
-              '@codemirror/lang-python',
-              '@codemirror/theme-one-dark'
-            ],
-            'vendor-xterm': ['@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-clipboard', '@xterm/addon-webgl'],
             ...localeChunks
           }
         }

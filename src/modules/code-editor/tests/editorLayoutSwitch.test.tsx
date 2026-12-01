@@ -62,6 +62,9 @@ vi.mock('@/modules/code-editor/utils/editorToolbarPanel', () => ({
 }));
 
 const { default: EditorSidebar } = await import('@/modules/code-editor/EditorSidebar');
+// EditorSidebar fetches the editor on demand; load it here so a test's timeouts measure the
+// layout under test, not the first transform of CodeMirror's module graph.
+await import('@/modules/code-editor/CodeEditor');
 
 const file: CodeEditorFile = { name: 'a.txt', path: '/repo/a.txt', projectId: 'p1' };
 

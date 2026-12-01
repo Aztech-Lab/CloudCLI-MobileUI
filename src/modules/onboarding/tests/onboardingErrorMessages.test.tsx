@@ -39,7 +39,8 @@ describe('Onboarding surfaces server errors as text', () => {
   it('shows the message of the structured envelope when saving the git identity fails', async () => {
     render(<Onboarding />);
 
-    fireEvent.change(screen.getByLabelText(/Git Name/), { target: { value: 'Triage' } });
+    // Onboarding is a chunk of its own, rendered once it has loaded.
+    fireEvent.change(await screen.findByLabelText(/Git Name/), { target: { value: 'Triage' } });
     fireEvent.change(screen.getByLabelText(/Git Email/), { target: { value: 'triage@example.com' } });
     fireEvent.click(screen.getByRole('button', { name: /Next/ }));
 

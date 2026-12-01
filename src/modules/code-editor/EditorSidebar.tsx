@@ -2,7 +2,11 @@ import { useCallback, useState, useEffect, useRef } from 'react';
 import type { MouseEvent, MutableRefObject } from 'react';
 
 import type { CodeEditorFile } from '@/shared/types';
-import CodeEditor from '@/modules/code-editor/CodeEditor';
+import { lazyComponent } from '@/shared/lazyComponent';
+
+// [local] CodeMirror is a chunk of its own, off the first screen (docs/fork/LAUNCH.md). Its
+// box below is sized by this sidebar, so the editor appears in place.
+const CodeEditor = lazyComponent(() => import('@/modules/code-editor/CodeEditor'), { preload: 'idle' });
 
 type EditorSidebarProps = {
   editingFile: CodeEditorFile | null;
