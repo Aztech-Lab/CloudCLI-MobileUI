@@ -13,6 +13,7 @@ import { TranscriptCard, TranscriptCardBody, TranscriptCardHeader, TranscriptCar
 import { MarkdownContent } from '@/modules/chat/tools/ContentRenderers/MarkdownContent';
 import { readBackgroundTaskId, resolveBackgroundTaskStatus } from '@/modules/chat/utils/backgroundTasks';
 import { describeAgentMetrics, useAgentMetrics } from '@/modules/chat/hooks/useAgentMetrics';
+import type { AgentMetricsSource } from '@/modules/chat/hooks/useAgentMetrics';
 
 type SubagentPanelProps = {
   /** The spawning tool call's id: keys the card's open state across remounts. */
@@ -67,6 +68,20 @@ function readResultText(content: unknown): string {
   return text;
 }
 
+/**
+ * [local] "· 1m 12s · ↓ 2.3k" beside the status, open or closed, as the CLI's
+ * agent line has it. Its own component: the running time ticks every second
+ * and the streamed count changes twice a second, which re-render this text
+ * alone, not the whole card.
+ */
+function AgentMetrics(source: AgentMetricsSource) {
+  const { t } = useTranslation('chat');
+  const metrics = describeAgentMetrics(useAgentMetrics(source), t);
+  return metrics ? (
+    <span data-slot="agent-metrics" className="whitespace-nowrap tabular-nums text-muted-foreground">{`· ${metrics}`}</span>
+  ) : null;
+}
+
 const STATUS_STYLES: Record<SubagentInfo['status'], string> = {
   running: 'text-purple-600 dark:text-purple-300',
   completed: 'text-muted-foreground',
@@ -95,7 +110,6 @@ export const SubagentPanel = memo(({
   toolId,
   launchedAt,
 }: SubagentPanelProps) => {
-  const { t } = useTranslation('chat');
   // Collapsed by default: an agent is a summary of work, and its detail is
   // only wanted on demand.
   const isExporting = useIsExportingTranscript();
@@ -127,11 +141,6 @@ export const SubagentPanel = memo(({
   // it. Not `subagent.id`: for a Codex agent that is its thread, which no stop
   // request can address.
   const taskId = readBackgroundTaskId({ taskStatus, toolResult });
-  // [local] "1m 12s · ↓ 2.3k" beside the status, open or closed, as the CLI's agent line has it.
-  const metrics = describeAgentMetrics(
-    useAgentMetrics({ toolId, launchedAt, running: status === 'running', subagent, taskStatus }),
-    t,
-  );
 
   const statusNode = status === 'running' ? (
     <>
@@ -175,9 +184,13 @@ export const SubagentPanel = memo(({
         status={(
           <span className={cn('flex items-center gap-1', STATUS_STYLES[status])}>
             {statusNode}
-            {metrics && (
-              <span data-slot="agent-metrics" className="whitespace-nowrap tabular-nums text-muted-foreground">{`· ${metrics}`}</span>
-            )}
+            <AgentMetrics
+              toolId={toolId}
+              launchedAt={launchedAt}
+              running={status === 'running'}
+              subagent={subagent}
+              taskStatus={taskStatus}
+            />
           </span>
         )}
         actions={status === 'running' && taskId && !isExporting ? <StopTaskButton taskId={taskId} kind="agent" /> : undefined}

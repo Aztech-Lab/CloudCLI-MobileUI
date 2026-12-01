@@ -93,7 +93,12 @@ ActivityIndicator / SubagentPanel / BackgroundTaskRow subscribe to one number ea
   only the tab, card or chip that shows it.
 - **`hooks/useAgentMetrics.ts`**: picks the agent's time and tokens from the
   table above. The pickers are pure functions, and `useElapsedSeconds` provides
-  the ticking clock.
+  the ticking clock. A card draws them in its own small `AgentMetrics`
+  component, so a tick or a frame re-renders that text, not the card.
+- **`hooks/useElapsedSeconds.ts`**: every running clock (the tab and each
+  running agent card) counts on one shared one-second timer. Separate timers
+  fired in separate tasks: the tab and three agents were four renders, layouts
+  and paints a second, where one shared tick is one.
 - **`utils/liveMetrics.ts`**: `formatTokenCount`: 0–999 as is, 1.0k–9.9k with
   one decimal, then whole thousands, then the same in M. `formatElapsed` gives
   the activity tab's `42s` or `1m 12s`.
