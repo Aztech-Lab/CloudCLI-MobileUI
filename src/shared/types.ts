@@ -795,6 +795,16 @@ type MessageKind =
 
 //----------------- CHAT COMPOSER ------------
 
+/**
+ * A file the chat composer refused to attach, with why: `too-large` is over the size limit,
+ * `too-many` arrived after the composer was full. The composer hook produces these and the
+ * composer lists them in a dismissible notice, since a refused file never becomes an attachment chip.
+ */
+export type AttachmentRejection = {
+  fileName: string;
+  reason: 'too-large' | 'too-many';
+};
+
 /** Result payload of the chat `/model` slash command, describing the session's current provider and model plus the model catalog it may switch to, used to populate the command modal's model picker. */
 export type ModelCommandData = {
   current?: {
@@ -1097,6 +1107,8 @@ export type FileTreeNode = {
   incomplete?: boolean;
   /** [local] Matched by the root's .gitignore; rendered dimmed, hidden by the toolbar toggle. */
   ignored?: boolean;
+  /** [local] Client only: ETag of the on-demand listing `children` came from, sent back to ask "changed?". */
+  listingEtag?: string;
   [key: string]: unknown;
 };
 
@@ -1519,6 +1531,7 @@ export type ProviderCliUpdateResult = {
 export type PreferenceToggleKey =
   | 'showRawParameters'
   | 'showThinking'
+  | 'autoExpandThinking' // [local]
   | 'sendByCtrlEnter'
   | 'voiceEnabled';
 
@@ -1545,10 +1558,10 @@ export type AgentContext = {
 };
 
 /** Identifier of a top-level section in the settings dialog; use it whenever a tab is stored, compared or requested so deep links, the sidebar and the command palette all agree on the same set of names. */
-// [local] 'server' is shown only when the server was started by scripts/server/.
-export type SettingsMainTab = 'agents' | 'appearance' | 'git' | 'api' | 'voice' | 'tasks' | 'browser' | 'notifications' | 'plugins' | 'server' | 'about';
+// [local] 'mobileui': Settings > MobileUI, everything this edition adds.
+export type SettingsMainTab = 'agents' | 'appearance' | 'git' | 'api' | 'voice' | 'tasks' | 'browser' | 'notifications' | 'plugins' | 'mobileui' | 'about';
 
-/** Branch, commit and build time of a deployed server build (its .build.json); shown by Settings > Server for the running and the prepared build. */
+/** Branch, commit and build time of a deployed server build (its .build.json); shown by Settings > MobileUI > Server for the running and the prepared build. */
 export type ServerBuildInfo = {
   branch: string;
   commit: string;
@@ -1556,7 +1569,7 @@ export type ServerBuildInfo = {
   builtAt: string;
 };
 
-/** Work a restart or stop would end, as counts from /health; Settings > Server shows it and asks before restarting or stopping while any is above 0. */
+/** Work a restart or stop would end, as counts from /health; Settings > MobileUI > Server shows it and asks before restarting or stopping while any is above 0. */
 export type ServerActiveWork = {
   turns: number;
   backgroundSessions: number;
@@ -1756,6 +1769,8 @@ export type SessionRowActions = {
 };
 
 export type SidebarProjectListProps = SessionRowActions & {
+  /** Running supplies its complete eligible slice; only Projects augments it with off-page pins. */
+  includeOffPagePins?: boolean;
   projects: Project[];
   filteredProjects: Project[];
   selectedProject: Project | null;
@@ -1837,6 +1852,9 @@ export type RecentConversationListItem = Pick<
   ArchivedSessionListItem,
   'sessionId' | 'provider' | 'projectId' | 'projectDisplayName' | 'sessionTitle' | 'lastActivity'
 >;
+
+/** Pin summaries include canonical ancestry so Projects can attach forks outside the loaded page. */
+export type PinnedConversationListItem = RecentConversationListItem & Pick<ProjectSession, 'forkedFromSessionId' | 'forkAncestors'>;
 
 /**
  * The rename the sidebar currently has open, if any.

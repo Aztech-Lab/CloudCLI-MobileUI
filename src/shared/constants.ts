@@ -8,6 +8,7 @@ import {
   MonitorPlay,
   Palette,
   Plug,
+  Smartphone, // [local] Settings > MobileUI
 } from 'lucide-react';
 import type { ComponentType } from 'react';
 
@@ -115,6 +116,8 @@ export const SETTINGS_MAIN_TABS: SettingsMainTabMeta[] = [
   { id: 'browser', label: 'Browser', keywords: 'browser playwright chromium automation', icon: MonitorPlay },
   { id: 'notifications', label: 'Notifications', keywords: 'notifications alerts push', icon: Bell },
   { id: 'plugins', label: 'Plugins', keywords: 'plugins extensions integrations', icon: Plug },
+  // [local] Settings > MobileUI
+  { id: 'mobileui', label: 'MobileUI', keywords: 'mobileui skin bubble thinking swipe phone server restart', icon: Smartphone },
   { id: 'about', label: 'About', keywords: 'about version info', icon: Info },
 ];
 
@@ -140,6 +143,19 @@ export const MAX_FILE_UPLOAD_SIZE_BYTES = MAX_FILE_UPLOAD_SIZE_MB * 1024 * 1024;
 
 /** Human-readable form of the size limit, shown in the file tree header and in upload errors. */
 export const MAX_FILE_UPLOAD_SIZE_LABEL = `${MAX_FILE_UPLOAD_SIZE_MB}MB`;
+
+// ---------------------------
+
+//----------------- CHAT ATTACHMENT LIMITS ------------
+
+/** Most files the chat composer holds at once; the composer refuses the rest and names them in its rejection notice. */
+export const MAX_CHAT_ATTACHMENT_COUNT = 10;
+
+/** Largest single chat attachment, in megabytes. Source of truth for the byte limit below and for the size shown in the rejection notice. */
+export const MAX_CHAT_ATTACHMENT_SIZE_MB = 10;
+
+/** `MAX_CHAT_ATTACHMENT_SIZE_MB` in bytes, for comparing against `File.size` when a file is attached. */
+export const MAX_CHAT_ATTACHMENT_SIZE_BYTES = MAX_CHAT_ATTACHMENT_SIZE_MB * 1024 * 1024;
 
 // ---------------------------
 
