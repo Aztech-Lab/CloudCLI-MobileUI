@@ -175,6 +175,13 @@ Make one branch per change, starting from `main`, and open a pull request in thi
 
 ## What's new
 
+**1 December 2026**
+- On a phone the composer's toolbar fits on one row again: the commands list, scheduling, clearing the context and voice input sit behind a **⋯** button, and long model names are shortened instead of wrapping. Typing `/` still opens the commands. Settings → MobileUI can turn this off ([#22](https://github.com/Aztech-Lab/CloudCLI-MobileUI/pull/22)).
+- Reopening the Files tab no longer downloads the whole file list when nothing changed: the server answers "unchanged" in a few milliseconds, and the list it does send is compressed, about 20 times smaller. Projects with more files than the file-tree limit now show the same files every time ([#19](https://github.com/Aztech-Lab/CloudCLI-MobileUI/pull/19)).
+- A new setting opens the model's thinking automatically, for Claude and Codex; you can still fold any block by hand ([#18](https://github.com/Aztech-Lab/CloudCLI-MobileUI/pull/18)).
+- Source Control remembers where you scrolled, Settings → MobileUI is translated into every language the app ships, and the tests pass on Windows ([#21](https://github.com/Aztech-Lab/CloudCLI-MobileUI/pull/21)).
+- Claude conversations use Claude Agent SDK 0.3.333 (Claude Code 2.1.333).
+
 **28 November 2026**
 - Everything this edition adds to CloudCLI now has its own settings tab, **Settings → MobileUI**: the skin (picked from cards that also fit a phone screen) and its options, the reply bubble, auto-expand thinking, showing gitignored files, the server's status and restart (formerly Settings → Server), and a few switches that used to need the server configuration: the Codex runtime, the approval timeout, the background work limit, the file-tree limit and extra read-only folders. Those apply after a restart, which the page offers; a value set in the server configuration still wins. Two new switches can turn off the swipe gesture and the recent conversations on the home screen. The other settings tabs are back to the way CloudCLI ships them, and your existing settings are kept ([#20](https://github.com/Aztech-Lab/CloudCLI-MobileUI/pull/20)).
 
