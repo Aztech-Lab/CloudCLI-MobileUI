@@ -18,21 +18,39 @@ import fs from 'node:fs';
  * yielded; a newline at the very end yields no empty line after it. Unlike
  * readline, a lone `\r` does not end a line; no JSONL writer emits one.
  *
- * `end` is the inclusive byte offset to stop at, as `fs.createReadStream`
- * takes it. Leaving the loop early closes the file.
+ * `start` and `end` are the inclusive byte offsets to read between, as
+ * `fs.createReadStream` takes them. Leaving the loop early closes the file.
  */
-export async function* readFileLines(
+export function readFileLines(filePath: string, range: ByteRange = {}): AsyncGenerator<string> {
+  return splitLines(filePath, range, decodeLine);
+}
+
+/**
+ * The same lines as raw bytes, each without its `\n` but with any `\r`
+ * before it, so a reader can count the bytes it has consumed: a line ended
+ * by a newline took `bytes.length + 1` of the file. Only the last line can
+ * lack one.
+ */
+export function readFileLineBytes(filePath: string, range: ByteRange = {}): AsyncGenerator<Buffer> {
+  return splitLines(filePath, range, (bytes) => bytes);
+}
+
+/** Byte offsets as `fs.createReadStream` takes them: `start` inclusive, `end` inclusive. */
+type ByteRange = { start?: number; end?: number };
+
+async function* splitLines<T>(
   filePath: string,
-  { end }: { end?: number } = {},
-): AsyncGenerator<string> {
-  const stream = fs.createReadStream(filePath, { highWaterMark: CHUNK_BYTES, end });
+  { start: from, end }: ByteRange,
+  emit: (bytes: Buffer) => T,
+): AsyncGenerator<T> {
+  const stream = fs.createReadStream(filePath, { highWaterMark: CHUNK_BYTES, start: from, end });
   let carried: Buffer[] = [];
 
   for await (const chunk of stream as AsyncIterable<Buffer>) {
     let start = 0;
     for (let newline = chunk.indexOf(NEWLINE); newline !== -1; newline = chunk.indexOf(NEWLINE, start)) {
       const piece = chunk.subarray(start, newline);
-      yield decodeLine(carried.length > 0 ? Buffer.concat([...carried, piece]) : piece);
+      yield emit(carried.length > 0 ? Buffer.concat([...carried, piece]) : piece);
       carried = [];
       start = newline + 1;
     }
@@ -42,7 +60,7 @@ export async function* readFileLines(
   }
 
   if (carried.length > 0) {
-    yield decodeLine(Buffer.concat(carried));
+    yield emit(Buffer.concat(carried));
   }
 }
 
@@ -50,7 +68,8 @@ const CHUNK_BYTES = 1024 * 1024;
 const NEWLINE = 0x0a;
 const CARRIAGE_RETURN = 0x0d;
 
-function decodeLine(bytes: Buffer): string {
+/** A line's text: its bytes as UTF-8, without the `\r` of a CRLF ending. */
+export function decodeLine(bytes: Buffer): string {
   const withoutReturn = bytes.length > 0 && bytes[bytes.length - 1] === CARRIAGE_RETURN
     ? bytes.subarray(0, -1)
     : bytes;

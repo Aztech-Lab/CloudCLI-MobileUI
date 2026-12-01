@@ -5,7 +5,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import test from 'node:test';
 
-import { readFileLines } from '@/shared/file-lines.js';
+import { readFileLineBytes, readFileLines } from '@/shared/file-lines.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'file-lines-'));
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -47,6 +47,22 @@ test('yields the lines readline yields', async () => {
 test('stops at an inclusive end offset', async () => {
   const file = write('end.txt', 'first\nsecond\nthird\n');
   assert.deepEqual(await collect(readFileLines(file, { end: 'first\nsec'.length - 1 })), ['first', 'sec']);
+});
+
+test('starts at an inclusive start offset', async () => {
+  const file = write('start.txt', 'first\nsecond\nthird\n');
+  assert.deepEqual(await collect(readFileLines(file, { start: 'first\nsec'.length })), ['ond', 'third']);
+});
+
+test('the byte lines keep a CRLF ending\'s \\r, so every newline-ended line took its length plus one', async () => {
+  const content = 'a\r\nbé\n\nlast';
+  const file = write('bytes.txt', content);
+  const lines: Buffer[] = [];
+  for await (const bytes of readFileLineBytes(file)) {
+    lines.push(bytes);
+  }
+  assert.deepEqual(lines.map((bytes) => bytes.toString('utf8')), ['a\r', 'bé', '', 'last']);
+  assert.equal(lines.reduce((sum, bytes) => sum + bytes.length + 1, 0) - 1, Buffer.byteLength(content));
 });
 
 test('leaving early closes the file', async () => {
