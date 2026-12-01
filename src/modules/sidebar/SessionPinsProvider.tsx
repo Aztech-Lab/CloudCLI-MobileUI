@@ -24,8 +24,28 @@ async function requestPins(request: (signal: AbortSignal) => Promise<Response>, 
   }
 }
 
+/**
+ * Whether a new projects list can show the pins something new: a project came,
+ * went or was renamed, or one of its session lists changed (a rename, archive,
+ * delete, restore or new activity replaces that list). Other project metadata,
+ * such as the TaskMaster details that land at launch, is not on a pinned row.
+ */
+function pinSourcesChanged(previous: Project[], next: Project[]): boolean {
+  return previous.length !== next.length || next.some((project, index) => (
+    project.projectId !== previous[index].projectId
+    || project.displayName !== previous[index].displayName
+    || project.sessions !== previous[index].sessions
+  ));
+}
+
+type SessionPinsProviderProps = {
+  /** Null until the first list has loaded: that list is a baseline, not a change. */
+  projects: Project[] | null;
+  children: ReactNode;
+};
+
 /** Sidebar owns this store so Projects, Conversations and their row controls share one server-backed pin list. */
-export function SessionPinsProvider({ projects, children }: { projects: Project[]; children: ReactNode }) {
+export function SessionPinsProvider({ projects, children }: SessionPinsProviderProps) {
   // Keep the last confirmed server order available during refresh and retry.
   const [sessions, setSessions] = useState<PinnedConversationListItem[]>([]);
   // Enable pin controls only after the initial server state is available.
@@ -39,7 +59,13 @@ export function SessionPinsProvider({ projects, children }: { projects: Project[
   const readingRef = useRef(false);
   const controllersRef = useRef(new Set<AbortController>());
   const mountedRef = useRef(true);
-  const previousProjectsRef = useRef(projects);
+  // The projects list last seen, and a count of the changes to it that can
+  // affect the pins. Adjusted during render; only a counted change refreshes.
+  const [pinSources, setPinSources] = useState({ projects, changes: 0 });
+  if (pinSources.projects !== projects) {
+    const changed = pinSources.projects !== null && projects !== null && pinSourcesChanged(pinSources.projects, projects);
+    setPinSources({ projects, changes: pinSources.changes + (changed ? 1 : 0) });
+  }
 
   const refresh = useCallback(async () => {
     if (pendingRef.current || readingRef.current) return;
@@ -110,13 +136,12 @@ export function SessionPinsProvider({ projects, children }: { projects: Project[
   }, [refresh]);
 
   useEffect(() => {
-    if (previousProjectsRef.current === projects) return;
-    previousProjectsRef.current = projects;
+    if (pinSources.changes === 0) return undefined;
     // Project refreshes follow rename/archive/delete/restore and transcript
     // updates. Fetch summaries even for pins outside loaded project pages.
     const timer = window.setTimeout(() => void refresh(), 300);
     return () => window.clearTimeout(timer);
-  }, [projects, refresh]);
+  }, [pinSources.changes, refresh]);
 
   const pinnedIds = useMemo(() => new Set(sessions.map((session) => session.sessionId)), [sessions]);
   const value = useMemo(() => ({

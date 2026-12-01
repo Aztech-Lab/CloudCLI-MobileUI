@@ -499,3 +499,41 @@ test('a timed-out save clears pending state and permits a subsequent explicit sa
     assert.equal(mocks.save.mock.calls.length, 2);
   } finally { unmount(); vi.useRealTimers(); }
 });
+
+test('the first projects list and project metadata do not re-read the pins; a change to a session list does', async () => {
+  vi.useFakeTimers();
+  // The sidebar passes null until the launch's projects request has answered.
+  let projects: Project[] | null = null;
+  const { result, rerender, unmount } = renderHook(() => useSessionPins(), {
+    wrapper: ({ children }: { children: ReactNode }) => <SessionPinsProvider projects={projects}>{children}</SessionPinsProvider>,
+  });
+  const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(400); });
+  try {
+    await settle();
+    assert.equal(result.current?.ready, true);
+    assert.equal(mocks.load.mock.calls.length, 1);
+
+    projects = PROJECTS;
+    rerender();
+    await settle();
+    assert.equal(mocks.load.mock.calls.length, 1, 'the first list is a baseline');
+
+    projects = [{ ...PROJECTS[0], taskmaster: { hasTaskmaster: true } }];
+    rerender();
+    await settle();
+    assert.equal(mocks.load.mock.calls.length, 1, 'TaskMaster details are not on a pinned row');
+
+    projects = [{ ...projects[0], sessions: [{ id: 'a', summary: 'Renamed', __provider: 'codex' }] }];
+    rerender();
+    // Metadata that lands inside the debounce window keeps the pending read.
+    projects = [{ ...projects[0], taskmaster: { hasTaskmaster: false } }];
+    rerender();
+    await settle();
+    assert.equal(mocks.load.mock.calls.length, 2);
+
+    projects = [{ ...projects[0], displayName: 'Project renamed' }];
+    rerender();
+    await settle();
+    assert.equal(mocks.load.mock.calls.length, 3);
+  } finally { unmount(); vi.useRealTimers(); }
+});

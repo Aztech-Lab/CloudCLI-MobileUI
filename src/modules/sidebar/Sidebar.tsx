@@ -251,7 +251,9 @@ function Sidebar({
   };
 
   return (
-    <SessionPinsProvider projects={projects}>
+    // Only the launch shows the projects loading state, so until it ends there
+    // is no list yet for a change to the pins to be measured against.
+    <SessionPinsProvider projects={isLoading ? null : projects}>
         <SidebarModals
           projects={projects}
         showSettings={showSettings}
