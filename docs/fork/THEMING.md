@@ -31,7 +31,9 @@ Notes:
 
 A **theme** is a self-contained module in `src/themes/<id>/`: a stylesheet that overrides the tokens above (and,
 where a design needs it, a few signature rules), plus a typed **definition** that declares everything else the theme
-implies. The app is written against the definitions, never against a particular theme: no theme id appears in app
+implies. Themes that share a structure build on a **family** (`src/themes/families/<id>/`, see
+[Theme families](#theme-families)): the family's stylesheet holds the shared rules, each member only its palette and
+its signature. The app is written against the definitions, never against a particular theme: no theme id appears in app
 code outside `src/themes/`. Settings › Appearance › Skin offers every registered theme.
 
 ```
@@ -42,9 +44,10 @@ src/themes/
   vitePlugin.ts       the build step: inlines the boot data, serves the stylesheets in registry order
   stylesheets.d.ts    the type of the generated `virtual:theme-stylesheets` module
   default/index.ts    the stock look ("Original"): no stylesheet
-  bp-night/index.ts   BP Night, the default theme
-  bp-night/bp-night.css
-  volt/index.ts, volt/volt.css   Volt, BP Night's structure in electric lime
+  families/night/index.ts, families/night/night.css   the night family: BP Night's and Volt's shared structure
+  bp-night/index.ts   BP Night, the default theme (night family)
+  bp-night/bp-night.css   its palette and signature
+  volt/index.ts, volt/volt.css   Volt, the night family in electric lime
   otsr/index.ts, otsr/otsr.css
   aztecan/index.ts, aztecan/aztecan.css, aztecan/starfield.ts, aztecan/StarfieldEffect.ts
   tests/              registry and decoupling checks (aztecan/tests/ for the starfield)
@@ -59,6 +62,7 @@ export const otsrTheme = defineTheme({
   appearance: 'light-and-dark',
   assistantBubble: 'solid',
   webFonts: STOCK_WEB_FONTS,
+  family: null,
   stylesheet: 'otsr.css',
   firstPaintDark: null,
   options: [/* see Theme options */],
@@ -73,6 +77,7 @@ export const otsrTheme = defineTheme({
 | `appearance` | `light-and-dark`, or `dark-only`: the theme has no light look, so the light/dark setting is ignored (see [Dark-only themes](#dark-only-themes)) | `src/shared/themeMode.ts`, the boot script, Settings |
 | `assistantBubble` | `off`, `translucent` or `solid`: the agent-reply bubble for a user who has not chosen one | `readStoredAssistantBubble`, the boot script |
 | `webFonts` | Google Fonts families the stylesheet names; `[]` for none | `SkinProvider` (`applySkinWebFonts`) |
+| `family` | the family whose shared stylesheet the theme builds on (`nightFamily`), or `null` | the Vite plugin, `applySkin`, the boot script |
 | `stylesheet` | file name of the stylesheet in the theme's folder, or `null` (the stock look) | the Vite plugin |
 | `firstPaintDark` | the dark canvas colour to paint before the app stylesheet arrives, or `null` | the Vite plugin (inline `<style>` in `index.html`) |
 | `options` | the dials the theme exposes (see [Theme options](#theme-options)) | Settings, `SkinProvider`, the boot script |
@@ -100,7 +105,7 @@ App-side consumers read only the registry:
 
 | consumer | reads |
 |---|---|
-| `src/shared/skin.ts` (`readStoredSkin`, `applySkin`, `applySkinWebFonts`) | `isThemeId`, `DEFAULT_THEME_ID`, `STOCK_THEME_ID`, `webFonts` |
+| `src/shared/skin.ts` (`readStoredSkin`, `applySkin`, `applySkinWebFonts`) | `isThemeId`, `DEFAULT_THEME_ID`, `STOCK_THEME_ID`, `family`, `webFonts` |
 | `src/shared/skinOptions.ts` | `options` |
 | `src/shared/assistantBubble.ts` | `assistantBubble` |
 | `src/shared/themeMode.ts` → `ThemeContext` | `appearance` |
@@ -117,11 +122,21 @@ every stylesheet, and because `ThemeContext` already means light/dark.
 
 The stylesheets stay statically bundled, so a theme's CSS applies before the first paint. `src/main.tsx` imports
 `virtual:theme-stylesheets` after `index.css` and KaTeX; the Vite plugin (`src/themes/vitePlugin.ts`) generates that
-module as one `import` per registered theme with a stylesheet, in registry order. Every theme rule is scoped to its
-own `data-skin`, so the themes never compete with each other; coming after the app and KaTeX, each weighs what it
-did as a stylesheet layered on the bundle.
+module as one `import` per registered theme with a stylesheet, in registry order, with a family's stylesheet just
+before its first member (`themeStylesheetPaths`). Every theme rule is scoped to its own `data-skin` (a family's to its
+`data-skin-family`), so the themes never compete with each other; coming after the app and KaTeX, each weighs what it
+did as a stylesheet layered on the bundle, and a member's own rules come after its family's.
 
-A stylesheet keys on the attribute, with the app's normal `.dark` class for dark mode:
+Every theme's rules are loaded, active or not. A rule scoped to an inactive theme still costs a little at every
+style recalc: the browser files it under the key of its last compound and tests it on every element with that key
+before the scope fails. Loading only the active theme was weighed and not done: the stylesheet must apply before the
+first paint and after the app's CSS, and the boot script knows the theme only at run time, so it would have to inline
+every theme's CSS into `index.html` (sent uncached on every launch) or write a render-blocking `<link>` with
+`document.write`, and the dev server orders CSS differently again. Sharing the family layer removed the cost that
+mattered (Volt was 1,100 lines of inactive rules, about 30% of the selector-matching time on a BP Night page; it is
+now a few signature rules); OTSR's and Aztecan's rules remain, see [Selector cost](#selector-cost).
+
+A standalone stylesheet keys on the attribute, with the app's normal `.dark` class for dark mode:
 
 ```css
 :root[data-skin="example"] {
@@ -140,13 +155,7 @@ A stylesheet keys on the attribute, with the app's normal `.dark` class for dark
 Prefer token overrides to rules on components; keep any signature rules on stable hooks (`role="tablist"`,
 `.chat-composer-shell`, `.chat-messages-pane`, the `data-surface` hooks below, …).
 
-End every selector on a compound with its own class, attribute or tag (`B .a, B .b`, not `B :is(.a, .b)`).
-Blink files a rule under the key of its last compound and tests it only on elements with that key; a rule ending in
-`:is()`, `:has()` or `*` is tested on every element at every recalc. That matters most on a whole-page recalc, which
-every write to `<html>` causes: the keyboard offset sets `--keyboard-height` there on each viewport resize, and on
-a 1,500-element transcript that recalc took 35 ms on a desktop CPU and 167 ms at a 4x CPU slowdown. Expanding BP
-Night's 33 uniform `:is()` endings cut it by 7%. Only expand where every argument is one compound of the same
-specificity; otherwise the rule's weight changes.
+Keep selectors cheap to match: see [Selector cost](#selector-cost).
 
 A theme that puts something *behind* the app (the Aztecan starfield) needs the large containers to be see-through.
 They carry `data-surface` hooks for that, with no look of their own: `app-shell` (the root container), `sidebar`,
@@ -162,7 +171,8 @@ the body is parsed or painted, from the localStorage mirror of the preferences, 
 look. The script's logic is written in `index.html`; its data is not. It holds two placeholders that the Vite
 plugin replaces from the registry (`src/themes/boot.ts`), in dev and in the build:
 
-- `__THEME_BOOT_DATA__`: `{ default, stock, themes: { <id>: { darkOnly, assistantBubble } } }` as JSON;
+- `__THEME_BOOT_DATA__`: `{ default, stock, themes: { <id>: { darkOnly, assistantBubble, family } } }` as JSON (the
+  script sets `data-skin-family` for a family member, as `applySkin` does);
 - `__THEME_FIRST_PAINT_CSS__`: one rule per theme with a `firstPaintDark`, e.g.
   `html.dark[data-skin="bp-night"] { background: #000; color-scheme: dark; }`, so the canvas is black from the first
   frame, like the launch screen.
@@ -179,6 +189,50 @@ the boot script follows it. The setting itself is kept, so switching to a theme 
 user's choice. Settings › Appearance hides the light/dark control while such a theme is active and shows a one-line
 note instead ("BP Night is dark only", `appearanceSettings.theme.darkOnly`); the quick-settings panel hides its
 dark-mode switch the same way.
+
+### Theme families
+
+A **family** is the structure several themes share: one stylesheet, keyed on `data-skin-family="<id>"`, that holds
+every rule reshaping the app (layout, type, touch targets, motion, the transcript, the composer, the sidebar) and
+reads tokens the member themes define. A member's definition names the family (`family: nightFamily`); `applySkin` and
+the boot script then set `data-skin-family` beside `data-skin`, and the Vite plugin bundles the family's stylesheet just
+before the first member's. A member's stylesheet holds only:
+
+- its **palette**: the family's tokens, on `html.dark:where([data-skin="<id>"])`;
+- the **values of its signature** as tokens, where the family's rule only needs a value (a glow's box-shadow, the
+  app mark's data URI, the selection colour);
+- its **signature rules**, where the look needs a rule the other members do not have (Volt's diffs, toasts and
+  shimmer; each member's drawing of the composer sweep). They come after the family's rules and weigh the same, so
+  they win.
+
+When a component's markup changes, the family's rule changes once for every member. A family is defined in
+`src/themes/families/<id>/index.ts` (`defineThemeFamily({ id, stylesheet })`); it is not a theme and is not in the
+registry, which stays the one list of themes. `registry.test.ts` checks that each family stylesheet exists, that it is
+bundled before its members, and that no theme declares an option named `family` (it would collide with
+`data-skin-family`).
+
+#### The night family's tokens
+
+`src/themes/families/night/night.css` (BP Night and Volt). The family defines the derived and shared tokens
+(`--n-0`, `--n-text`, `--n-line`, `--n-line-2`, `--n-accent`, `--n-accent-glow`, `--n-name`, `--n-red`, fonts, easings,
+`--n-hair`, the radii, `--radius`, `--nav-glass-blur`, `--nav-glass-saturate`, `--nav-float-shadow`); a member defines:
+
+| Token | Role | BP Night | Volt |
+|---|---|---|---|
+| `--n-0-rgb` | the canvas (channels) | `0 0 0` | `5 7 3` |
+| `--n-1` | the raised surface: cards, code, composer, activity tab, menus, dialogs, sheets, the strip | the canvas | `#0b0e07` |
+| `--n-3`, `--n-4` | press wash, segmented-control thumb | `#1e1e21`, `#2a2a2e` | `#182012`, `#242b1b` |
+| `--n-text-rgb`, `--n-text-hi`, `--n-text-2`, `--n-text-3` | text, headings, secondary text, captions | `#f2f2f3`, `#fff`, `#b4b4b9`, `#8b8b91` | `#eef2e6`, `#f8fbf1`, `#b3b9a7`, `#8b9180` |
+| `--n-white-rgb` | the white that washes and hairlines mix from | `255 255 255` | the text white |
+| `--n-accent-rgb`, `--n-accent-strong`, `--n-accent-tint`, `--n-accent-line`, `--n-accent-ink` | the accent, pressed, wash, hairline, ink on it | pink | lime |
+| `--n-name-rgb` | names: the model pill, agent card labels | blush | pale lime |
+| `--n-red-rgb` | errors | `255 90 82` | `255 90 82` |
+| `--n-mark` | the app mark (a data URI cannot read a variable) | pink factory | lime factory |
+| `--n-scroll-thumb`, `--n-selection` | scrollbar thumb, text selection | accent at 55%, 45% | 45%, 35% |
+| `--n-send-glow`, `--n-bubble-edge`, `--n-composer-focus-line`, `--n-composer-focus-glow` | the glows | one soft pink glow each | the halo and the aura |
+
+plus the semantic tokens (`--background` … `--nav-*`, `--app-theme-color-dark`). Volt's own extra tokens are
+`--v-*` (`--v-core-rgb`, `--v-halo`, `--v-aura`, `--v-red-pale`), read only by its signature rules.
 
 ### Theme options
 
@@ -266,11 +320,18 @@ became **`html.dark:where([data-skin="bp-night"])`**. `:where()` adds no specifi
 what it did as an injected stylesheet, and it comes after the bundle, KaTeX included, where the injected `<link>`
 sat. Every rule needs both the attribute and dark mode, and a dark-only theme is always dark.
 
+Since Volt, the rules live in the night family (`src/themes/families/night/night.css`, scoped to
+`html.dark:where([data-skin-family="night"])`, the same weight) and `bp-night.css` holds BP Night's palette and its
+signature: the pink glows (as `--n-send-glow`, `--n-bubble-edge` and `--n-composer-focus-*`) and its drawing of the
+composer sweep. The split was proved pixel- and computed-style-identical to the single stylesheet (see
+[Selector cost](#selector-cost) for the method).
+
 The theme was called `night` until it was renamed BP Night (`bp-night`). A stored `skin: "night"` is no longer a
 registered id, so it resolves to the default theme, which is BP Night: no migration is needed (tested in
-`skin.test.tsx` and `bootScript.dom.test.ts`). The `--n-*` custom properties keep their prefix; they are internal.
+`skin.test.tsx` and `bootScript.dom.test.ts`). The `--n-*` custom properties keep their prefix (n for night, now the
+family's); they are internal. The accent and the name colour are named by role (`--n-accent*`, `--n-name`), not by hue.
 
-BP Night is written against the components' markup (Tailwind classes and `data-slot` hooks), not only tokens,
+The night family is written against the components' markup (Tailwind classes and `data-slot` hooks), not only tokens,
 because it reshapes the composer toolbar, the sidebar rows and the header. When a component's markup changes,
 check the rules that name it. No rule keys on an aria label, title or placeholder: those are translated, and a
 rule on the English text stopped applying in zh-CN (`registry.test.ts` checks every theme for it). A control a
@@ -289,7 +350,14 @@ theme needs to reach carries a `data-slot` instead, and keeps its aria label for
 | `favorite-toggle` (`data-state` `on`, `off`), `project-action`, `session-pin` | project and session rows |
 | `dialog-content`, `sheet-content` | a centred dialog, the bottom sheet |
 | `transcript-card` and its parts | transcript cards (TRANSCRIPT.md, "Cards") |
+| `message-author`, `message-meta` | a message's author label (CLAUDE) and its meta line (copy, model, time) |
+| `bg-tasks` (`data-state` `open`, `closed` with two or more tasks) | the background-tasks strip |
+| `brand-tile`, `auth-card` | the login card's mark tile and the card itself |
 | `brand-mark` | the app mark on the login card |
+
+Class hooks of the same kind: `reasoning-trigger`, `reasoning-label`, `reasoning-seconds`, `reasoning-summary` and
+`reasoning-content` (the thinking row and its opened body), `chat-composer-shell`, `chat-messages-pane`,
+`chat-activity-tab`.
 
 Colours outside the palette are brought into it by role, not one by one: status tones
 (blue info and amber, yellow and orange caution text pink, green and teal success text white,
@@ -305,13 +373,14 @@ top of `bp-night.css`; the ratios are WCAG contrast on black.
 
 | Token | Value | Role |
 |---|---|---|
-| `--n-0` | `#000000` | the canvas and every surface on it: bars, sidebar, cards, composer, menus, dialogs, fields |
-| `--n-text`, `--n-text-2`, `--n-text-3` | `#f2f2f3` 18.8:1, `#b4b4b9` 10.2:1, `#8b8b91` 6.2:1 | text, secondary text, the smallest captions |
-| `--n-pink` (`--n-pink-rgb`) | `#edaac1` 11:1 | the accent, a soft neon-sign pink: pink text, the send key, switches, the caret, focus |
-| `--n-pink-strong` | `#d690a9` | a pressed pink fill |
-| `--n-pink-tint` | pink at 14% | washes: the open session, a disabled send key |
-| `--n-pink-line` | pink at 28% | the faint hairline around black surfaces |
-| `--n-pink-ink` | `#14040c`, 5.8:1 on pink | ink on a pink fill |
+| `--n-0` (`--n-0-rgb`), `--n-1` | `#000000` | the canvas and every surface on it: bars, sidebar, cards, composer, menus, dialogs, fields (the raised surface is the canvas too) |
+| `--n-text` (`--n-text-rgb`), `--n-text-2`, `--n-text-3` | `#f2f2f3` 18.8:1, `#b4b4b9` 10.2:1, `#8b8b91` 6.2:1 | text, secondary text, the smallest captions |
+| `--n-accent` (`--n-accent-rgb`) | `#edaac1` 11:1 | the accent, a soft neon-sign pink: pink text, the send key, switches, the caret, focus |
+| `--n-accent-strong` | `#d690a9` | a pressed pink fill |
+| `--n-accent-tint` | pink at 12% | washes: the open session, a disabled send key |
+| `--n-accent-line` | pink at 30% | the faint hairline around black surfaces |
+| `--n-accent-ink` | `#1a0b11`, 10:1 on pink | ink on a pink fill |
+| `--n-name` (`--n-name-rgb`) | `#f6d5e0` 15:1 | a pale blush for names: the model pill, agent card labels |
 | `--n-red` (`--n-red-rgb`) | `#ff5a52` 6.8:1 | errors only: warmer than the pink (hue 3 against 335), the same weight |
 
 - **Pink is precious.** Large surfaces stay black. Cards, the composer, menus, dialogs, the
@@ -374,11 +443,11 @@ bar and the page meet without a seam; OTSR and Aztecan keep their own.
 
 ## Volt
 
-`src/themes/volt/volt.css` is BP Night's stylesheet rule for rule (the same hooks, layout, radii,
-type, touch targets and motion) with its own palette, surfaces and glows, scoped to
-`html.dark:where([data-skin="volt"])`. Its custom properties are `--v-*` and its keyframes `v-*`
-(keyframe names are global, so they cannot share BP Night's). When a component's markup changes,
-the rules that name it change in both stylesheets.
+`src/themes/volt/volt.css` is the night family in electric lime: the same hooks, layout, radii, type, touch targets
+and motion as BP Night (the family's stylesheet), with its own palette, surfaces and glows, scoped to
+`html.dark:where([data-skin="volt"])`. Its signature rules are the energy slash on the composer, the activity label's
+shimmer, the strip's token count, diffs and toasts. Its own extra tokens are `--v-*`; everything else is the family's
+`--n-*` (below, with Volt's values). A markup change is made once, in the family.
 
 Colour comes from an energy slash in acid lime on black: a near-white core (`#f2ffd0`), a
 chartreuse edge (`#d4ff2a`/`#ccff00`), a lime body (`#a8e000`–`#8cc800`) falling off into deep
@@ -388,17 +457,18 @@ accents. Ratios are WCAG contrast on the canvas / on the raised surface.
 
 | Token | Value | Role |
 |---|---|---|
-| `--v-0` | `#050703` | the canvas: bars, sidebar, transcript, fields; also the theme-color under the status bar and the first paint |
-| `--v-1` | `#0b0e07` | the raised surface: cards, code blocks, composer, activity tab, menus, dialogs, sheets, the strip, toasts |
-| `--v-3`, `--v-4` | `#182012`, `#242b1b` | press wash, segmented-control thumb |
-| `--v-text`, `--v-text-2`, `--v-text-3` | `#eef2e6` 17.8 / 17.1:1, `#b3b9a7` 10.0 / 9.6:1, `#8b9180` 6.2 / 6.0:1 | text, secondary text, the smallest captions |
-| `--v-lime` (`--v-lime-rgb`) | `#d4f54a` 16.3 / 15.7:1 | the accent: the send key, focus, the open session, the active state, links, the caret, switches |
-| `--v-lime-strong` | `#b5dc2c` | a pressed lime fill |
-| `--v-lime-tint`, `--v-lime-line` | lime at 12%, 24% | washes (lime text on it 12:1), the hairline around raised surfaces |
-| `--v-lime-ink` | `#0e1503`, 15:1 on lime | ink on a lime fill |
-| `--v-pale` | `#e8f5bf` 17.6 / 16.9:1 | names: the model pill (12.4:1 on its wash), agent card labels |
+| `--n-0` (`--n-0-rgb`) | `#050703` | the canvas: bars, sidebar, transcript, fields; also the theme-color under the status bar and the first paint |
+| `--n-1` | `#0b0e07` | the raised surface: cards, code blocks, composer, activity tab, menus, dialogs, sheets, the strip, toasts |
+| `--n-3`, `--n-4` | `#182012`, `#242b1b` | press wash, segmented-control thumb |
+| `--n-text` (`--n-text-rgb`), `--n-text-2`, `--n-text-3` | `#eef2e6` 17.8 / 17.1:1, `#b3b9a7` 10.0 / 9.6:1, `#8b9180` 6.2 / 6.0:1 | text, secondary text, the smallest captions |
+| `--n-accent` (`--n-accent-rgb`) | `#d4f54a` 16.3 / 15.7:1 | the accent: the send key, focus, the open session, the active state, links, the caret, switches |
+| `--n-accent-strong` | `#b5dc2c` | a pressed lime fill |
+| `--n-accent-tint`, `--n-accent-line` | lime at 9%, 24% | washes (lime text on it 13:1), the hairline around raised surfaces |
+| `--n-accent-ink` | `#0e1503`, 15:1 on lime | ink on a lime fill |
+| `--n-name` (`--n-name-rgb`) | `#e8f5bf` 17.6 / 16.9:1 | names: the model pill (12.4:1 on its wash), agent card labels |
+| `--v-core-rgb` | `#f2ffd0` | the slash's near-white core: the send key's lit edge, the shimmer's core |
 | `--v-halo`, `--v-aura` | lime at 42%, 16% | the glow's two rings; all of the glow's intensity lives in these two |
-| `--v-red`, `--v-red-pale` | `#ff5a52` 6.6 / 6.3:1, `#ffc9c4` | errors; removed lines in a diff (12:1 on their wash) |
+| `--n-red` (`--n-red-rgb`), `--v-red-pale` | `#ff5a52` 6.6 / 6.3:1, `#ffc9c4` | errors; removed lines in a diff (12:1 on their wash) |
 
 - **The glow is the signature, and it is rationed.** The send key (a lit top edge, the halo and
   the aura), your bubble's edge (a 1px lime line, a faint inner glow, the aura), the focused
@@ -412,8 +482,54 @@ accents. Ratios are WCAG contrast on the canvas / on the raised surface.
 - **Looping motion is compositor-only**: the slash and the dots move by transform and opacity,
   the shimmer's colours change but its motion stays the shared transform sweep. Under reduced
   motion the slash is hidden and the dots rest lit.
-- The activity tab's elapsed time and token count are solid `--v-text-3` (6.0:1); the stock
-  `text-muted-foreground/60` they carry is 3.9:1.
+- The activity tab's elapsed time and token count are solid `--n-text-3` (6.0:1) in both members (a family rule);
+  the stock `text-muted-foreground/60` they carry is 3.9:1 on Volt's surface and 4.0:1 on BP Night's black.
+
+## Selector cost
+
+Blink files every rule under the key of its last compound (an id, a class, an attribute name or a tag) and tests it
+only on elements with that key; a rule whose last compound is only `:is()`, `:has()`, `*` or a pseudo-element is tested
+on every element at every style recalc, and so is a rule ending in an attribute selector on `class` (every element has
+one). Ancestors are then checked right to left: classes in an ancestor compound let the browser's ancestor filter
+reject most elements at once, a class substring has to be compared on every ancestor. Opening a long session restyles
+a few thousand elements, and a write to `<html>` (the keyboard offset on each viewport resize) restyles all of them.
+So, in a theme stylesheet:
+
+- End every selector on a compound with its own class, attribute or tag: `B .a, B .b`, not `B :is(.a, .b)`. Expand
+  an `:is()` only where its arguments weigh the same, or where the computed styles prove the weight does not matter;
+  `:is()` takes its heaviest argument's weight, and an expansion can let a later, lighter rule win (it did once:
+  the sidebar's h3 rule keeps its `:is()`).
+- No `:has()` where a hook can say it: put a `data-slot`, or a `data-state` on the element that changes.
+- No `[class*=…]`: key on a `data-slot` or on the exact classes (every class is written out in `src`, so `grep -o`
+  lists them). Where a substring is the intent (any green fill), put it after a class every match carries
+  (`.rounded-full[class*="bg-green"]`).
+- Prove a selector rewrite: the old and new builds' computed styles, element by element, on the same screens.
+
+What is left, with its share of the selector-matching time on a BP Night page (Chrome's selector stats over four
+session opens and switches, 466×678):
+
+| rule | share | why it stays |
+|---|---|---|
+| `B ::selection`, `B ::-webkit-scrollbar` | 7%, 3% | a pseudo-element must be matched on every element; WebKit does not inherit `::selection` from the root |
+| `B *` (tap highlight, thin scrollbar) | 3% | `scrollbar-width` is not inherited, and there is no hook for "every scroll container" |
+| the Claude tile's `:has(> svg[aria-label="Claude"])` (sidebar, header) | 9% | needs a hook on seven tile wrappers that know their provider |
+| the sidebar rows' class substrings (`mx-3 my-0.5 rounded-md`, `rounded-md border p-2`, `bg-primary/5`, …) | 5% | what they match depends on what tailwind-merge drops (a desktop row matches `rounded-md border p-2` only while selected, active or processing); a hook would have to encode that |
+| `.chat-composer-shell:has([data-slot="activity-stop"])` | under 0.1% | the composer would need the activity tab's exit state |
+| OTSR's and Aztecan's rules (inactive) | 12% | standalone themes, see [Stylesheets](#stylesheets) |
+
+Before and after the night family and these rewrites (same instance, synthetic sessions, headless Chrome, 466×678,
+touch emulation; three interleaved runs for BP Night, two for Volt):
+
+| | before | after |
+|---|---|---|
+| style recalc, four session opens and switches, BP Night | 1,003 ms (985–1,022) | 632 ms (610–646) |
+| the same, Volt | 1,029 ms | 625 ms |
+| the same, stock stylesheet | 327 ms | 327 ms |
+| main-thread task time for the four, BP Night | 1,912 ms | 1,599 ms |
+| selector-matching time (traced, with stats overhead), BP Night page | 1,705 ms, theme rules 1,235 ms | 741 ms, theme rules 384 ms |
+| CSS bundle | 371 KB (58.7 KB gzip) | 320 KB (51.6 KB gzip) |
+
+The theme's own share of an open fell from about 170 ms to about 75 ms.
 
 ## Looping animations
 
@@ -441,7 +557,8 @@ straight crossfade of the two halos scored 0.78 and looked softer at mid-breath)
 
 **Reduced motion.** The shimmer rests fully lit. BP Night's dot rests lit with its resting glow.
 Before, the dot's `!important` animation outweighed the theme's reduced-motion rule and kept breathing; its
-animations are now declared only under `prefers-reduced-motion: no-preference`.
+animations are now declared only under `prefers-reduced-motion: no-preference`. The composer sweep runs only under
+`no-preference` too (the family's rule); at rest Volt hides it and BP Night leaves its light at the left end.
 
 **Behind the closed drawer.** `index.css` pauses every animation inside the closed mobile drawer, and the status
 dots by their hook as well: a theme's `animation` shorthand resets the play state, and its `::before`/`::after`
