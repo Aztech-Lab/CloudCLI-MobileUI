@@ -25,13 +25,14 @@ async function withUploadServer(
     storage: multer.memoryStorage(), limits: { fileSize: 1024 * 1024, files: 2 },
   }).array('files', 2),
   kind: 'files' | 'images' = 'files',
+  idleTimeoutMs?: number,
 ) {
   const logs: unknown[] = [];
   let markStarted!: () => void;
   const requestStarted = new Promise<void>((resolve) => { markStarted = resolve; });
   const app = express();
   app.post('/upload', (_request, _response, next) => { markStarted(); next(); },
-    createAssetUploadMiddleware(upload, { kind, maxBytes: 1024 * 1024, maxFiles: 2 }, {
+    createAssetUploadMiddleware(upload, { kind, maxBytes: 1024 * 1024, maxFiles: 2, idleTimeoutMs }, {
       info: (entry: unknown) => logs.push(entry), warn: (entry: unknown) => logs.push(entry),
     }), (_request, response) => response.json({ ok: true }));
   const server = app.listen(0, '127.0.0.1');
@@ -166,16 +167,22 @@ test('an aborted client logs one terminal event without a false success status',
   });
 });
 
+const IDLE_MS = 300;
 const BOUNDARY = 'example';
 const part = `--${BOUNDARY}\r\nContent-Disposition: form-data; name="files"; filename="synthetic.txt"\r\n\r\n`;
+const closing = `\r\n--${BOUNDARY}--\r\n`;
 const rawUpload = (url: string, bodyBytes: number) => {
   const request = http.request(url, { method: 'POST', headers: {
     'Content-Type': `multipart/form-data; boundary=${BOUNDARY}`,
-    'Content-Length': part.length + bodyBytes,
+    'Content-Length': part.length + bodyBytes + closing.length,
     'X-Upload-Request-ID': REQUEST_ID,
   } });
-  request.on('error', () => undefined);
-  return { request };
+  const closed = new Promise<void>((resolve) => request.on('close', () => resolve()));
+  const response = new Promise<http.IncomingMessage | null>((resolve) => {
+    request.on('response', resolve);
+    request.on('error', () => resolve(null));
+  });
+  return { request, closed, response };
 };
 const eventsOf = (logs: unknown[]) => logs.map((entry) => (entry as { event: string }).event);
 
@@ -196,6 +203,28 @@ const waitFor = async (condition: () => boolean | Promise<boolean>) => {
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
 };
+
+test('[local] an upload that stops sending is cut after the idle timeout and leaves no partial file', { timeout: 5000 }, async () => {
+  await withDiskStorage(async (directory, upload) => {
+    await withUploadServer(async (url, logs, requestStarted) => {
+      const { request, closed, response } = rawUpload(url, 1000);
+      request.write(part);
+      request.write('x'.repeat(100));
+      await requestStarted;
+      const started = Date.now();
+      // The client never sends the rest: a half-open connection.
+      await closed;
+      const elapsed = Date.now() - started;
+      assert.equal(await response, null, 'the socket is closed, there is nothing to answer');
+      assert.ok(elapsed >= IDLE_MS - 50 && elapsed < IDLE_MS + 1000, `cut after ${elapsed} ms`);
+      await waitFor(() => logs.length >= 2);
+      assert.deepEqual(eventsOf(logs), ['attachment_upload_stalled', 'attachment_upload_failed']);
+      assert.equal((logs[1] as { code: string }).code, 'UPLOAD_STALLED');
+      await waitFor(async () => (await readdir(directory)).length === 0);
+      assert.deepEqual(await readdir(directory), []);
+    }, upload, 'files', IDLE_MS);
+  });
+});
 
 test('[local] a client that goes away mid-file ends the request and leaves no partial file', { timeout: 5000 }, async () => {
   await withDiskStorage(async (directory, upload) => {
@@ -226,3 +255,21 @@ test('[local] the abortable disk storage stores a complete upload', async () => 
   });
 });
 
+test('[local] a slow upload that keeps sending is never cut by the idle timeout', { timeout: 5000 }, async () => {
+  await withUploadServer(async (url, logs) => {
+    const chunks = 8;
+    const { request, response } = rawUpload(url, chunks * 10);
+    request.write(part);
+    // Eight chunks, IDLE_MS / 2 apart: twice the idle timeout in total.
+    for (let index = 0; index < chunks; index++) {
+      await new Promise((resolve) => setTimeout(resolve, IDLE_MS / 2));
+      request.write('x'.repeat(10));
+    }
+    request.end(closing);
+    const answer = await response;
+    assert.equal(answer?.statusCode, 200);
+    answer?.resume();
+    await once(answer!, 'end');
+    assert.deepEqual(eventsOf(logs), ['attachment_upload_finished']);
+  }, undefined, 'files', IDLE_MS);
+});

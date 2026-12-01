@@ -7,7 +7,27 @@ type UploadOptions = {
   kind: 'images' | 'files';
   maxBytes: number;
   maxFiles: number;
+  /** Overridable for tests; see `UPLOAD_IDLE_TIMEOUT_MS`. */
+  idleTimeoutMs?: number;
 };
+
+/**
+ * [local] How long an upload may receive no bytes before the server gives up
+ * on it. Node only emits the request's timeout while its body is still
+ * arriving, and any byte restarts it, so a slow upload that keeps sending is
+ * never cut. Three times the client's 20 s stall window, so the client always
+ * gives up first and retries on a fresh connection; this only frees the socket
+ * and the partial file, which Node's own `requestTimeout` held for 300 s.
+ * docs/fork/ATTACHMENT_UPLOADS.md
+ */
+export const UPLOAD_IDLE_TIMEOUT_MS = 60_000;
+
+/** The request was cut by the idle timeout above. */
+class UploadStalledError extends Error {
+  constructor() {
+    super('The upload stopped sending data.');
+  }
+}
 
 const REQUEST_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const INVALID_IMAGE_TYPE = 'Invalid file type. Only JPEG, PNG, GIF, WebP, and SVG are allowed.';
@@ -41,6 +61,11 @@ export function createAssetUploadMiddleware(
     response.once('close', () => {
       if (!response.writableFinished) logTerminal('attachment_upload_disconnected');
     });
+    request.setTimeout(options.idleTimeoutMs ?? UPLOAD_IDLE_TIMEOUT_MS, () => {
+      logTerminal('attachment_upload_stalled');
+      // multer sees the error, removes the partial file and calls back below.
+      request.destroy(new UploadStalledError());
+    });
 
     upload(request, response, (error?: unknown) => {
       if (!error) return next();
@@ -48,7 +73,11 @@ export function createAssetUploadMiddleware(
       let status = 500;
       let code = 'UPLOAD_FAILED';
       let message = 'Upload failed. Please try again.';
-      if (error instanceof multer.MulterError) {
+      if (error instanceof UploadStalledError) {
+        status = 408;
+        code = 'UPLOAD_STALLED';
+        message = 'The upload stopped sending data. Please try again.';
+      } else if (error instanceof multer.MulterError) {
         status = error.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
         code = error.code;
         message = error.code === 'LIMIT_FILE_SIZE'
