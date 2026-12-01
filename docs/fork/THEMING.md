@@ -380,22 +380,21 @@ everything else on the screen combined:
 | | Before | Now |
 |---|---|---|
 | Status dot breath (BP Night) | `box-shadow` keyframes on the dot | the dot fades; its glow is two static layers: `::before` (the resting 4px halo) fades out, `::after` (the full two-ring halo) grows from scale 0.55 to 1 |
-| Shimmer label (shared, every theme) | `background-position` sweep on `background-clip: text` | a masked band slides (`transform`) and the bright copy of the text inside it slides back, so the mask moves and the text stays put (`index.css`, "Shimmer") |
+| Shimmer label (shared, every theme) | `background-position` sweep on `background-clip: text` | the label breathes: one opacity keyframe, dim to lit and back (`index.css`, "Shimmer"). A first compositor version slid a bright copy of the text over it; on some labels the copy drifted out of line and the text looked doubled, so it was replaced (2026-12-01). |
 
 Measured with a running turn on the activity indicator (466×678, touch emulation, headless Chrome, 3 interleaved
 runs): main thread 180–250 ms/s became 31–50 ms/s, style recalcs about 59/s became 7–10/s, paints 120–180/s became
 2/s. The rest is the off-screen sidebar's SVG spinner (SVG transforms are not composited) and the 1 s
 elapsed-time render.
 
-**Keeping the look.** The shimmer's band travels the old background's exact path (the geometry is in the CSS
-comment), so frames match the old ones up to glyph anti-aliasing. A box-shadow breath cannot be reproduced exactly
+**Keeping the look.** A box-shadow breath cannot be reproduced exactly
 by opacity and scale, so the dot's two layers were fitted: a harness rendered the box-shadow keyframes paused at
 each point of the cycle next to candidate layer settings and scored them by pixel RMS. Two-keyframe linear settings
 were chosen. They differ from the box-shadow by an RMS of 0.48 grey levels averaged over the cycle (the
 straight crossfade of the two halos scored 0.78 and looked softer at mid-breath). Per-frame curves would reach
 0.44: not worth extra keyframes.
 
-**Reduced motion.** The shimmer rests where the old sweep rested. BP Night's dot rests lit with its resting glow.
+**Reduced motion.** The shimmer rests fully lit. BP Night's dot rests lit with its resting glow.
 Before, the dot's `!important` animation outweighed the theme's reduced-motion rule and kept breathing; its
 animations are now declared only under `prefers-reduced-motion: no-preference`.
 
