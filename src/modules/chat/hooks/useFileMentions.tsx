@@ -77,7 +77,10 @@ const matchFiles = (files: MentionableFile[], query: string): MentionableFile[] 
 
 export function useFileMentions({ selectedProject, input, setInput, textareaRef }: UseFileMentionsOptions) {
   const projectId = selectedProject?.projectId;
-  const [fileList, setFileList] = useState<MentionableFile[]>([]);
+  // The list belongs to the project it was read from, so a project switch shows
+  // no files until the new project's list is in, without a reset step.
+  const [projectFiles, setProjectFiles] = useState<{ projectId: string; files: MentionableFile[] } | null>(null);
+  const fileList = projectFiles && projectFiles.projectId === projectId ? projectFiles.files : NO_FILES;
   const [fileMentions, setFileMentions] = useState<string[]>([]);
   const [cursorPosition, setCursorPosition] = useState(0);
 
@@ -124,8 +127,10 @@ export function useFileMentions({ selectedProject, input, setInput, textareaRef 
       const nextFileList = flattenFileTree(files);
       // Keeping the same array when nothing changed keeps the mention moment,
       // and with it the highlighted row.
-      setFileList((previousFileList) =>
-        haveSameFiles(previousFileList, nextFileList) ? previousFileList : nextFileList,
+      setProjectFiles((previous) =>
+        previous?.projectId === targetProjectId && haveSameFiles(previous.files, nextFileList)
+          ? previous
+          : { projectId: targetProjectId, files: nextFileList },
       );
     } catch (error) {
       // Ignore aborts from newer requests and rapid project switches; we only care about the latest request.
@@ -136,25 +141,14 @@ export function useFileMentions({ selectedProject, input, setInput, textareaRef 
     }
   }, []);
 
-  useEffect(() => {
-    const fetchProjectFiles = async () => {
-      setFileList([]);
-      if (!projectId) {
-        return;
-      }
+  // A project switch or unmount drops the request of the project left behind.
+  useEffect(() => () => fileListRequestRef.current?.abort(), [projectId]);
 
-      await loadProjectFiles(projectId);
-    };
-
-    fetchProjectFiles();
-    return () => {
-      fileListRequestRef.current?.abort();
-    };
-  }, [projectId, loadProjectFiles]);
-
-  // Files keep appearing after the list above was loaded (uploads, agent edits,
+  // The list is read only for the `@` dropdown, so nothing is fetched until it
+  // first opens: a launch, or a session opened only to read, never walks the
+  // project's tree. Files keep appearing after a read (uploads, agent edits,
   // the terminal, git checkouts) and nothing tells the composer about them, so
-  // the list is refetched each time the `@` dropdown opens. The dropdown stays
+  // the list is read again each time the dropdown opens. The dropdown stays
   // open while the query is typed, so this is one request per `@`, not one per
   // keystroke, and the previous list stays visible until the response lands.
   useEffect(() => {
