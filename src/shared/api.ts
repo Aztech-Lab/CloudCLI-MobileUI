@@ -12,51 +12,56 @@ export type ApiRequestOptions = Omit<RequestInit, 'headers'> & {
   headers?: Record<string, string>;
 };
 
+/**
+ * The bearer header every authenticated request carries. Exported for
+ * XMLHttpRequest, which cannot go through `authenticatedFetch`.
+ */
+export const authorizationHeaders = (): Record<string, string> => {
+  const token = getStoredAuthToken();
+  return !IS_PLATFORM && token ? { Authorization: `Bearer ${token}` } : {};
+};
+
+/**
+ * What every authenticated response's headers do to the session: a refreshed
+ * token replaces the stored one, and a real rejection ends the session.
+ * Exported for XMLHttpRequest, like `authorizationHeaders`.
+ */
+export const acceptAuthResponseHeaders = (status: number, header: (name: string) => string | null): void => {
+  const refreshedToken = header('X-Refreshed-Token');
+  if (refreshedToken) {
+    storeAuthToken(refreshedToken);
+  }
+  // Belt and braces for any path that still reaches a cached response: only a
+  // real rejection ends the session. Note that a revalidated response surfaces
+  // its stored status (typically 200), not the 304 from the wire, so the
+  // header alone says nothing about the current request.
+  if (status === 401 && header('X-Auth-Error')) {
+    expireAuthSession();
+  }
+};
+
 // Utility function for authenticated API calls
 export const authenticatedFetch = (
   url: string,
   options: ApiRequestOptions = {},
-): Promise<Response> => {
-  const token = getStoredAuthToken();
-
-  const defaultHeaders: Record<string, string> = {};
-
-  // Only set Content-Type for non-FormData requests
-  if (!(options.body instanceof FormData)) {
-    defaultHeaders['Content-Type'] = 'application/json';
-  }
-
-  if (!IS_PLATFORM && token) {
-    defaultHeaders['Authorization'] = `Bearer ${token}`;
-  }
-
-  return fetch(url, {
-    ...options,
-    // Every response here can carry X-Refreshed-Token or X-Auth-Error, and a
-    // served-from-cache response replays the headers it was stored with. Those
-    // headers describe one moment in one session, so they must never be reused:
-    // a stale X-Refreshed-Token overwrote the current token with an expired one
-    // on every start, which then got discarded as expired.
-    cache: 'no-store',
-    headers: {
-      ...defaultHeaders,
-      ...options.headers,
-    },
-  }).then((response) => {
-    const refreshedToken = response.headers.get('X-Refreshed-Token');
-    if (refreshedToken) {
-      storeAuthToken(refreshedToken);
-    }
-    // Belt and braces for any path that still reaches a cached response: only a
-    // real rejection ends the session. Note that a revalidated response surfaces
-    // its stored status (typically 200), not the 304 from the wire, so the
-    // header alone says nothing about the current request.
-    if (response.status === 401 && response.headers.get('X-Auth-Error')) {
-      expireAuthSession();
-    }
-    return response;
-  });
-};
+): Promise<Response> => fetch(url, {
+  ...options,
+  // Every response here can carry X-Refreshed-Token or X-Auth-Error, and a
+  // served-from-cache response replays the headers it was stored with. Those
+  // headers describe one moment in one session, so they must never be reused:
+  // a stale X-Refreshed-Token overwrote the current token with an expired one
+  // on every start, which then got discarded as expired.
+  cache: 'no-store',
+  headers: {
+    // Only set Content-Type for non-FormData requests
+    ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+    ...authorizationHeaders(),
+    ...options.headers,
+  },
+}).then((response) => {
+  acceptAuthResponseHeaders(response.status, (name) => response.headers.get(name));
+  return response;
+});
 
 // ─── Request helpers ────────────────────────────────────────────────────────
 // Every endpoint below goes through these so verb, JSON encoding and query
