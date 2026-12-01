@@ -215,10 +215,15 @@ async function onUpdate(
       return;
     }
 
-    console.log(`Session synchronization triggered by ${eventType} event for provider "${provider}"`, {
-      filePath,
-      sessionId: result.sessionId,
-    });
+    // [local] A new transcript is worth a line. A change is routine: a live
+    // session's transcript changes at every poll, and logging each one made
+    // nine in ten lines of the server log.
+    if (eventType === 'add') {
+      console.log(`Session synchronization triggered by ${eventType} event for provider "${provider}"`, {
+        filePath,
+        sessionId: result.sessionId,
+      });
+    }
     queuePendingWatcherUpdate(eventType, provider, result.sessionId);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
