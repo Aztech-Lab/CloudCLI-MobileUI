@@ -50,13 +50,20 @@ describe('Settings › Appearance themes', () => {
     renderTab();
     const picker = screen.getByRole('combobox', { name: 'Skin' }) as HTMLSelectElement;
     expect([...picker.options].map((option) => option.value)).toEqual(THEMES.map((theme) => theme.id));
-    expect([...picker.options].map((option) => option.text)).toEqual(['BP Night', 'Original', 'OTSR', 'Aztecan']);
+    expect([...picker.options].map((option) => option.text)).toEqual(['BP Night', 'Volt', 'Original', 'OTSR', 'Aztecan']);
   });
 
   it('shows a note instead of the light/dark control under BP Night', () => {
     renderTab();
     expect(lightDarkSelect()).toBeNull();
     expect(screen.getByText('BP Night is dark only')).toBeTruthy();
+  });
+
+  it('names Volt in the note under Volt, also dark only', () => {
+    writeUserPreference('skin', 'volt');
+    renderTab();
+    expect(lightDarkSelect()).toBeNull();
+    expect(screen.getByText('Volt is dark only')).toBeTruthy();
   });
 
   it('shows the light/dark control under a theme with a light look, and hides it again for BP Night', () => {
