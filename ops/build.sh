@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build this repository's branch bp-night-theme-v1.37.11 (BP Night built in), smoke-check it,
+# Build this repository's branch bp-night-theme (BP Night built in), smoke-check it,
 # install it as the global `cloudcli`, tag what is live, and restart the service.
 #
 #   bash ops/build.sh             # refuses while a session's Claude process is up
@@ -15,7 +15,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"   # ops/
 SRC="$(dirname "$HERE")"                  # the repository this script lives in
-BRANCH=bp-night-theme-v1.37.11
+BRANCH=bp-night-theme
 ROLLBACK="$HOME/.cloudcli/rollback"
 
 export NVM_DIR="$HOME/.nvm"

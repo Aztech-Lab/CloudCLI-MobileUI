@@ -1,6 +1,6 @@
 # CloudCLI：部署与回滚
 
-线上服务跑的是分支 **`bp-night-theme-v1.37.11`**，代码就是本仓库 `~/code/CloudCLI-MobileUI`，直接 clone 自朋友的仓库 [Aztech-Lab/CloudCLI-MobileUI](https://github.com/Aztech-Lab/CloudCLI-MobileUI)。
+线上服务跑的是分支 **`bp-night-theme`**，代码就是本仓库 `~/code/CloudCLI-MobileUI`，直接 clone 自朋友的仓库 [Aztech-Lab/CloudCLI-MobileUI](https://github.com/Aztech-Lab/CloudCLI-MobileUI)。
 
 这个分支的来历：
 - 以朋友仓库的 main 为底；
@@ -29,7 +29,7 @@ FORCE=1 bash ops/build.sh    # 有会话的 Claude 进程开着时也照样装
 - **冒烟检查（装之前）：** 打包后在隔离环境里用演示数据跑一遍新版：登录、打开会话、刷新、发消息，外屏和展开屏各一次，全程盯控制台报错。任何一步不过就停下，什么都不装（`docs/fork/SMOKE.md`）。
 - **脚本的检查和备份：**
   - 构建前和安装前，各检查一次服务是否还持有 Claude 进程；
-  - 只构建 `bp-night-theme-v1.37.11` 的干净工作区；
+  - 只构建 `bp-night-theme` 的干净工作区；
   - 安装前，把正在运行的整个包（连同 node_modules）复制一份，再备份 `auth.db`，都放在 `~/.cloudcli/rollback/`，只留最近一份。`auth.db` 用 `ops/backup-db.mjs` 在线备份（SQLite 的 backup API），服务开着也能拿到一致的快照；不能用 `cp`，见下面的"数据库"。
 - **推迟重启：** `RESTART_IN=<秒>`。推迟期间，`systemctl --user stop cloudcli-restart.timer` 可以取消。
 - **在 CloudCLI 的对话里让 Claude 执行也可以。** 重启放在独立的 systemd unit 里跑。那条对话会断开，刷新页面后再发一条消息就能接上。
@@ -63,9 +63,7 @@ bash ops/start.sh
 
 直接在朋友的仓库上开发（你是协作者）：`origin` = Aztech-Lab/CloudCLI-MobileUI（拉取 HTTPS，推送 SSH）。你自己的 fork xenosxiny/CloudCLI-MobileUI 不再使用；官方 siteboon/claudecodeui 也早已移除。
 
-你的分支在朋友仓库里：
-- `bp-night-theme-v1.37.11`：稳定分支，跟踪 `origin/bp-night-theme-v1.37.11`，上线只从它构建。稳定点打 `stable-<日期>` 标签。
-- `bp-night-theme-dev`：开发分支，新功能先合到这里，你说上线时再并入稳定分支。
+只有一个分支 `bp-night-theme`（2026-12-01 起；之前叫 `bp-night-theme-v1.37.11`，开发分支已经并入）。开发直接在它上面做，上线也从它构建。隔一段时间、验证过的版本打一个稳定标签，第一个是 `stable_v1.37.11`。不提 PR，也不合并朋友的 `dev` / `main`。
 
 朋友的 `main` 和他的其他分支不动。每次上线验证过之后推送：
 

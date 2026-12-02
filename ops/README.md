@@ -2,7 +2,7 @@
 
 用手机（连 ASU VPN）在网页上管理这台机器上的 Claude Code session。
 
-- 程序：分支 `bp-night-theme-v1.37.11`（你 fork 的朋友的 CloudCLI-MobileUI + 我们的改动，基于官方 1.37.11，源码就是本仓库），装在 Node 22（nvm，`~/.nvm`）下，上线方法见 `ops/DEPLOY.md`
+- 程序：分支 `bp-night-theme`（朋友的 CloudCLI-MobileUI + 我们的改动，基于官方 1.37.11，源码就是本仓库），装在 Node 22（nvm，`~/.nvm`）下，上线方法见 `ops/DEPLOY.md`
 - 数据：账号库 `~/.cloudcli/auth.db`，日志 `~/.cloudcli/server.log`
 - session 来源：`~/.claude/projects`
 
