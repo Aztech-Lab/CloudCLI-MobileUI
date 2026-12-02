@@ -15,6 +15,10 @@ mkdir -p "$DATA_DIR"
 export NVM_DIR="$HOME/.nvm"
 . "$NVM_DIR/nvm.sh"
 nvm use 22 >/dev/null
+# The Claude CLI's native installer puts `claude` in ~/.local/bin, which only a login or
+# interactive shell adds to PATH. At boot (ops/cloudcli-boot.service) neither ran, the server
+# could not find the CLI, and every chat failed with "Claude Code is not installed".
+export PATH="$HOME/.local/bin:$PATH"
 
 # Running means the unit start.sh last named is active. A pid file alone is not proof:
 # after a reboot its pid can belong to some other process.
