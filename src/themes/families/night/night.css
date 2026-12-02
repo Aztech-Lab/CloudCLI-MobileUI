@@ -998,6 +998,10 @@ html.dark:where([data-skin-family="night"]) .chat-message.assistant > .w-full > 
  * The canvas inside, a 1px accent line around it (the theme's --n-bubble-edge) — the
  * OLED stays off under the bubble and the accent only draws the edge.
  * (Chosen by the user from bubble-options on 2026-11-26.) No avatar.
+ * Width: the bubble fits its text and may fill its row. On a phone the row is the full chat
+ * width, so a long message uses all of it (upstream MobileUI's "full chat width on phones",
+ * chosen by the user on 2026-12-01 over an 82% cap). From sm up the row shrinks to fit the
+ * bubble and caps itself (85%, then max-w-md/lg/xl).
  */
 html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl {
   max-width: 100%;
@@ -1033,13 +1037,6 @@ html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl .pro
 html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl .prose pre { background: rgb(0 0 0 / 0.4) !important; border: var(--n-hair) solid rgb(var(--n-accent-rgb) / 0.2) !important; }
 html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl .prose pre * { color: var(--n-text) !important; }
 html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl .prose li::marker { color: var(--n-accent); }
-/* The bubble's width cap: on the phone the row is full width, so 82% of it.
-   From sm up the row shrinks to fit the bubble and caps itself (85%, then
-   max-w-md/lg/xl); a percentage of a row that fits its own content would
-   always be narrower than the text, wrapping even a one-line message. */
-@media (max-width: 639px) {
-  html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl { max-width: 82%; }
-}
 /* meta line: time + copy, no "TXT" badge */
 html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl > .mt-1 { margin-top: 4px !important; gap: 6px !important; opacity: 1 !important; flex-wrap: nowrap !important; white-space: nowrap; }  /* short bubbles must not fold the time */
 html.dark:where([data-skin-family="night"]) .chat-message.user .rounded-2xl > .mt-1,
