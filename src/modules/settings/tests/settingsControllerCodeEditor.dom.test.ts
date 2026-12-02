@@ -204,3 +204,14 @@ test('two edits in one batch both survive', async () => {
   assert.equal(result.current.codeEditorSettings.fontSize, '20');
   assert.equal(result.current.codeEditorSettings.wordWrap, true);
 });
+
+// [local] Settings > MobileUI and Settings > Server are tabs of their own, reachable by name.
+for (const tab of ['mobileui', 'server'] as const) {
+  test(`a request for the ${tab} tab opens it`, async () => {
+    const { useSettingsController } = await import('@/modules/settings/hooks/useSettingsController');
+    const { result } = renderHook(() => useSettingsController({ isOpen: true, initialTab: tab }));
+    await waitFor(() => {
+      assert.equal(result.current.activeTab, tab);
+    });
+  });
+}

@@ -18,6 +18,8 @@ import AboutTab from '@/modules/settings/tabs/AboutTab';
 // [local] Settings > Server (only for a server started by scripts/server/)
 import ServerSettingsTab from '@/modules/settings/tabs/ServerSettingsTab';
 import { useServerControl } from '@/modules/settings/hooks/useServerControl';
+// [local] Settings > MobileUI: behaviour and server switches this edition adds.
+import MobileUiSettingsTab from '@/modules/settings/tabs/mobileui-settings/MobileUiSettingsTab';
 import { useSettingsController } from '@/modules/settings/hooks/useSettingsController';
 import { useWebPush } from '@/modules/settings/hooks/useWebPush';
 import type { AgentSettingsProject, SettingsMainTab } from '@/shared/types';
@@ -288,6 +290,8 @@ function Settings({ isOpen, onClose, projects = [], initialTab = 'agents' }: Set
               {activeTab === 'plugins' && <PluginSettingsTab />}
 
               {activeTab === 'server' && <ServerSettingsTab serverControl={serverControl} />}
+
+              {activeTab === 'mobileui' && <MobileUiSettingsTab serverControl={serverControl} />}
 
               {activeTab === 'about' && <AboutTab />}
             </div>

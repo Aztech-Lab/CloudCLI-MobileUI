@@ -20,6 +20,8 @@ type TranscriptRowProps = {
   onGrantToolPermission?: (suggestion: ClaudePermissionSuggestion) => PermissionGrantResult | null | undefined;
   showRawParameters?: boolean;
   showThinking?: boolean;
+  /** [local] Thinking blocks start open (the autoExpandThinking preference). */
+  autoExpandThinking?: boolean;
   selectedProject?: Project | null;
   provider: LLMProvider | string;
   onEditMessage?: (message: ChatMessage) => void;

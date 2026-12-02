@@ -1144,6 +1144,8 @@ export type FileTreeNode = {
   incomplete?: boolean;
   /** [local] Matched by the root's .gitignore; rendered dimmed, hidden by the toolbar toggle. */
   ignored?: boolean;
+  /** [local] Client only: ETag of the on-demand listing `children` came from, sent back to ask "changed?". */
+  listingEtag?: string;
   [key: string]: unknown;
 };
 
@@ -1568,6 +1570,7 @@ export type ProviderCliUpdateResult = {
 export type PreferenceToggleKey =
   | 'showRawParameters'
   | 'showThinking'
+  | 'autoExpandThinking' // [local]
   | 'sendByCtrlEnter'
   | 'voiceEnabled';
 
@@ -1594,8 +1597,8 @@ export type AgentContext = {
 };
 
 /** Identifier of a top-level section in the settings dialog; use it whenever a tab is stored, compared or requested so deep links, the sidebar and the command palette all agree on the same set of names. */
-// [local] 'server' is shown only when the server was started by scripts/server/.
-export type SettingsMainTab = 'agents' | 'appearance' | 'git' | 'api' | 'voice' | 'tasks' | 'browser' | 'notifications' | 'plugins' | 'server' | 'about';
+// [local] 'mobileui': Settings > MobileUI. 'server' is shown only when the server was started by scripts/server/.
+export type SettingsMainTab = 'agents' | 'appearance' | 'git' | 'api' | 'voice' | 'tasks' | 'browser' | 'notifications' | 'plugins' | 'mobileui' | 'server' | 'about';
 
 /** Branch, commit and build time of a deployed server build (its .build.json); shown by Settings > Server for the running and the prepared build. */
 export type ServerBuildInfo = {

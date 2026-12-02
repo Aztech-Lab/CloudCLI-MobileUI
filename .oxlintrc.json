@@ -110,7 +110,9 @@
           "src/shared/skinOptions.ts",
           "src/shared/themeMode.ts",
           "src/shared/touchGesture.ts",
-          "src/shared/socketLiveness.ts"
+          "src/shared/socketLiveness.ts",
+          "src/shared/showIgnoredFiles.ts",
+          "src/shared/mobileUiPreferences.ts"
         ],
         "mode": "file"
       },

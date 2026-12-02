@@ -133,9 +133,10 @@ describe('Settings > Server', () => {
     expect(await screen.findByText(/Task Manager > Startup apps/)).toBeTruthy();
   });
 
-  it('the sidebar leaves out hidden tabs', () => {
+  it('the sidebar leaves out hidden tabs and always offers MobileUI', () => {
     render(<SettingsSidebar activeTab="agents" onChange={() => undefined} hiddenTabs={['server']} />);
     expect(screen.queryAllByText('Server')).toHaveLength(0);
+    expect(screen.queryAllByText('MobileUI').length).toBeGreaterThan(0);
     render(<SettingsSidebar activeTab="agents" onChange={() => undefined} />);
     expect(screen.queryAllByText('Server').length).toBeGreaterThan(0);
   });
