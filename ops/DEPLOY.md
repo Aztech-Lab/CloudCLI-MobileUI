@@ -63,7 +63,7 @@ bash ops/start.sh
 
 直接在朋友的仓库上开发（你是协作者）：`origin` = Aztech-Lab/CloudCLI-MobileUI（拉取 HTTPS，推送 SSH）。你自己的 fork xenosxiny/CloudCLI-MobileUI 不再使用；官方 siteboon/claudecodeui 也早已移除。
 
-只有一个分支 `bp-night-theme`（2026-12-01 起；之前叫 `bp-night-theme-v1.37.11`，开发分支已经并入）。开发直接在它上面做，上线也从它构建。隔一段时间、验证过的版本打一个稳定标签，第一个是 `stable_v1.37.11`。不提 PR，也不合并朋友的 `dev` / `main`。
+只有一个分支 `bp-night-theme`（2026-12-01 起；之前叫 `bp-night-theme-v1.37.11`，开发分支已经并入）。开发直接在它上面做，上线也从它构建，不另打稳定标签（上线脚本自己会在本地记 `live/<日期>-<时间>`）。不提 PR，也不合并朋友的 `dev` / `main`。
 
 朋友的 `main` 和他的其他分支不动。每次上线验证过之后推送：
 
