@@ -1,9 +1,9 @@
 # CloudCLI：部署与回滚
 
-线上服务跑的是分支 **`bp-night-theme-v1.37.11`**，代码就是本仓库 `~/code/CloudCLI-MobileUI`（你 fork 的朋友的仓库）。
+线上服务跑的是分支 **`bp-night-theme-v1.37.11`**，代码就是本仓库 `~/code/CloudCLI-MobileUI`，直接 clone 自朋友的仓库 [Aztech-Lab/CloudCLI-MobileUI](https://github.com/Aztech-Lab/CloudCLI-MobileUI)。
 
 这个分支的来历：
-- 以朋友的 fork [CloudCLI-MobileUI](https://github.com/xenosxiny/CloudCLI-MobileUI) 的 main 为底；
+- 以朋友仓库的 main 为底；
 - 先升级到官方 1.37.11；
 - 再把我们早先在官方代码上做的 14 个改动移植进来（旧分支已删除，内容都在这个分支里）。
 
@@ -61,9 +61,13 @@ bash ops/start.sh
 
 ## 仓库
 
-只维护你 fork 的朋友的仓库：`origin` = xenosxiny/CloudCLI-MobileUI（拉取 HTTPS，推送 SSH）。官方 siteboon/claudecodeui 已经完全移除（远程、标签和基于它的旧分支都删了）。
+直接在朋友的仓库上开发（你是协作者）：`origin` = Aztech-Lab/CloudCLI-MobileUI（拉取 HTTPS，推送 SSH）。你自己的 fork xenosxiny/CloudCLI-MobileUI 不再使用；官方 siteboon/claudecodeui 也早已移除。
 
-所有改动都在分支 `bp-night-theme-v1.37.11` 上，它跟踪 `origin/bp-night-theme-v1.37.11`。GitHub 上只保留这一个分支（另有朋友的 `main`，不动）。每次上线验证过之后推送：
+你的分支在朋友仓库里：
+- `bp-night-theme-v1.37.11`：稳定分支，跟踪 `origin/bp-night-theme-v1.37.11`，上线只从它构建。稳定点打 `stable-<日期>` 标签。
+- `bp-night-theme-dev`：开发分支，新功能先合到这里，你说上线时再并入稳定分支。
+
+朋友的 `main` 和他的其他分支不动。每次上线验证过之后推送：
 
 ```bash
 git push
