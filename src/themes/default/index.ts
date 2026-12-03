@@ -1,3 +1,4 @@
+import { defineComposerLayout } from '../composerLayout';
 import { defineTheme } from '../types';
 
 /**
@@ -13,6 +14,18 @@ import { defineTheme } from '../types';
  */
 export const STOCK_WEB_FONTS = ['Encode+Sans:wght@400;500;600;700', 'Merriweather:ital,wght@0,400;0,700;1,400;1,700'] as const;
 
+/**
+ * The stock composer toolbar: every control in the row, tools at the start, the
+ * schedule key, the model, mode and plan usage pills at the end, the send hint
+ * below on large screens. Themes that keep the stock structure use it as is.
+ */
+export const STOCK_COMPOSER_LAYOUT = defineComposerLayout({
+  start: ['attach', 'voice', 'clearContext', 'commands', 'clearInput'],
+  end: ['schedule', 'model', 'mode', 'planUsage'],
+  sendMenu: [],
+  submitHint: true,
+});
+
 export const defaultTheme = defineTheme({
   id: 'default',
   labelKey: 'appearanceSettings.skin.default',
@@ -24,4 +37,5 @@ export const defaultTheme = defineTheme({
   firstPaintDark: null,
   options: [],
   effects: [],
+  composer: STOCK_COMPOSER_LAYOUT,
 });

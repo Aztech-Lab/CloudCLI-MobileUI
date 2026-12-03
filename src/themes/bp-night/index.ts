@@ -1,4 +1,4 @@
-import { nightFamily } from '../families/night';
+import { NIGHT_COMPOSER_LAYOUT, nightFamily } from '../families/night';
 import { defineTheme } from '../types';
 
 /**
@@ -20,4 +20,5 @@ export const bpNightTheme = defineTheme({
   firstPaintDark: '#000',
   options: [],
   effects: [],
+  composer: NIGHT_COMPOSER_LAYOUT,
 });

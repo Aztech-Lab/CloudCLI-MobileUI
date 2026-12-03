@@ -1,4 +1,4 @@
-import { nightFamily } from '../families/night';
+import { NIGHT_COMPOSER_LAYOUT, nightFamily } from '../families/night';
 import { defineTheme } from '../types';
 
 /**
@@ -19,4 +19,5 @@ export const voltTheme = defineTheme({
   firstPaintDark: '#050703',
   options: [],
   effects: [],
+  composer: NIGHT_COMPOSER_LAYOUT,
 });

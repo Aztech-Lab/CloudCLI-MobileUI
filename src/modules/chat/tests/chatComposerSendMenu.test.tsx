@@ -7,6 +7,8 @@ import { afterEach, beforeEach, test, vi } from 'vitest';
 
 import '@/modules/i18n';
 import ChatComposer from '@/modules/chat/composer/ChatComposer';
+import { STOCK_COMPOSER_LAYOUT } from '@/themes/default';
+import { NIGHT_COMPOSER_LAYOUT } from '@/themes/families/night';
 import { AttachmentUploads } from '@/modules/chat/attachments/attachmentUploads';
 import type { UploadOutcome } from '@/modules/chat/attachments/attachmentUploads';
 import { UiPreferencesProvider } from '@/shared/context/UiPreferencesProvider';
@@ -27,6 +29,7 @@ type Props = ComponentProps<typeof ChatComposer>;
 const BACKGROUND: SessionActivity = { statusText: null, canInterrupt: false, startedAt: 1, background: true, tasks: [] };
 
 const props = (overrides: Partial<Props>): Props => ({
+  layout: STOCK_COMPOSER_LAYOUT,
   pendingPermissionRequests: [],
   handlePermissionDecision: () => undefined,
   handleGrantToolPermission: () => ({ success: true }),
@@ -344,4 +347,85 @@ test('a failed attachment offers tap-to-retry and says why in one line', async (
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
   assert.equal(transport.mock.calls.length, 2, 'the tap starts a fresh upload');
   assert.equal(screen.queryByRole('alert'), null);
+});
+
+// [local] The theme's composer layout (docs/fork/COMPOSER_LAYOUT.md): the toolbar draws what the
+// layout places, where it places it, and the send key's hold menu carries the `sendMenu` rows.
+
+const NIGHT = { layout: NIGHT_COMPOSER_LAYOUT, onClearContext: () => undefined };
+const toolbar = () => document.querySelector('[data-slot="prompt-input-footer"]')!;
+const holdMenuLabels = () => Array.from(screen.getByRole('menu').querySelectorAll('[role^="menuitem"]'))
+  .map((item) => item.querySelector('.truncate')?.textContent ?? '');
+
+test('the stock layout keeps Schedule and Clear context in the row, the hint below, and a plain send key', () => {
+  render(<UiPreferencesProvider><ChatComposer {...props({ onClearContext: () => undefined })} /></UiPreferencesProvider>);
+
+  assert.ok(toolbar().querySelector('[data-slot="composer-schedule"]'), 'Schedule is in the row');
+  assert.ok(toolbar().querySelector('[data-slot="composer-clear"]'), 'Clear context is in the row');
+  assert.ok(toolbar().textContent?.includes('Enter'), 'the send hint is there');
+  assert.ok(!screen.getByRole('button', { name: 'Send' }).hasAttribute('aria-haspopup'), 'no hold menu');
+});
+
+test('the night layout draws its row in its own order, without Schedule, Clear context or the hint', () => {
+  render(<UiPreferencesProvider><ChatComposer {...props(NIGHT)} /></UiPreferencesProvider>);
+
+  const start = toolbar().querySelector('[data-slot="prompt-input-tools"]')!;
+  assert.equal(start.firstElementChild?.querySelector('[data-slot="composer-attach"]') !== null, true, 'attach first');
+  assert.ok(start.children[1]?.querySelector('svg.lucide-message-square'), 'commands second');
+  const end = toolbar().querySelector('[data-slot="prompt-input-actions"]')!;
+  assert.equal(end.lastElementChild?.getAttribute('data-slot'), 'composer-send', 'the send key ends the row');
+  assert.equal(toolbar().querySelector('[data-slot="composer-schedule"]'), null);
+  assert.equal(toolbar().querySelector('[data-slot="composer-clear"]'), null);
+  assert.ok(!toolbar().textContent?.includes('Enter'), 'no send hint');
+});
+
+test('night, idle with text: a tap on the send key still sends, a hold opens Send later and Clear context', () => {
+  const onSubmit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+  const onClearContext = vi.fn();
+  render(<UiPreferencesProvider><ChatComposer {...props({ ...NIGHT, onSubmit, onClearContext })} /></UiPreferencesProvider>);
+  const key = screen.getByRole('button', { name: 'Send' });
+  assert.equal(key.getAttribute('data-state'), 'send', 'the same send key');
+  assert.equal(key.getAttribute('aria-haspopup'), 'menu');
+
+  fireEvent.click(key);
+  assert.equal(onSubmit.mock.calls.length, 1, 'a tap submits the form');
+  assert.equal(screen.queryByRole('menu'), null);
+
+  fireEvent.contextMenu(key);
+  assert.deepEqual(holdMenuLabels(), ['Send later…', 'Clear context']);
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Clear context' }));
+  assert.equal(onClearContext.mock.calls.length, 1);
+  assert.equal(screen.queryByRole('menu'), null, 'an action closes the menu');
+});
+
+test('night: Send later opens its times in the menu and schedules the message', () => {
+  const onScheduleMessage = vi.fn();
+  render(<UiPreferencesProvider><ChatComposer {...props({ ...NIGHT, onScheduleMessage })} /></UiPreferencesProvider>);
+  fireEvent.contextMenu(screen.getByRole('button', { name: 'Send' }));
+
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Send later…' }));
+  const before = Date.now();
+  fireEvent.click(screen.getByRole('menuitemradio', { name: /In 15 minutes/ }));
+
+  assert.equal(onScheduleMessage.mock.calls.length, 1);
+  const at = (onScheduleMessage.mock.calls[0][0] as Date).getTime();
+  assert.ok(at >= before + 15 * 60_000 && at <= Date.now() + 15 * 60_000, 'fifteen minutes from the tap');
+  assert.equal(screen.queryByRole('menu'), null, 'scheduling closes the menu');
+});
+
+test('night: with nothing to send the key is the plain disabled key, with no hold menu', () => {
+  render(<UiPreferencesProvider><ChatComposer {...props({ ...NIGHT, input: '', hasInput: false })} /></UiPreferencesProvider>);
+
+  const key = screen.getByRole('button', { name: 'Send' });
+  assert.ok((key as HTMLButtonElement).disabled);
+  assert.ok(!key.hasAttribute('aria-haspopup'));
+});
+
+test('night, turn running with text: the theme rows sit above Stop, Clear context off while the turn writes', () => {
+  render(<UiPreferencesProvider><ChatComposer {...props({ ...NIGHT, isLoading: true })} /></UiPreferencesProvider>);
+  fireEvent.contextMenu(screen.getByRole('button', { name: 'Send options' }));
+
+  const labels = holdMenuLabels();
+  assert.deepEqual(labels.slice(-3), ['Send later…', 'Clear context', 'Stop']);
+  assert.ok((screen.getByRole('menuitem', { name: 'Clear context' }) as HTMLButtonElement).disabled);
 });

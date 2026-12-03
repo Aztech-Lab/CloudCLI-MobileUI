@@ -1,3 +1,4 @@
+import { defineComposerLayout } from '../../composerLayout';
 import { defineThemeFamily } from '../../types';
 
 /**
@@ -10,4 +11,17 @@ import { defineThemeFamily } from '../../types';
 export const nightFamily = defineThemeFamily({
   id: 'night',
   stylesheet: 'night.css',
+});
+
+/**
+ * The night family's composer: one flat row like the CLI status line, tools at the start
+ * (attach, commands, voice, clear input) and the model, mode and plan usage pills before the
+ * send key. Schedule and Clear context sit in the send key's hold menu, so the row fits the
+ * 5.4" outer screen; no send hint (docs/fork/COMPOSER_LAYOUT.md).
+ */
+export const NIGHT_COMPOSER_LAYOUT = defineComposerLayout({
+  start: ['attach', 'commands', 'voice', 'clearInput'],
+  end: ['model', 'mode', 'planUsage'],
+  sendMenu: ['schedule', 'clearContext'],
+  submitHint: false,
 });

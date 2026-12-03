@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type {
   ChangeEvent,
   ClipboardEvent,
@@ -41,11 +41,13 @@ import QueuedMessageCard from '@/modules/chat/composer/QueuedMessageCard';
 import { queuedDeliveryOf } from '@/modules/chat/composer/queuedDelivery';
 import SteeredMessageCard from '@/modules/chat/composer/SteeredMessageCard';
 import BackgroundSendDialog from '@/modules/chat/composer/BackgroundSendDialog';
-import { ScheduleMessagePopover } from '@/modules/chat/composer/ScheduleMessagePopover';
+import { ScheduleMessagePopover, ScheduleTimes } from '@/modules/chat/composer/ScheduleMessagePopover';
 import { ScheduledMessageList } from '@/modules/chat/composer/ScheduledMessageList';
 import ComposerModelMenu from '@/modules/chat/composer/ComposerModelMenu';
 import ComposerPermissionMenu from '@/modules/chat/composer/ComposerPermissionMenu';
 import ComposerSendMenu from '@/modules/chat/composer/ComposerSendMenu';
+import { SendKeyWithMenu, type SendKeyMenuEntry } from '@/modules/chat/composer/SendKeyMenu';
+import type { ComposerAction, ComposerLayout, SendMenuAction } from '@/themes/composerLayout';
 
 type MentionableFile = {
   name: string;
@@ -57,6 +59,8 @@ type MentionableFile = {
 const NO_PENDING_STEERS: PendingSteer[] = [];
 
 type ChatComposerProps = {
+  /** [local] Where the active theme puts the toolbar's controls (docs/fork/COMPOSER_LAYOUT.md). */
+  layout: ComposerLayout;
   pendingPermissionRequests: PendingPermissionRequest[];
   handlePermissionDecision: (
     requestIds: string | string[],
@@ -173,6 +177,7 @@ const CLOSED_COMMAND_MENU_POSITION = { top: 0, left: 16, bottom: 90 };
  * reaches the composer's props.
  */
 function ChatComposer({
+  layout,
   pendingPermissionRequests,
   handlePermissionDecision,
   handleGrantToolPermission,
@@ -343,6 +348,116 @@ function ChatComposer({
   const uploadWaitGlyph = uploadWait
     ? <UploadWaitRing uploads={attachmentUploads} files={uploadWait} />
     : undefined;
+
+  // [local] Every toolbar control by action, drawn where the theme's layout places it
+  // (docs/fork/COMPOSER_LAYOUT.md); null while the action is unavailable here.
+  const controls: Record<ComposerAction, ReactNode> = {
+    attach: (
+      <PromptInputButton
+        tooltip={{ content: t('input.attachFiles') }}
+        onClick={openAttachmentPicker}
+        aria-label={t('input.attachFiles')}
+        data-slot="composer-attach"
+      >
+        <PaperclipIcon />
+      </PromptInputButton>
+    ),
+    voice: onVoiceTranscript && voiceAvailable ? (
+      <VoiceInputButton state={voiceState} onToggle={voiceToggle} errorMsg={voiceError} />
+    ) : null,
+    clearContext: onClearContext ? (
+      <PromptInputButton
+        tooltip={{ content: t('misc.clearContext') }}
+        onClick={onClearContext}
+        // A running turn is still writing to the context being cleared.
+        disabled={isLoading}
+        aria-label={t('misc.clearContext')}
+        data-slot="composer-clear"
+      >
+        <EraserIcon />
+      </PromptInputButton>
+    ) : null,
+    commands: (
+      <PromptInputButton
+        tooltip={{ content: t('input.showAllCommands') }}
+        onClick={onToggleCommandMenu}
+        className="relative"
+      >
+        <MessageSquareIcon />
+        {slashCommandsCount > 0 && (
+          <span
+            data-slot="composer-commands-count"
+            className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground"
+          >
+            {slashCommandsCount}
+          </span>
+        )}
+      </PromptInputButton>
+    ),
+    clearInput: hasInput ? (
+      <PromptInputButton
+        tooltip={{ content: t('input.clearInput', { defaultValue: 'Clear input' }) }}
+        onClick={onClearInput}
+        className="hidden sm:flex"
+      >
+        <XIcon />
+      </PromptInputButton>
+    ) : null,
+    schedule: (
+      <ScheduleMessagePopover
+        disabled={!input.trim()}
+        onSchedule={onScheduleMessage}
+      />
+    ),
+    model: (
+      <ComposerModelMenu
+        effort={effort}
+        effortOptions={availableEffortOptions}
+        onSelectEffort={onSelectEffort}
+        model={model}
+        modelOptions={availableModelOptions}
+        onSelectModel={onSelectModel}
+        modelsLoading={modelsLoading}
+      />
+    ),
+    mode: (
+      <ComposerPermissionMenu
+        permissionMode={permissionMode}
+        permissionModes={availablePermissionModes}
+        onSelectPermissionMode={onSelectPermissionMode}
+        providerLabel={providerLabel}
+      />
+    ),
+    planUsage: planUsageProvider ? <PlanUsagePill provider={planUsageProvider} /> : null,
+  };
+  const placeControls = (actions: readonly ComposerAction[]) =>
+    actions.map((action) => <Fragment key={action}>{controls[action]}</Fragment>);
+
+  // [local] The rows an action takes in the send key's hold menu, for a theme that
+  // puts it there: Send later opens its times in the menu, Clear context asks first
+  // like its button (and is off while a turn writes to the context).
+  const sendMenuEntries: Record<SendMenuAction, SendKeyMenuEntry | null> = {
+    schedule: {
+      id: 'schedule',
+      label: t('schedule.heading'),
+      disabled: !input.trim(),
+      page: ({ openedAt, done }) => (
+        <ScheduleTimes
+          openedAt={openedAt}
+          onSchedule={(scheduledFor) => {
+            onScheduleMessage(scheduledFor);
+            done();
+          }}
+        />
+      ),
+    },
+    clearContext: onClearContext
+      ? { id: 'clearContext', label: t('misc.clearContext'), disabled: isLoading, onSelect: onClearContext }
+      : null,
+  };
+  const themeSendMenu = layout.sendMenu.flatMap((action) => sendMenuEntries[action] ?? []);
+  // The plain send key holds the menu only while it would send.
+  const sendKeyHoldsMenu = themeSendMenu.length > 0 && !isLoading && !isRecording && !isTranscribing && hasAnyInput;
 
   return (
     <div className="chat-composer-shell relative flex-shrink-0 px-2 pt-0 sm:px-4 md:px-4">
@@ -536,83 +651,11 @@ function ChatComposer({
 
         <PromptInputFooter className="flex-wrap gap-y-1">
           <PromptInputTools className="min-w-0">
-            <PromptInputButton
-              tooltip={{ content: t('input.attachFiles') }}
-              onClick={openAttachmentPicker}
-              aria-label={t('input.attachFiles')}
-              data-slot="composer-attach"
-            >
-              <PaperclipIcon />
-            </PromptInputButton>
-
-            {onVoiceTranscript && voiceAvailable && (
-              <VoiceInputButton state={voiceState} onToggle={voiceToggle} errorMsg={voiceError} />
-            )}
-
-            {onClearContext && (
-              <PromptInputButton
-                tooltip={{ content: t('misc.clearContext') }}
-                onClick={onClearContext}
-                // A running turn is still writing to the context being cleared.
-                disabled={isLoading}
-                aria-label={t('misc.clearContext')}
-                data-slot="composer-clear"
-              >
-                <EraserIcon />
-              </PromptInputButton>
-            )}
-
-            <PromptInputButton
-              tooltip={{ content: t('input.showAllCommands') }}
-              onClick={onToggleCommandMenu}
-              className="relative"
-            >
-              <MessageSquareIcon />
-              {slashCommandsCount > 0 && (
-                <span
-                  className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground"
-                >
-                  {slashCommandsCount}
-                </span>
-              )}
-            </PromptInputButton>
-
-            {hasInput && (
-              <PromptInputButton
-                tooltip={{ content: t('input.clearInput', { defaultValue: 'Clear input' }) }}
-                onClick={onClearInput}
-                className="hidden sm:flex"
-              >
-                <XIcon />
-              </PromptInputButton>
-            )}
-
+            {placeControls(layout.start)}
           </PromptInputTools>
 
-          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <ScheduleMessagePopover
-              disabled={!input.trim()}
-              onSchedule={onScheduleMessage}
-            />
-
-            <ComposerModelMenu
-              effort={effort}
-              effortOptions={availableEffortOptions}
-              onSelectEffort={onSelectEffort}
-              model={model}
-              modelOptions={availableModelOptions}
-              onSelectModel={onSelectModel}
-              modelsLoading={modelsLoading}
-            />
-
-            <ComposerPermissionMenu
-              permissionMode={permissionMode}
-              permissionModes={availablePermissionModes}
-              onSelectPermissionMode={onSelectPermissionMode}
-              providerLabel={providerLabel}
-            />
-
-            {planUsageProvider && <PlanUsagePill provider={planUsageProvider} />}
+          <div data-slot="prompt-input-actions" className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {placeControls(layout.end)}
 
             {(isLoading || activity?.background) && hasAnyInput && !isRecording && !isTranscribing ? (
               // The caret-trigger menu only replaces the plain button when there is
@@ -631,6 +674,7 @@ function ChatComposer({
                 adoptsBackground={adoptsBackground}
                 sendByCtrlEnter={sendByCtrlEnter}
                 busyGlyph={uploadWaitGlyph}
+                themeEntries={themeSendMenu}
                 onSelect={(choice) => {
                   if (choice === 'stop') {
                     onAbortSession();
@@ -639,6 +683,21 @@ function ChatComposer({
                   onSendMenuChoice?.(choice);
                 }}
               />
+            ) : sendKeyHoldsMenu ? (
+              // [local] Idle with something to send, and the theme put rows in the
+              // send key's menu: the same key, with a hold that opens them.
+              <SendKeyWithMenu
+                entries={themeSendMenu}
+                menuLabel={t('sendMenu.trigger', { defaultValue: 'Send options' })}
+                aria-label={submitAriaLabel}
+                aria-busy={Boolean(uploadWait)}
+                data-slot="composer-send"
+                data-state="send"
+                title={submitAriaLabel}
+                className="h-10 w-10 sm:h-10 sm:w-10"
+              >
+                {uploadWaitGlyph}
+              </SendKeyWithMenu>
             ) : (
               <PromptInputSubmit
                 onClick={
@@ -683,13 +742,15 @@ function ChatComposer({
             )}
           </div>
 
-          <div
-            className={`order-last hidden basis-full px-2 text-center text-xs leading-4 text-muted-foreground/50 transition-opacity duration-200 lg:block ${
-              input.trim() && !canQueueDraft ? 'opacity-0' : 'opacity-100'
-            }`}
-          >
-            {submitHint}
-          </div>
+          {layout.submitHint && (
+            <div
+              className={`order-last hidden basis-full px-2 text-center text-xs leading-4 text-muted-foreground/50 transition-opacity duration-200 lg:block ${
+                input.trim() && !canQueueDraft ? 'opacity-0' : 'opacity-100'
+              }`}
+            >
+              {submitHint}
+            </div>
+          )}
         </PromptInputFooter>
       </PromptInput>
       </div>}

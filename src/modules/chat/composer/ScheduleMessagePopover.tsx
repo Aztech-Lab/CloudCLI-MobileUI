@@ -38,6 +38,61 @@ function toLocalInputValue(date: Date): string {
 }
 
 /**
+ * When to send the message: the quick offsets, timed from when the menu opened, and a
+ * picker for any other moment. Shown by ScheduleMessagePopover's menu, and as the page
+ * "Send later" opens in the send key's hold menu (SendKeyMenu) for a theme that puts
+ * Schedule there.
+ */
+export function ScheduleTimes({ openedAt, onSchedule }: { openedAt: number; onSchedule: (scheduledFor: Date) => void }) {
+  const { t } = useTranslation('chat');
+  // Seeded an hour after the menu opened, because a picker that opens on "now" is
+  // never what scheduling means.
+  const [customValue, setCustomValue] = useState(() => toLocalInputValue(new Date(openedAt + 3_600_000)));
+
+  return (
+    <>
+      <ComposerMenuHeading>{t('schedule.heading')}</ComposerMenuHeading>
+      {QUICK_OFFSETS_MINUTES.map((minutes) => (
+        <ComposerMenuItem
+          key={minutes}
+          label={t(`schedule.in.${minutes}`)}
+          description={new Date(openedAt + minutes * 60_000).toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          })}
+          isSelected={false}
+          onSelect={() => onSchedule(new Date(Date.now() + minutes * 60_000))}
+        />
+      ))}
+
+      <ComposerMenuSeparator />
+      <div className="px-2.5 pb-1.5">
+        <label className="block text-[11px] font-medium text-muted-foreground" htmlFor="schedule-at">
+          {t('schedule.customLabel')}
+        </label>
+        <input
+          id="schedule-at"
+          type="datetime-local"
+          value={customValue}
+          onChange={(event) => setCustomValue(event.target.value)}
+          className="mt-1 w-full rounded-md border border-border/60 bg-background px-2 py-1 text-xs text-foreground"
+        />
+        <button
+          type="button"
+          onClick={() => {
+            const parsed = readLocalDateTime(customValue);
+            if (parsed) onSchedule(parsed);
+          }}
+          className="mt-2 w-full rounded-md bg-primary px-2 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
+        >
+          {t('schedule.confirm')}
+        </button>
+      </div>
+    </>
+  );
+}
+
+/**
  * Rendered by chat's ChatComposer beside the send button so the message in the
  * box can be sent later instead of now.
  */
@@ -49,9 +104,6 @@ export function ScheduleMessagePopover({ disabled, onSchedule }: ScheduleMessage
   // sits inside the scrolling transcript's stacking context, so a popover
   // positioned inside it is clipped by the message pane.
   const { triggerRef, menuRef, anchor, updateAnchor } = useComposerMenuAnchor(isOpen, close);
-  // Seeded an hour out, because a picker that opens on "now" is never what
-  // scheduling means.
-  const [customValue, setCustomValue] = useState(() => toLocalInputValue(new Date(Date.now() + 3_600_000)));
   // When the menu last opened: the quick offsets read their times from it, so the
   // clock is read in the click, not during render.
   const [openedAt, setOpenedAt] = useState(0);
@@ -92,43 +144,7 @@ export function ScheduleMessagePopover({ disabled, onSchedule }: ScheduleMessage
 
       {isOpen && anchor && createPortal(
         <ComposerMenuSurface anchor={anchor} menuRef={menuRef} ariaLabel={ariaLabel}>
-          <ComposerMenuHeading>{t('schedule.heading')}</ComposerMenuHeading>
-          {QUICK_OFFSETS_MINUTES.map((minutes) => (
-            <ComposerMenuItem
-              key={minutes}
-              label={t(`schedule.in.${minutes}`)}
-              description={new Date(openedAt + minutes * 60_000).toLocaleTimeString([], {
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
-              isSelected={false}
-              onSelect={() => commit(new Date(Date.now() + minutes * 60_000))}
-            />
-          ))}
-
-          <ComposerMenuSeparator />
-          <div className="px-2.5 pb-1.5">
-            <label className="block text-[11px] font-medium text-muted-foreground" htmlFor="schedule-at">
-              {t('schedule.customLabel')}
-            </label>
-            <input
-              id="schedule-at"
-              type="datetime-local"
-              value={customValue}
-              onChange={(event) => setCustomValue(event.target.value)}
-              className="mt-1 w-full rounded-md border border-border/60 bg-background px-2 py-1 text-xs text-foreground"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                const parsed = readLocalDateTime(customValue);
-                if (parsed) commit(parsed);
-              }}
-              className="mt-2 w-full rounded-md bg-primary px-2 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
-            >
-              {t('schedule.confirm')}
-            </button>
-          </div>
+          <ScheduleTimes openedAt={openedAt} onSchedule={commit} />
         </ComposerMenuSurface>,
         document.body,
       )}

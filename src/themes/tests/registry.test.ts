@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import en from '@/modules/i18n/locales/en/settings.json';
 import { renderThemeBoot, themeBootData } from '@/themes/boot';
+import { COMPOSER_ACTIONS } from '@/themes/composerLayout';
 import { DEFAULT_THEME_ID, isThemeId, STOCK_THEME_ID, THEMES, themeById } from '@/themes/registry';
 import { themeStylesheetPaths, themeStylesheetsModule } from '@/themes/vitePlugin';
 
@@ -73,6 +74,13 @@ describe('theme registry', () => {
       expect(optionIds).not.toContain('family');
     },
   );
+
+  // The composer renders only what the layout places (docs/fork/COMPOSER_LAYOUT.md): an action
+  // left out would be unreachable, one placed twice would be drawn twice.
+  it.each(THEMES.map((theme) => [theme.id, theme.composer]))('places every composer action of %s exactly once', (_id, layout) => {
+    const placed = [...layout.start, ...layout.end, ...layout.sendMenu];
+    expect([...placed].sort()).toEqual([...COMPOSER_ACTIONS].sort());
+  });
 
   it('names no theme in app code: the app reads themes only from the registry', () => {
     const ids = THEMES.map((theme) => theme.id).filter((id) => id !== STOCK_THEME_ID);

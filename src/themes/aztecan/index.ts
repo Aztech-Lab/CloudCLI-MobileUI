@@ -1,4 +1,4 @@
-import { STOCK_WEB_FONTS } from '../default';
+import { STOCK_COMPOSER_LAYOUT, STOCK_WEB_FONTS } from '../default';
 import { defineTheme } from '../types';
 
 import { StarfieldEffect } from './StarfieldEffect';
@@ -21,4 +21,5 @@ export const aztecanTheme = defineTheme({
     { id: 'pillTabs', kind: 'toggle', default: true },
   ],
   effects: [StarfieldEffect],
+  composer: STOCK_COMPOSER_LAYOUT,
 });

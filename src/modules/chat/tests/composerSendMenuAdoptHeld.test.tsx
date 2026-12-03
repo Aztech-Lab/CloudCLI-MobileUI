@@ -8,6 +8,7 @@ import { afterEach, beforeEach, test, vi } from 'vitest';
 import '@/modules/i18n';
 import BackgroundSendDialog from '@/modules/chat/composer/BackgroundSendDialog';
 import ChatComposer from '@/modules/chat/composer/ChatComposer';
+import { STOCK_COMPOSER_LAYOUT } from '@/themes/default';
 import { AttachmentUploads } from '@/modules/chat/attachments/attachmentUploads';
 import ComposerSendMenu from '@/modules/chat/composer/ComposerSendMenu';
 import { UiPreferencesProvider } from '@/shared/context/UiPreferencesProvider';
@@ -96,6 +97,7 @@ test('while a turn is written the last row stays Stop, whatever a send would do'
 });
 
 const composerProps = (overrides: Partial<ComposerProps>): ComposerProps => ({
+  layout: STOCK_COMPOSER_LAYOUT,
   pendingPermissionRequests: [],
   handlePermissionDecision: () => undefined,
   handleGrantToolPermission: () => ({ success: true }),

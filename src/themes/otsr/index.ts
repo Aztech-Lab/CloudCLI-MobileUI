@@ -1,4 +1,4 @@
-import { STOCK_WEB_FONTS } from '../default';
+import { STOCK_COMPOSER_LAYOUT, STOCK_WEB_FONTS } from '../default';
 import { defineTheme } from '../types';
 
 /** [local] The look of the OTSR application (themes/otsr). */
@@ -18,4 +18,5 @@ export const otsrTheme = defineTheme({
     { id: 'squareMarks', kind: 'toggle', default: true },
   ],
   effects: [],
+  composer: STOCK_COMPOSER_LAYOUT,
 });

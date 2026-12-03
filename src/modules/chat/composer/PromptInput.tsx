@@ -157,7 +157,8 @@ export const PromptInputButton = React.forwardRef<HTMLButtonElement, PromptInput
         type="button"
         variant="ghost"
         size="icon"
-        className={cn('h-8 w-8 [&_svg]:size-4', className)}
+        // `prompt-input-button`: the hook a theme styles the composer's icon buttons by.
+        className={cn('prompt-input-button h-8 w-8 [&_svg]:size-4', className)}
         {...props}
       >
         {children}

@@ -36,12 +36,12 @@ export default function QueuedMessageCard({
       : t('input.queue.willSendAfterReply', { defaultValue: 'Sends after this reply' });
 
   return (
-    <div className="settings-content-enter chat-content-width mx-auto mb-2 rounded-xl rounded-t-none border border-dashed border-primary/25 bg-primary/[0.04] px-3 py-2">
+    <div data-slot="queued-message" className="settings-content-enter chat-content-width mx-auto mb-2 rounded-xl rounded-t-none border border-dashed border-primary/25 bg-primary/[0.04] px-3 py-2">
       <div className="flex items-start gap-2.5">
         <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary/60" aria-hidden />
 
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-1.5 text-[11px] font-medium uppercase tracking-wide text-primary/70">
+          <div data-slot="queued-message-label" className="flex flex-wrap items-center gap-x-1.5 text-[11px] font-medium uppercase tracking-wide text-primary/70">
             <span>{label}</span>
             <span className="normal-case text-muted-foreground/60" role="status">
               · {status}

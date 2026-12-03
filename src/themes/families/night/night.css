@@ -581,8 +581,10 @@ html.dark:where([data-skin-family="night"]) [data-slot="transcript-card-inset-la
 html.dark:where([data-skin-family="night"]) .chat-message .border-l-2 { border-left-color: var(--n-line-2) !important; }
 
 /* ============ Composer ============
- * A raised tray with an accent hairline; tools flattened into one row like the CLI status line:
+ * A raised tray with an accent hairline; the tools in one row like the CLI status line:
  *   [attach] [commands] ...... [model·name colour] [mode·accent] [plan usage·white, accent above 80%] [send·solid accent]
+ * What goes where is the family's composer layout (index.ts, NIGHT_COMPOSER_LAYOUT; Schedule and
+ * Clear context are in the send key's hold menu); the rules here only style it.
  * While a turn started here is responding, a light sweeps the top edge (transform only; each
  * theme draws it). Sessions running in the CLI and background tasks stay still.
  */
@@ -625,38 +627,31 @@ html.dark:where([data-skin-family="night"]) .chat-input-placeholder { font-size:
 html.dark:where([data-skin-family="night"]) textarea.chat-input-placeholder { color: var(--n-text) !important; }
 html.dark:where([data-skin-family="night"]) .chat-input-placeholder::placeholder { color: var(--n-text-3) !important; }
 
-/* toolbar: one flat row */
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t { flex-wrap: nowrap !important; align-items: center !important; gap: 6px !important; padding: 4px 8px 8px !important; border-top: 0 !important; }
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t > .min-w-0,
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t > .ml-auto { display: contents !important; }
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t > .basis-full,
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t :is([data-slot="composer-schedule"], :has(> [data-slot="composer-clear"])),
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t .absolute.-right-1.-top-1 { display: none !important; }
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t > * > * { order: 5; }
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t :has(> [data-slot="composer-attach"]) { order: 0; }
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t :has(> button > svg.lucide-message-square) { order: 1; }
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-model-pill"] { order: 10; margin-left: auto !important; }
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-mode-pill"],
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-plan-usage-pill"] { order: 11; }
+/* toolbar: one flat row, the start and end clusters as the layout places them; the end
+   cluster gives way first when the row runs out of room (see the pills below) */
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] { flex-wrap: nowrap !important; align-items: center !important; gap: 6px !important; padding: 4px 8px 8px !important; border-top: 0 !important; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] > [data-slot="prompt-input-tools"] { gap: 6px !important; flex-shrink: 0; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] > [data-slot="prompt-input-actions"] { gap: 6px !important; flex-shrink: 1 !important; min-width: 0; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-commands-count"] { display: none; }
 /* send stands apart from the pills, so a tap meant for one never lands on the other */
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-send"] { order: 20; margin-left: 14px !important; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-send"] { margin-left: 14px !important; }
 
 /* quiet round icon buttons (attach, commands, voice, clear input) */
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t .relative.inline-block > button {
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] .prompt-input-button {
   width: 32px !important; height: 32px !important; min-width: 32px; padding: 0 !important;
   border: 0 !important; border-radius: var(--n-r-pill) !important;
   background: transparent !important; box-shadow: none !important;
   color: var(--n-text-2) !important;
 }
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t .relative.inline-block > button:active { background: var(--n-3) !important; }
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t .relative.inline-block > button svg { width: 17px; height: 17px; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] .prompt-input-button:active { background: var(--n-3) !important; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] .prompt-input-button svg { width: 17px; height: 17px; }
 
 /* status-line pills, told apart by intensity, not by hue: text on a 13% wash of its own colour
    with a hairline. Model in the name colour, mode in the accent, plan usage white, accent above 80%.
    Text only: no leading glyphs, so the row fits the 5.4" outer screen with "Opus 5.5 · High". */
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-model-pill"],
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-mode-pill"],
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-plan-usage-pill"] {
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"],
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"],
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"] {
   --pill: 255 255 255;
   height: 24px !important; min-width: 24px !important; max-width: none !important;
   padding: 0 8px !important; gap: 0 !important;
@@ -666,22 +661,21 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-
   font-family: var(--n-mono) !important; font-size: 11.5px !important; font-weight: 500 !important; letter-spacing: 0.01em;
   color: rgb(var(--pill)) !important;
 }
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t :is([data-slot="composer-model-pill"], [data-slot="composer-mode-pill"], [data-slot="composer-plan-usage-pill"]) * { color: rgb(var(--pill)) !important; }
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-model-pill"] { --pill: var(--n-name-rgb); }   /* pale blush */
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-model-pill"] > span + span { margin-left: 0.4em; }   /* "Opus 5.5 · High" */
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-mode-pill"],
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-plan-usage-pill"][data-level="high"] { --pill: var(--n-accent-rgb); }
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-mode-pill"] > svg { display: none !important; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] :is([data-slot="composer-model-pill"], [data-slot="composer-mode-pill"], [data-slot="composer-plan-usage-pill"]) * { color: rgb(var(--pill)) !important; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"] { --pill: var(--n-name-rgb); }   /* pale blush */
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"] > span + span { margin-left: 0.4em; }   /* "Opus 5.5 · High" */
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"],
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"][data-level="high"] { --pill: var(--n-accent-rgb); }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"] > svg { display: none !important; }
 /* If the row still runs out of room (send options, voice button), only the model and mode
    pills give way, ending in an ellipsis; icon buttons, plan usage and send keep their size. */
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-model-pill"],
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-mode-pill"] { flex: 0 1 auto !important; min-width: 0 !important; }
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t :is([data-slot="composer-model-pill"], [data-slot="composer-mode-pill"]) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t .relative.inline-block,
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-plan-usage-pill"],
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-send"] { flex-shrink: 0 !important; }
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-model-pill"]:active,
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-mode-pill"]:active { background: rgb(var(--pill) / 0.22) !important; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"],
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"] { flex: 0 1 auto !important; min-width: 0 !important; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] :is([data-slot="composer-model-pill"], [data-slot="composer-mode-pill"]) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"],
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-send"] { flex-shrink: 0 !important; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"]:active,
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"]:active { background: rgb(var(--pill) / 0.22) !important; }
 
 /* send / stop: the only solid colour block on screen — the accent with the theme's glow, a
    near-black glyph, a deeper accent while pressed.
@@ -743,12 +737,11 @@ html.dark:where([data-skin-family="night"]) [data-slot="stop-task"] { color: var
 html.dark:where([data-skin-family="night"]) [data-slot="stop-task"]:active { background: var(--n-accent-tint) !important; color: var(--n-accent) !important; }
 
 /* queued message card: solid hairline, not dashed */
-html.dark:where([data-skin-family="night"]) .chat-composer-shell .border-dashed.rounded-t-none,
-html.dark:where([data-skin-family="night"]) .border-dashed.rounded-t-none.chat-content-width {
+html.dark:where([data-skin-family="night"]) [data-slot="queued-message"] {
   border-style: solid !important; border-color: var(--n-accent-line) !important;
   background: var(--n-1) !important;
 }
-html.dark:where([data-skin-family="night"]) .border-dashed.rounded-t-none.chat-content-width .uppercase { color: var(--n-accent) !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="queued-message-label"] { color: var(--n-accent) !important; }
 
 /* ============ Menus, dialogs, popovers ============ */
 /* Black with the faint accent hairline, like the cards and the composer.
@@ -925,8 +918,8 @@ html.dark:where([data-skin-family="night"]) .chat-messages-pane button:not(:disa
    Apple's minimum is 44pt; many of CloudCLI's controls are 20-30px. Each keeps
    its look and gets an invisible ::after that widens where a tap lands — up
    and down mostly, so neighbours side by side do not steal each other's taps. */
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-model-pill"],
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-mode-pill"],
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"],
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"],
 html.dark:where([data-skin-family="night"]) header .touch-manipulation.shrink-0.rounded-md,
 html.dark:where([data-skin-family="night"]) .chat-messages-pane [data-slot="copy-message"],
 html.dark:where([data-skin-family="night"]) .chat-messages-pane [data-slot="copy-format"],
@@ -938,8 +931,8 @@ html.dark:where([data-skin-family="night"]) [data-slot="favorite-toggle"],
 html.dark:where([data-skin-family="night"]) [data-slot="session-pin"],
 html.dark:where([data-skin-family="night"]) button.h-8.w-8.rounded-lg,
 html.dark:where([data-skin-family="night"]) [data-slot="sidebar-mode-tabs"] button[aria-haspopup="menu"] { position: relative; }
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-model-pill"]::after,
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-mode-pill"]::after,
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"]::after,
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"]::after,
 html.dark:where([data-skin-family="night"]) header .touch-manipulation.shrink-0.rounded-md::after,
 html.dark:where([data-skin-family="night"]) .chat-messages-pane [data-slot="copy-message"]::after,
 html.dark:where([data-skin-family="night"]) .chat-messages-pane [data-slot="copy-format"]::after,
@@ -951,14 +944,12 @@ html.dark:where([data-skin-family="night"]) [data-slot="favorite-toggle"]::after
 html.dark:where([data-skin-family="night"]) [data-slot="session-pin"]::after,
 html.dark:where([data-skin-family="night"]) button.h-8.w-8.rounded-lg::after,
 html.dark:where([data-skin-family="night"]) [data-slot="sidebar-mode-tabs"] button[aria-haspopup="menu"]::after { content: ""; position: absolute; inset: -9px -2px; }
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-model-pill"]::after,
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-mode-pill"]::after { inset: -10px -3px; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"]::after,
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"]::after { inset: -10px -3px; }
 /* composer icons (attach, commands) and the menu button: a few px more each way */
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-attach"],
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t .relative.inline-block > button,
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] .prompt-input-button,
 html.dark:where([data-skin-family="night"]) header .pwa-menu-button { position: relative; }
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t [data-slot="composer-attach"]::after,
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > .border-t .relative.inline-block > button::after,
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] .prompt-input-button::after,
 html.dark:where([data-skin-family="night"]) header .pwa-menu-button::after { content: ""; position: absolute; inset: -6px -2px; }
 /* the workspace tabs sit in a horizontal scroller, which clips vertically too:
    it gets 6px of room above and below, given back with a negative margin so

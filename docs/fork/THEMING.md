@@ -332,7 +332,8 @@ registered id, so it resolves to the default theme, which is BP Night: no migrat
 family's); they are internal. The accent and the name colour are named by role (`--n-accent*`, `--n-name`), not by hue.
 
 The night family is written against the components' markup (Tailwind classes and `data-slot` hooks), not only tokens,
-because it reshapes the composer toolbar, the sidebar rows and the header. When a component's markup changes,
+because it reshapes the sidebar rows and the header. (The composer toolbar is no longer reshaped in CSS: the family
+declares its layout as data, see [COMPOSER_LAYOUT.md](COMPOSER_LAYOUT.md).) When a component's markup changes,
 check the rules that name it. No rule keys on an aria label, title or placeholder: those are translated, and a
 rule on the English text stopped applying in zh-CN (`registry.test.ts` checks every theme for it). A control a
 theme needs to reach carries a `data-slot` instead, and keeps its aria label for accessibility:
@@ -341,6 +342,9 @@ theme needs to reach carries a `data-slot` instead, and keeps its aria label for
 |---|---|
 | `composer-send` (`data-state` `send`, `stop`, `options`) | the send key: send, stop, or the send menu while a turn runs |
 | `composer-attach`, `composer-clear`, `composer-schedule` | composer icon buttons |
+| `composer-commands-count` | the count badge on the commands button |
+| `queued-message`, `queued-message-label` | the queued message card above the composer, its "Queued" label |
+| `prompt-input-footer`, `prompt-input-tools`, `prompt-input-actions` | the composer's toolbar row, its start cluster, its end cluster (COMPOSER_LAYOUT.md) |
 | `composer-model-pill`, `composer-mode-pill`, `composer-plan-usage-pill` (with `data-level` `normal` or `high`) | composer status pills |
 | `activity-stop` | Stop on the activity tab above the composer |
 | `stop-task` | the stop circle on a running agent or workflow card |
@@ -357,7 +361,7 @@ theme needs to reach carries a `data-slot` instead, and keeps its aria label for
 
 Class hooks of the same kind: `reasoning-trigger`, `reasoning-label`, `reasoning-seconds`, `reasoning-summary` and
 `reasoning-content` (the thinking row and its opened body), `chat-composer-shell`, `chat-messages-pane`,
-`chat-activity-tab`.
+`chat-activity-tab`, `prompt-input-button` (the composer's icon buttons).
 
 Colours outside the palette are brought into it by role, not one by one: status tones
 (blue info and amber, yellow and orange caution text pink, green and teal success text white,

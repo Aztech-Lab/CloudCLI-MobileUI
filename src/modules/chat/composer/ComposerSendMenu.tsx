@@ -1,17 +1,11 @@
-import { useCallback, useState } from 'react';
 import type { ReactNode } from 'react';
-import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { SendHorizonalIcon } from 'lucide-react';
 
-import { useComposerMenuAnchor } from '@/modules/chat/hooks/useComposerMenuAnchor';
-import { usePressAndHold } from '@/modules/chat/hooks/usePressAndHold';
 import { Button } from '@/shared/ui/Button';
-import {
-  ComposerMenuItem,
-  ComposerMenuSeparator,
-  ComposerMenuSurface,
-} from '@/modules/chat/composer/ComposerMenuPrimitives';
+import { ComposerMenuItem, ComposerMenuSeparator } from '@/modules/chat/composer/ComposerMenuPrimitives';
+import { SendKeyMenuEntries, SendKeyMenuSurface, type SendKeyMenuEntry } from '@/modules/chat/composer/SendKeyMenu';
+import { useSendKeyMenu } from '@/modules/chat/hooks/useSendKeyMenu';
 
 const isApplePlatform = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -50,6 +44,8 @@ type ComposerSendMenuProps = {
   sendByCtrlEnter?: boolean;
   /** [local] Drawn in place of the arrow while a send waits on its uploads. */
   busyGlyph?: ReactNode;
+  /** [local] The theme's own rows (its layout's `sendMenu`), above the destructive last row. */
+  themeEntries?: readonly SendKeyMenuEntry[];
   onSelect: (choice: ComposerSendMenuChoice) => void;
 };
 
@@ -78,20 +74,16 @@ function ShortcutHint({ children }: { children: string }) {
  * first all follow the same rules), and a long-press or right-click opens the
  * menu for the other choices.
  */
-export default function ComposerSendMenu({ state, hasInput, hasText = hasInput, supportsSideQuestions = false, supportsSteering = false, sendNowInterruptsTurn = false, adoptsBackground = false, canAbortSession = true, sendByCtrlEnter = false, busyGlyph, onSelect }: ComposerSendMenuProps) {
+export default function ComposerSendMenu({ state, hasInput, hasText = hasInput, supportsSideQuestions = false, supportsSteering = false, sendNowInterruptsTurn = false, adoptsBackground = false, canAbortSession = true, sendByCtrlEnter = false, busyGlyph, themeEntries = [], onSelect }: ComposerSendMenuProps) {
   const { t } = useTranslation('chat');
-  const [isOpen, setIsOpen] = useState(false);
-  const close = useCallback(() => setIsOpen(false), []);
-  const { triggerRef, menuRef, anchor, updateAnchor } = useComposerMenuAnchor(isOpen, close);
+  // [local] A tap is the plain send, the composer's own submit (what Enter does);
+  // the menu is a long-press or a right-click away.
+  const { triggerRef, menuRef, anchor, isOpen, press, page, close, showPage } = useSendKeyMenu();
 
   const triggerLabel = t('sendMenu.trigger', { defaultValue: 'Send options' });
   const select = (choice: ComposerSendMenuChoice) => {
-    setIsOpen(false);
+    close();
     onSelect(choice);
-  };
-  const openMenu = () => {
-    updateAnchor();
-    setIsOpen(true);
   };
 
   // [local] Over background work, a send that joins the running process stops
@@ -126,12 +118,6 @@ export default function ComposerSendMenu({ state, hasInput, hasText = hasInput, 
   // so the last row's hint follows the same gate as Queue's.
   // [local] A send that keeps the work running is what Enter does there.
   const lastShortcut = state === 'responding' ? 'esc' : sendKeepsBackgroundWork ? enterShortcut : null;
-  // [local] A tap is the plain send, the composer's own submit (what Enter does);
-  // the menu is a long-press or a right-click away.
-  const press = usePressAndHold({
-    onTap: () => triggerRef.current!.form!.requestSubmit(),
-    onHold: openMenu,
-  });
 
   return (
     <>
@@ -156,73 +142,76 @@ export default function ComposerSendMenu({ state, hasInput, hasText = hasInput, 
         {busyGlyph ?? <SendHorizonalIcon className="h-4 w-4" />}
       </Button>
 
-      {isOpen && anchor && createPortal(
-        <ComposerMenuSurface anchor={anchor} menuRef={menuRef} ariaLabel={triggerLabel}>
-          {steersByDefault && (
-            // [local] First: what a plain send does during a turn. Neither of
-            // the two steer rows stops anything, so a tap that lands early
-            // still does no harm.
-            <>
-              <ComposerMenuItem
-                disabled={!hasInput}
-                isSelected={false}
-                role="menuitem"
-                label={t('sendMenu.steer.label', { defaultValue: 'Send' })}
-                description={t('sendMenu.steer.description', { defaultValue: 'Read at the next tool call; the reply keeps going' })}
-                trailing={<ShortcutHint>{enterShortcut}</ShortcutHint>}
-                onSelect={() => select('steer')}
-              />
-              <ComposerMenuItem
-                disabled={!hasInput}
-                isSelected={false}
-                role="menuitem"
-                label={t('sendMenu.sendNow.label', { defaultValue: 'Send now' })}
-                description={sendNowInterruptsTurn
-                  ? t('sendMenu.sendNow.descriptionInterrupts', { defaultValue: 'Stop the current step and send it right away' })
-                  : t('sendMenu.sendNow.description', { defaultValue: 'Read right away; a running command or agent moves to the background' })}
-                onSelect={() => select('sendNow')}
-              />
-            </>
-          )}
-          <ComposerMenuItem
-            disabled={!hasInput}
-            isSelected={false}
-            role="menuitem"
-            label={t('sendMenu.queue.label', { defaultValue: 'Queue' })}
-            description={queueDescription}
-            trailing={queueShortcut ? <ShortcutHint>{queueShortcut}</ShortcutHint> : undefined}
-            onSelect={() => select('queue')}
-          />
-          {supportsSideQuestions && (
+      <SendKeyMenuSurface isOpen={isOpen} anchor={anchor} menuRef={menuRef} page={page} close={close} ariaLabel={triggerLabel}>
+        {steersByDefault && (
+          // [local] First: what a plain send does during a turn. Neither of
+          // the two steer rows stops anything, so a tap that lands early
+          // still does no harm.
+          <>
             <ComposerMenuItem
-              disabled={!hasText}
+              disabled={!hasInput}
               isSelected={false}
               role="menuitem"
-              label={t('sendMenu.sideQuestion.label', { defaultValue: 'Side question' })}
-              description={t('sendMenu.sideQuestion.description', { defaultValue: 'Ask on the side now; the session never sees it' })}
-              trailing={<ShortcutHint>{SIDE_QUESTION_SHORTCUT}</ShortcutHint>}
-              onSelect={() => select('sideQuestion')}
+              label={t('sendMenu.steer.label', { defaultValue: 'Send' })}
+              description={t('sendMenu.steer.description', { defaultValue: 'Read at the next tool call; the reply keeps going' })}
+              trailing={<ShortcutHint>{enterShortcut}</ShortcutHint>}
+              onSelect={() => select('steer')}
             />
-          )}
-          <ComposerMenuSeparator />
+            <ComposerMenuItem
+              disabled={!hasInput}
+              isSelected={false}
+              role="menuitem"
+              label={t('sendMenu.sendNow.label', { defaultValue: 'Send now' })}
+              description={sendNowInterruptsTurn
+                ? t('sendMenu.sendNow.descriptionInterrupts', { defaultValue: 'Stop the current step and send it right away' })
+                : t('sendMenu.sendNow.description', { defaultValue: 'Read right away; a running command or agent moves to the background' })}
+              onSelect={() => select('sendNow')}
+            />
+          </>
+        )}
+        <ComposerMenuItem
+          disabled={!hasInput}
+          isSelected={false}
+          role="menuitem"
+          label={t('sendMenu.queue.label', { defaultValue: 'Queue' })}
+          description={queueDescription}
+          trailing={queueShortcut ? <ShortcutHint>{queueShortcut}</ShortcutHint> : undefined}
+          onSelect={() => select('queue')}
+        />
+        {supportsSideQuestions && (
           <ComposerMenuItem
-            // Background state keeps its own input-only rule: "Send anyway"
-            // does not stop anything. Only Stop (`responding`) depends on
-            // whether the session can actually be interrupted — matching the
-            // activity indicator's own Stop button, which hides for the same
-            // `canInterrupt: false` case.
-            disabled={state === 'background' ? !hasInput : !canAbortSession}
+            disabled={!hasText}
             isSelected={false}
             role="menuitem"
-            label={lastLabel}
-            description={lastDescription}
-            trailing={lastShortcut ? <ShortcutHint>{lastShortcut}</ShortcutHint> : undefined}
-            onSelect={() => select(lastChoice)}
-            destructive={!sendKeepsBackgroundWork}
+            label={t('sendMenu.sideQuestion.label', { defaultValue: 'Side question' })}
+            description={t('sendMenu.sideQuestion.description', { defaultValue: 'Ask on the side now; the session never sees it' })}
+            trailing={<ShortcutHint>{SIDE_QUESTION_SHORTCUT}</ShortcutHint>}
+            onSelect={() => select('sideQuestion')}
           />
-        </ComposerMenuSurface>,
-        document.body,
-      )}
+        )}
+        {themeEntries.length > 0 && (
+          <>
+            <ComposerMenuSeparator />
+            <SendKeyMenuEntries entries={themeEntries} close={close} showPage={showPage} />
+          </>
+        )}
+        <ComposerMenuSeparator />
+        <ComposerMenuItem
+          // Background state keeps its own input-only rule: "Send anyway"
+          // does not stop anything. Only Stop (`responding`) depends on
+          // whether the session can actually be interrupted — matching the
+          // activity indicator's own Stop button, which hides for the same
+          // `canInterrupt: false` case.
+          disabled={state === 'background' ? !hasInput : !canAbortSession}
+          isSelected={false}
+          role="menuitem"
+          label={lastLabel}
+          description={lastDescription}
+          trailing={lastShortcut ? <ShortcutHint>{lastShortcut}</ShortcutHint> : undefined}
+          onSelect={() => select(lastChoice)}
+          destructive={!sendKeepsBackgroundWork}
+        />
+      </SendKeyMenuSurface>
     </>
   );
 }

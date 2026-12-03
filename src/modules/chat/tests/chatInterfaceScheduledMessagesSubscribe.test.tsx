@@ -4,6 +4,7 @@ import { render } from '@testing-library/react';
 import { test, vi } from 'vitest';
 
 import '@/modules/i18n';
+import { SkinProvider } from '@/shared/context/SkinProvider';
 import type { Project, ProjectSession, ServerEvent } from '@/shared/types';
 
 /**
@@ -72,13 +73,15 @@ const session: ProjectSession = { id: harness.sessionId, provider: 'claude' };
 
 test('ChatInterface gives useScheduledMessages the websocket subscribe, so the banner stays live', () => {
   render(
-    <ChatInterface
-      isActive
-      selectedProject={project}
-      selectedSession={session}
-      ws={null}
-      sendMessage={() => {}}
-    />,
+    <SkinProvider>
+      <ChatInterface
+        isActive
+        selectedProject={project}
+        selectedSession={session}
+        ws={null}
+        sendMessage={() => {}}
+      />
+    </SkinProvider>,
   );
 
   const calls = harness.useScheduledMessages.mock.calls;

@@ -2,6 +2,8 @@ import type { ComponentType } from 'react';
 
 import type { AssistantBubbleStyle } from '@/shared/assistantBubble';
 
+import type { ComposerLayout } from './composerLayout';
+
 /**
  * [local] What a theme is, as data (docs/fork/THEMING.md, "Themes").
  *
@@ -68,6 +70,8 @@ export type ThemeDefinition<Id extends string = string> = {
   readonly firstPaintDark: string | null;
   readonly options: readonly ThemeOption[];
   readonly effects: readonly ThemeEffect[];
+  /** Where the composer's controls go (docs/fork/COMPOSER_LAYOUT.md). */
+  readonly composer: ComposerLayout;
 };
 
 /** Keeps the id a literal type, so the registry can derive the union of its ids. */
