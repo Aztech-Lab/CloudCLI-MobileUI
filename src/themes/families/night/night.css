@@ -722,15 +722,15 @@ html.dark:where([data-skin-family="night"]) .chat-activity-tab .tabular-nums { f
    running task (tap = jump to its card, ✕ = stop that task only) */
 html.dark:where([data-skin-family="night"]) .chat-messages-pane > .sticky [role="status"] {
   background: var(--n-1) !important; border: var(--n-hair) solid var(--n-accent-line) !important;
-  border-radius: var(--n-r-pill) !important; box-shadow: 0 4px 16px rgb(0 0 0 / 0.6) !important;
-  transition: border-radius 200ms ease-out, padding 200ms ease-out;
+  border-radius: var(--n-r-surface) !important; box-shadow: 0 4px 16px rgb(0 0 0 / 0.6) !important;
   padding: 2px 4px !important; gap: 2px !important;
   font-family: var(--n-mono) !important; font-size: 11px !important; color: var(--n-text-2) !important;
 }
 html.dark:where([data-skin-family="night"]) .chat-messages-pane > .sticky [role="status"] button { border-radius: var(--n-r-pill) !important; }
-/* several tasks opened into a list: a rounded card, so the rows read as a list and nothing shows through a pill's corners */
+/* One radius, open or closed: a pill radius that changed on opening morphed through 999px and
+   made the corners flash. Opening only adds room around the list. */
 html.dark:where([data-skin-family="night"]) .chat-messages-pane > .sticky [role="status"][data-slot="bg-tasks"][data-state="open"] {
-  border-radius: var(--n-r-card) !important; padding: 2px 8px 6px !important;
+  padding: 2px 8px 6px !important;
 }
 /* the task-kind labels only: the destructive "Stop all background work" keeps its own colour and case */
 html.dark:where([data-skin-family="night"]) .chat-messages-pane > .sticky [role="status"] .font-medium:not([class*="destructive"]) {
