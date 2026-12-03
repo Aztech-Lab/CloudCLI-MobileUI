@@ -57,7 +57,7 @@ html.dark:where([data-skin="bp-night"]) {
   --card-foreground: 240 2% 95%;
   --popover: 0 0% 0%;
   --popover-foreground: 240 2% 95%;
-  --primary: 335 90% 61%;
+  --primary: 339 65% 80%;            /* the accent #edaac1, as Volt's primary is its accent */
   --primary-foreground: 330 67% 5%;
   --secondary: 240 5% 12%;
   --secondary-foreground: 240 2% 95%;
@@ -69,14 +69,14 @@ html.dark:where([data-skin="bp-night"]) {
   --destructive-foreground: 330 67% 5%;
   --border: 240 4% 16%;
   --input: 240 4% 20%;
-  --ring: 335 90% 61%;
+  --ring: 339 65% 80%;
   --nav-glass-bg: 0 0% 0% / 0.72;
-  --nav-tab-glow: 335 90% 61% / 0.14;
-  --nav-tab-ring: 335 90% 61% / 0.1;
+  --nav-tab-glow: 339 65% 80% / 0.14;
+  --nav-tab-ring: 339 65% 80% / 0.1;
   --nav-float-ring: 0 0% 100% / 0.1;
   --nav-divider-color: 0 0% 100% / 0.1;
   --nav-input-bg: 0 0% 0% / 1;
-  --nav-input-focus-ring: 335 90% 61% / 0.3;
+  --nav-input-focus-ring: 339 65% 80% / 0.3;
   --app-theme-color-dark: #000000;          /* <meta name="theme-color">: the canvas, under the status bar */
 }
 
