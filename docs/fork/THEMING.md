@@ -215,7 +215,8 @@ bundled before its members, and that no theme declares an option named `family` 
 
 `src/themes/families/night/night.css` (BP Night and Volt). The family defines the derived and shared tokens
 (`--n-0`, `--n-text`, `--n-line`, `--n-line-2`, `--n-accent`, `--n-accent-glow`, `--n-name`, `--n-red`, fonts, easings,
-`--n-hair`, the radii, `--radius`, `--nav-glass-blur`, `--nav-glass-saturate`, `--nav-float-shadow`); a member defines:
+`--n-hair`, the radii, `--radius`, `--nav-glass-blur`, `--nav-glass-saturate`, `--nav-float-shadow`, and `--n-frame-line`,
+the composer frame's line by state, see [The composer frame](#the-composer-frame)); a member defines:
 
 | Token | Role | BP Night | Volt |
 |---|---|---|---|
@@ -233,6 +234,64 @@ bundled before its members, and that no theme declares an option named `family` 
 
 plus the semantic tokens (`--background` … `--nav-*`, `--app-theme-color-dark`). Volt's own extra tokens are
 `--v-*` (`--v-core-rgb`, `--v-halo`, `--v-aura`, `--v-red-pale`), read only by its signature rules.
+
+#### The composer frame
+
+The night composer is a tray drawn by one hairline. Two things share that line: the light that runs
+along its top while a turn started here is responding, and the activity tab that sits on it.
+
+**What made it uneven** (measured at a real device scale of 3, 466×678; see "Measuring hairlines"
+below):
+
+- The tray's border is `--n-hair`, 0.5px at 2x and above. Both engines snap a border's width to
+  whole device pixels: WebKit floors it, Blink applies CSS's "snap as a border width". So it is one
+  device pixel on every side, at 2x and at 3x. The idle and focused frame were already even.
+- The running light was a 1px (three device pixels) gradient line placed *inside* the border, at the
+  top of the padding box. While it passed, the top edge was four device pixels thick against one on
+  the sides; under reduced motion it rested there, at the left end, the whole turn.
+- The activity tab's sides were the stock `border` (1px, three device pixels). The tab floated 3px
+  above the tray, because the shell's 4px top padding was not accounted for. It also stood 2px
+  outside the tray's left edge, because its rail was inset by the stock 8px while the night shell
+  pads by 10px. The tab was an open bracket of thicker lines hanging over the tray. It also carried
+  the stock tab's faint white shadow beside its sides.
+
+**How it is drawn now:**
+
+- **One colour token.** The line is `--n-frame-line`, set on `.chat-composer-shell` by state:
+  - the accent hairline at rest;
+  - `--n-composer-focus-line` under `:focus-within`;
+  - accent at 45% while `data-activity="stoppable"`, which wins over focus as before.
+
+  The form's border and the activity tab's border both read the token, so the tab always matches
+  the tray. `data-activity` (`stoppable` or `running`) is set by ChatComposer from the activity it
+  shows, replacing the `:has([data-slot="activity-stop"])` rule.
+- **The light runs on the line.** It is a `border-top` of its own, snapped like the tray's border,
+  so it covers exactly the line's top row. It is drawn by `[data-slot="composer-frame"]::after`.
+  The frame is the box around the form, the form's size, because the form clips its children to
+  its padding box, inside its border. The light stays on the straight run of the top edge, between
+  the corner radii:
+  - it is 38% of that run wide;
+  - it travels the other 62% (`translateX(calc(100% * 62 / 38))`);
+  - it fades in and out at the ends.
+
+  So nothing has to clip it to the tray's curve, and it moves by transform and opacity only. Each
+  member fills its border box: BP Night with a pink gradient; Volt with its ramp on the line and
+  its halo just below it, inside the tray.
+- **The tab sits on the line.** `index.css` places the rail (`.chat-activity-rail`) from two shell
+  tokens:
+  - `bottom: calc(100% - var(--composer-padding-top) - var(--activity-tab-overlap))`;
+  - `padding-inline: inherit`, so its content box is the shell's, whatever padding the theme gives
+    the shell.
+
+  The stock shell keeps `0` and `1px`: the tab still reaches 1px down over the input's border and
+  joins it. The night family sets `4px` and `0`, so the tab's bottom edge is the tray's top edge,
+  and insets the tab by the tray's corner radius. Its sides, `--n-hair` like the tray's, land
+  exactly where the top edge stops curving. No shadow.
+
+**Measuring hairlines.** Chrome's device-metrics emulation does not snap border widths at the
+emulated scale: a 0.5px border computes to 1px, three device pixels at 3x. Screenshots for
+hairline work must use a real scale: start Chrome with `--force-device-scale-factor=3` and leave
+the emulated scale at 0. Then `getComputedStyle` reports 0.333px, as WebKit does on the iPhone.
 
 ### Theme options
 
@@ -345,6 +404,7 @@ theme needs to reach carries a `data-slot` instead, and keeps its aria label for
 | `composer-commands-count` | the count badge on the commands button |
 | `queued-message`, `queued-message-label` | the queued message card above the composer, its "Queued" label |
 | `prompt-input-footer`, `prompt-input-tools`, `prompt-input-actions` | the composer's toolbar row, its start cluster, its end cluster (COMPOSER_LAYOUT.md) |
+| `composer-frame` | the box around the composer's form, the form's size (it carries the night family's running light) |
 | `composer-model-pill`, `composer-mode-pill`, `composer-plan-usage-pill` (with `data-level` `normal` or `high`) | composer status pills |
 | `activity-stop` | Stop on the activity tab above the composer |
 | `stop-task` | the stop circle on a running agent or workflow card |
@@ -360,8 +420,9 @@ theme needs to reach carries a `data-slot` instead, and keeps its aria label for
 | `brand-mark` | the app mark on the login card |
 
 Class hooks of the same kind: `reasoning-trigger`, `reasoning-label`, `reasoning-seconds`, `reasoning-summary` and
-`reasoning-content` (the thinking row and its opened body), `chat-composer-shell`, `chat-messages-pane`,
-`chat-activity-tab`, `prompt-input-button` (the composer's icon buttons).
+`reasoning-content` (the thinking row and its opened body), `chat-composer-shell` (with `data-activity`
+`stoppable` or `running` while the activity tab shows), `chat-messages-pane`, `chat-activity-rail` (the activity
+tab's rail), `chat-activity-tab`, `prompt-input-button` (the composer's icon buttons).
 
 Colours outside the palette are brought into it by role, not one by one: status tones
 (blue info and amber, yellow and orange caution text pink, green and teal success text white,
@@ -518,7 +579,6 @@ session opens and switches, 466×678):
 | `B *` (tap highlight, thin scrollbar) | 3% | `scrollbar-width` is not inherited, and there is no hook for "every scroll container" |
 | the Claude tile's `:has(> svg[aria-label="Claude"])` (sidebar, header) | 9% | needs a hook on seven tile wrappers that know their provider |
 | the sidebar rows' class substrings (`mx-3 my-0.5 rounded-md`, `rounded-md border p-2`, `bg-primary/5`, …) | 5% | what they match depends on what tailwind-merge drops (a desktop row matches `rounded-md border p-2` only while selected, active or processing); a hook would have to encode that |
-| `.chat-composer-shell:has([data-slot="activity-stop"])` | under 0.1% | the composer would need the activity tab's exit state |
 | OTSR's and Aztecan's rules (inactive) | 12% | standalone themes, see [Stylesheets](#stylesheets) |
 
 Before and after the night family and these rewrites (same instance, synthetic sessions, headless Chrome, 466×678,
@@ -562,7 +622,8 @@ straight crossfade of the two halos scored 0.78 and looked softer at mid-breath)
 **Reduced motion.** The shimmer rests fully lit. BP Night's dot rests lit with its resting glow.
 Before, the dot's `!important` animation outweighed the theme's reduced-motion rule and kept breathing; its
 animations are now declared only under `prefers-reduced-motion: no-preference`. The composer sweep runs only under
-`no-preference` too (the family's rule); at rest Volt hides it and BP Night leaves its light at the left end.
+`no-preference` too (the family's rule); at rest Volt hides it and BP Night leaves its light at the left end of the
+top edge's straight run.
 
 **Behind the closed drawer.** `index.css` pauses every animation inside the closed mobile drawer, and the status
 dots by their hook as well: a theme's `animation` shorthand resets the play state, and its `::before`/`::after`

@@ -460,12 +460,18 @@ function ChatComposer({
   const sendKeyHoldsMenu = themeSendMenu.length > 0 && !isLoading && !isRecording && !isTranscribing && hasAnyInput;
 
   return (
-    <div className="chat-composer-shell relative flex-shrink-0 px-2 pt-0 sm:px-4 md:px-4">
+    <div
+      className="chat-composer-shell relative flex-shrink-0 px-2 sm:px-4 md:px-4"
+      // [local] For the theme: what the activity tab shows, a turn it offers to stop or
+      // work that runs on its own (THEMING.md, "The composer frame").
+      data-activity={hasActivityIndicator ? (activity?.canInterrupt ? 'stoppable' : 'running') : undefined}
+    >
       {!hasPendingPermissions && (
-        // The outer box is inset by the shell's horizontal padding so it matches the
-        // shell's content box. The input below takes its percentage width from that
-        // content box, so the tabs line up with the input's edges at every pane width.
-        <div className="pointer-events-none absolute inset-x-2 bottom-full z-10 translate-y-px bg-transparent sm:inset-x-4">
+        // The rail takes the shell's horizontal padding, so its content box is the
+        // shell's. The input below takes its percentage width from that content box,
+        // so the tabs line up with the input's edges at every pane width; index.css
+        // seats the rail on the shell's content edge (.chat-activity-rail).
+        <div className="chat-activity-rail pointer-events-none absolute inset-x-0 z-10 bg-transparent">
           <div className="chat-content-width mx-auto">
             <ActivityIndicator activity={activity} sessionId={activitySessionId} onAbort={onAbortSession} isInputFocused={isInputFocused} />
           </div>
@@ -533,7 +539,8 @@ function ChatComposer({
         />
       )}
 
-      {!hasQuestionPanel && <div className="chat-content-width relative mx-auto">
+      {/* [local] The frame: the form's box (its only in-flow child), which a theme may draw on (THEMING.md, "The composer frame"). */}
+      {!hasQuestionPanel && <div data-slot="composer-frame" className="chat-content-width relative mx-auto">
         {showFileDropdown && filteredFiles.length > 0 && (
           <div
             ref={fileDropdownRef}

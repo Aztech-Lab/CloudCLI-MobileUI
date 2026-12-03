@@ -130,4 +130,5 @@ Gone:
 
 - `display: contents`, every `order`;
 - the `display: none` on Schedule, Clear context and the hint;
-- the class-chain, `:has()` and `svg.lucide-*` selectors of the toolbar.
+- the class-chain and `svg.lucide-*` selectors;
+- every `:has()` in the composer, the frame's included (see THEMING.md, "The composer frame").

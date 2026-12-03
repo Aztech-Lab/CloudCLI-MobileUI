@@ -81,9 +81,11 @@ html.dark:where([data-skin="bp-night"]) {
 }
 
 /* ============ Signature: the composer's sweep ============
- * While a turn started here is responding, a thin pink light sweeps the composer's top edge
- * (the family places it and moves it by transform). Under reduced motion it rests at the left end. */
-html.dark:where([data-skin="bp-night"]) .chat-composer-shell:has([data-slot="activity-stop"]) form::after {
-  top: 0; height: 1px;
-  background: linear-gradient(90deg, transparent, var(--n-accent), transparent);
+ * While a turn started here is responding, a pink light runs along the composer's top line: it
+ * brightens the hairline itself, one device pixel, rather than adding a line beside it (the
+ * family places it on the line and moves it by transform). Under reduced motion it rests at the
+ * left end. */
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell[data-activity="stoppable"] [data-slot="composer-frame"]::after {
+  height: 0;
+  background: linear-gradient(90deg, transparent, var(--n-accent), transparent) border-box;
 }

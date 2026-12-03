@@ -95,18 +95,19 @@ html.dark:where([data-skin="volt"]) {
 }
 
 /* ============ Signature: the energy slash ============
- * While a turn started here is responding, an energy slash sweeps the composer's top edge: the
- * reference's ramp (deep olive, lime body, chartreuse edge, near-white core) in a soft halo,
- * (the family places it and moves it by transform). Under reduced motion it is hidden. */
-html.dark:where([data-skin="volt"]) .chat-composer-shell:has([data-slot="activity-stop"]) form::after {
-  top: -3px; height: 7px;
+ * While a turn started here is responding, an energy slash runs along the composer's top line:
+ * the reference's ramp (deep olive, lime body, chartreuse edge, near-white core) on the hairline's
+ * own device pixel, with its soft halo falling inside the tray (the family places it on the line
+ * and moves it by transform). Under reduced motion it is hidden. */
+html.dark:where([data-skin="volt"]) .chat-composer-shell[data-activity="stoppable"] [data-slot="composer-frame"]::after {
+  height: 4px;
   background:
-    linear-gradient(90deg, transparent, #3f5a00 12%, #8cc800 30%, var(--n-accent) 44%, rgb(var(--v-core-rgb)) 50%, var(--n-accent) 56%, #8cc800 70%, #3f5a00 88%, transparent) center / 100% 1px no-repeat,
-    radial-gradient(50% 50% at 50% 50%, var(--v-halo), transparent);
+    linear-gradient(90deg, transparent, #3f5a00 12%, #8cc800 30%, var(--n-accent) 44%, rgb(var(--v-core-rgb)) 50%, var(--n-accent) 56%, #8cc800 70%, #3f5a00 88%, transparent) top / 100% var(--n-hair) no-repeat border-box,
+    radial-gradient(50% 100% at 50% 0, var(--v-halo), transparent) border-box;
   opacity: 0;
 }
 @media (prefers-reduced-motion: no-preference) {
-  html.dark:where([data-skin="volt"]) .chat-composer-shell:has([data-slot="activity-stop"]) form::after { opacity: 1; }
+  html.dark:where([data-skin="volt"]) .chat-composer-shell[data-activity="stoppable"] [data-slot="composer-frame"]::after { opacity: 1; }
 }
 
 /* ============ Signature: the activity tab and the strip ============ */

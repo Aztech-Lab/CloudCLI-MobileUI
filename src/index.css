@@ -560,10 +560,16 @@
   /* Bottom padding: the composer's own spacing, or the home indicator's inset when
      that is larger, minus what the keyboard already covers (the shell then sits on
      the keyboard, see useVisualViewportKeyboardOffset). Themes change the spacing
-     through --composer-padding-bottom instead of overriding padding-bottom. */
+     through --composer-padding-top and --composer-padding-bottom instead of overriding
+     the padding, so the activity tab's rail can follow the top one. */
   .chat-composer-shell {
+    --composer-padding-top: 0px;
     --composer-padding-bottom: 0.5rem;
+    /* How far the activity tab reaches down over the top edge of what it sits on: 1px
+       covers that edge's border, so the tab and the input read as one shape. */
+    --activity-tab-overlap: 1px;
     contain: layout style;
+    padding-top: var(--composer-padding-top);
     padding-bottom: max(
       var(--composer-padding-bottom),
       calc(env(safe-area-inset-bottom) - var(--keyboard-height, 0px))
@@ -596,6 +602,14 @@
 
   .chat-activity-tab {
     clip-path: inset(-8px -8px 0 -8px);
+  }
+
+  /* The activity tab's rail (ChatComposer): its bottom edge on the top edge of the shell's
+     content, the first thing in the shell, reaching down over it by the overlap; its
+     content box the shell's, whatever horizontal padding the theme gives the shell. */
+  .chat-activity-rail {
+    bottom: calc(100% - var(--composer-padding-top) - var(--activity-tab-overlap));
+    padding-inline: inherit;
   }
 
   /* Shimmer (shared/ui/Shimmer.tsx): a status label that breathes, dimming and brightening in
