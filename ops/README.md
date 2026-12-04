@@ -22,11 +22,14 @@ bash ops/restart.sh        # 重启（在独立的 unit 里跑，CloudCLI 对话
 - 服务不在了（开机后、被停了却没人启动），看门狗 `cloudcli-watchdog.timer` 一分钟内拉起；
 - 新装的版本启动检查不过，自动退回上一个版本，并在 `~/.cloudcli/restart-reports/` 写一份报告，最近一次结果见 `~/.cloudcli/last-restart.json`。
 
-`stop.sh` 是主动停服务：看门狗会让服务停 20 分钟（`HOLD_MIN=<分钟>` 可改），然后自动拉起。换了仓库位置要重新安装看门狗：
+- 进程卡死（`/health` 连续 3 分钟不应答）、机器换了 IP，看门狗也会重启服务。
+
+`stop.sh` 是主动停服务：看门狗会让服务停 20 分钟（`HOLD_MIN=<分钟>` 可改，最长 120），然后自动拉起。
+
+线上跑的是装在 `~/.cloudcli/ops/` 的一份副本，改仓库不会影响它。改了 ops 脚本、换了仓库位置后重新安装（脚本有变化时会先跑测试，不会重启服务；`build.sh` 每次也会自动跑一遍）：
 
 ```bash
-systemctl --user link ~/code/CloudCLI-MobileUI/ops/cloudcli-watchdog.service
-systemctl --user enable --now ~/code/CloudCLI-MobileUI/ops/cloudcli-watchdog.timer
+bash ops/install-supervisor.sh
 ```
 
 重启 CloudCLI（`restart.sh`）只结束网页服务本身：在会话里用 `nohup` / `setsid` /

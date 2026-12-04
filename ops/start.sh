@@ -15,11 +15,18 @@ mkdir -p "$DATA_DIR"
 
 export NVM_DIR="$HOME/.nvm"
 . "$NVM_DIR/nvm.sh"
-nvm use 22 >/dev/null
+# The Node the installed cloudcli lives under: a newer 22.x from nvm has no cloudcli in its prefix.
+nvm use "$(cat "$DATA_DIR/node-version" 2>/dev/null || echo 22)" >/dev/null
 # The Claude CLI's native installer puts `claude` in ~/.local/bin, which only a login or
 # interactive shell adds to PATH. Started by a systemd unit, neither ran, the server
 # could not find the CLI, and every chat failed with "Claude Code is not installed".
 export PATH="$HOME/.local/bin:$PATH"
+
+# The supervisor (ops/supervise.sh) may be starting or rolling back right now: never race it.
+if [[ "${SUPERVISE_LOCK_HELD:-}" != 1 ]]; then
+  exec 8>"$DATA_DIR/supervise.lock"
+  flock -n 8 || { echo "The supervisor is starting or restarting the service right now; see ~/.cloudcli/last-restart.json." >&2; exit 1; }
+fi
 
 # Running means the unit start.sh last named is up, or systemd is restarting it after a crash.
 if [[ -f "$UNIT_FILE" ]] \
@@ -54,7 +61,9 @@ echo "$UNIT" >"$UNIT_FILE"
 rm -f "$HOLD_FILE"
 sleep 3
 
-if ! systemctl --user is-active --quiet "$UNIT"; then
+# Up, and not merely restarted by systemd after crashing in the meantime.
+if ! systemctl --user is-active --quiet "$UNIT" \
+   || [[ "$(systemctl --user show -p NRestarts --value "$UNIT")" != 0 ]]; then
   echo "Server exited. Last log lines:" >&2
   tail -20 "$LOG_FILE" >&2
   exit 1

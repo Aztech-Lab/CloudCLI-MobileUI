@@ -1,11 +1,13 @@
-# Brings CloudCLI UI back when it is not running: at boot, after a crash systemd gave up on, or
-# after a stop nobody followed with a start. It never touches a server that is still running.
-# Installed with its timer (ops/SUPERVISOR.md).
+# Keeps CloudCLI UI running and reachable: starts it when it is gone (boot, a crash systemd gave up
+# on, a stop nobody followed with a start), restarts it when it is hung or listens on an IP the
+# machine no longer has. It never touches a healthy server.
+# Installed as a real file (not a link into the repo) by ops/install-supervisor.sh, and runs the
+# installed copy of the scripts, so editing the repo can never break it (ops/SUPERVISOR.md).
 [Unit]
 Description=Keep CloudCLI UI running
 
 [Service]
 Type=oneshot
-ExecStart=/bin/bash %h/code/CloudCLI-MobileUI/ops/supervise.sh ensure
+ExecStart=/bin/bash %h/.cloudcli/ops/supervise.sh ensure
 # A checked start, plus a rollback copy of about 2 GB when a new build fails.
 TimeoutStartSec=900

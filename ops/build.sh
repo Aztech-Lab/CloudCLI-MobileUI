@@ -21,7 +21,11 @@ ROLLBACK="$HOME/.cloudcli/rollback"
 
 export NVM_DIR="$HOME/.nvm"
 . "$NVM_DIR/nvm.sh"
-nvm use 22 >/dev/null
+nvm use "$(cat "$HOME/.cloudcli/node-version" 2>/dev/null || echo 22)" >/dev/null
+
+# The supervisor that will restart (and if need be roll back) this build must be current and
+# tested first; it refuses to install if its tests fail.
+bash "$HERE/install-supervisor.sh"
 
 # The running service's unit (start.sh names one per start; plain "cloudcli" before that).
 UNIT="$(cat "$HOME/.cloudcli/server.unit" 2>/dev/null || echo cloudcli)"
@@ -90,9 +94,12 @@ STAMP="$(date +%Y%m%d-%H%M%S)"
 # Hold the supervisor's lock while the install is half written: the watchdog must not start it.
 exec 9>"$HOME/.cloudcli/supervise.lock"
 flock -w 900 9
+# Copied under a name supervise.sh ignores, renamed only once complete: a copy cut off halfway
+# can never become the rollback target.
 rm -rf "$ROLLBACK"
 mkdir -p "$ROLLBACK"
-cp -a "$INSTALLED" "$ROLLBACK/cloudcli-before-$STAMP"
+cp -a "$INSTALLED" "$ROLLBACK/.incoming-$STAMP"
+mv "$ROLLBACK/.incoming-$STAMP" "$ROLLBACK/cloudcli-before-$STAMP"
 # auth.db is in WAL mode and open in the server: an online backup, not cp (ops/backup-db.mjs).
 node "$HERE/backup-db.mjs" "$HOME/.cloudcli/auth.db" "$ROLLBACK/auth-before-$STAMP.db"
 
@@ -102,6 +109,8 @@ run_limited npm install -g --no-audit --no-fund "$TARBALL"
 # Which build this is: supervise.sh rolls back only a build that has never passed its checks,
 # and tags live/<time> when one first does.
 printf 'commit=%s installed=%s\n' "$(git rev-parse HEAD)" "$STAMP" >"$INSTALLED/.cloudcli-build"
+# The Node it was installed under; start.sh and supervise.sh use exactly this one.
+node --version >"$HOME/.cloudcli/node-version"
 exec 9>&-   # supervise.sh (the restart below) takes the lock next
 # The restart runs in a unit of its own (ops/restart.sh): from a CloudCLI session, this shell
 # ends with the service. RESTART_IN=<s> delays it, so a Claude session running this can still
