@@ -893,7 +893,8 @@ html.dark:where([data-skin-family="night"]) .group\/cmd .font-mono { color: var(
    the fade were fitted to the box-shadow breath frame by frame (docs/fork/THEMING.md, "Looping animations").
    Reduced motion: the dot rests, lit, with its resting glow. */
 html.dark:where([data-skin-family="night"]) [data-slot="status-dot"] { --breathe: var(--n-accent-rgb); --breathe-period: 2.6s; position: relative; background: rgb(var(--breathe)) !important; box-shadow: none !important; animation: none !important; }
-html.dark:where([data-skin-family="night"]) [data-slot="status-dot"][data-tone="background"] { --breathe: var(--n-text-rgb); --breathe-period: 3.6s; }
+/* background work breathes in the accent too, only slower; a white dot read as grey and dead */
+html.dark:where([data-skin-family="night"]) [data-slot="status-dot"][data-tone="background"] { --breathe-period: 3.6s; }
 html.dark:where([data-skin-family="night"]) [data-slot="status-dot"][data-tone="active"] { --breathe-period: 2.2s; }
 html.dark:where([data-skin-family="night"]) [data-slot="status-dot"]::before,
 html.dark:where([data-skin-family="night"]) [data-slot="status-dot"]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
