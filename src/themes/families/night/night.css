@@ -82,6 +82,16 @@ html.dark:where([data-skin-family="night"]) {
 @media (-webkit-min-device-pixel-ratio: 2), (min-resolution: 2dppx) {
   html.dark:where([data-skin-family="night"]) { --n-hair: 0.5px; }
 }
+/* The composer frame's line (the tray, the activity tab on it, the light that runs along it) is two
+   device pixels, not one: a one-pixel line stays crisp on the straight edges but its 20px corners
+   are antialiased across two pixels, so they read thinner and dimmer than the edges (measured on the tray at 3x:
+   the corners' brightest pixel was under half the edges'). At two device pixels the corners match the
+   edges. 0.7px floors to 2 device pixels at 3x (0.667px could floor to 1); 1px is 2 at 2x. Its
+   colours are half the family's line colours, so the thicker line weighs the same (measured). */
+html.dark:where([data-skin-family="night"]) { --n-frame-hair: 1px; }
+@media (-webkit-min-device-pixel-ratio: 2.5), (min-resolution: 2.5dppx) {
+  html.dark:where([data-skin-family="night"]) { --n-frame-hair: 0.7px; }
+}
 html.dark:where([data-skin-family="night"]) body { background: var(--n-0); color: var(--n-text); }
 
 /* ============ No backdrop blur ============
@@ -650,7 +660,7 @@ html.dark:where([data-skin-family="night"]) .chat-message .border-l-2 { border-l
  * in the CLI and background tasks stay still.
  */
 html.dark:where([data-skin-family="night"]) .chat-composer-shell {
-  --n-frame-line: var(--n-accent-line);
+  --n-frame-line: color-mix(in srgb, var(--n-accent-line) 50%, transparent);
   background: linear-gradient(180deg, rgb(var(--n-0-rgb) / 0), rgb(var(--n-0-rgb) / 0.9) 30%, var(--n-0));
   /* the bottom padding comes from index.css: this 10px floor, or the Home-indicator
      inset (and iOS 26 Safari's floating toolbar) minus the open keyboard */
@@ -660,13 +670,13 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell {
 }
 /* focused: the line lights up and the theme's glow rises around the tray (below); a turn the
    activity tab can stop keeps its own, steadier line */
-html.dark:where([data-skin-family="night"]) .chat-composer-shell:focus-within { --n-frame-line: var(--n-composer-focus-line); }
-html.dark:where([data-skin-family="night"]) .chat-composer-shell[data-activity="stoppable"] { --n-frame-line: rgb(var(--n-accent-rgb) / 0.45); }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell:focus-within { --n-frame-line: color-mix(in srgb, var(--n-composer-focus-line) 50%, transparent); }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell[data-activity="stoppable"] { --n-frame-line: rgb(var(--n-accent-rgb) / 0.225); }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form {
   position: relative;
   border-radius: var(--n-r-surface) !important;
   background: var(--n-1) !important;
-  border: var(--n-hair) solid var(--n-frame-line) !important;
+  border: var(--n-frame-hair) solid var(--n-frame-line) !important;
   box-shadow: 0 10px 30px rgb(0 0 0 / 0.5) !important;
   transition: border-color 0.25s var(--n-ease), box-shadow 0.3s var(--n-spring);
 }
@@ -687,7 +697,7 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell:focus-within fo
 html.dark:where([data-skin-family="night"]) .chat-composer-shell[data-activity="stoppable"] [data-slot="composer-frame"]::after {
   content: ""; position: absolute; top: 0; left: var(--n-r-surface); pointer-events: none;
   width: calc((100% - 2 * var(--n-r-surface)) * 0.38);
-  border-top: var(--n-hair) solid transparent;
+  border-top: var(--n-frame-hair) solid transparent;
 }
 @media (prefers-reduced-motion: no-preference) {
   html.dark:where([data-skin-family="night"]) .chat-composer-shell[data-activity="stoppable"] [data-slot="composer-frame"]::after {
@@ -787,7 +797,7 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell form [data-slot
 html.dark:where([data-skin-family="night"]) .chat-activity-rail > .chat-content-width { padding-inline: var(--n-r-surface); }
 html.dark:where([data-skin-family="night"]) .chat-activity-tab {
   background: var(--n-1) !important;
-  border-width: var(--n-hair) var(--n-hair) 0 !important; border-color: var(--n-frame-line) !important;
+  border-width: var(--n-frame-hair) var(--n-frame-hair) 0 !important; border-color: var(--n-frame-line) !important;
   box-shadow: none !important;
   border-radius: var(--n-r-card) var(--n-r-card) 0 0 !important;
   font-family: var(--n-font) !important; font-size: 11px !important; font-weight: 700;

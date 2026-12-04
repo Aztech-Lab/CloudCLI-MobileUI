@@ -103,7 +103,7 @@ html.dark:where([data-skin="volt"]) {
 html.dark:where([data-skin="volt"]) .chat-composer-shell[data-activity="stoppable"] [data-slot="composer-frame"]::after {
   height: 4px;
   background:
-    linear-gradient(90deg, transparent, #3f5a00 12%, #8cc800 30%, var(--n-accent) 44%, rgb(var(--v-core-rgb)) 50%, var(--n-accent) 56%, #8cc800 70%, #3f5a00 88%, transparent) top / 100% var(--n-hair) no-repeat border-box,
+    linear-gradient(90deg, transparent, #3f5a00 12%, #8cc800 30%, var(--n-accent) 44%, rgb(var(--v-core-rgb)) 50%, var(--n-accent) 56%, #8cc800 70%, #3f5a00 88%, transparent) top / 100% var(--n-frame-hair) no-repeat border-box,
     radial-gradient(50% 100% at 50% 0, var(--v-halo), transparent) border-box;
   opacity: 0;
 }
