@@ -34,15 +34,16 @@ export const formatCompactAge = (
   return hours < 24 ? `${hours}hr` : `${Math.floor(hours / 24)}d`;
 };
 
-const getCreatedTimestamp = (session: SessionWithProvider): string => {
-  return String(session.createdAt || session.created_at || '');
+/**
+ * A session's last activity: the one time every sidebar list shows on a row and
+ * orders its rows by. The server sends it as `lastActivity` (the row's
+ * `updated_at`); a session not yet indexed falls back to when it was created.
+ */
+export const getSessionLastActivity = (session: ProjectSession): string => {
+  return String(session.lastActivity || session.createdAt || session.created_at || '');
 };
 
-const getUpdatedTimestamp = (session: SessionWithProvider): string => {
-  return String(session.lastActivity || '');
-};
-
-const getSessionProvider = (session: ProjectSession): LLMProvider => {
+export const getSessionProvider = (session: ProjectSession): LLMProvider => {
   const provider = session.__provider ?? session.provider;
   return typeof provider === 'string' && provider.trim()
     ? provider as LLMProvider
@@ -50,15 +51,11 @@ const getSessionProvider = (session: ProjectSession): LLMProvider => {
 };
 
 const getSessionDate = (session: SessionWithProvider): Date => {
-  return new Date(getUpdatedTimestamp(session) || getCreatedTimestamp(session) || 0);
+  return new Date(getSessionLastActivity(session) || 0);
 };
 
 const getSessionName = (session: SessionWithProvider, t: TFunction): string => {
   return session.summary || session.name || t('projects.newSession');
-};
-
-const getSessionTime = (session: SessionWithProvider): string => {
-  return getUpdatedTimestamp(session) || getCreatedTimestamp(session);
 };
 
 export const createSessionViewModel = (
@@ -72,7 +69,7 @@ export const createSessionViewModel = (
   return {
     isActive: diffInMinutes < 10,
     sessionName: getSessionName(session, t),
-    sessionTime: getSessionTime(session),
+    sessionTime: getSessionLastActivity(session),
     messageCount: Number(session.messageCount || 0),
   };
 };

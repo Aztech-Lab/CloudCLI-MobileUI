@@ -7,10 +7,11 @@ import { beforeEach, test, vi } from 'vitest';
 import type { Project, RecentConversationListItem } from '@/shared/types';
 
 /**
- * The Conversations list keeps its own copy of each session's title and is
- * fetched only when its tab opens. A session renamed from the workspace header
- * is patched straight into `projects`, so the list has to fold that title in
- * itself, or the highlighted row would keep the old name beside the new header.
+ * The Conversations list is fetched only when its tab opens, while `projects` is
+ * the live session store: a rename from the workspace header and every
+ * `session_upserted` frame land there. The list has to fold both in itself, or
+ * the highlighted row keeps its old name, and a session that just had a turn
+ * keeps the age and place it had when the tab opened ("20hr" while in use).
  */
 
 const recentConversationsResponse = vi.fn();
@@ -27,22 +28,34 @@ const { useSidebarController } = await import('@/modules/sidebar/hooks/useSideba
 
 const t = ((key: string) => key) as unknown as TFunction;
 
-const conversation = (sessionId: string, sessionTitle: string): RecentConversationListItem => ({
+const conversation = (
+  sessionId: string,
+  sessionTitle: string,
+  lastActivity = '2026-09-22T09:30:00.000Z',
+): RecentConversationListItem => ({
   sessionId,
   provider: 'claude',
   projectId: 'project-1',
   projectDisplayName: 'repo',
   sessionTitle,
-  lastActivity: '2026-09-22T09:30:00.000Z',
+  lastActivity,
 });
 
-const buildProject = (summaries: Record<string, string>): Project => ({
+const buildProject = (
+  summaries: Record<string, string>,
+  lastActivity: Record<string, string> = {},
+): Project => ({
   projectId: 'project-1',
   path: '/repo',
   fullPath: '/repo',
   displayName: 'repo',
   isStarred: false,
-  sessions: Object.entries(summaries).map(([id, summary]) => ({ id, summary, __provider: 'claude' as const })),
+  sessions: Object.entries(summaries).map(([id, summary]) => ({
+    id,
+    summary,
+    __provider: 'claude' as const,
+    lastActivity: lastActivity[id] ?? '2026-09-22T09:30:00.000Z',
+  })),
   sessionMeta: { hasMore: false, total: Object.keys(summaries).length },
 });
 
@@ -112,4 +125,49 @@ test('rows keep their identity, and an unnamed session keeps its id, when nothin
   rerender({ projects: [buildProject({ 'session-1': 'Original title', 'session-2': '' })] });
 
   assert.equal(result.current.recentConversations, rowsBefore);
+});
+
+test('a session with a new turn in `projects` moves to the top with its new time, without a refetch', async () => {
+  // Opened while session-2 was last active hours before session-1.
+  recentConversationsResponse.mockResolvedValue({
+    ok: true,
+    json: async () => ({
+      data: {
+        conversations: [
+          conversation('session-1', 'Newer', '2026-09-22T09:30:00.000Z'),
+          conversation('session-2', 'Older', '2026-09-21T13:00:00.000Z'),
+        ],
+        total: 2,
+        hasMore: false,
+      },
+    }),
+  });
+  const before = { 'session-1': '2026-09-22T09:30:00.000Z', 'session-2': '2026-09-21T13:00:00.000Z' };
+  const { result, rerender } = await openConversationsTab([buildProject({ 'session-1': 'Newer', 'session-2': 'Older' }, before)]);
+
+  // A `session_upserted` frame for session-2's turn updates the store.
+  rerender({ projects: [buildProject({ 'session-1': 'Newer', 'session-2': 'Older' }, { ...before, 'session-2': '2026-09-22T09:31:00.000Z' })] });
+
+  assert.deepEqual(
+    result.current.recentConversations.map((row) => [row.sessionId, row.lastActivity]),
+    [['session-2', '2026-09-22T09:31:00.000Z'], ['session-1', '2026-09-22T09:30:00.000Z']],
+  );
+  assert.equal(recentConversationsResponse.mock.calls.length, 1);
+});
+
+test('a session started after the tab opened joins the list, and the total counts it', async () => {
+  const { result, rerender } = await openConversationsTab([buildProject({ 'session-1': 'Original title', 'session-2': '' })]);
+
+  rerender({
+    projects: [buildProject(
+      { 'session-1': 'Original title', 'session-2': '', 'session-3': '' },
+      { 'session-3': '2026-09-22T10:00:00.000Z' },
+    )],
+  });
+
+  assert.deepEqual(
+    result.current.recentConversations.map((row) => [row.sessionId, row.sessionTitle]),
+    [['session-3', 'session-3'], ['session-1', 'Original title'], ['session-2', 'session-2']],
+  );
+  assert.equal(result.current.recentConversationsTotal, 3);
 });

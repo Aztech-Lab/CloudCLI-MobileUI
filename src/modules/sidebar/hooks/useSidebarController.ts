@@ -10,6 +10,7 @@ import {
   getAllSessions,
   sortProjects,
 } from '@/modules/sidebar/utils/sidebarProjectFormatting';
+import { withLiveSessions } from '@/modules/sidebar/utils/recentConversations';
 import {
   clearLegacyStarredProjectIds,
   readLegacyStarredProjectIds,
@@ -400,40 +401,15 @@ export function useSidebarController({
     reloadRecentConversations();
   }, [debouncedSearchQuery, reloadRecentConversations, searchMode]);
 
-  // The Conversations list is only fetched when its tab opens, while `projects`
-  // is patched the moment a session is renamed from the workspace header. Fold
-  // those title changes into the rows already loaded, or a header rename would
-  // leave the highlighted conversation on its old name. The loaded rows are
-  // returned as-is when no session carries a different custom name, so
-  // unrelated `projects` updates do not re-render the list, and an empty
-  // summary never overwrites the id the server shows for an unnamed session.
-  const recentConversationsWithCurrentTitles = useMemo(() => {
-    if (recentConversations.length === 0) {
-      return recentConversations;
-    }
-
-    // Trimmed, because that is how the server derives a row's `sessionTitle`.
-    const summaryBySessionId = new Map<string, string>();
-    for (const project of projects) {
-      for (const session of project.sessions ?? []) {
-        const summary = typeof session.summary === 'string' ? session.summary.trim() : '';
-        if (summary) {
-          summaryBySessionId.set(session.id, summary);
-        }
-      }
-    }
-
-    let changed = false;
-    const next = recentConversations.map((conversation) => {
-      const summary = summaryBySessionId.get(conversation.sessionId);
-      if (summary === undefined || summary === conversation.sessionTitle) {
-        return conversation;
-      }
-      changed = true;
-      return { ...conversation, sessionTitle: summary };
-    });
-    return changed ? next : recentConversations;
-  }, [projects, recentConversations]);
+  // The Conversations list is fetched when its tab opens, while `projects` is the
+  // live session store: every `session_upserted` frame, rename and restore lands
+  // there. The list shown is the fetched window brought up to date by it, so a
+  // session that just had a turn shows its new time at its new place.
+  const liveRecentConversations = useMemo(() => withLiveSessions({
+    conversations: recentConversations,
+    total: recentConversationsTotal,
+    hasMore: recentConversationsHasMore,
+  }, projects), [projects, recentConversations, recentConversationsHasMore, recentConversationsTotal]);
 
   useEffect(() => {
     if (searchMode !== 'archived') {
@@ -1344,8 +1320,8 @@ export function useSidebarController({
     archivedSessions: filteredArchivedSessions,
     archivedSessionsCount: archivedProjects.length + archivedSessions.length,
     isArchivedSessionsLoading,
-    recentConversations: recentConversationsWithCurrentTitles,
-    recentConversationsTotal,
+    recentConversations: liveRecentConversations.conversations,
+    recentConversationsTotal: liveRecentConversations.total,
     recentConversationsHasMore,
     isRecentConversationsLoading,
     isLoadingMoreRecentConversations,
