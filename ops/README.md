@@ -12,6 +12,7 @@
 bash ops/start.sh          # 对 ASU 内网开放，手机连 VPN 后访问
 bash ops/start.sh local    # 只允许本机访问（首次注册账号时用）
 bash ops/stop.sh
+bash ops/restart.sh        # 重启（在独立的 unit 里跑，CloudCLI 对话里也能用）；RESTART_IN=<秒> 推迟
 ```
 
 `start.sh` 每次启动时会自动检测本机内网 IP，并打印访问地址（目前是 `http://10.218.108.45:3001`）。
@@ -23,14 +24,14 @@ systemctl --user enable ~/code/CloudCLI-MobileUI/ops/cloudcli-boot.service   # �
 systemctl --user disable cloudcli-boot.service                              # 关掉开机自启
 ```
 
-重启 CloudCLI（`stop.sh` / `start.sh`）只结束网页服务本身：在会话里用 `nohup` / `setsid` /
+重启 CloudCLI（`restart.sh`）只结束网页服务本身：在会话里用 `nohup` / `setsid` /
 `systemd-run` 放到后台的实验会继续跑完（服务以 `KillMode=process` 运行，每次启动用新的服务名 `cloudcli-<时间戳>`，
 记在 `~/.cloudcli/server.unit`）。正在进行的对话会断开，刷新页面后继续。
 
 ## 首次设置
 
 1. `bash ops/start.sh local`，在本机浏览器打开 `http://127.0.0.1:3001` 注册账号（单用户系统，注册后不能再注册）
-2. `bash ops/stop.sh && bash ops/start.sh`
+2. `bash ops/restart.sh`
 3. 放行防火墙端口（只允许 ASU 内网 10.x 段）：
    `sudo ufw allow from 10.0.0.0/8 to any port 3001 proto tcp`
 4. 手机连 VPN（Duo 验证）→ Safari 打开上面的地址 → 登录

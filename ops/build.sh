@@ -10,7 +10,7 @@
 # ~/.cloudcli/rollback/cloudcli-before-<stamp>/ and auth.db next to it; only the
 # latest copy is kept (auth.db through an online backup). Undo:
 #   G="$(npm root -g)/@cloudcli-ai/cloudcli"; rm -rf "$G" \
-#     && cp -a ~/.cloudcli/rollback/cloudcli-before-<stamp> "$G" && bash ops/stop.sh && bash ops/start.sh
+#     && cp -a ~/.cloudcli/rollback/cloudcli-before-<stamp> "$G" && bash ops/restart.sh
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"   # ops/
@@ -86,14 +86,11 @@ node "$HERE/backup-db.mjs" "$HOME/.cloudcli/auth.db" "$ROLLBACK/auth-before-$STA
 # Checked again right before installing: a turn may have started meanwhile.
 refuse_if_held
 run_limited npm install -g --no-audit --no-fund "$TARBALL"
-# Its own unit: started from a CloudCLI session, the restart would otherwise
-# be killed together with the service's cgroup halfway through. RESTART_IN=<s>
-# delays it, so a Claude session running this can still report back first;
-# `systemctl --user stop cloudcli-restart.timer` cancels it meanwhile.
-systemctl --user reset-failed cloudcli-restart.timer cloudcli-restart.service 2>/dev/null || true
-systemd-run --user --unit=cloudcli-restart --collect --quiet --on-active="${RESTART_IN:-1}s" -E PATH="$PATH" -E HOME="$HOME" \
-  /bin/sh -c "bash '$HERE/stop.sh'; sleep 2; bash '$HERE/start.sh'"
+# The restart runs in a unit of its own (ops/restart.sh): from a CloudCLI session, this shell
+# ends with the service. RESTART_IN=<s> delays it, so a Claude session running this can still
+# report back first.
+bash "$HERE/restart.sh"
 # What is live, recorded in the repo: `git tag -l 'live/*'`.
 git tag -a "live/$(date +%Y-%m-%d-%H%M)" -m "installed into the CloudCLI service" HEAD
 echo "Installed $BRANCH ($(git rev-parse --short HEAD)); the service restarts in ${RESTART_IN:-1}s."
-echo "Rollback: rm -rf \"$INSTALLED\" && cp -a \"$ROLLBACK/cloudcli-before-$STAMP\" \"$INSTALLED\" && bash $HERE/stop.sh && bash $HERE/start.sh"
+echo "Rollback: rm -rf \"$INSTALLED\" && cp -a \"$ROLLBACK/cloudcli-before-$STAMP\" \"$INSTALLED\" && bash $HERE/restart.sh"

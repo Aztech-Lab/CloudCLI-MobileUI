@@ -23,7 +23,7 @@ export PATH="$HOME/.local/bin:$PATH"
 # Running means the unit start.sh last named is active. A pid file alone is not proof:
 # after a reboot its pid can belong to some other process.
 if [[ -f "$UNIT_FILE" ]] && systemctl --user is-active --quiet "$(cat "$UNIT_FILE")"; then
-  echo "Already running (unit $(cat "$UNIT_FILE")). Run 'bash ops/stop.sh' first."
+  echo "Already running (unit $(cat "$UNIT_FILE")). Use 'bash ops/restart.sh' to restart it."
   exit 1
 fi
 

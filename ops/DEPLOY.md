@@ -32,12 +32,13 @@ FORCE=1 bash ops/build.sh    # 有会话的 Claude 进程开着时也照样装
   - 只构建 `bp-night-theme` 的干净工作区；
   - 安装前，把正在运行的整个包（连同 node_modules）复制一份，再备份 `auth.db`，都放在 `~/.cloudcli/rollback/`，只留最近一份。`auth.db` 用 `ops/backup-db.mjs` 在线备份（SQLite 的 backup API），服务开着也能拿到一致的快照；不能用 `cp`，见下面的"数据库"。
 - **推迟重启：** `RESTART_IN=<秒>`。推迟期间，`systemctl --user stop cloudcli-restart.timer` 可以取消。
-- **在 CloudCLI 的对话里让 Claude 执行也可以。** 重启放在独立的 systemd unit 里跑。那条对话会断开，刷新页面后再发一条消息就能接上。
+- **在 CloudCLI 的对话里让 Claude 执行也可以。** 重启由 `ops/restart.sh` 放在独立的 systemd unit 里跑。那条对话会断开，刷新页面后再发一条消息就能接上。
+- **单独重启也只用 `bash ops/restart.sh`**，不要在一条命令里写 `stop.sh && start.sh`：在 CloudCLI 的对话里，停服务会连带结束这条命令，`start.sh` 根本跑不到，服务就一直停着（2026-12-03 出过一次）。`stop.sh` 发现自己在服务里面运行时会拒绝执行。
 
 ## 回滚
 
 ```bash
-G="$(npm root -g)/@cloudcli-ai/cloudcli"; rm -rf "$G" && cp -a ~/.cloudcli/rollback/cloudcli-before-<时间> "$G" && bash ops/stop.sh && bash ops/start.sh
+G="$(npm root -g)/@cloudcli-ai/cloudcli"; rm -rf "$G" && cp -a ~/.cloudcli/rollback/cloudcli-before-<时间> "$G" && bash ops/restart.sh
 ```
 
 数据库的迁移只会加列、加表，旧版本能直接读。真要退回旧库，先停服务，删掉旧库旁边的 `-wal`/`-shm`，再用备份覆盖：
