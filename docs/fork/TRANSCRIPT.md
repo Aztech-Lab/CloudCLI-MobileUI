@@ -18,6 +18,7 @@ How the chat transcript keeps the reader's place, and what its cards remember. S
 Two users:
 
 - **Older messages load** (`hooks/useChatSessionState.ts`): the anchor is taken when the rows are inserted, not when the request goes out, so scrolling during the fetch (a fling's momentum) is kept.
+  The next older page is *read* ahead: within three screens of the top (`OLDER_PAGE_PREFETCH_SCREENS`) the scroll handler calls `sessionStore.prefetchOlder`, and the `fetchMore` at the top takes that read instead of making it (one per offset, used once; a failed read is simply made again). Only the read moves earlier. The rows still go in at the top, where they always did: inserting them further down would mean a `scrollTop` write mid-fling, and Safari stops momentum on any such write. A prefetched page passes the same "did the history shift" check as a page read at the top.
 - **Width changes** (`hooks/useReadingPositionOnResize.ts`): fold/unfold, rotation, sidebar. The anchor is taken whenever scrolling settles and restored in the ResizeObserver callback, before paint. A pane pinned to the bottom stays pinned, through height changes too: the keyboard shrinks the pane from below, and without this the newest messages went under it. For a reader elsewhere a height-only change needs nothing.
 
 ### Hidden tab rule

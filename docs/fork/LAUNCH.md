@@ -111,6 +111,43 @@ reconnect and on an external change are unchanged. Two requests still go out twi
 for later: `providers/sessions/running` is a poll, and the project's TaskMaster details are read
 both by the workspace (for the sidebar) and by the TaskMaster context.
 
+## The open session's first page
+
+A launch straight into a session (`/session/<id>`: a reload, a PWA resume) used to ask for the
+transcript's first page last: after `/api/auth/status`, then `/api/auth/user`, then the project
+list and the session, then the workspace's first render. Over the VPN that is four round trips in
+a row before the one that matters. Measured in the sandbox at 4× CPU with 150 ms of added
+latency, the page request went out at about 1.47 s and the transcript showed at about 2.3 s.
+
+`main.tsx` now calls `prefetchLaunchHistoryPage()` (`modules/chat/utils/launchHistoryPage.ts`)
+as soon as the app's code has run, alongside the first auth read. It sends the stored token, and
+only one that is there and not expired (`hasUsableStoredAuthToken`, which unlike
+`getStoredAuthToken` does not end the session over an expired one: that stays the auth context's
+call). It does not act on the answer's auth headers either: the status check still decides what
+a rejected token means. The session store's first history read takes the response
+(`takeLaunchHistoryPage`) when it is for the same session and the first page, at most 15 s old;
+anything else discards it, and the first read ends the prefetch either way.
+
+**The page can predate the subscription.** The socket subscribes once the workspace is up, and a
+reloaded page subscribes with `lastSeq` 0, which replays the current turn only. A turn that ended
+between the prefetch and the subscription is in neither. So the store records when a page was
+*requested* (`fetchedAt`), and when the first page predates its load the session state asks for
+the latest page once (`requestLatestMessages`), after the rows are on screen. That is one cheap
+read (the server serves pages from its transcript cache) off the critical path.
+
+**Measured** in the sandbox, a 1,800-row synthetic session, 150 ms added latency, medians of three
+reloads (the older-page read-ahead of TRANSCRIPT.md measured in the same runs, reading upward
+500 px every 120 ms):
+
+| | 1× CPU before | 1× CPU after | 4× CPU before | 4× CPU after |
+| --- | --- | --- | --- | --- |
+| First-page request goes out | 673 ms | 77 ms | 1,280 ms | 340 ms |
+| Transcript shown | 1,314 ms | 1,008 ms | 2,048 ms | 1,946 ms |
+| Wait at the top for an older page | 254 ms | 103 ms | 436 ms | 254 ms |
+
+At 4× the workspace's own render still decides when the transcript shows, so the earlier page
+gains little there; at 1×, closer to a current iPhone, the round trips were the critical path.
+
 ## After a deploy
 
 Asset names carry a content hash and a deploy replaces the whole set, so a page that was opened

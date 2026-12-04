@@ -16,6 +16,7 @@ import {
   reconcileLiveCardsWithHistory,
   removeOptimisticUserEchoes,
 } from '@/modules/chat/utils/sessionMessageReconciliation';
+import { takeLaunchHistoryPage } from '@/modules/chat/utils/launchHistoryPage';
 import { readMessageTime } from '@/modules/chat/utils/messageTime';
 import {
   hasReachedCachedTailTimeBoundary,
@@ -46,6 +47,11 @@ export type SessionSlot = {
    * request calculates its offset after any latest-page refresh completes.
    */
   _historyMutationQueue: Promise<void>;
+  /**
+   * @internal [local] The next older page, requested while the reader scrolls toward the top
+   * (`prefetchOlder`) and taken by the `fetchMore` that asks for the same offset.
+   */
+  _olderPrefetch: OlderPagePrefetch | null;
   status: SessionStatus;
   fetchedAt: number;
   total: number;
@@ -64,6 +70,7 @@ function createEmptySlot(): SessionSlot {
     merged: EMPTY,
     _lastServerRef: EMPTY,
     _lastRealtimeRef: EMPTY,
+    _olderPrefetch: null,
     status: 'idle',
     fetchedAt: 0,
     total: 0,
@@ -85,6 +92,15 @@ type SessionHistoryPage = {
   total: number;
   hasMore: boolean;
   tokenUsage?: unknown;
+  /** When the request went out: the page shows the session as of then. */
+  requestedAt: number;
+};
+
+type OlderPagePrefetch = {
+  offset: number;
+  limit: number;
+  /** Null when the request failed: `fetchMore` then asks again. */
+  page: Promise<SessionHistoryPage | null>;
 };
 
 function enqueueHistoryMutation<T>(
@@ -103,7 +119,10 @@ async function requestSessionHistoryPage(
   sessionId: string,
   options: SessionMessagesRequestOptions,
 ): Promise<SessionHistoryPage> {
-  const response = await api.providers.sessionMessages(sessionId, options, {
+  // [local] The launch may already have asked for this page (utils/launchHistoryPage.ts).
+  const launchPage = await takeLaunchHistoryPage(sessionId, options);
+  const requestedAt = launchPage?.requestedAt ?? Date.now();
+  const response = launchPage?.response ?? await api.providers.sessionMessages(sessionId, options, {
     signal: AbortSignal.timeout(SESSION_HISTORY_REQUEST_TIMEOUT_MS),
   });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -123,12 +142,24 @@ async function requestSessionHistoryPage(
     messages,
     total: typeof data.total === 'number' ? data.total : messages.length,
     hasMore: Boolean(data.hasMore),
+    requestedAt,
     ...(
       data && typeof data === 'object' && 'tokenUsage' in data
         ? { tokenUsage: data.tokenUsage }
         : {}
     ),
   };
+}
+
+/** The slot's older-page prefetch when it is for `request`; the prefetch is used once either way. */
+async function takeOlderPrefetch(
+  slot: SessionSlot,
+  request: { limit: number; offset: number },
+): Promise<SessionHistoryPage | null> {
+  const prefetch = slot._olderPrefetch;
+  slot._olderPrefetch = null;
+  if (!prefetch || prefetch.offset !== request.offset || prefetch.limit !== request.limit) return null;
+  return prefetch.page;
 }
 
 function compareMessagesChronologically(a: NormalizedMessage, b: NormalizedMessage): number {
@@ -545,6 +576,7 @@ async function refreshLatestSlotFromServer(
   slot.total = latestPage.total;
   slot.offset = nextServerMessages.length;
   slot.hasMore = nextHasMore;
+  slot._olderPrefetch = null;
   slot.fetchedAt = Date.now();
   slot.realtimeMessages = pruneRealtimeSupersededByServer(
     slot.serverMessages,
@@ -621,7 +653,8 @@ export function useSessionStore() {
         slot.total = data.total;
         slot.hasMore = data.hasMore;
         slot.offset = (requestOptions.offset ?? 0) + data.messages.length;
-        slot.fetchedAt = Date.now();
+        slot._olderPrefetch = null;
+        slot.fetchedAt = data.requestedAt;
         slot.status = 'idle';
         slot.realtimeMessages = pruneRealtimeSupersededByServer(
           slot.serverMessages,
@@ -669,10 +702,10 @@ export function useSessionStore() {
 
           const cachedMessages = slot.serverMessages;
           const expectedTotal = slot.total;
-          const data = await requestSessionHistoryPage(sessionId, {
-            limit: opts.limit ?? SESSION_MESSAGES_PAGE_SIZE,
-            offset: slot.offset,
-          });
+          const request = { limit: opts.limit ?? SESSION_MESSAGES_PAGE_SIZE, offset: slot.offset };
+          // A prefetched page is checked below like any other: if the transcript grew since it
+          // was read, the shift check reconciles exactly as for a page read now.
+          const data = (await takeOlderPrefetch(slot, request)) ?? await requestSessionHistoryPage(sessionId, request);
           const olderMerge = mergeOlderServerPage(cachedMessages, data.messages);
           const shiftedWhileFetching = (
             data.total !== expectedTotal
@@ -759,6 +792,7 @@ export function useSessionStore() {
     // anyway, but leaving it high makes the pager offer pages that do not exist.
     slot.total = slot.serverMessages.length;
     slot.offset = slot.serverMessages.length;
+    slot._olderPrefetch = null;
     recomputeMergedIfNeeded(slot);
     notify(sessionId);
   }, [notify]);
@@ -823,6 +857,26 @@ export function useSessionStore() {
       }
     });
   }, [getSlot, notify]);
+
+  /**
+   * [local] Requests the next older page ahead of `fetchMore`, while the reader is still scrolling
+   * toward the top, so the rows are in hand when they reach it. Nothing is inserted here: the
+   * rows go in where they always did, at the top, so the scroll position is never adjusted
+   * mid-fling (Safari stops momentum on any scrollTop write). One prefetch per offset.
+   */
+  const prefetchOlder = useCallback((
+    sessionId: string,
+    opts: { limit?: number; canRequest?: CanRequestHistory } = {},
+  ) => {
+    const slot = storeRef.current.get(sessionId);
+    if (!slot?.fetchedAt || !slot.hasMore || slot.status === 'loading') return;
+    if (slot._olderPrefetch?.offset === slot.offset || !(opts.canRequest ?? (() => true))()) return;
+    const request = { limit: opts.limit ?? SESSION_MESSAGES_PAGE_SIZE, offset: slot.offset };
+    slot._olderPrefetch = {
+      ...request,
+      page: requestSessionHistoryPage(sessionId, request).catch(() => null),
+    };
+  }, []);
 
   /**
    * Check if a session's data is stale (>30s old).
@@ -903,6 +957,7 @@ export function useSessionStore() {
   return useMemo(() => ({
     fetchFromServer,
     fetchMore,
+    prefetchOlder,
     appendRealtime,
     removeRealtime,
     truncateAt,
@@ -914,7 +969,7 @@ export function useSessionStore() {
     getMessages,
     getSessionSlot,
   }), [
-    fetchFromServer, fetchMore, appendRealtime, removeRealtime, truncateAt, refreshLatestFromServer,
+    fetchFromServer, fetchMore, prefetchOlder, appendRealtime, removeRealtime, truncateAt, refreshLatestFromServer,
     setActiveSession, isStale, updateStreaming, finalizeStreaming,
     getMessages, getSessionSlot,
   ]);

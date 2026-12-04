@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client'
 
 import App from '@/App'
 import { i18nReady } from '@/modules/i18n'
+import { prefetchLaunchHistoryPage } from '@/modules/chat/utils/launchHistoryPage'
 import { preloadIdleComponents } from '@/shared/lazyComponent'
 import { reloadOnStaleChunk } from '@/shared/staleChunkReload'
 import '@/index.css'
@@ -33,6 +34,10 @@ if ('serviceWorker' in navigator) {
     console.warn('Service worker registration failed:', err);
   });
 }
+
+// [local] The open session's first page goes out now, with the launch's first reads, instead of
+// after them and the workspace's first render (docs/fork/LAUNCH.md).
+prefetchLaunchHistoryPage()
 
 // [local] A page still open across a deploy asks for chunks the server no longer has; reload it
 // once onto the new build instead of showing the error boundary (docs/fork/LAUNCH.md).

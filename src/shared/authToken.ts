@@ -78,6 +78,16 @@ export const expireAuthSession = (): void => {
   }
 };
 
+/**
+ * [local] Whether a stored token is there and not expired, without acting on an expired one:
+ * for work that starts before the auth context does (modules/chat/utils/launchHistoryPage.ts),
+ * which must leave ending the session to it.
+ */
+export const hasUsableStoredAuthToken = (): boolean => {
+  const token = localStorage.getItem('auth-token');
+  return Boolean(token) && !isAuthTokenExpired(token);
+};
+
 export const getStoredAuthToken = (): string | null => {
   const token = localStorage.getItem('auth-token');
   if (token && isAuthTokenExpired(token)) {

@@ -20,6 +20,8 @@ import { useReadingPositionOnResize } from '@/modules/chat/hooks/useReadingPosit
 import { followToBottom } from '@/modules/chat/utils/followToBottom';
 
 const INITIAL_VISIBLE_MESSAGES = 100;
+/** [local] How many screens from the top the next older page starts loading in the background. */
+const OLDER_PAGE_PREFETCH_SCREENS = 3;
 
 /** Messages kept below a search hit so it lands mid-viewport rather than at the edge. */
 const SEARCH_TARGET_CONTEXT_MESSAGES = 20;
@@ -550,6 +552,22 @@ export function useChatSessionState({
 
     const scrolledNearTop = container.scrollTop < 100;
 
+    // [local] Within a few screens of the top, the next older page is read ahead, so the rows
+    // are in hand when the reader gets there (useSessionStore's `prefetchOlder`).
+    if (
+      hasMoreMessages
+      && !allMessagesLoadedRef.current
+      && !isLoadingMoreRef.current
+      && activeSessionIdRef.current
+      && container.scrollTop < container.clientHeight * OLDER_PAGE_PREFETCH_SCREENS
+    ) {
+      const sessionId = activeSessionIdRef.current;
+      sessionStore.prefetchOlder(sessionId, {
+        limit: SESSION_MESSAGES_PAGE_SIZE,
+        canRequest: () => isActiveRef.current && activeSessionIdRef.current === sessionId,
+      });
+    }
+
     // "Load all" prompt: appear (with fade-in) when the user reaches the top
     if (scrolledNearTop && hasMoreMessages && !allMessagesLoadedRef.current) {
       if (!wasNearTopRef.current) {
@@ -575,7 +593,7 @@ export function useChatSessionState({
       const didLoad = await loadOlderMessages(container);
       if (didLoad) topLoadLockRef.current = true;
     }
-  }, [hasMoreMessages, isActive, isNearBottom, loadOlderMessages]);
+  }, [hasMoreMessages, isActive, isNearBottom, loadOlderMessages, sessionStore]);
 
   const wasChatActiveRef = useRef(isActive);
   useLayoutEffect(() => {
@@ -751,6 +769,7 @@ export function useChatSessionState({
 
     // Fetch from server → store updates → chatMessages re-derives automatically
     setIsLoadingSessionMessages(true);
+    const loadStartedAt = Date.now();
     sessionStore.fetchFromServer(selectedSessionId, {
       limit: SESSION_MESSAGES_PAGE_SIZE,
       offset: 0,
@@ -765,6 +784,12 @@ export function useChatSessionState({
         messagesOffsetRef.current = slot.offset;
         if (slot.tokenUsage !== undefined) {
           setTokenBudget((slot.tokenUsage as Record<string, unknown> | null) ?? null);
+        }
+        // [local] A page read before this load began is the launch's (utils/launchHistoryPage.ts),
+        // possibly from before the socket subscribed: a turn that ended in between is in neither
+        // that page nor the replay. One latest-page read, after the rows are shown, closes it.
+        if (slot.fetchedAt && slot.fetchedAt < loadStartedAt) {
+          void requestLatestMessages(selectedSessionId);
         }
       }
       setIsLoadingSessionMessages(false);
