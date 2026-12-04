@@ -616,5 +616,17 @@
   "reasoning": {
     "thought": "Thought",
     "thinking": "Thinking"
+  },
+  "contextMeter": {
+    "label": "Context: {{percent}}% of the window used",
+    "heading": "Context · {{percent}}% used",
+    "usedOfTotal": "{{used}} / {{total}}",
+    "left": "{{left}} left",
+    "parts": {
+      "cacheRead": "Cached",
+      "cacheWrite": "Cache write",
+      "input": "New input",
+      "output": "Last output"
+    }
   }
 }

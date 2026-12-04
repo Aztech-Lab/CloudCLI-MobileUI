@@ -2,6 +2,13 @@
 @tailwind components;
 @tailwind utilities;
 
+/* [local] The plan-usage battery's fill (PlanUsagePill), a percentage so it can transition. */
+@property --plan-usage-fill {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
+
 /* Global spinner animation - defined early to ensure it loads */
 @keyframes spin {
   0% {
@@ -631,6 +638,15 @@
   @keyframes shimmer-breathe {
     0%, 100% { opacity: 0.5; }
     50% { opacity: 1; }
+  }
+
+  /* [local] The plan-usage pill is a battery (docs/fork/CONTEXT_METER.md): PlanUsagePill sets
+     --plan-usage-fill to the used share, drawn here as a wash of the text colour from the left.
+     It is registered (top of this file), so a new reading slides instead of jumping. A theme that
+     sets its own background redraws the fill with it. */
+  [data-slot="composer-plan-usage-pill"] {
+    background-image: linear-gradient(90deg, color-mix(in srgb, currentColor 16%, transparent) var(--plan-usage-fill), transparent var(--plan-usage-fill));
+    transition: --plan-usage-fill 0.6s ease-out;
   }
 
   /* [local] The mobile drawer (ProjectSidebarRegion, docs/fork/GESTURES.md). One owner per

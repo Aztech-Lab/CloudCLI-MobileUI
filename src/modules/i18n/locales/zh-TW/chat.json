@@ -482,5 +482,17 @@
   "reasoning": {
     "thought": "思考",
     "thinking": "思考中"
+  },
+  "contextMeter": {
+    "label": "上下文：已用視窗的 {{percent}}%",
+    "heading": "上下文 · 已用 {{percent}}%",
+    "usedOfTotal": "{{used}} / {{total}}",
+    "left": "剩餘 {{left}}",
+    "parts": {
+      "cacheRead": "快取讀取",
+      "cacheWrite": "快取寫入",
+      "input": "新輸入",
+      "output": "上次輸出"
+    }
   }
 }

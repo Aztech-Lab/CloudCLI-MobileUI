@@ -17,6 +17,7 @@ import ProviderSelectionEmptyState from '@/modules/chat/transcript/ProviderSelec
 import TranscriptRow from '@/modules/chat/transcript/TranscriptRow';
 import LoadAllMessagesOverlay from '@/modules/chat/transcript/LoadAllMessagesOverlay';
 import ChatExportMenu from '@/modules/chat/transcript/ChatExportMenu';
+import { ContextMeter } from '@/modules/chat/transcript/ContextMeter';
 import { BackgroundTasksStrip } from '@/modules/chat/transcript/BackgroundTasksStrip';
 
 /**
@@ -82,6 +83,8 @@ type ChatMessagesPaneProps = {
   onForkFromMessage?: (message: ChatMessage) => void;
   /** Fetches the whole transcript for an export, which otherwise only sees the loaded page. */
   onLoadFullTranscript?: () => Promise<ChatMessage[]>;
+  /** [local] The viewed session's token budget, for the context meter at the top right. */
+  tokenBudget?: unknown;
 };
 
 /**
@@ -137,6 +140,7 @@ function ChatMessagesPane({
   showThinking,
   autoExpandThinking,
   selectedProject,
+  tokenBudget,
 }: ChatMessagesPaneProps) {
   const { t } = useTranslation('chat');
   const lazyRows = useLazyRowObserver(scrollContainerRef);
@@ -200,15 +204,19 @@ function ChatMessagesPane({
               onLoadAll={loadAllMessages}
             />
           </div>
-          <div data-slot="transcript-export" className="ml-auto">
-            <ChatExportMenu
-              messages={chatMessages}
-              sessionTitle={selectedSession?.summary || selectedSession?.title}
-              provider={provider}
-              selectedProject={selectedProject}
-              createDiff={createDiff}
-              onLoadFullTranscript={onLoadFullTranscript}
-            />
+          {/* [local] Top right: the context meter, then Export (docs/fork/CONTEXT_METER.md). */}
+          <div className="ml-auto flex items-center gap-2">
+            <ContextMeter budget={tokenBudget} />
+            <div data-slot="transcript-export">
+              <ChatExportMenu
+                messages={chatMessages}
+                sessionTitle={selectedSession?.summary || selectedSession?.title}
+                provider={provider}
+                selectedProject={selectedProject}
+                createDiff={createDiff}
+                onLoadFullTranscript={onLoadFullTranscript}
+              />
+            </div>
           </div>
         </div>
       )}

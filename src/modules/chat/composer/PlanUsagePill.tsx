@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { cn } from '@/shared/utils';
@@ -18,7 +18,8 @@ type PlanUsagePillProps = {
 /**
  * Rendered by chat's ChatComposer for Claude and Codex, beside the model and
  * mode pills: how much of the session provider's 5-hour plan window is used
- * and when it resets (`38% · 2h14m`), in the accent above 80%. Nothing while
+ * and when it resets (`38% · 2h14m`), in the accent above 80%, over a battery-style fill of
+ * the used share. Nothing while
  * the value is unknown or stale. It re-renders when its text next changes,
  * never on a polling beat. A readout, not a control: it has no tap action.
  */
@@ -51,6 +52,8 @@ function PlanUsagePill({ provider }: PlanUsagePillProps) {
       data-slot="composer-plan-usage-pill"
       data-level={view.level}
       title={label}
+      // [local] A battery: the theme fills the used share from the left (docs/fork/CONTEXT_METER.md).
+      style={{ '--plan-usage-fill': `${view.percent}%` } as CSSProperties}
       className={cn(
         'flex h-8 shrink-0 items-center whitespace-nowrap rounded-lg border border-border/60 bg-muted/40 px-2 text-xs font-medium tabular-nums',
         LEVEL_CLASS[view.level],

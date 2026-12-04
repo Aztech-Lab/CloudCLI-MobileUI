@@ -643,6 +643,7 @@ function ChatInterface({
               onEditMessage={supportsMessageEditing && !isProcessing ? beginEditMessage : undefined}
               onForkFromMessage={supportsSessionForking ? handleForkFromMessage : undefined}
               onLoadFullTranscript={loadFullTranscript}
+              tokenBudget={tokenBudget}
             />
             </ToolCardActionsContext.Provider>
           </TranscriptLayoutContext.Provider>

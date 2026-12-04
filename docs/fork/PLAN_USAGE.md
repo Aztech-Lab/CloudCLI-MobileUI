@@ -174,6 +174,9 @@ owned elsewhere: never a transcript row). The pill's hook takes only frames nami
   `data-slot="plan-usage"` on its visible text.
 - BP Night gives it the other pills' look by naming its slot in their rules: white like the model
   pill, and at `data-level="high"` the mode pill's pink, the theme's accent for pills.
+- It is a battery: the pill sets `--plan-usage-fill` to the used percent and the theme fills that
+  share from the left (index.css for every theme, the night family's own fill and terminal nub).
+  See [CONTEXT_METER.md](CONTEXT_METER.md), "Plan-usage battery".
 - Room at 466px (BP Night): attach, commands, model, mode, plan usage and send share one row. Below
   `sm` the mode pill shows its short name (`codex.modesShort`) in languages that have one.
 
