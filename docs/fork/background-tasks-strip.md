@@ -20,6 +20,11 @@ wrapped into a cluttered block, so with two or more it now collapses to one row.
 - Expansion is per session: it belongs to the session it was opened in, and it
   closes by itself when fewer than two tasks remain (it does not reopen when a
   second task starts again).
+- Opening never changes the strip's width or corners: the closed list is
+  hidden but still takes its width, and the themes give the strip one radius
+  and one padding in both states (a wider open padding made it jump sideways).
+  Any extra room under the open list sits inside the list, so it grows with
+  the transition below.
 - The list opens and closes with a 200 ms row-height and opacity transition,
   off under `prefers-reduced-motion`. While closed it is `visibility: hidden`
   and `aria-hidden`, so its buttons are neither focusable nor announced.
