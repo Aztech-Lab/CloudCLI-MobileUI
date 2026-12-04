@@ -11,7 +11,7 @@ node scripts/smoke/run.mjs --app <checkout>   # checks another built checkout
 ```
 
 It prints one PASS/FAIL line per step and exits 0 only when every step passed (2 when the app is
-not built). A passing run takes about 11 seconds; a check that waits in vain fails after 10.
+not built). A passing run takes about 15 seconds; a check that waits in vain fails after 10.
 Requirements: Node 22 (its built-in `WebSocket` drives Chrome), `/usr/bin/google-chrome` and a
 systemd user manager. No dependencies.
 
@@ -45,6 +45,7 @@ order and stops at the first failure.
 | open a session: its transcript renders | tapping a session shows its user turn, tool call and final answer; no `[SessionStore]` error; no "Continue your conversation" empty state |
 | reload: the session renders on a fresh load | the same, loading `/session/<id>` as a new document (a reload, a PWA resume): the socket's first frames arrive while the session is in view |
 | send: the user row appears, earlier rows stay | a message typed and sent appears as a row, the run ends (with its error row) and the composer is idle; every row from before is still there |
+| conversations: a session with a new turn moves to the top, live and after a reload | with the Conversations tab open, a turn appended to the older session's transcript moves its row to the top with age `<1m`, without a reload; after a reload it is still there (see SESSION_ACTIVITY.md) |
 | spanned 890×626: the session renders | the same session, loaded in a second page at 890×626, shows its rows |
 
 The reload step is the one that catches the bug this check was written for (2ea8e8d1: the plan
@@ -64,7 +65,7 @@ answer 401.
 | `scripts/smoke/run.mjs` | Entry point and runner: step loop, per-step timeout and error check, report, cleanup. |
 | `scripts/smoke/steps.mjs` | The steps and the allow-list of expected browser errors. |
 | `scripts/smoke/sandbox.mjs` | The temp root, the two systemd units, the free port. |
-| `scripts/smoke/seed.mjs` | The synthetic transcripts and the test user. |
+| `scripts/smoke/seed.mjs` | The synthetic transcripts, a turn appended to one, and the test user. |
 | `scripts/smoke/cdp.mjs` | A minimal CDP client (page, tap, type, poll) and the browser error log. |
 
 ## In the deploy

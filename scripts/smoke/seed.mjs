@@ -1,6 +1,6 @@
 // Synthetic data for one smoke run: a project with two Claude Code sessions (JSONL transcripts
 // in the shape the CLI writes) and a local test user registered through the first-run API.
-import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 export const PROJECT_NAME = 'smoke-app';
@@ -78,11 +78,15 @@ const transcriptLines = (session, cwd) => {
   };
 };
 
-/** Writes the project folder and both transcripts; each file's mtime is its last row's time. */
-export const writeTranscripts = ({ claudeDir, workspaces }) => {
+const projectPaths = ({ claudeDir, workspaces }) => {
   const cwd = path.join(workspaces, PROJECT_NAME);
+  return { cwd, projectDir: path.join(claudeDir, 'projects', encodeProject(cwd)) };
+};
+
+/** Writes the project folder and both transcripts; each file's mtime is its last row's time. */
+export const writeTranscripts = (dirs) => {
+  const { cwd, projectDir } = projectPaths(dirs);
   mkdirSync(cwd, { recursive: true });
-  const projectDir = path.join(claudeDir, 'projects', encodeProject(cwd));
   mkdirSync(projectDir, { recursive: true });
   SESSIONS.forEach((session) => {
     const { lines, endMs } = transcriptLines(session, cwd);
@@ -90,6 +94,24 @@ export const writeTranscripts = ({ claudeDir, workspaces }) => {
     writeFileSync(file, `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`);
     utimesSync(file, new Date(endMs), new Date(endMs));
   });
+};
+
+/**
+ * Appends a user turn and its answer to a session's transcript, timed now, as the CLI does while
+ * a turn runs: the server's watcher sees the change and announces the session's new activity.
+ */
+export const appendTurn = (dirs, session, text) => {
+  const { cwd, projectDir } = projectPaths(dirs);
+  const { user, assistant } = rowBuilders();
+  const base = { isSidechain: false, userType: 'external', cwd, sessionId: session.id, version: '2.1.40', gitBranch: 'main' };
+  const now = Date.now();
+  const lines = [user(text), assistant('OK.')].map((row, index) => ({
+    ...base,
+    ...row,
+    uuid: `${session.id.slice(0, 24)}${String(now + index).slice(-12)}`,
+    timestamp: new Date(now + index).toISOString(),
+  }));
+  appendFileSync(path.join(projectDir, `${session.id}.jsonl`), `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`);
 };
 
 const postJson = async (url, body, token) => {

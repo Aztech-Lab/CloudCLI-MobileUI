@@ -1,7 +1,7 @@
 // The smoke check as data: an ordered list of steps, each a name and a check that throws on
 // failure. Later steps build on earlier ones through `ctx`, so the run stops at the first failure.
 import { dom } from './cdp.mjs';
-import { LOGIN, SESSIONS, registerUser, writeTranscripts } from './seed.mjs';
+import { LOGIN, SESSIONS, appendTurn, registerUser, writeTranscripts } from './seed.mjs';
 
 const LOGIN_STEP = 'home: login, the sidebar lists both sessions';
 
@@ -56,6 +56,17 @@ const expectTranscript = async (page, errors, texts, what) => {
 };
 
 const [session, otherSession] = SESSIONS;
+
+/** In-page snapshot of the Conversations list: each row's title and age, top to bottom. */
+const conversationRows = `[...document.querySelectorAll('[data-testid="recent-conversations-list"] [data-testid="recent-conversation-row"]')]
+  .map((row) => ({ title: row.innerText.split('\\n')[0].trim(), age: row.querySelector('time')?.textContent.trim() ?? null }))`;
+
+/** Opens the drawer on the Conversations tab and waits for its rows, the first being `title`. */
+const openConversations = async (page, title) => {
+  await page.tap(MENU);
+  await page.tap(dom.text('Conversations'));
+  return page.poll(`the Conversations list led by "${title}"`, conversationRows, (rows) => rows[0]?.title === title);
+};
 
 export const STEPS = [
   {
@@ -129,6 +140,21 @@ export const STEPS = [
       const after = await expectTranscript(phone, errors, [...session.expect, text], 'the transcript after the send');
       const lost = before.rows.filter((timestamp) => !after.rows.includes(timestamp));
       expect(lost.length === 0, `${lost.length} of ${before.rows.length} rows from before the send are gone`);
+    },
+  },
+  {
+    // The older session gets a turn (written to its transcript, as a running CLI does) while the
+    // list is open: its row must move to the top with a fresh age, without a reload and after one.
+    name: 'conversations: a session with a new turn moves to the top, live and after a reload',
+    async run({ phone, origin, sandbox }) {
+      await openConversations(phone, session.title);
+      appendTurn(sandbox, otherSession, `Smoke activity ${Date.now()}`);
+      const isFresh = (rows) => rows[0]?.title === otherSession.title && rows[0].age === '<1m';
+      await phone.poll(`"${otherSession.title}" on top, active now`, conversationRows, isFresh);
+      await phone.navigate(`${origin}/`);
+      await phone.poll('the app after a reload', dom.shown(MENU), Boolean);
+      const rows = await openConversations(phone, otherSession.title);
+      expect(isFresh(rows), `after a reload the top row is ${JSON.stringify(rows[0])}`);
     },
   },
   {
