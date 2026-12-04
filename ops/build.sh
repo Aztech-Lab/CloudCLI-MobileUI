@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build this repository's branch bp-night-theme (BP Night built in), smoke-check it,
-# install it as the global `cloudcli`, tag what is live, and restart the service.
+# install it as the global `cloudcli`, and restart the service through ops/supervise.sh, which
+# rolls the install back if the new build fails its checked start (ops/SUPERVISOR.md).
 #
 #   bash ops/build.sh             # refuses while a session's Claude process is up
 #   FORCE=1 bash ops/build.sh     # install anyway (the restart only ends the web
@@ -45,6 +46,16 @@ refuse_if_held() {
 }
 refuse_if_held
 
+# The build installed now becomes the rollback copy, so it must be one that has passed a checked
+# start (ops/SUPERVISOR.md); otherwise a failed deploy would roll back to another broken build.
+INSTALLED="$(npm root -g)/@cloudcli-ai/cloudcli"
+if [[ -f "$HOME/.cloudcli/good-build" \
+      && "$(cat "$INSTALLED/.cloudcli-build" 2>/dev/null || echo unknown)" != "$(cat "$HOME/.cloudcli/good-build")" ]]; then
+  echo "The installed build has not passed a checked start (see ~/.cloudcli/last-restart.json);" >&2
+  echo "it would become the rollback copy. Get the service healthy first. Nothing was built." >&2
+  exit 1
+fi
+
 cd "$SRC"
 if [[ "$(git branch --show-current)" != "$BRANCH" || -n "$(git status --porcelain --untracked-files=no)" ]]; then
   echo "$SRC must be a clean checkout of $BRANCH; refusing to build." >&2
@@ -76,7 +87,9 @@ TARBALL="$(ls "$OUT"/*.tgz)"
 # of the installed folder would run its `prepare` script, whose tools are not
 # installed there.)
 STAMP="$(date +%Y%m%d-%H%M%S)"
-INSTALLED="$(npm root -g)/@cloudcli-ai/cloudcli"
+# Hold the supervisor's lock while the install is half written: the watchdog must not start it.
+exec 9>"$HOME/.cloudcli/supervise.lock"
+flock -w 900 9
 rm -rf "$ROLLBACK"
 mkdir -p "$ROLLBACK"
 cp -a "$INSTALLED" "$ROLLBACK/cloudcli-before-$STAMP"
@@ -86,11 +99,13 @@ node "$HERE/backup-db.mjs" "$HOME/.cloudcli/auth.db" "$ROLLBACK/auth-before-$STA
 # Checked again right before installing: a turn may have started meanwhile.
 refuse_if_held
 run_limited npm install -g --no-audit --no-fund "$TARBALL"
+# Which build this is: supervise.sh rolls back only a build that has never passed its checks,
+# and tags live/<time> when one first does.
+printf 'commit=%s installed=%s\n' "$(git rev-parse HEAD)" "$STAMP" >"$INSTALLED/.cloudcli-build"
+exec 9>&-   # supervise.sh (the restart below) takes the lock next
 # The restart runs in a unit of its own (ops/restart.sh): from a CloudCLI session, this shell
 # ends with the service. RESTART_IN=<s> delays it, so a Claude session running this can still
 # report back first.
 bash "$HERE/restart.sh"
-# What is live, recorded in the repo: `git tag -l 'live/*'`.
-git tag -a "live/$(date +%Y-%m-%d-%H%M)" -m "installed into the CloudCLI service" HEAD
 echo "Installed $BRANCH ($(git rev-parse --short HEAD)); the service restarts in ${RESTART_IN:-1}s."
-echo "Rollback: rm -rf \"$INSTALLED\" && cp -a \"$ROLLBACK/cloudcli-before-$STAMP\" \"$INSTALLED\" && bash $HERE/restart.sh"
+echo "Result: ~/.cloudcli/last-restart.json (rolled back automatically if the new build fails)."

@@ -17,11 +17,16 @@ bash ops/restart.sh        # 重启（在独立的 unit 里跑，CloudCLI 对话
 
 `start.sh` 每次启动时会自动检测本机内网 IP，并打印访问地址（目前是 `http://10.218.108.45:3001`）。
 
-**开机自启。** `ops/cloudcli-boot.service` 在开机时调用 `start.sh`（等到网络拿到 IP 再启动）。你的账号开了 linger，所以不用登录就会启动。已经启用过一次；换了仓库位置要重新启用：
+**守护（开机自启、崩溃拉起、新版回滚）。** 详见 `ops/SUPERVISOR.md`。
+- 进程崩溃，systemd 约 3 秒内拉起；
+- 服务不在了（开机后、被停了却没人启动），看门狗 `cloudcli-watchdog.timer` 一分钟内拉起；
+- 新装的版本启动检查不过，自动退回上一个版本，并在 `~/.cloudcli/restart-reports/` 写一份报告，最近一次结果见 `~/.cloudcli/last-restart.json`。
+
+`stop.sh` 是主动停服务：看门狗会让服务停 20 分钟（`HOLD_MIN=<分钟>` 可改），然后自动拉起。换了仓库位置要重新安装看门狗：
 
 ```bash
-systemctl --user enable ~/code/CloudCLI-MobileUI/ops/cloudcli-boot.service   # 启用
-systemctl --user disable cloudcli-boot.service                              # 关掉开机自启
+systemctl --user link ~/code/CloudCLI-MobileUI/ops/cloudcli-watchdog.service
+systemctl --user enable --now ~/code/CloudCLI-MobileUI/ops/cloudcli-watchdog.timer
 ```
 
 重启 CloudCLI（`restart.sh`）只结束网页服务本身：在会话里用 `nohup` / `setsid` /

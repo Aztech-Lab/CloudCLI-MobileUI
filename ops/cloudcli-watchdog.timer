@@ -1,0 +1,14 @@
+# Runs ops/cloudcli-watchdog.service 20 s after boot, then a minute after each run ends.
+# Enable once (the user has lingering, so it runs without a login):
+#   systemctl --user link ~/code/CloudCLI-MobileUI/ops/cloudcli-watchdog.service
+#   systemctl --user enable --now ~/code/CloudCLI-MobileUI/ops/cloudcli-watchdog.timer
+[Unit]
+Description=Check every minute that CloudCLI UI runs
+
+[Timer]
+OnBootSec=20s
+OnUnitInactiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

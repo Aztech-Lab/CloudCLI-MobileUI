@@ -2,27 +2,28 @@
 # Start CloudCLI UI (Claude Code session manager).
 #   bash ops/start.sh         -> listen on this machine's ASU network IP (reachable over VPN)
 #   bash ops/start.sh local   -> listen on 127.0.0.1 only (use for first-time account setup)
-# At boot, ops/cloudcli-boot.service runs it (enabled once; see ops/README.md).
+# Normally run through ops/supervise.sh (restart.sh, the watchdog), which checks the start and
+# rolls back a new build that fails it (ops/SUPERVISOR.md).
 set -euo pipefail
 
 PORT="${SERVER_PORT:-3001}"
 DATA_DIR="$HOME/.cloudcli"
-PID_FILE="$DATA_DIR/server.pid"
 UNIT_FILE="$DATA_DIR/server.unit"
 LOG_FILE="$DATA_DIR/server.log"
+HOLD_FILE="$DATA_DIR/hold"
 mkdir -p "$DATA_DIR"
 
 export NVM_DIR="$HOME/.nvm"
 . "$NVM_DIR/nvm.sh"
 nvm use 22 >/dev/null
 # The Claude CLI's native installer puts `claude` in ~/.local/bin, which only a login or
-# interactive shell adds to PATH. At boot (ops/cloudcli-boot.service) neither ran, the server
+# interactive shell adds to PATH. Started by a systemd unit, neither ran, the server
 # could not find the CLI, and every chat failed with "Claude Code is not installed".
 export PATH="$HOME/.local/bin:$PATH"
 
-# Running means the unit start.sh last named is active. A pid file alone is not proof:
-# after a reboot its pid can belong to some other process.
-if [[ -f "$UNIT_FILE" ]] && systemctl --user is-active --quiet "$(cat "$UNIT_FILE")"; then
+# Running means the unit start.sh last named is up, or systemd is restarting it after a crash.
+if [[ -f "$UNIT_FILE" ]] \
+   && [[ "$(systemctl --user show -p ActiveState --value "$(cat "$UNIT_FILE")")" =~ ^(active|activating|reloading)$ ]]; then
   echo "Already running (unit $(cat "$UNIT_FILE")). Use 'bash ops/restart.sh' to restart it."
   exit 1
 fi
@@ -42,20 +43,23 @@ fi
 # KillMode=process: stopping the service ends the web server only. Experiments a chat started
 # (Bash run by Claude lives in this unit's cgroup) keep running across a CloudCLI restart.
 # Those leftovers keep the stopped unit loaded, so every start takes a fresh unit name.
+# Restart=always: a crashed server is back in 3 s. Past 5 crashes in 5 minutes systemd gives up
+# and the watchdog takes over (ops/SUPERVISOR.md).
 UNIT="cloudcli-$(date +%s)"
 systemd-run --user --unit="$UNIT" --collect --quiet -p KillMode=process \
+  -p Restart=always -p RestartSec=3 -p StartLimitIntervalSec=300 -p StartLimitBurst=5 \
   -E HOST="$HOST" -E SERVER_PORT="$PORT" -E PATH="$PATH" -E HOME="$HOME" \
   /bin/sh -c "exec cloudcli start >>'$LOG_FILE' 2>&1"
-sleep 3
 echo "$UNIT" >"$UNIT_FILE"
-systemctl --user show -p MainPID --value "$UNIT" >"$PID_FILE"
+rm -f "$HOLD_FILE"
+sleep 3
 
-if ! kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
+if ! systemctl --user is-active --quiet "$UNIT"; then
   echo "Server exited. Last log lines:" >&2
   tail -20 "$LOG_FILE" >&2
   exit 1
 fi
 
-echo "CloudCLI UI running (pid $(cat "$PID_FILE"))"
+echo "CloudCLI UI running (unit $UNIT, pid $(systemctl --user show -p MainPID --value "$UNIT"))"
 echo "  URL: http://$HOST:$PORT"
 echo "  Log: $LOG_FILE"

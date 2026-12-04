@@ -21,10 +21,11 @@ BP Night 主题是代码里的默认皮肤（`src/themes/bp-night/`）。
 ## 上线
 
 ```bash
-bash ops/build.sh            # 构建 → 冒烟检查 → 备份 → 覆盖安装全局 cloudcli → 打 live 标签 → 重启服务
+bash ops/build.sh            # 构建 → 冒烟检查 → 备份 → 覆盖安装全局 cloudcli → 受检重启（失败自动回滚）
 FORCE=1 bash ops/build.sh    # 有会话的 Claude 进程开着时也照样装
 ```
 
+- **重启有守护（`ops/SUPERVISOR.md`）。** 新版本启动后要通过 `/health` 并稳定运行 20 秒；不过就自动退回上一个版本，并在 `~/.cloudcli/restart-reports/` 写报告。最近一次结果见 `~/.cloudcli/last-restart.json`，上线后先看它。
 - **只重启网页服务。** start.sh 用 `KillMode=process` 启动，会话里跑的实验和 Claude 进程都不受影响。
 - **冒烟检查（装之前）：** 打包后在隔离环境里用演示数据跑一遍新版：登录、打开会话、刷新、发消息，外屏和展开屏各一次，全程盯控制台报错。任何一步不过就停下，什么都不装（`docs/fork/SMOKE.md`）。
 - **脚本的检查和备份：**
@@ -72,4 +73,4 @@ bash ops/start.sh
 git push
 ```
 
-每次上线的版本在本地用 `live/<日期>-<时间>` 标签记下，回滚时按标签找。
+每个真正跑起来、通过启动检查的版本，都由 `ops/supervise.sh` 在本地打一个 `live/<日期>-<时间>` 标签，回滚时按标签找。
