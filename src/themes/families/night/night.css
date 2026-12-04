@@ -732,6 +732,9 @@ html.dark:where([data-skin-family="night"]) .chat-activity-tab {
 }
 /* the elapsed time and token count: solid --n-text-3 (AA), not the stock 60% grey (4.0:1 on black) */
 html.dark:where([data-skin-family="night"]) .chat-activity-tab .tabular-nums { font-family: var(--n-mono) !important; font-weight: 500; letter-spacing: 0.02em; text-transform: none; color: var(--n-text-3) !important; }
+/* the live output tokens stand out from the elapsed time: the theme's name colour (BP Night's pale
+   blush, Volt's pale lime), the one the model pill uses */
+html.dark:where([data-skin-family="night"]) .chat-activity-tab [data-slot="activity-tokens"] { color: var(--n-name) !important; }
 
 /* background tasks strip, pinned at the top of the transcript: one chip per
    running task (tap = jump to its card, ✕ = stop that task only) */
