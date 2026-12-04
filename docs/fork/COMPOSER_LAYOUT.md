@@ -87,7 +87,7 @@ in the hold menu:
 - **Clear context** is an action. It calls the same handler as the button, so it asks for
   confirmation first, and it is disabled while a turn writes to the context.
 
-The ChatInterface passes `themeById(skin).composer` to the composer, from `useSkin()`.
+The ChatInterface passes the active theme's `composer` to the composer, from `useActiveTheme()`.
 
 ## Why the send key's hold menu
 

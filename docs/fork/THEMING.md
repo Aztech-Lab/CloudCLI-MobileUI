@@ -14,6 +14,7 @@ overrides — no component has to change.
 | Radius | `--radius` (lg/md/sm), `--radius-base` (`rounded`), `--radius-xl`, `--radius-2xl`, `--radius-3xl` | `src/index.css`, `tailwind.tokens.js` | `rounded`, `rounded-lg`, `rounded-xl`, … (`rounded-none` and `rounded-full` stay literal on purpose) |
 | Fonts | `--font-sans`, `--font-serif`, `--font-mono` | `tailwind.tokens.js` | `font-sans` (the page default), `font-serif`, `font-mono`, `code`/`pre` |
 | Dark-mode literals | `--dark-surface`, `--dark-option-bg`, `--dark-option-fg` (RGB channels) | `src/index.css` | dark focus surfaces / ring offsets, dark `<select>` options |
+| Motion | `--motion-duration`, `--motion-ease`, `--pulse-duration`, `--shimmer-duration` | no defaults: unset, each class keeps its own value (`tailwind.tokens.js`, `src/index.css`) | every `transition*` and `duration-*`/`ease-*` class, `animate-pulse`, `.shimmer` (see [Motion tokens](#motion-tokens)) |
 | Terminal | `--terminal-{dark\|light}-<key>` for `background`, `foreground`, `cursor`, `cursor-accent`, `selection-background`, `selection-foreground`, the 16 ANSI colours (`black` … `bright-white`), and `--terminal-{dark\|light}-minimum-contrast-ratio` | optional, no defaults in CSS | xterm, through `resolveTerminalColors` (`src/modules/shell/hooks/useShellTerminal.ts`) |
 | Browser chrome | `--app-theme-color-dark`, `--app-theme-color-light` | optional, no defaults in CSS | `<meta name="theme-color">` (`src/shared/context/ThemeProvider.tsx`) |
 
@@ -82,6 +83,9 @@ export const otsrTheme = defineTheme({
 | `firstPaintDark` | the dark canvas colour to paint before the app stylesheet arrives, or `null` | the Vite plugin (inline `<style>` in `index.html`) |
 | `options` | the dials the theme exposes (see [Theme options](#theme-options)) | Settings, `SkinProvider`, the boot script |
 | `effects` | components that put generated content on the page while the theme is active | `SkinProvider` |
+| `composer` | where the composer's controls go ([COMPOSER_LAYOUT.md](COMPOSER_LAYOUT.md)) | `ChatComposer`, through `ChatInterface` |
+| `sidebar` | `{ projectLinks }`: whether the sidebar draws the links out to the project (see [Theme data](#theme-data)) | `SidebarContent` → `SidebarHeader`, `SidebarFooter` |
+| `transcript` | `{ avatars }`: whether messages carry your avatar and the agent's (see [Theme data](#theme-data)) | `MessageComponent`, through `TranscriptLayoutContext` |
 
 `defineTheme` only keeps the id a literal type, so `ThemeId` is the union of the registered ids.
 
@@ -159,8 +163,8 @@ Keep selectors cheap to match: see [Selector cost](#selector-cost).
 
 A theme that puts something *behind* the app (the Aztecan starfield) needs the large containers to be see-through.
 They carry `data-surface` hooks for that, with no look of their own: `app-shell` (the root container), `sidebar`,
-`sidebar-drawer` (the mobile drawer), `sidebar-overlay` (the drawer's full-screen layer), `quick-settings` and
-`quick-settings-body`. `index.css` reads `app-shell` and `sidebar-overlay` for layout only: they pad themselves clear
+`sidebar-drawer` (the mobile drawer), `sidebar-overlay` (the drawer's full-screen layer), `sidebar-panel` (the
+docked sidebar's frame on wide screens), `quick-settings` and `quick-settings-body`. `index.css` reads `app-shell` and `sidebar-overlay` for layout only: they pad themselves clear
 of the landscape safe areas, so the PWA side offset skips them. The header (`.pwa-header-safe`), the composer form
 and the settings dialog (`.modal-backdrop > [role="dialog"]`) already had stable hooks.
 
@@ -293,6 +297,157 @@ emulated scale: a 0.5px border computes to 1px, three device pixels at 3x. Scree
 hairline work must use a real scale: start Chrome with `--force-device-scale-factor=3` and leave
 the emulated scale at 0. Then `getComputedStyle` reports 0.333px, as WebKit does on the iPhone.
 
+### Hooks, theme data and tokens
+
+A theme reaches the app in three ways, each with one owner. The composer was the first part built this way
+([COMPOSER_LAYOUT.md](COMPOSER_LAYOUT.md)); the sidebar, the transcript, motion and colour follow it.
+
+| what the theme changes | how | owner |
+|---|---|---|
+| how something looks | its stylesheet styles **hooks** the markup exposes | the theme's CSS |
+| what is drawn, and in what order | **theme data** in its definition (`composer`, `sidebar`, `transcript`) | the component, which renders it or leaves it out |
+| a value many rules share (colour, radius, font, motion) | **tokens** | `index.css` and `tailwind.tokens.js` declare them, a theme sets them |
+
+So a theme's stylesheet never hides or reorders markup, never keys on a Tailwind utility class or on a substring of
+the class attribute (the one exception, [Colour by role](#colour-by-role), says why), and never fights another rule
+with `!important` over a duration.
+
+#### Hooks
+
+A hook says what an element is and what state it is in, set by the component from the same props that choose its
+classes. A rule on a hook therefore does not depend on which classes tailwind-merge kept. Before, the night family
+found the desktop session row by the substring `rounded-md border p-2`; tailwind-merge drops `bg-card` from between
+those classes only while the row is selected, active or processing, so the row's type sizes applied in those states
+only.
+
+- `data-slot="<name>"`: what the element is.
+- `data-state="<value>"`: one state out of several (`open`/`closed`, `on`/`off`, `selected`).
+- A boolean attribute, present or absent, where states combine: a session row can be selected and processing.
+- `data-variant`: which of a component's designs is drawn (the touch card or the desktop row).
+- `data-provider`: which agent a tile shows.
+
+No rule keys on an aria label, title or placeholder: those are translated, and a rule on the English text stopped
+applying in zh-CN (`registry.test.ts` checks every theme for it). A control a theme needs to reach carries a
+`data-slot` instead, and keeps its aria label for accessibility.
+
+| Slot | Element |
+|---|---|
+| `composer-send` (`data-state` `send`, `stop`, `options`) | the send key: send, stop, or the send menu while a turn runs |
+| `composer-attach`, `composer-clear`, `composer-schedule` | composer icon buttons |
+| `composer-commands-count` | the count badge on the commands button |
+| `queued-message`, `queued-message-label` | the queued message card above the composer, its "Queued" label |
+| `prompt-input-footer`, `prompt-input-tools`, `prompt-input-actions` | the composer's toolbar row, its start cluster, its end cluster (COMPOSER_LAYOUT.md) |
+| `composer-frame` | the box around the composer's form, the form's size (it carries the night family's running light) |
+| `composer-model-pill`, `composer-mode-pill`, `composer-plan-usage-pill` (with `data-level` `normal` or `high`) | composer status pills |
+| `activity-stop` | Stop on the activity tab above the composer |
+| `stop-task` | the stop circle on a running agent or workflow card |
+| `copy-message`, `copy-format` | a message's copy control |
+| `copy-format-tag` | the copy control's format tag (MD, TXT) |
+| `header-tabs` | the workspace tabs (Chat, Files, …) |
+| `sidebar-header`, `sidebar-footer` | the sidebar's header (logo, keys, mode tabs, search) and its footer (Settings, the project links) |
+| `app-mark` | the app's logo tile in the sidebar header |
+| `sidebar-actions` | the touch header's keys (refresh, new project) |
+| `sidebar-search`, `sidebar-mode-tabs` (the active tab is `aria-pressed="true"`), `sidebar-refresh`, `sidebar-new-project`, `sidebar-hide`, `sidebar-backdrop` | the sidebar and its mobile drawer |
+| `project-list` | the project list (the projects and their sessions) |
+| `project-header` | a project's sticky header: its row and the backdrop behind it |
+| `project-row` (`data-variant` `card` or `row`; `data-selected`, `data-starred`) | a project's row: the touch card or the desktop row |
+| `project-chevron` | the expand chevron's box on the touch card |
+| `project-sessions` | the list of a project's sessions, with New Session first |
+| `session-row` (`data-variant` `card`, `row` or `tree`; `data-selected`, `data-processing`, `data-active`) | a session's row: the touch card, the desktop row, or a row of a project's fork tree in either layout. `data-active`: touched in the last ten minutes |
+| `provider-tile` (`data-provider` `claude`, `codex`, `cursor`, `opencode`; `data-state="selected"` for the open session) | a session's icon: its agent's logo on a tile (`ProviderTile`), in the session lists, the session sheet and the workspace header |
+| `favorite-toggle` (`data-state` `on`, `off`), `project-action`, `session-pin` | project and session row controls |
+| `dialog-content`, `sheet-content` | a centred dialog, the bottom sheet |
+| `transcript-card` and its parts | transcript cards (TRANSCRIPT.md, "Cards") |
+| `history-status` (`data-state` `loading`, `more` or `window`) | the line at the top of the transcript: loading older messages, "Showing 20 of 40", or the windowed view's "Showing the last N" |
+| `message-header` | a reply's header row: the avatar (where drawn) and the author |
+| `message-author`, `message-meta` | a message's author label (CLAUDE) and its meta line (copy, model, time); your message has a meta line too |
+| `message-bubble` | your message's bubble |
+| `queue`, `queue-item` (`data-status`), `queue-title`, `queue-progress`, `queue-progress-fill` | the steps card (the todo list), its "Todo List" title and its progress bar |
+| `bg-tasks` (`data-state` `open`, `closed` with two or more tasks), `bg-task-kind`, `bg-task-tokens` | the background-tasks strip, a task's kind label, an agent's token count |
+| `scroll-to-bottom` | the scroll-to-bottom key above the composer |
+| `status-dot` (`data-tone`) | a live status dot (StatusDot) |
+| `brand-tile`, `auth-card` | the login card's mark tile and the card itself |
+| `brand-mark` | the app mark on the login card |
+
+Class hooks of the same kind: `reasoning-trigger`, `reasoning-label`, `reasoning-seconds`, `reasoning-summary` and
+`reasoning-content` (the thinking row and its opened body), `chat-composer-shell` (with `data-activity`
+`stoppable` or `running` while the activity tab shows), `chat-messages-pane`, `chat-message` (with `user`,
+`assistant`, …), `chat-activity-rail` (the activity tab's rail), `chat-activity-tab`, `prompt-input-button` (the
+composer's icon buttons), `nav-divider`.
+
+A hook's rule is scoped to its region where a rule must outweigh a generic one: a transcript hook is written under
+`.chat-messages-pane`, a sidebar row under `[data-surface="sidebar"]`, so that it outweighs a colour mapping such as
+`.dark\:text-gray-400`.
+
+#### Theme data
+
+What a theme draws is data in its definition, read by the component that draws it:
+
+| field | type | stock | night |
+|---|---|---|---|
+| `composer` | `ComposerLayout` ([COMPOSER_LAYOUT.md](COMPOSER_LAYOUT.md)) | every control in the row | one flat row, Schedule and Clear context in the send key's hold menu |
+| `sidebar.projectLinks` | `boolean` | `true`: Report issue (and the community link where the build shows one), the GitHub star badge, the version line | `false` |
+| `transcript.avatars` | `boolean` | `true`: your avatar beside your message on wide screens, the agent's beside its name | `false` |
+
+The types are in `src/themes/chromeLayout.ts` (and `composerLayout.ts`); the values beside the theme
+(`STOCK_*_LAYOUT` in `src/themes/default`, `NIGHT_*_LAYOUT` in `src/themes/families/night`). Components read the
+active theme with `useActiveTheme()` (`src/shared/context/SkinContext.ts`); the transcript's rows read
+`TranscriptLayoutContext`, which `ChatInterface` provides and which defaults to the stock layout outside it (an
+exported document). The error and tool rows' markers ("!", the wrench) are not avatars and stay. Before, the night
+family drew these parts and hid them in CSS: `display: none` on every `.rounded-full` in your message, on links
+found by `href*=` and on the version line found as `:last-child > .text-center`. The hidden link's wrapper still
+took its padding, and the hidden star badge still asked GitHub for its count on every launch.
+
+#### Motion tokens
+
+`tailwind.tokens.js` routes Tailwind's motion classes through tokens that have **no default**:
+
+- every `transition*` class and every `duration-*`: `var(--motion-duration, <its own value>)`;
+- every `ease-*` and the transition classes' curve: `var(--motion-ease, <its own curve>)`;
+- `animate-pulse`: `pulse var(--pulse-duration, 2s) …`;
+- `.shimmer` (`index.css`): `var(--shimmer-duration, 2s)`.
+
+Unset, each class keeps its own value, so the stock stylesheet computes exactly as before. A theme that wants one
+tempo sets the token once instead of overriding the classes; the night family sets `0.22s` on its spring curve, a
+2.4 s pulse and a 2.6 s shimmer.
+
+Reduced motion has one owner, `index.css`'s `prefers-reduced-motion: reduce` rule: animations end at once on their
+last frame, and no transition starts (`transition: none`). A theme declares its own animations under
+`prefers-reduced-motion: no-preference` only, so reduced motion starts none of them. (The rule used to set
+`transition-duration: 0.01ms`: the same end state, but every restyled row still started a transition and cost a style
+recalc when it ended; see [Selector cost](#selector-cost) for the numbers.) The drawer's slide and dim have one
+owner, `index.css`'s `[data-surface="sidebar-overlay"]` rules, which a theme times through `--drawer-duration` and
+`--drawer-ease`.
+
+Before, the night family set `transition-duration: 0.22s !important` on four transition classes, which also flattened
+every transition the family itself timed (a row's 0.28 s press spring, a menu item's 0.12 s wash) to 0.22 s; the
+status dots' breath needed `!important` to outweigh the family's own `.animate-pulse { animation-duration: … !important }`;
+a second reduced-motion rule (`* { animation: none !important; transition: none !important }`) competed with
+`index.css`'s; and the drawer and its dim had a third timing of their own.
+
+#### Colour by role
+
+Where the stock design reads a token, the theme sets the token: a member's semantic tokens are its palette
+(`--muted-foreground` is exactly `--n-text-2`, written as HSL channels), so `text-muted-foreground` needs no rule.
+
+Where the stock markup hard-codes a Tailwind colour for a state (blue info, amber caution, green success, red
+error) or for a dark surface or line, a palette token cannot recolour it by role. A token is one shade, and the
+stock spends one shade on several roles: amber-500 is caution text and the attention dot, green-400 a success
+label, a file-type icon and a diff sign, and blue-900/20 is a tint whose alpha the family replaces with its own.
+Remapping those tokens would recolour the attention dot, the file icons and the diffs, and turn a 20% tint into a
+pink wash. So the night family names its tones once, as tokens (`--n-tone-info`, `--n-tone-caution`,
+`--n-tone-success`, `--n-tone-danger`), and one section of `night.css`, "Colour by role", maps the stock's classes
+onto them: one exact class per selector (cheap to match: the browser files each under its class), grouped by role.
+It is the only section that reads colour classes. A member can retune a tone without touching a rule.
+
+Beside it, "Control treatments" restyles kinds of controls on their semantic classes: a destructive button is a red
+outline, a disabled accent fill a wash, a white fill the accent fill.
+
+Before, two rules matched substrings of the class attribute: `[class*="bg-blue-"][class*="/"]` (any blue
+background plus a slash anywhere in the class list, so a solid blue button with an unrelated `w-1/2` became a tint)
+and `.rounded-full[class*="bg-green"]` (which also gave the green 10% pills a glow). They are now the exact tint
+classes and the solid dot fills.
+
 ### Theme options
 
 A theme can expose dials for its own signature elements (how strong a background texture is, whether edges are
@@ -390,45 +545,14 @@ registered id, so it resolves to the default theme, which is BP Night: no migrat
 `skin.test.tsx` and `bootScript.dom.test.ts`). The `--n-*` custom properties keep their prefix (n for night, now the
 family's); they are internal. The accent and the name colour are named by role (`--n-accent*`, `--n-name`), not by hue.
 
-The night family is written against the components' markup (Tailwind classes and `data-slot` hooks), not only tokens,
-because it reshapes the sidebar rows and the header. (The composer toolbar is no longer reshaped in CSS: the family
-declares its layout as data, see [COMPOSER_LAYOUT.md](COMPOSER_LAYOUT.md).) When a component's markup changes,
-check the rules that name it. No rule keys on an aria label, title or placeholder: those are translated, and a
-rule on the English text stopped applying in zh-CN (`registry.test.ts` checks every theme for it). A control a
-theme needs to reach carries a `data-slot` instead, and keeps its aria label for accessibility:
+The night family styles the components through their hooks and declares what it draws as data (see [Hooks, theme
+data and tokens](#hooks-theme-data-and-tokens)); when a component's markup changes, its hooks stay.
 
-| Slot | Control |
-|---|---|
-| `composer-send` (`data-state` `send`, `stop`, `options`) | the send key: send, stop, or the send menu while a turn runs |
-| `composer-attach`, `composer-clear`, `composer-schedule` | composer icon buttons |
-| `composer-commands-count` | the count badge on the commands button |
-| `queued-message`, `queued-message-label` | the queued message card above the composer, its "Queued" label |
-| `prompt-input-footer`, `prompt-input-tools`, `prompt-input-actions` | the composer's toolbar row, its start cluster, its end cluster (COMPOSER_LAYOUT.md) |
-| `composer-frame` | the box around the composer's form, the form's size (it carries the night family's running light) |
-| `composer-model-pill`, `composer-mode-pill`, `composer-plan-usage-pill` (with `data-level` `normal` or `high`) | composer status pills |
-| `activity-stop` | Stop on the activity tab above the composer |
-| `stop-task` | the stop circle on a running agent or workflow card |
-| `copy-message`, `copy-format` | a message's copy control |
-| `header-tabs` | the workspace tabs (Chat, Files, …) |
-| `sidebar-search`, `sidebar-mode-tabs`, `sidebar-refresh`, `sidebar-new-project`, `sidebar-hide`, `sidebar-backdrop` | the sidebar and its mobile drawer |
-| `favorite-toggle` (`data-state` `on`, `off`), `project-action`, `session-pin` | project and session rows |
-| `dialog-content`, `sheet-content` | a centred dialog, the bottom sheet |
-| `transcript-card` and its parts | transcript cards (TRANSCRIPT.md, "Cards") |
-| `message-author`, `message-meta` | a message's author label (CLAUDE) and its meta line (copy, model, time) |
-| `bg-tasks` (`data-state` `open`, `closed` with two or more tasks) | the background-tasks strip |
-| `brand-tile`, `auth-card` | the login card's mark tile and the card itself |
-| `brand-mark` | the app mark on the login card |
-
-Class hooks of the same kind: `reasoning-trigger`, `reasoning-label`, `reasoning-seconds`, `reasoning-summary` and
-`reasoning-content` (the thinking row and its opened body), `chat-composer-shell` (with `data-activity`
-`stoppable` or `running` while the activity tab shows), `chat-messages-pane`, `chat-activity-rail` (the activity
-tab's rail), `chat-activity-tab`, `prompt-input-button` (the composer's icon buttons).
-
-Colours outside the palette are brought into it by role, not one by one: status tones
-(blue info and amber, yellow and orange caution text pink, green and teal success text white,
-red error text the theme's red), destructive buttons as a red outline, a white fill as the pink
-primary fill, and the Claude mark, wherever the sidebar's `›_` tile does not replace it, as a
-white mark on a faint white tile instead of the brand orange.
+Colours outside the palette are brought into it by role, not one by one (see [Colour by role](#colour-by-role)):
+status tones (blue info and amber, yellow and orange caution text pink, green and teal success text white, red error
+text the theme's red), destructive buttons as a red outline, a white fill as the pink primary fill, and the Claude
+mark, wherever the session's `›_` tile does not replace it, as a white mark on a faint white tile instead of the
+brand orange.
 
 ### BP Night colour and type
 
@@ -565,9 +689,8 @@ So, in a theme stylesheet:
   `:is()` takes its heaviest argument's weight, and an expansion can let a later, lighter rule win (it did once:
   the sidebar's h3 rule keeps its `:is()`).
 - No `:has()` where a hook can say it: put a `data-slot`, or a `data-state` on the element that changes.
-- No `[class*=…]`: key on a `data-slot` or on the exact classes (every class is written out in `src`, so `grep -o`
-  lists them). Where a substring is the intent (any green fill), put it after a class every match carries
-  (`.rounded-full[class*="bg-green"]`).
+- No `[class*=…]`: key on a hook, or, in "Colour by role" only, on the exact classes (every class is written out in
+  `src`, so `grep -o` lists them).
 - Prove a selector rewrite: the old and new builds' computed styles, element by element, on the same screens.
 
 What is left, with its share of the selector-matching time on a BP Night page (Chrome's selector stats over four
@@ -577,8 +700,6 @@ session opens and switches, 466×678):
 |---|---|---|
 | `B ::selection`, `B ::-webkit-scrollbar` | 7%, 3% | a pseudo-element must be matched on every element; WebKit does not inherit `::selection` from the root |
 | `B *` (tap highlight, thin scrollbar) | 3% | `scrollbar-width` is not inherited, and there is no hook for "every scroll container" |
-| the Claude tile's `:has(> svg[aria-label="Claude"])` (sidebar, header) | 9% | needs a hook on seven tile wrappers that know their provider |
-| the sidebar rows' class substrings (`mx-3 my-0.5 rounded-md`, `rounded-md border p-2`, `bg-primary/5`, …) | 5% | what they match depends on what tailwind-merge drops (a desktop row matches `rounded-md border p-2` only while selected, active or processing); a hook would have to encode that |
 | OTSR's and Aztecan's rules (inactive) | 12% | standalone themes, see [Stylesheets](#stylesheets) |
 
 Before and after the night family and these rewrites (same instance, synthetic sessions, headless Chrome, 466×678,
@@ -594,6 +715,21 @@ touch emulation; three interleaved runs for BP Night, two for Volt):
 | CSS bundle | 371 KB (58.7 KB gzip) | 320 KB (51.6 KB gzip) |
 
 The theme's own share of an open fell from about 170 ms to about 75 ms.
+
+The Claude tile's `:has()` (about 9% of the selector-matching time) and the sidebar rows' class substrings (about 5%)
+then became hooks ([Hooks, theme data and tokens](#hooks-theme-data-and-tokens)), and reduced motion stopped
+starting transitions. The same four switches through the drawer (466×678, touch emulation, headless Chrome, synthetic
+sessions, the two builds interleaved run by run, median of five; the absolute numbers are not comparable with the
+table above, which was a different machine load and data set):
+
+| style recalc, four session switches | before | after |
+|---|---|---|
+| BP Night, reduced motion | 324 ms, 35 recalcs | 249 ms, 30 recalcs |
+| Volt, reduced motion | 343 ms, 35 | 259 ms, 31 |
+| stock stylesheet, reduced motion | 489 ms, 36 | 256 ms, 30 |
+| BP Night, motion on | 442 ms | 376 ms |
+| Volt, motion on | 453 ms | 364 ms |
+| stock stylesheet, motion on | 396 ms | 388 ms |
 
 ## Looping animations
 
@@ -619,18 +755,18 @@ were chosen. They differ from the box-shadow by an RMS of 0.48 grey levels avera
 straight crossfade of the two halos scored 0.78 and looked softer at mid-breath). Per-frame curves would reach
 0.44: not worth extra keyframes.
 
-**Reduced motion.** The shimmer rests fully lit. BP Night's dot rests lit with its resting glow.
-Before, the dot's `!important` animation outweighed the theme's reduced-motion rule and kept breathing; its
-animations are now declared only under `prefers-reduced-motion: no-preference`. The composer sweep runs only under
-`no-preference` too (the family's rule); at rest Volt hides it and BP Night leaves its light at the left end of the
-top edge's straight run.
+**Reduced motion.** The shimmer rests fully lit. The night family's dot rests lit with its resting glow: its
+animations, like every animation of the family's own (the composer sweep, the send key's arm, the activity tab's
+entrance, the menus' pop, the session list's fade), are declared only under `prefers-reduced-motion: no-preference`
+(see [Motion tokens](#motion-tokens)). At rest Volt hides the sweep and BP Night leaves its light at the left end of
+the top edge's straight run.
 
 **Behind the closed drawer.** `index.css` pauses every animation inside the closed mobile drawer, and the status
 dots by their hook as well: a theme's `animation` shorthand resets the play state, and its `::before`/`::after`
 layers are not matched by `*`. Before, each recently active session's dot kept its three animations running behind
 the closed drawer: 60 style recalcs a second and 100–160 ms of main thread per second whenever anything else
-was drawing frames (466×678, headless Chrome); now none. An `!important` animation shorthand on any other element
-in the drawer would still escape the pause, so a theme should not loop one there.
+was drawing frames (466×678, headless Chrome); now none. The pause outweighs a theme's `html.dark …` selectors by
+its `:root` prefix; a theme's `!important` animation shorthand would still escape it, so a theme should not use one.
 
 ## The theme library
 
