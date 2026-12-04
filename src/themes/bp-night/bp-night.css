@@ -63,7 +63,7 @@ html.dark:where([data-skin="bp-night"]) {
   --secondary: 240 5% 12%;
   --secondary-foreground: 240 2% 95%;
   --muted: 240 4% 8%;
-  --muted-foreground: 240 2% 71%;
+  --muted-foreground: 240 3.4483% 71.5686%;   /* --n-text-2, #b4b4b9 */
   --accent: 240 5% 12%;
   --accent-foreground: 240 2% 95%;
   --destructive: 3 100% 66%;

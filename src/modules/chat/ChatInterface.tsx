@@ -5,11 +5,11 @@ import { ArrowDownIcon } from 'lucide-react';
 import { useTasksSettings } from '@/modules/task-master';
 import { usePaletteOpsRegister } from '@/modules/command-palette';
 import { useWebSocket } from '@/shared/context/WebSocketContext';
-import { useSkin } from '@/shared/context/SkinContext';
-import { themeById } from '@/themes/registry';
+import { useActiveTheme } from '@/shared/context/SkinContext';
 import PermissionContext from '@/modules/chat/context/PermissionContext';
 import { MarkdownWorkspaceContext } from '@/modules/chat/context/MarkdownWorkspaceContext';
 import { TranscriptSessionContext } from '@/modules/chat/context/TranscriptSessionContext';
+import { TranscriptLayoutContext } from '@/modules/chat/context/TranscriptLayoutContext';
 import { createTaskStopActions, ToolCardActionsContext } from '@/modules/chat/context/ToolCardActionsContext';
 import { SendFlightContext } from '@/modules/chat/context/SendFlightContext';
 import { SendFlights } from '@/modules/chat/utils/sendFlight';
@@ -89,7 +89,7 @@ function ChatInterface({
   const { tasksEnabled, isTaskMasterInstalled } = useTasksSettings();
   const { subscribe, isConnected } = useWebSocket();
   const { t } = useTranslation('chat');
-  const { skin } = useSkin();
+  const theme = useActiveTheme();
   const processingSessions = useProcessingSessions();
   const {
     markSessionProcessing: onSessionProcessing,
@@ -585,6 +585,7 @@ function ChatInterface({
         />
         <MarkdownWorkspaceContext.Provider value={markdownWorkspaceValue}>
           <TranscriptSessionContext.Provider value={transcriptSessionValue}>
+          <TranscriptLayoutContext.Provider value={theme.transcript}>
             <ToolCardActionsContext.Provider value={toolCardActionsValue}>
             <ChatMessagesPane
               scrollContainerRef={scrollContainerRef}
@@ -644,6 +645,7 @@ function ChatInterface({
               onLoadFullTranscript={loadFullTranscript}
             />
             </ToolCardActionsContext.Provider>
+          </TranscriptLayoutContext.Provider>
           </TranscriptSessionContext.Provider>
         </MarkdownWorkspaceContext.Provider>
 
@@ -670,7 +672,7 @@ function ChatInterface({
           )}
 
           <ChatComposer
-          layout={themeById(skin).composer}
+          layout={theme.composer}
           pendingPermissionRequests={pendingPermissionRequests}
           handlePermissionDecision={handlePermissionDecision}
           handleGrantToolPermission={handleGrantToolPermission}

@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 
-import type { ThemeId } from '@/themes/registry';
+import { themeById, type ThemeId } from '@/themes/registry';
 import type { ThemeOptionValue, ThemeOptionValues } from '@/themes/types';
 
 export type SkinContextValue = {
@@ -21,3 +21,6 @@ export const useSkin = () => {
   }
   return context;
 };
+
+/** The active theme's definition: the structure it declares as data (composer, sidebar, transcript). */
+export const useActiveTheme = () => themeById(useSkin().skin);

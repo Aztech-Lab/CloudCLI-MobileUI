@@ -1,4 +1,4 @@
-import { STOCK_COMPOSER_LAYOUT, STOCK_WEB_FONTS } from '../default';
+import { STOCK_COMPOSER_LAYOUT, STOCK_SIDEBAR_LAYOUT, STOCK_TRANSCRIPT_LAYOUT, STOCK_WEB_FONTS } from '../default';
 import { defineTheme } from '../types';
 
 /** [local] The look of the OTSR application (themes/otsr). */
@@ -19,4 +19,6 @@ export const otsrTheme = defineTheme({
   ],
   effects: [],
   composer: STOCK_COMPOSER_LAYOUT,
+  sidebar: STOCK_SIDEBAR_LAYOUT,
+  transcript: STOCK_TRANSCRIPT_LAYOUT,
 });

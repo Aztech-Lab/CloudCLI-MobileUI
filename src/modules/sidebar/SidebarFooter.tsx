@@ -27,6 +27,8 @@ type SidebarFooterProps = {
   currentVersion: string;
   onShowVersionModal: () => void;
   onShowSettings: () => void;
+  /** The links out to the project and the version line; the theme decides (SidebarLayout). */
+  projectLinks: boolean;
   t: TFunction;
 };
 
@@ -39,10 +41,11 @@ export default function SidebarFooter({
   currentVersion,
   onShowVersionModal,
   onShowSettings,
+  projectLinks,
   t,
 }: SidebarFooterProps) {
   return (
-    <div className="flex-shrink-0" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0)' }}>
+    <div data-slot="sidebar-footer" className="flex-shrink-0" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0)' }}>
       {/* Restart-required banner: the running server version differs from the
           installed/frontend version (updated but not restarted). */}
       {restartRequired && (
@@ -111,6 +114,7 @@ export default function SidebarFooter({
       <div className="nav-divider" />
 
       {/* Desktop Report Issue */}
+      {projectLinks && (
       <div className="hidden px-2 pt-1.5 md:block">
         <a
           href={PROJECT_NEW_ISSUE_URL}
@@ -122,9 +126,10 @@ export default function SidebarFooter({
           <span className="text-sm">{t('actions.reportIssue')}</span>
         </a>
       </div>
+      )}
 
       {/* Desktop Discord ([local] hidden: no community channel for this build) */}
-      {SHOW_UPSTREAM_COMMUNITY_AND_HOSTED_LINKS && (
+      {projectLinks && SHOW_UPSTREAM_COMMUNITY_AND_HOSTED_LINKS && (
       <div className="hidden px-2 md:block">
         <a
           href={UPSTREAM_DISCORD_URL}
@@ -150,7 +155,7 @@ export default function SidebarFooter({
       </div>
 
       {/* Desktop version brand line (OSS mode only) */}
-      {!IS_PLATFORM && (
+      {projectLinks && !IS_PLATFORM && (
         <div className="hidden px-3 py-2 text-center md:block">
           <a
             href={PROJECT_REPO_URL}
@@ -164,6 +169,7 @@ export default function SidebarFooter({
       )}
 
       {/* Mobile Report Issue */}
+      {projectLinks && (
       <div className="px-3 pt-3 md:hidden">
         <a
           href={PROJECT_NEW_ISSUE_URL}
@@ -177,9 +183,10 @@ export default function SidebarFooter({
           <span className="text-sm font-normal text-foreground">{t('actions.reportIssue')}</span>
         </a>
       </div>
+      )}
 
       {/* Mobile Discord ([local] hidden: no community channel for this build) */}
-      {SHOW_UPSTREAM_COMMUNITY_AND_HOSTED_LINKS && (
+      {projectLinks && SHOW_UPSTREAM_COMMUNITY_AND_HOSTED_LINKS && (
       <div className="px-3 pt-2 md:hidden">
         <a
           href={UPSTREAM_DISCORD_URL}

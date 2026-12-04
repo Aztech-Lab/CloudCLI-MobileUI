@@ -28,6 +28,8 @@ type SidebarHeaderProps = {
   isRefreshing: boolean;
   onCreateProject: () => void;
   onCollapseSidebar: () => void;
+  /** The GitHub star badge; the theme decides (SidebarLayout). */
+  projectLinks: boolean;
   t: TFunction;
 };
 
@@ -35,7 +37,7 @@ type SidebarHeaderProps = {
 function LogoBlock() {
   return (
     <div className="flex min-w-0 items-center gap-2.5">
-      <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-primary/90 shadow-sm">
+      <div data-slot="app-mark" className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-primary/90 shadow-sm">
         <svg className="h-3.5 w-3.5 text-primary-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
           <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
         </svg>
@@ -68,6 +70,7 @@ export default function SidebarHeader({
   isRefreshing,
   onCreateProject,
   onCollapseSidebar,
+  projectLinks,
   t,
 }: SidebarHeaderProps) {
   const showSearchTools = (projectsCount > 0 || runningSessionsCount > 0 || archivedSessionsCount > 0 || isArchivedSessionsLoading) && !isLoading;
@@ -80,7 +83,7 @@ export default function SidebarHeader({
         : t('projects.searchPlaceholder');
 
   return (
-    <div className="flex-shrink-0">
+    <div data-slot="sidebar-header" className="flex-shrink-0">
       {/* Desktop header */}
       <div
         className="hidden px-3 pb-2 pt-3 md:block"
@@ -138,7 +141,7 @@ export default function SidebarHeader({
           </div>
         </div>
 
-        <GitHubStarBadge />
+        {projectLinks && <GitHubStarBadge />}
 
         {/* Search bar */}
         {showSearchTools && (
@@ -204,8 +207,9 @@ export default function SidebarHeader({
             <LogoBlock />
           )}
 
-          <div className="flex flex-shrink-0 gap-1.5">
+          <div data-slot="sidebar-actions" className="flex flex-shrink-0 gap-1.5">
             <button
+              data-slot="sidebar-refresh"
               className="flex h-8 w-8 items-center justify-center rounded-lg bg-muted/50 transition-all active:scale-95"
               onClick={onRefresh}
               disabled={isRefreshing}
@@ -213,6 +217,7 @@ export default function SidebarHeader({
               <RefreshCw className={`h-4 w-4 text-muted-foreground ${isRefreshing ? 'animate-spin' : ''}`} />
             </button>
             <button
+              data-slot="sidebar-new-project"
               className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/90 text-primary-foreground transition-all active:scale-95"
               onClick={onCreateProject}
             >

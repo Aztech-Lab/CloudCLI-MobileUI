@@ -157,6 +157,13 @@ function SidebarProjectItem({
     isSelected ? 'touch:opacity-100' : 'touch:hidden',
   );
 
+  // What the row is and its state, for themes (docs/fork/THEMING.md, "Hooks").
+  const rowHooks = {
+    'data-slot': 'project-row',
+    'data-selected': isSelected || undefined,
+    'data-starred': isStarred || undefined,
+  };
+
   const selectAndToggleProject = () => {
     if (selectedProject?.projectId !== project.projectId) {
       onProjectSelect(project);
@@ -167,10 +174,12 @@ function SidebarProjectItem({
 
   return (
     <div className={cn('md:space-y-1', isDeleting && 'opacity-50 pointer-events-none')}>
-      <div className="group sticky top-0 z-10">
+      <div data-slot="project-header" className="group sticky top-0 z-10">
         {isCompact && (
         <div className="bg-background">
           <div
+            {...rowHooks}
+            data-variant="card"
             className={cn(
               'p-3 mx-3 my-1 rounded-lg bg-card border border-border/50 active:scale-[0.98] transition-all duration-150',
               isSelected && 'bg-primary/5 border-primary/20',
@@ -305,7 +314,7 @@ function SidebarProjectItem({
                       </>
                     )}
 
-                    <div className="flex h-6 w-6 items-center justify-center rounded-md bg-muted/30">
+                    <div data-slot="project-chevron" className="flex h-6 w-6 items-center justify-center rounded-md bg-muted/30">
                       {isExpanded ? (
                         <ChevronDown className="h-3 w-3 text-muted-foreground" />
                       ) : (
@@ -322,6 +331,8 @@ function SidebarProjectItem({
 
         {!isCompact && (
         <Button
+          {...rowHooks}
+          data-variant="row"
           variant="ghost"
           className={cn(
             'sticky top-0 z-10 flex w-full justify-between p-2 h-auto font-normal hover:bg-accent/50',

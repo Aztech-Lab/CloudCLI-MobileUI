@@ -157,7 +157,7 @@ export function BackgroundTaskRow({ entry, sessionId, onReveal, onLoadAll, touch
   const label = (
     <>
       <StatusDot tone="background" className="h-1.5 w-1.5 flex-shrink-0 bg-purple-500 dark:bg-purple-400" />
-      <span className="flex-shrink-0 font-medium text-foreground">{kind}</span>
+      <span data-slot="bg-task-kind" className="flex-shrink-0 font-medium text-foreground">{kind}</span>
       {name && <span className="min-w-0 truncate">{name}</span>}
       {progress && <span className="min-w-0 truncate text-muted-foreground/70">· {progress}</span>}
       {/* [local] The name and progress give way first: the count never truncates. */}

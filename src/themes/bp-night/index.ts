@@ -1,4 +1,4 @@
-import { NIGHT_COMPOSER_LAYOUT, nightFamily } from '../families/night';
+import { NIGHT_COMPOSER_LAYOUT, NIGHT_SIDEBAR_LAYOUT, NIGHT_TRANSCRIPT_LAYOUT, nightFamily } from '../families/night';
 import { defineTheme } from '../types';
 
 /**
@@ -21,4 +21,6 @@ export const bpNightTheme = defineTheme({
   options: [],
   effects: [],
   composer: NIGHT_COMPOSER_LAYOUT,
+  sidebar: NIGHT_SIDEBAR_LAYOUT,
+  transcript: NIGHT_TRANSCRIPT_LAYOUT,
 });

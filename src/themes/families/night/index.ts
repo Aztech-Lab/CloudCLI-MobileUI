@@ -1,3 +1,4 @@
+import type { SidebarLayout, TranscriptLayout } from '../../chromeLayout';
 import { defineComposerLayout } from '../../composerLayout';
 import { defineThemeFamily } from '../../types';
 
@@ -25,3 +26,9 @@ export const NIGHT_COMPOSER_LAYOUT = defineComposerLayout({
   sendMenu: ['schedule', 'clearContext'],
   submitHint: false,
 });
+
+/** The night sidebar: the lists and Settings only, no links out to the project. */
+export const NIGHT_SIDEBAR_LAYOUT: SidebarLayout = { projectLinks: false };
+
+/** The night transcript: no avatars, neither yours nor the agent's; its name says who speaks. */
+export const NIGHT_TRANSCRIPT_LAYOUT: TranscriptLayout = { avatars: false };

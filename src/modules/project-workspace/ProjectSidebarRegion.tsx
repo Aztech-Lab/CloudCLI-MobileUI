@@ -126,6 +126,7 @@ function ProjectSidebarRegion({
   if (!isMobile) {
     return (
       <div
+        data-surface="sidebar-panel"
         className="relative h-full flex-shrink-0 border-r border-border/50"
         style={isSidebarResizable ? { width: sidebarWidth } : undefined}
       >

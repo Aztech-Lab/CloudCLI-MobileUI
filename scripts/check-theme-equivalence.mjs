@@ -6,7 +6,9 @@
 // Both files are built CSS (dist/assets/index-*.css). Every custom property that
 // <after.css> declares on `:root` but <before.css> does not is treated as a new theme
 // token: its declarations are dropped, and every `var(--token)` / `var(--token, x)`
-// in the remaining rules is replaced by the token's default. Colours are normalised
+// in the remaining rules is replaced by the token's default. A token with no default
+// (`var(--motion-duration, 150ms)`, declared by themes only) is unset in the stock
+// stylesheet, so it is replaced by its fallback. Colours are normalised
 // (hex, rgb(), rgba(), space or comma syntax) before comparing.
 //
 // The comparison is per selector, not per position: each declaration is filed under
@@ -45,6 +47,12 @@ const after = parse(afterPath);
 const beforeRoot = rootDeclarations(before);
 const tokens = new Map([...rootDeclarations(after)].filter(([name]) => !beforeRoot.has(name)));
 
+// Custom properties some rule outside a theme's scope declares; any other is unset without a theme.
+const declaredWithoutTheme = new Set();
+after.walkDecls((decl) => {
+  if (decl.prop.startsWith('--') && !decl.parent.selector?.includes('data-skin')) declaredWithoutTheme.add(decl.prop);
+});
+
 const varPattern = /var\(\s*(--[\w-]+)\s*(?:,\s*([^()]*(?:\([^()]*\)[^()]*)*))?\)/g;
 
 function substitute(value) {
@@ -54,7 +62,7 @@ function substitute(value) {
     previous = current;
     current = current.replace(varPattern, (match, name, fallback) => {
       if (tokens.has(name)) return tokens.get(name);
-      return fallback !== undefined && !tokens.has(name) ? match : match;
+      return fallback !== undefined && !declaredWithoutTheme.has(name) ? fallback.trim() : match;
     });
   }
   return current;

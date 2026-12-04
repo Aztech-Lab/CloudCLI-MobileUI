@@ -99,6 +99,21 @@ export const radiusDefaults = {
   '--radius-3xl': defaultTheme.borderRadius['3xl'],
 };
 
+/**
+ * Motion tokens. `theme.extend.transitionDuration` and `transitionTimingFunction`: Tailwind's own
+ * values, unless a theme sets one tempo for every component transition (`--motion-duration`,
+ * `--motion-ease`); `theme.extend.animation.pulse`: Tailwind's pulse, its period
+ * `--pulse-duration`. The tokens have no default: unset, each class keeps its own value, so the
+ * stock stylesheet is unchanged. A theme sets them instead of overriding the classes.
+ */
+export const transitionDuration = Object.fromEntries(
+  Object.entries(defaultTheme.transitionDuration).map(([key, value]) => [key, `var(--motion-duration, ${value})`]),
+);
+export const transitionTimingFunction = Object.fromEntries(
+  Object.entries(defaultTheme.transitionTimingFunction).map(([key, value]) => [key, `var(--motion-ease, ${value})`]),
+);
+export const pulseAnimation = 'pulse var(--pulse-duration, 2s) cubic-bezier(0.4, 0, 0.6, 1) infinite';
+
 /** Declares every token default on `:root`, in the base layer. */
 export const themeTokensPlugin = plugin(({ addBase }) => {
   addBase({ ':root': { ...paletteDefaults, ...radiusDefaults, ...fontDefaults } });

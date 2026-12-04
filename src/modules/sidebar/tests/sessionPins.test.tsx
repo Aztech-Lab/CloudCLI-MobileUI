@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render as renderPlain, renderHook, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps, ReactNode } from 'react';
 import { useState } from 'react';
 import type { TFunction } from 'i18next';
@@ -11,6 +11,10 @@ import { SessionPinsProvider } from '@/modules/sidebar/SessionPinsProvider';
 import { useSessionPins } from '@/modules/sidebar/hooks/useSessionPins';
 import SidebarContent from '@/modules/sidebar/SidebarContent';
 import SidebarRecentConversations from '@/modules/sidebar/SidebarRecentConversations';
+import { SkinProvider } from '@/shared/context/SkinProvider';
+
+// The sidebar reads the active theme's layout (SidebarLayout).
+const render = (ui: ReactNode) => renderPlain(ui, { wrapper: SkinProvider });
 
 const mocks = vi.hoisted(() => ({
   load: vi.fn(), save: vi.fn(), compact: false,

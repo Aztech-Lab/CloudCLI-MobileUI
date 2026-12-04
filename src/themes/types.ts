@@ -2,6 +2,7 @@ import type { ComponentType } from 'react';
 
 import type { AssistantBubbleStyle } from '@/shared/assistantBubble';
 
+import type { SidebarLayout, TranscriptLayout } from './chromeLayout';
 import type { ComposerLayout } from './composerLayout';
 
 /**
@@ -72,6 +73,10 @@ export type ThemeDefinition<Id extends string = string> = {
   readonly effects: readonly ThemeEffect[];
   /** Where the composer's controls go (docs/fork/COMPOSER_LAYOUT.md). */
   readonly composer: ComposerLayout;
+  /** What the sidebar draws besides its lists (docs/fork/THEMING.md, "Theme data"). */
+  readonly sidebar: SidebarLayout;
+  /** How the transcript draws its messages (docs/fork/THEMING.md, "Theme data"). */
+  readonly transcript: TranscriptLayout;
 };
 
 /** Keeps the id a literal type, so the registry can derive the union of its ids. */

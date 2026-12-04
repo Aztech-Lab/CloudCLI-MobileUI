@@ -40,14 +40,15 @@ const TodoList = memo(
     return (
       <div>
         {isResult && (
-          <div className="mb-1.5 text-xs font-medium text-muted-foreground">
+          <div data-slot="queue-title" className="mb-1.5 text-xs font-medium text-muted-foreground">
             Todo List ({normalized.length} {normalized.length === 1 ? 'item' : 'items'})
           </div>
         )}
         {/* The count lives in the row header; this only draws the shape of it. */}
         {normalized.length > 1 && (
-          <div className="mb-1.5 h-0.5 overflow-hidden rounded-full bg-muted">
+          <div data-slot="queue-progress" className="mb-1.5 h-0.5 overflow-hidden rounded-full bg-muted">
             <div
+              data-slot="queue-progress-fill"
               className="h-full rounded-full bg-green-500 transition-all dark:bg-green-400"
               style={{ width: `${(completed / normalized.length) * 100}%` }}
             />

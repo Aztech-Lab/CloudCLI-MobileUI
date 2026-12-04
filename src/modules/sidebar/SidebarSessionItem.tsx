@@ -3,7 +3,7 @@ import type { KeyboardEvent } from 'react';
 import { Archive, Check, CheckSquare, Edit2, GitBranch, Loader2, MoreHorizontal, Square, Trash2, X } from 'lucide-react';
 import type { TFunction } from 'i18next';
 
-import { Badge, Dialog, DialogContent, DialogTitle, LLMProviderLogo, StatusDot, Tooltip, buttonVariants } from '@/shared/ui';
+import { Badge, Dialog, DialogContent, DialogTitle, ProviderTile, StatusDot, Tooltip, buttonVariants } from '@/shared/ui';
 import { cn } from '@/shared/utils';
 import type { LLMProvider, Project, SessionWithProvider } from '@/shared/types';
 import { useSessionForkingProviders } from '@/shared/hooks/useProviderCapabilities';
@@ -133,6 +133,14 @@ function SidebarSessionItem({
     event.preventDefault();
     toggleSelected();
   };
+  // What the row is and its state, for themes (docs/fork/THEMING.md, "Hooks"): set from the
+  // same props that pick its classes, so a theme never depends on the classes tailwind-merge kept.
+  const rowHooks = {
+    'data-slot': 'session-row',
+    'data-selected': isSelected || undefined,
+    'data-processing': isProcessing || undefined,
+    'data-active': sessionView.isActive || undefined,
+  };
   const SelectionIcon = isChecked ? CheckSquare : Square;
   const selectionIcon = isSelecting ? (
     <SelectionIcon
@@ -185,6 +193,8 @@ function SidebarSessionItem({
       {isCompact && (
       <div>
         <div
+          {...rowHooks}
+          data-variant={treeRow ? 'tree' : 'card'}
           role={isSelecting ? 'checkbox' : undefined}
           aria-checked={isSelecting ? isChecked : undefined}
           aria-disabled={isSelecting && !isSelectable ? true : undefined}
@@ -206,14 +216,12 @@ function SidebarSessionItem({
         >
           <div className={cn('flex items-center', treeRow ? 'gap-1.5' : 'gap-2')}>
             {selectionIcon}
-            <div
-              className={cn(
-                'w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0',
-                isSelected ? 'bg-primary/10' : 'bg-muted/50',
-              )}
-            >
-              <LLMProviderLogo provider={session.__provider} className="h-3 w-3" />
-            </div>
+            <ProviderTile
+              provider={session.__provider}
+              selected={isSelected}
+              className={cn('h-5 w-5 rounded-md', isSelected ? 'bg-primary/10' : 'bg-muted/50')}
+              logoClassName="h-3 w-3"
+            />
 
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
@@ -279,9 +287,7 @@ function SidebarSessionItem({
             <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-muted-foreground/30" aria-hidden="true" />
 
             <div className="mb-4 flex items-center gap-3 px-1">
-              <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-muted">
-                <LLMProviderLogo provider={session.__provider} className="h-5 w-5" />
-              </div>
+              <ProviderTile provider={session.__provider} className="h-9 w-9 rounded-xl bg-muted" logoClassName="h-5 w-5" />
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium text-foreground" title={sessionView.sessionName}>
                   {sessionView.sessionName}
@@ -436,6 +442,8 @@ function SidebarSessionItem({
       {!isCompact && (
       <div>
         <a
+          {...rowHooks}
+          data-variant={treeRow ? 'tree' : 'row'}
           href={`/session/${session.id}`}
           role={isSelecting ? 'checkbox' : undefined}
           aria-checked={isSelecting ? isChecked : undefined}
@@ -475,14 +483,12 @@ function SidebarSessionItem({
         >
           <div className={cn('flex w-full min-w-0 items-center', treeRow ? 'gap-1.5' : 'gap-2')}>
             {selectionIcon}
-            <div
-              className={cn(
-                'flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-md',
-                isSelected ? 'bg-primary/10' : 'bg-muted/50',
-              )}
-            >
-              <LLMProviderLogo provider={session.__provider} className="h-3 w-3" />
-            </div>
+            <ProviderTile
+              provider={session.__provider}
+              selected={isSelected}
+              className={cn('h-5 w-5 rounded-md', isSelected ? 'bg-primary/10' : 'bg-muted/50')}
+              logoClassName="h-3 w-3"
+            />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <div

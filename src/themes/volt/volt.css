@@ -77,7 +77,7 @@ html.dark:where([data-skin="volt"]) {
   --secondary: 86 23% 14%;
   --secondary-foreground: 80 32% 93%;
   --muted: 87 29% 6%;
-  --muted-foreground: 80 11% 69%;
+  --muted-foreground: 80 11.3924% 69.0196%;   /* --n-text-2, #b3b9a7 */
   --accent: 86 23% 14%;
   --accent-foreground: 80 32% 93%;
   --destructive: 3 100% 66%;
@@ -115,7 +115,7 @@ html.dark:where([data-skin="volt"]) .chat-composer-shell[data-activity="stoppabl
 /* the label's breath: the slash's near-white core with a lime halo, dimming and brightening
    with the shared opacity breath (index.css, "Shimmer"). Colours only. */
 html.dark:where([data-skin="volt"]) .chat-activity-tab .shimmer { color: rgb(var(--v-core-rgb)); text-shadow: 0 0 8px var(--v-halo); }
-html.dark:where([data-skin="volt"]) .chat-messages-pane > .sticky [role="status"] [data-slot="bg-task-tokens"] { color: var(--n-text-3) !important; }
+html.dark:where([data-skin="volt"]) .chat-messages-pane [data-slot="bg-tasks"] [data-slot="bg-task-tokens"] { color: var(--n-text-3) !important; }
 
 /* ============ Signature: diffs ============
    Added lines in lime, removed lines in red, each as pale text on a faint wash of its colour with

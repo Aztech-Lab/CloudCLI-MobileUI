@@ -1,3 +1,4 @@
+import type { SidebarLayout, TranscriptLayout } from '../chromeLayout';
 import { defineComposerLayout } from '../composerLayout';
 import { defineTheme } from '../types';
 
@@ -26,6 +27,12 @@ export const STOCK_COMPOSER_LAYOUT = defineComposerLayout({
   submitHint: true,
 });
 
+/** The stock sidebar: the project links and the version line in the footer, the star badge on top. */
+export const STOCK_SIDEBAR_LAYOUT: SidebarLayout = { projectLinks: true };
+
+/** The stock transcript: an avatar beside each message. */
+export const STOCK_TRANSCRIPT_LAYOUT: TranscriptLayout = { avatars: true };
+
 export const defaultTheme = defineTheme({
   id: 'default',
   labelKey: 'appearanceSettings.skin.default',
@@ -38,4 +45,6 @@ export const defaultTheme = defineTheme({
   options: [],
   effects: [],
   composer: STOCK_COMPOSER_LAYOUT,
+  sidebar: STOCK_SIDEBAR_LAYOUT,
+  transcript: STOCK_TRANSCRIPT_LAYOUT,
 });

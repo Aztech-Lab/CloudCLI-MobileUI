@@ -2,7 +2,8 @@ import { type ReactNode, useRef } from 'react';
 import { Activity, Archive, Folder, MessageSquare, RotateCcw, Search, Trash2 } from 'lucide-react';
 import type { TFunction } from 'i18next';
 
-import { LLMProviderLogo, ScrollArea } from '@/shared/ui';
+import { useActiveTheme } from '@/shared/context/SkinContext';
+import { ProviderTile, ScrollArea } from '@/shared/ui';
 import type { ArchivedProjectListItem, ArchivedSessionListItem, ConversationSearchResults, Project, RecentConversationListItem, ReleaseInfo, SearchProgress, SidebarProjectListProps, SidebarSearchMode } from '@/shared/types';
 import { formatCompactAge, getAllSessions } from '@/modules/sidebar/utils/sidebarProjectFormatting';
 import SidebarFooter from '@/modules/sidebar/SidebarFooter';
@@ -188,6 +189,7 @@ export default function SidebarContent({
   const visibleArchivedItemsCount = archivedProjects.length + archivedSessions.length;
   const isRenamingOnMobile = isMobile && projectListProps.activeRename !== null;
   const listRef = useRef<HTMLDivElement>(null);
+  const { sidebar: sidebarLayout } = useActiveTheme();
 
   return (
     <div
@@ -212,6 +214,7 @@ export default function SidebarContent({
         isRefreshing={isRefreshing}
         onCreateProject={onCreateProject}
         onCollapseSidebar={onCollapseSidebar}
+        projectLinks={sidebarLayout.projectLinks}
         t={t}
       />
 
@@ -281,9 +284,7 @@ export default function SidebarContent({
                               session.provider,
                             )}
                           >
-                            <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md bg-muted/60">
-                              <LLMProviderLogo provider={session.provider} className="h-3.5 w-3.5" />
-                            </span>
+                            <ProviderTile provider={session.provider} className="h-7 w-7 rounded-md bg-muted/60" logoClassName="h-3.5 w-3.5" />
                             <span className="min-w-0 flex-1">
                               <span className="block truncate text-[13px] font-normal leading-4 text-foreground">
                                 {session.sessionTitle}
@@ -596,9 +597,7 @@ export default function SidebarContent({
                                 isProjectArchived: true,
                               })}
                             >
-                              <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md bg-background/70">
-                                <LLMProviderLogo provider={session.__provider} className="h-3.5 w-3.5" />
-                              </span>
+                              <ProviderTile provider={session.__provider} className="h-6 w-6 rounded-md bg-background/70" logoClassName="h-3.5 w-3.5" />
                               <div className="min-w-0 flex-1">
                                 <p className="truncate text-xs text-foreground">
                                   {(typeof session.summary === 'string' && session.summary.trim().length > 0
@@ -666,9 +665,7 @@ export default function SidebarContent({
                             className="flex min-w-0 flex-1 items-center gap-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             onClick={() => onArchivedSessionClick(session)}
                           >
-                            <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md bg-background/70">
-                              <LLMProviderLogo provider={session.provider} className="h-3.5 w-3.5" />
-                            </span>
+                            <ProviderTile provider={session.provider} className="h-6 w-6 rounded-md bg-background/70" logoClassName="h-3.5 w-3.5" />
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-xs text-foreground">
                                 {session.sessionTitle}
@@ -726,6 +723,7 @@ export default function SidebarContent({
           currentVersion={currentVersion}
           onShowVersionModal={onShowVersionModal}
           onShowSettings={onShowSettings}
+          projectLinks={sidebarLayout.projectLinks}
           t={t}
         />
       )}

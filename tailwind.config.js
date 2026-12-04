@@ -1,4 +1,4 @@
-import { borderRadius, fontFamily, paletteColors, ringColor, themeTokensPlugin } from './tailwind.tokens.js';
+import { borderRadius, fontFamily, paletteColors, pulseAnimation, ringColor, themeTokensPlugin, transitionDuration, transitionTimingFunction } from './tailwind.tokens.js';
 
 /** @type {import('tailwindcss').Config} */
 export default {
@@ -74,6 +74,8 @@ export default {
       },
       borderRadius,
       ringColor,
+      transitionDuration,
+      transitionTimingFunction,
       spacing: {
         'safe-area-inset-bottom': 'env(safe-area-inset-bottom)',
         'mobile-nav': 'var(--mobile-nav-total)',
@@ -97,6 +99,7 @@ export default {
         },
       },
       animation: {
+        pulse: pulseAnimation,
         'dialog-overlay-show': 'dialog-overlay-show 150ms ease-out',
         'dialog-content-show': 'dialog-content-show 150ms ease-out',
         'bottom-sheet-content-show': 'bottom-sheet-content-show 220ms cubic-bezier(0.22, 1, 0.36, 1)',

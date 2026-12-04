@@ -1,4 +1,4 @@
-import { STOCK_COMPOSER_LAYOUT, STOCK_WEB_FONTS } from '../default';
+import { STOCK_COMPOSER_LAYOUT, STOCK_SIDEBAR_LAYOUT, STOCK_TRANSCRIPT_LAYOUT, STOCK_WEB_FONTS } from '../default';
 import { defineTheme } from '../types';
 
 import { StarfieldEffect } from './StarfieldEffect';
@@ -22,4 +22,6 @@ export const aztecanTheme = defineTheme({
   ],
   effects: [StarfieldEffect],
   composer: STOCK_COMPOSER_LAYOUT,
+  sidebar: STOCK_SIDEBAR_LAYOUT,
+  transcript: STOCK_TRANSCRIPT_LAYOUT,
 });

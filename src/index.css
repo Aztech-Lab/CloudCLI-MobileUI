@@ -249,14 +249,19 @@
     }
   }
   
-  /* Respect reduced motion preference */
+  /* Respect reduced motion preference. The one owner of reduced motion: themes time their motion
+     through the motion tokens (tailwind.tokens.js, docs/fork/THEMING.md, "Motion tokens") and
+     declare their own animations under no-preference, never re-declaring this. Animations end at
+     once on their last frame (a fill-forwards end state still applies); transitions do not start
+     at all: a 0.01ms transition reaches the same end state but still costs a style recalc when
+     it ends, one per row restyled on every session switch. */
   @media (prefers-reduced-motion: reduce) {
     *,
     ::before,
     ::after {
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
+      transition: none !important;
       scroll-behavior: auto !important;
     }
   }
@@ -615,12 +620,12 @@
   /* Shimmer (shared/ui/Shimmer.tsx): a status label that breathes, dimming and brightening in
      place. Only opacity animates, so it runs on the compositor, and the text is drawn once, so
      nothing can drift out of line with it (the sweep before it drew a bright second copy that
-     sometimes did). Reduced motion leaves it fully lit (base styles end the animation). */
+     sometimes did). Reduced motion leaves it fully lit (base styles end the animation). A theme
+     sets the breath's period through --shimmer-duration. */
   .shimmer {
-    --shimmer-duration: 2s;
     display: inline-block;
     color: hsl(var(--foreground));
-    animation: shimmer-breathe var(--shimmer-duration) ease-in-out infinite;
+    animation: shimmer-breathe var(--shimmer-duration, 2s) ease-in-out infinite;
   }
 
   @keyframes shimmer-breathe {
@@ -652,16 +657,16 @@
     animation-play-state: paused;
   }
 
-  /* The status dots too, which a theme animates through their hook: BP Night's
-     breath sets `animation: … !important` on the dot (a shorthand, so the play
-     state is reset to running) and animates its ::before and ::after, which `*`
-     never matches. Every recently active session kept three animations running
-     behind the closed drawer, a style recalc on every frame. :root lifts the rule
-     above a theme's `html.dark …` selectors. */
+  /* The status dots too, which a theme animates through their hook: the night family's
+     breath sets the `animation` shorthand on the dot (which resets the play state to
+     running) and animates its ::before and ::after, which `*` never matches. Every
+     recently active session kept three animations running behind the closed drawer, a
+     style recalc on every frame. :root lifts the rule above a theme's `html.dark …`
+     selectors. */
   :root [data-surface="sidebar-overlay"][data-state="closed"] [data-slot="status-dot"],
   :root [data-surface="sidebar-overlay"][data-state="closed"] [data-slot="status-dot"]::before,
   :root [data-surface="sidebar-overlay"][data-state="closed"] [data-slot="status-dot"]::after {
-    animation-play-state: paused !important;
+    animation-play-state: paused;
   }
 
   [data-surface="sidebar-overlay"] > [data-slot="sidebar-backdrop"] {

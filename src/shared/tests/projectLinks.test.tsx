@@ -60,6 +60,7 @@ const renderEverySurface = () => {
         currentVersion="0.0.0-test"
         onShowVersionModal={() => {}}
         onShowSettings={() => {}}
+        projectLinks
         t={t}
       />,
     ),
