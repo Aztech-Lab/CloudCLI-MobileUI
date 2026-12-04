@@ -38,6 +38,7 @@ html.dark:where([data-skin="bp-night"]) {
   --n-accent-line: rgb(var(--n-accent-rgb) / 0.3);    /* the faint hairline around black surfaces */
   --n-accent-ink: #1a0b11;                  /* near-black ink on a pink fill: 10:1 */
   --n-name-rgb: 246 213 224;                /* #f6d5e0, a pale blush for names: the model pill, agent card labels; 15:1 */
+  --n-background-work-rgb: 190 176 240;     /* #beb0f0, a soft lavender: background work's status dot, apart from the pink reply */
   /* Red, for errors only: warmer than the pink (hue 3), same weight; 6.8:1 on black */
   --n-red-rgb: 255 90 82;
   /* the app mark in pink (the fill is --n-accent, written out: a data URI cannot read a variable) */

@@ -47,6 +47,7 @@ html.dark:where([data-skin="volt"]) {
   --n-accent-ink: #0e1503;                  /* near-black olive ink on a lime fill: 15:1 */
   --v-core-rgb: 242 255 208;                /* #f2ffd0 */
   --n-name-rgb: 232 245 191;                /* #e8f5bf, a pale lime for names: the model pill, agent card labels; 17:1 */
+  --n-background-work-rgb: 138 214 230;     /* #8ad6e6, a soft aqua: background work's status dot, apart from the lime reply */
   /* The glow, in two rings: a near halo and a far aura. Intensity lives here only. */
   --v-halo: rgb(var(--n-accent-rgb) / 0.42);
   --v-aura: rgb(var(--n-accent-rgb) / 0.16);

@@ -24,6 +24,7 @@
  *                                            text, headings, secondary and caption text, the white washes mix from
  *   --n-accent-rgb, --n-accent-strong, --n-accent-tint, --n-accent-line, --n-accent-ink
  *   --n-name-rgb, --n-red-rgb               names (model pill, card labels), errors
+ *   --n-background-work-rgb                 background work's status dot, a hue apart from the accent
  *   --n-mark                                 the app mark, as a url()
  *   --n-scroll-thumb, --n-selection          scrollbar thumb, text selection
  *   --n-send-glow, --n-bubble-edge, --n-composer-focus-line, --n-composer-focus-glow
@@ -893,8 +894,8 @@ html.dark:where([data-skin-family="night"]) .group\/cmd .font-mono { color: var(
    the fade were fitted to the box-shadow breath frame by frame (docs/fork/THEMING.md, "Looping animations").
    Reduced motion: the dot rests, lit, with its resting glow. */
 html.dark:where([data-skin-family="night"]) [data-slot="status-dot"] { --breathe: var(--n-accent-rgb); --breathe-period: 2.6s; position: relative; background: rgb(var(--breathe)) !important; box-shadow: none !important; animation: none !important; }
-/* background work breathes in the accent too, only slower; a white dot read as grey and dead */
-html.dark:where([data-skin-family="night"]) [data-slot="status-dot"][data-tone="background"] { --breathe-period: 3.6s; }
+/* background work breathes in its own colour, slower, so it never reads as the reply in progress */
+html.dark:where([data-skin-family="night"]) [data-slot="status-dot"][data-tone="background"] { --breathe: var(--n-background-work-rgb); --breathe-period: 3.6s; }
 html.dark:where([data-skin-family="night"]) [data-slot="status-dot"][data-tone="active"] { --breathe-period: 2.2s; }
 html.dark:where([data-skin-family="night"]) [data-slot="status-dot"]::before,
 html.dark:where([data-skin-family="night"]) [data-slot="status-dot"]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
