@@ -14,6 +14,17 @@ import { beforeEach, test, vi } from 'vitest';
  * while membership is unchanged.
  */
 
+// [local] The provider listens on the chat socket for pushed lists; a stand-in socket the tests drive.
+const socket = vi.hoisted(() => ({ listeners: new Set<(event: Record<string, unknown>) => void>() }));
+vi.mock('@/shared/context/WebSocketContext', () => ({
+  useWebSocket: () => ({
+    subscribe: (listener: (event: Record<string, unknown>) => void) => {
+      socket.listeners.add(listener);
+      return () => socket.listeners.delete(listener);
+    },
+  }),
+}));
+
 vi.mock('@/shared/api', () => ({
   api: { runningSessions: () => Promise.resolve({ ok: false }) },
 }));

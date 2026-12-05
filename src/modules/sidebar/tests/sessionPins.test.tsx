@@ -19,6 +19,9 @@ const render = (ui: ReactNode) => renderPlain(ui, { wrapper: SkinProvider });
 const mocks = vi.hoisted(() => ({
   load: vi.fn(), save: vi.fn(), compact: false,
 }));
+// [local] The pins provider listens for `pins_changed` on the chat socket.
+const socketStub = vi.hoisted(() => ({ subscribe: () => () => undefined }));
+vi.mock('@/shared/context/WebSocketContext', () => ({ useWebSocket: () => socketStub }));
 vi.mock('@/shared/api', () => ({
   api: { pinnedSessions: mocks.load, setSessionPinned: mocks.save },
 }));
@@ -465,7 +468,7 @@ test('an off-page pinned child supplies ancestry without a loaded descendant and
 });
 
 
-test('polls coalesce behind a slow initial read instead of starving pin readiness', async () => {
+test('nothing re-reads the pins on a timer while a slow first read is out, and readiness follows it', async () => {
   vi.useFakeTimers();
   const read = deferred<ReturnType<typeof response>>();
   mocks.load.mockReturnValue(read.promise);

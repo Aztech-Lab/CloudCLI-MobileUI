@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { api } from '@/shared/api';
+import { useWebSocket } from '@/shared/context/WebSocketContext';
 import { SessionPinsContext } from '@/modules/sidebar/context/SessionPinsContext';
 import type { Project, PinnedConversationListItem } from '@/shared/types';
 
@@ -110,6 +111,7 @@ export function SessionPinsProvider({ projects, children }: SessionPinsProviderP
     }
   }, []);
 
+  const { subscribe } = useWebSocket();
   useEffect(() => {
     mountedRef.current = true;
     const requests = sequenceRef;
@@ -119,21 +121,25 @@ export function SessionPinsProvider({ projects, children }: SessionPinsProviderP
       if (document.visibilityState !== 'hidden') void refresh();
     };
     // Also catch pins changed on another device, including after a suspended
-    // mobile tab returns. No browser storage is the source of truth. A resume
-    // is one visibilitychange; window focus is not a second trigger: it fires
-    // on the same resume (twice the reads), and while the page stays visible
-    // behind another window the poll keeps running anyway.
-    const timer = window.setInterval(refreshVisible, 10_000);
+    // mobile tab returns. No browser storage is the source of truth. [local] The
+    // server announces every pin change (`pins_changed`), so nothing polls: the
+    // poll asked every 10 s, 6 requests a minute on a phone for pins that change
+    // a few times a day. They are read again when the page is shown (a phone
+    // freezes a hidden page and its socket) and when the socket reconnects. A
+    // resume is one visibilitychange; window focus is not a second trigger.
+    const unsubscribe = subscribe((event) => {
+      if (event.kind === 'pins_changed' || event.kind === 'websocket_reconnected') refreshVisible();
+    });
     document.addEventListener('visibilitychange', refreshVisible);
     return () => {
       mountedRef.current = false;
       ++requests.current;
       for (const controller of controllers) controller.abort();
       window.clearTimeout(initialTimer);
-      window.clearInterval(timer);
+      unsubscribe();
       document.removeEventListener('visibilitychange', refreshVisible);
     };
-  }, [refresh]);
+  }, [refresh, subscribe]);
 
   useEffect(() => {
     if (pinSources.changes === 0) return undefined;

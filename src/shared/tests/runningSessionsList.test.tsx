@@ -1,18 +1,29 @@
 import assert from 'node:assert/strict';
 
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import React from 'react';
 import { beforeEach, test, vi } from 'vitest';
 
 /**
- * The running-sessions poll is what a refreshed page or a second tab learns a
- * session's background work from. Its task entries must reach the activity
+ * The running-sessions list (read over HTTP, or pushed as `running_sessions`) is
+ * what a refreshed page or a second tab learns a session's background work from. Its task entries must reach the activity
  * map whole — including the `nested` flag that tells a task the session's own
  * turn launched from one its agents launched for themselves — or the pill
  * counts an agent's backgrounded command as a second task of the session's.
  */
 
 const runningSessions = vi.fn();
+
+// [local] The provider listens on the chat socket for pushed lists; a stand-in socket the tests drive.
+const socket = vi.hoisted(() => ({ listeners: new Set<(event: Record<string, unknown>) => void>() }));
+vi.mock('@/shared/context/WebSocketContext', () => ({
+  useWebSocket: () => ({
+    subscribe: (listener: (event: Record<string, unknown>) => void) => {
+      socket.listeners.add(listener);
+      return () => socket.listeners.delete(listener);
+    },
+  }),
+}));
 
 vi.mock('@/shared/api', () => ({
   api: { runningSessions: () => runningSessions() },
@@ -89,7 +100,7 @@ test('one task entry in a shape the client does not read hides only itself', asy
   assert.deepEqual(result.current.get('held-session')?.tasks?.map((task) => task.taskId), ['w1']);
 });
 
-test('a hidden page skips the poll and catches up the moment it is shown', async () => {
+test('nothing polls: the list is read on start, when shown again and on a reconnect, and taken from pushes', async () => {
   vi.useFakeTimers();
   let hidden = false;
   Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
@@ -99,16 +110,31 @@ test('a hidden page skips the poll and catches up the moment it is shown', async
     const { useProcessingSessions } = await import('@/shared/context/SessionProtectionContext');
     const wrapper = ({ children }: { children: React.ReactNode }) =>
       React.createElement(SessionProtectionProvider, null, children);
-    renderHook(() => useProcessingSessions(), { wrapper });
+    const { result } = renderHook(() => useProcessingSessions(), { wrapper });
     const afterMount = runningSessions.mock.calls.length;
+    assert.equal(afterMount, 1);
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    assert.equal(runningSessions.mock.calls.length, afterMount, 'no request on a timer');
+
+    act(() => {
+      socket.listeners.forEach((listener) => listener({
+        kind: 'running_sessions',
+        sessions: [{ sessionId: 'pushed', provider: 'claude', startedAt: 1_700_000_000_000, lastSeq: 3 }],
+      }));
+    });
+    assert.ok(result.current.get('pushed'), 'a pushed list is applied');
+    assert.equal(runningSessions.mock.calls.length, afterMount);
+
+    act(() => { socket.listeners.forEach((listener) => listener({ kind: 'websocket_reconnected' })); });
+    assert.equal(runningSessions.mock.calls.length, afterMount + 1, 'read again after a reconnect');
 
     hidden = true;
-    await vi.advanceTimersByTimeAsync(15_000);
-    assert.equal(runningSessions.mock.calls.length, afterMount, 'nothing asked while hidden');
-
+    document.dispatchEvent(new Event('visibilitychange'));
+    assert.equal(runningSessions.mock.calls.length, afterMount + 1, 'nothing asked while hidden');
     hidden = false;
     document.dispatchEvent(new Event('visibilitychange'));
-    assert.equal(runningSessions.mock.calls.length, afterMount + 1, 'asked as soon as it is shown');
+    assert.equal(runningSessions.mock.calls.length, afterMount + 2, 'read as soon as it is shown');
   } finally {
     vi.useRealTimers();
     Reflect.deleteProperty(document, 'hidden');

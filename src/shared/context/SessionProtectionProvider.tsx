@@ -13,6 +13,7 @@ import {
 } from '@/shared/hooks/useSessionProtection';
 import type { BackgroundTaskSummary, SessionActivity, SessionActivityMap } from '@/shared/types';
 import { api } from '@/shared/api';
+import { useWebSocket } from '@/shared/context/WebSocketContext';
 
 type RunningSessionApiItem = {
   sessionId?: unknown;
@@ -119,6 +120,29 @@ export function SessionProtectionProvider({ children }: { children: ReactNode })
     getSessionActivity,
   } = useSessionProtection();
 
+  // The server's running-sessions list, from GET /api/providers/sessions/running or pushed as a
+  // `running_sessions` frame (both carry the same entries).
+  const applyRunningSessions = useCallback((sessions: RunningSessionApiItem[]) => {
+    syncProcessingSessions(
+      sessions
+        .map((session) => {
+          if (typeof session.sessionId !== 'string' || !session.sessionId) {
+            return null;
+          }
+
+          return {
+            sessionId: session.sessionId,
+            startedAt: parseStartedAt(session.startedAt),
+            statusText: typeof session.statusText === 'string' ? session.statusText : undefined,
+            canInterrupt: typeof session.canInterrupt === 'boolean' ? session.canInterrupt : undefined,
+            background: session.background === true,
+            tasks: parseBackgroundTasks(session.tasks),
+          };
+        })
+        .filter((session): session is NonNullable<typeof session> => Boolean(session)),
+    );
+  }, [syncProcessingSessions]);
+
   const refreshRunningSessions = useCallback(async () => {
     try {
       const response = await api.runningSessions();
@@ -127,49 +151,36 @@ export function SessionProtectionProvider({ children }: { children: ReactNode })
       }
 
       const payload = (await response.json()) as RunningSessionsApiPayload;
-      const sessions = Array.isArray(payload.data?.sessions) ? payload.data.sessions : [];
-
-      syncProcessingSessions(
-        sessions
-          .map((session) => {
-            if (typeof session.sessionId !== 'string' || !session.sessionId) {
-              return null;
-            }
-
-            return {
-              sessionId: session.sessionId,
-              startedAt: parseStartedAt(session.startedAt),
-              statusText: typeof session.statusText === 'string' ? session.statusText : undefined,
-              canInterrupt: typeof session.canInterrupt === 'boolean' ? session.canInterrupt : undefined,
-              background: session.background === true,
-              tasks: parseBackgroundTasks(session.tasks),
-            };
-          })
-          .filter((session): session is NonNullable<typeof session> => Boolean(session)),
-      );
+      applyRunningSessions(Array.isArray(payload.data?.sessions) ? payload.data.sessions : []);
     } catch (error) {
       console.error('[SessionProtection] Failed to sync running sessions:', error);
     }
-  }, [syncProcessingSessions]);
+  }, [applyRunningSessions]);
 
   useEffect(() => {
     void refreshRunningSessions();
   }, [refreshRunningSessions]);
 
-  // A hidden page needs no fresh list — a phone freezes it anyway, a desktop
-  // tab in the background would ask the server every 5 s for nothing — and it
-  // catches up the moment it is shown again.
+  // [local] The server pushes the list whenever it changes (running-sessions-broadcast.service.ts),
+  // so nothing polls it any more: the poll asked every 5 s while visible, 12 requests a minute
+  // that each woke a phone's radio. The list is read here only when a change may have been
+  // missed: on start (above), when the page is shown again (a phone freezes a hidden page and
+  // its socket), and when the socket reconnects.
+  const { subscribe } = useWebSocket();
+  useEffect(() => subscribe((event) => {
+    if (event.kind === 'running_sessions' && Array.isArray(event.sessions)) {
+      applyRunningSessions(event.sessions as RunningSessionApiItem[]);
+    } else if (event.kind === 'websocket_reconnected') {
+      void refreshRunningSessions();
+    }
+  }), [applyRunningSessions, refreshRunningSessions, subscribe]);
+
   useEffect(() => {
     const refreshIfShown = () => {
       if (!document.hidden) void refreshRunningSessions();
     };
-    const interval = window.setInterval(refreshIfShown, 5000);
     document.addEventListener('visibilitychange', refreshIfShown);
-
-    return () => {
-      window.clearInterval(interval);
-      document.removeEventListener('visibilitychange', refreshIfShown);
-    };
+    return () => document.removeEventListener('visibilitychange', refreshIfShown);
   }, [refreshRunningSessions]);
 
   const actions = useMemo<SessionProtectionActions>(

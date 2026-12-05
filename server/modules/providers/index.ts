@@ -27,6 +27,7 @@ export { resolveCodexCommandLine } from './list/codex/codex-cli.js';
 export { planUsageRegistry } from './services/plan-usage.registry.js';
 
 export { initializeSessionsWatcher } from './services/sessions-watcher.service.js';
+export { runningSessionsBroadcaster } from './services/running-sessions-broadcast.service.js';
 export { closeSessionsWatcher } from './services/sessions-watcher.service.js';
 
 // sideQuestionsService: used by the websocket module's `chat.side_question` handler and

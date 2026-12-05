@@ -106,10 +106,28 @@ arrives, which is React rendering it, and the second read used to land inside th
 the change saves is the work around it: six round trips over the VPN, the server's side of each,
 and a second replacement of the transcript with the same rows.
 
-The pins poll, the refresh on resume (`visibilitychange`), the chat's refresh after `complete`, on
-reconnect and on an external change are unchanged. Two requests still go out twice, by design or
-for later: `providers/sessions/running` is a poll, and the project's TaskMaster details are read
-both by the workspace (for the sidebar) and by the TaskMaster context.
+The refresh on resume (`visibilitychange`), the chat's refresh after `complete`, on reconnect and
+on an external change are unchanged. The project's TaskMaster details are still read both by the
+workspace (for the sidebar) and by the TaskMaster context.
+
+## Nothing polls while the app sits open
+
+A phone mostly shows an open session and waits. That used to cost 18 requests a minute, each one
+waking the radio, almost always for the same answer: the running-sessions list every 5 s and the
+pins every 10 s. Both are pushed now, so an idle minute makes no request at all (measured in the
+sandbox: 18 before, 0 after; a launch reads each list once instead of three and two times).
+
+- **Running sessions.** `running-sessions-broadcast.service.ts` computes the list on the server
+  every 5 s while a client is connected (as the clients' polls used to make it do) and pushes it
+  as `running_sessions` only when what runs changed (a run's `lastSeq` alone is no change). It has
+  to look rather than listen, because the list includes sessions run under the Claude CLI outside
+  CloudCLI, found by scanning processes. `SessionProtectionProvider` applies the pushed list and
+  reads it itself only on start, when the page is shown again (a phone freezes a hidden page and
+  its socket) and on `websocket_reconnected`, when a change may have gone by unheard.
+- **Pins.** The pin route broadcasts `pins_changed` (no pins in it: they are per user) and
+  `SessionPinsProvider` reads its own pins on that frame, on resume and on reconnect.
+- **A queued message's card** still reconciles with the server every 5 s while it waits to be
+  sent, but only while the page is shown.
 
 ## The open session's first page
 

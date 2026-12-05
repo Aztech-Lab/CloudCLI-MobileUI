@@ -22,6 +22,7 @@ import type {
   UpsertProviderMcpServerInput,
 } from '@/shared/index.js';
 import { AppError, asyncHandler, createApiSuccessResponse, SIDE_QUESTION_ID_PATTERN } from '@/shared/index.js';
+import { broadcastToConnectedClients } from '@/modules/websocket/index.js';
 
 const router = express.Router();
 
@@ -1016,6 +1017,9 @@ router.put(
     }
     const sessions = sessionsService.setSessionPinned(userId, sessionId, isPinned);
     res.json(createApiSuccessResponse({ sessions }));
+    // [local] Every open client reads its own pins again (this user's other devices among them),
+    // instead of polling them every 10 s. The frame carries no pins: they are per user.
+    broadcastToConnectedClients(JSON.stringify({ kind: 'pins_changed' }));
   }),
 );
 

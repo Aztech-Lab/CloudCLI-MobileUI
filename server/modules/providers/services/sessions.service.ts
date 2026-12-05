@@ -36,7 +36,7 @@ import { AppError, createNormalizedMessage, sliceTailPage } from '@/shared/index
  * `canInterrupt: false` because there is no run here to abort, and a
  * `statusText` saying where the work is happening.
  */
-type RunningSessionEntry = {
+export type RunningSessionEntry = {
   sessionId: string;
   provider: LLMProvider;
   startedAt: number;

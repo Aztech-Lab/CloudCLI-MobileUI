@@ -1780,7 +1780,10 @@ export function useChatComposerState({
         });
       }
     };
-    const timer = setInterval(() => void reconcile(), 5_000);
+    // [local] Only while the page is shown: a hidden one catches up the moment it is shown (below).
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') void reconcile();
+    }, 5_000);
     // A hidden tab's timers are throttled (to about once a minute after a few
     // minutes), so its card can be far behind; catch up as soon as it is shown.
     const reconcileWhenShown = () => {

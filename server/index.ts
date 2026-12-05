@@ -20,6 +20,7 @@ import {
     initializeSessionsWatcher,
     providerRuntimeService,
     reapOrphanedOpenCodeServers,
+    runningSessionsBroadcaster,
     summarizeActiveWork,
 } from '@/modules/providers/index.js';
 import { chatRunRegistry, createWebSocketServer } from '@/modules/websocket/index.js';
@@ -446,6 +447,8 @@ async function startServer() {
 
             // Start watching the projects folder for changes
             await initializeSessionsWatcher();
+            // [local] Pushes the running-sessions list when it changes, instead of clients polling it.
+            runningSessionsBroadcaster.start();
             // Sends anything that came due while the server was not running,
             // then keeps polling.
             initializeScheduledMessageDispatcher(providerRuntimeService);
@@ -457,6 +460,7 @@ async function startServer() {
         });
 
         await closeSessionsWatcher();
+        runningSessionsBroadcaster.stop();
         closeScheduledMessageDispatcher();
         // Clean up plugin processes on shutdown
         const shutdownRuntimeServices = async () => {
