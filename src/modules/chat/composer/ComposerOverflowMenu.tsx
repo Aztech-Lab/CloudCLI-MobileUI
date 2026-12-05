@@ -1,4 +1,4 @@
-// [local] The "more" menu of the phone composer toolbar (Settings > MobileUI > compact composer).
+// [local] The "more" menu of the composer toolbar (Settings > MobileUI > Composer toolbar: compact, one row).
 import { useCallback, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -30,17 +30,21 @@ type ComposerOverflowMenuProps = {
   onScheduleMessage: (scheduledFor: Date) => void;
   /** Nothing typed yet, so there is nothing to schedule. */
   scheduleDisabled: boolean;
-  onToggleCommandMenu: () => void;
+  /** Opens the commands list; absent when the commands button stays in the row (one-row toolbar). */
+  onToggleCommandMenu?: () => void;
   slashCommandsCount: number;
   /** Starts voice input; absent when voice input is not available. */
   onStartVoice?: () => void;
+  /** Phones only (the compact toolbar), or on every screen (the one-row toolbar). */
+  phoneOnly?: boolean;
 };
 
 /**
- * Rendered by chat's ChatComposer in the left-hand tools of the footer, on
- * phones only (`sm:hidden`), when the compact composer toolbar is on. Holds
- * the actions that do not fit one row at 360-414px: clear context, schedule,
- * the commands list (typing "/" opens it too) and voice input.
+ * Rendered by chat's ChatComposer in the left-hand tools of the footer. With the
+ * compact toolbar, on phones only (`sm:hidden`), it holds the actions that do not
+ * fit one row at 360-414px: clear context, schedule, the commands list (typing "/"
+ * opens it too) and voice input. With the one-row toolbar, on every screen, it holds
+ * schedule and clear context.
  */
 export default function ComposerOverflowMenu({
   onClearContext,
@@ -50,6 +54,7 @@ export default function ComposerOverflowMenu({
   onToggleCommandMenu,
   slashCommandsCount,
   onStartVoice,
+  phoneOnly = true,
 }: ComposerOverflowMenuProps) {
   const { t } = useTranslation('chat');
   const { t: tm } = useTranslation('mobileui');
@@ -84,7 +89,8 @@ export default function ComposerOverflowMenu({
         title={label}
         data-composer-overflow=""
         className={cn(
-          'relative flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:hidden',
+          'relative flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground',
+          phoneOnly && 'sm:hidden',
           isOpen && 'bg-accent text-foreground',
         )}
       >
@@ -119,16 +125,18 @@ export default function ComposerOverflowMenu({
             </>
           ) : (
             <>
-              <ComposerMenuItem
-                role="menuitem"
-                label={t('input.showAllCommands')}
-                icon={<MessageSquareIcon className="h-4 w-4" />}
-                isSelected={false}
-                onSelect={() => run(onToggleCommandMenu)}
-                trailing={slashCommandsCount > 0 ? (
-                  <span className="text-xs tabular-nums text-muted-foreground">{slashCommandsCount}</span>
-                ) : undefined}
-              />
+              {onToggleCommandMenu && (
+                <ComposerMenuItem
+                  role="menuitem"
+                  label={t('input.showAllCommands')}
+                  icon={<MessageSquareIcon className="h-4 w-4" />}
+                  isSelected={false}
+                  onSelect={() => run(onToggleCommandMenu)}
+                  trailing={slashCommandsCount > 0 ? (
+                    <span className="text-xs tabular-nums text-muted-foreground">{slashCommandsCount}</span>
+                  ) : undefined}
+                />
+              )}
               <ComposerMenuItem
                 role="menuitem"
                 label={t('schedule.trigger')}

@@ -154,8 +154,13 @@
     "swipeNavigationDescription": "在手機上左右滑動切換工作區分頁；在第一個分頁向回滑動會開啟選單。",
     "homeRecents": "主畫面顯示最近對話",
     "homeRecentsDescription": "未開啟專案時，列出最近的對話及其專案。關閉後顯示原版的「選擇專案」畫面。",
-    "compactComposer": "手機上使用精簡輸入工具列",
-    "compactComposerDescription": "在手機上，輸入框下方的按鈕維持一列：指令清單、排程傳送、語音輸入和清除上下文收進「⋯」選單。輸入 / 仍可開啟指令清單。關閉：所有按鈕都放在工具列上，可能折成兩列。"
+    "composerToolbar": {
+      "label": "輸入工具列",
+      "description": "輸入框下方的按鈕。標準：和 CloudCLI 一樣顯示所有按鈕，可能折成兩列。精簡：在手機上，指令清單、排程傳送、語音輸入和清除上下文收進「⋯」選單。單列：所有螢幕都使用 BP Night 的單列工具列，排程傳送和清除上下文在「⋯」選單裡。",
+      "standard": "標準（CloudCLI）",
+      "compact": "精簡 + ⋯（MobileUI）",
+      "oneRow": "單列（BP Night）"
+    }
   },
   "serverSwitches": {
     "intro": "伺服器開關：儲存在伺服器上，下次重新啟動後生效。伺服器設定中設定的值一律優先。",

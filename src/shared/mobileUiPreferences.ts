@@ -13,16 +13,28 @@ import {
  * existed, so a user who never opens them sees no change; the one exception is the compact
  * phone composer, which is the fix for a toolbar that wrapped onto two rows.
  */
+
+/**
+ * The composer toolbar layouts. `standard`: every button in the row, as upstream (it wraps).
+ * `compact`: on phones the row stays one line and clear context, schedule, the commands list
+ * and voice input move into a "⋯" menu. `oneRow`: the BP Night toolbar on every screen, one flat
+ * row like a CLI status line (attach, commands, voice … model, mode, tokens, send), with
+ * schedule and clear context in a "⋯" menu.
+ */
+export const COMPOSER_TOOLBARS = ['standard', 'compact', 'oneRow'] as const;
+
+export type ComposerToolbar = (typeof COMPOSER_TOOLBARS)[number];
+
 export type MobileUiPreferences = {
   /** Swipe left/right in the workspace (phones) to switch tabs or open the menu. */
   swipeNavigation: boolean;
   /** The home screen lists recent conversations and projects instead of the plain intro. */
   homeRecents: boolean;
   /**
-   * On phones the composer toolbar stays one row: clear context, schedule, the commands list
-   * and voice input move into a "more" menu. Off: every button in the row, as upstream (it wraps).
+   * The composer toolbar layout (COMPOSER_TOOLBARS). Stored as `composerToolbar`; a store that
+   * only has the older `compactComposer: false` switch reads as `standard`.
    */
-  compactComposer: boolean;
+  composerToolbar: ComposerToolbar;
   /**
    * A sent message flies up from the composer into the transcript (src/modules/chat/utils/sendFlight.ts).
    * Off by default; never plays under prefers-reduced-motion.
@@ -33,22 +45,27 @@ export type MobileUiPreferences = {
 export const MOBILE_UI_DEFAULTS: MobileUiPreferences = {
   swipeNavigation: true,
   homeRecents: true,
-  compactComposer: true,
+  composerToolbar: 'compact',
   sendAnimation: false,
 };
 
 let cachedRaw: unknown;
 let cachedValue: MobileUiPreferences = MOBILE_UI_DEFAULTS;
 
-/** The stored values over the defaults; anything not a boolean falls back to its default. */
+/** The stored values over the defaults; anything not of the default's kind falls back to it. */
 export function readMobileUiPreferences(): MobileUiPreferences {
   const raw = readUserPreference<unknown>('mobileUi', null);
   // Same object while the store has not changed, so useSyncExternalStore sees a stable snapshot.
   if (raw === cachedRaw) return cachedValue;
   const stored = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const next = { ...MOBILE_UI_DEFAULTS };
-  for (const key of Object.keys(MOBILE_UI_DEFAULTS) as Array<keyof MobileUiPreferences>) {
-    if (typeof stored[key] === 'boolean') next[key] = stored[key] as boolean;
+  if (typeof stored.swipeNavigation === 'boolean') next.swipeNavigation = stored.swipeNavigation;
+  if (typeof stored.homeRecents === 'boolean') next.homeRecents = stored.homeRecents;
+  if (typeof stored.sendAnimation === 'boolean') next.sendAnimation = stored.sendAnimation;
+  if ((COMPOSER_TOOLBARS as readonly unknown[]).includes(stored.composerToolbar)) {
+    next.composerToolbar = stored.composerToolbar as ComposerToolbar;
+  } else if (stored.compactComposer === false) {
+    next.composerToolbar = 'standard';
   }
   cachedRaw = raw;
   cachedValue = next;

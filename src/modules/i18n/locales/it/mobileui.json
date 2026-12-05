@@ -154,8 +154,13 @@
     "swipeNavigationDescription": "Sul telefono, scorri a sinistra o a destra per cambiare scheda dello spazio di lavoro; scorrendo indietro dalla prima scheda si apre il menu.",
     "homeRecents": "Conversazioni recenti nella schermata iniziale",
     "homeRecentsDescription": "Quando nessun progetto è aperto, elenca le conversazioni più recenti e i relativi progetti. Disattivato: la schermata originale «Scegli un progetto».",
-    "compactComposer": "Barra di scrittura compatta sul telefono",
-    "compactComposerDescription": "Sul telefono i pulsanti sotto la casella del messaggio restano su una riga: l’elenco dei comandi, la programmazione, l’input vocale e la cancellazione del contesto passano in un menu «⋯». Digitare / apre comunque i comandi. Disattivato: tutti i pulsanti nella barra, che può andare su due righe."
+    "composerToolbar": {
+      "label": "Barra di scrittura",
+      "description": "I pulsanti sotto la casella del messaggio. Standard: tutti i pulsanti, come in CloudCLI; può andare su due righe. Compatta: sul telefono l’elenco dei comandi, la programmazione, l’input vocale e la cancellazione del contesto passano in un menu «⋯». Una riga: la riga di BP Night su ogni schermo, con programmazione e cancellazione del contesto in un menu «⋯».",
+      "standard": "Standard (CloudCLI)",
+      "compact": "Compatta con ⋯ (MobileUI)",
+      "oneRow": "Una riga (BP Night)"
+    }
   },
   "serverSwitches": {
     "intro": "Opzioni del server: salvate sul server e usate dal suo prossimo riavvio. Un valore impostato nella configurazione del server ha sempre la precedenza.",

@@ -154,8 +154,13 @@
     "swipeNavigationDescription": "Sur un téléphone, balayez vers la gauche ou la droite pour changer d’onglet de l’espace de travail ; un balayage retour depuis le premier onglet ouvre le menu.",
     "homeRecents": "Conversations récentes sur l’écran d’accueil",
     "homeRecentsDescription": "Lorsqu’aucun projet n’est ouvert, afficher les dernières conversations et leurs projets. Désactivé : l’écran d’origine « Choisir un projet ».",
-    "compactComposer": "Barre de saisie compacte sur téléphone",
-    "compactComposerDescription": "Sur un téléphone, les boutons sous la zone de message restent sur une seule ligne : la liste des commandes, la planification, la saisie vocale et l’effacement du contexte passent dans un menu « ⋯ ». Taper / ouvre toujours les commandes. Désactivé : tous les boutons dans la barre, qui peut passer sur deux lignes."
+    "composerToolbar": {
+      "label": "Barre de saisie",
+      "description": "Les boutons sous la zone de message. Standard : tous les boutons, comme dans CloudCLI ; la barre peut passer sur deux lignes. Compacte : sur un téléphone, la liste des commandes, la planification, la saisie vocale et l’effacement du contexte passent dans un menu « ⋯ ». Une ligne : la ligne BP Night sur tous les écrans, avec la planification et l’effacement du contexte dans un menu « ⋯ ».",
+      "standard": "Standard (CloudCLI)",
+      "compact": "Compacte avec ⋯ (MobileUI)",
+      "oneRow": "Une ligne (BP Night)"
+    }
   },
   "serverSwitches": {
     "intro": "Options du serveur : enregistrées sur le serveur et utilisées à partir de son prochain redémarrage. Une valeur définie dans la configuration du serveur l’emporte toujours.",

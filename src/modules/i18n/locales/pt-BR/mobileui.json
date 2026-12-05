@@ -154,8 +154,13 @@
     "swipeNavigationDescription": "No celular, deslize para a esquerda ou direita para trocar de aba do espaço de trabalho; deslizar para trás a partir da primeira aba abre o menu.",
     "homeRecents": "Conversas recentes na tela inicial",
     "homeRecentsDescription": "Sem projeto aberto, lista as conversas mais recentes e seus projetos. Desligado: a tela original “escolha um projeto”.",
-    "compactComposer": "Barra de digitação compacta no celular",
-    "compactComposerDescription": "No celular, os botões abaixo da caixa de mensagem ficam em uma linha: a lista de comandos, o agendamento, a entrada de voz e limpar o contexto vão para um menu “⋯”. Digitar / continua abrindo os comandos. Desativado: todos os botões na barra, que pode quebrar em duas linhas."
+    "composerToolbar": {
+      "label": "Barra de digitação",
+      "description": "Os botões abaixo da caixa de mensagem. Padrão: todos os botões, como no CloudCLI; pode quebrar em duas linhas. Compacta: no celular, a lista de comandos, o agendamento, a entrada de voz e limpar o contexto vão para um menu “⋯”. Uma linha: a linha do BP Night em todas as telas, com agendamento e limpar o contexto em um menu “⋯”.",
+      "standard": "Padrão (CloudCLI)",
+      "compact": "Compacta com ⋯ (MobileUI)",
+      "oneRow": "Uma linha (BP Night)"
+    }
   },
   "serverSwitches": {
     "intro": "Opções do servidor: salvas no servidor e usadas a partir da próxima reinicialização. Um valor definido na configuração do servidor sempre prevalece.",

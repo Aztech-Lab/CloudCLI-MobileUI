@@ -1,18 +1,24 @@
-// [local] Settings > MobileUI > Phone & navigation: the swipe gesture, the home screen and the composer toolbar.
+// [local] Settings > MobileUI > Phone & navigation: the swipe gesture, the home screen and the composer toolbar layout.
 import { useTranslation } from 'react-i18next';
 
 import SettingsCard from '@/modules/settings/SettingsCard';
 import SettingsSection from '@/modules/settings/SettingsSection';
 import SettingsToggle from '@/modules/settings/SettingsToggle';
-import { useMobileUiPreference } from '@/shared/mobileUiPreferences';
-import MobileUiSettingRow from '@/modules/settings/tabs/mobileui-settings/MobileUiSettingRow';
+import { COMPOSER_TOOLBARS, useMobileUiPreference, type ComposerToolbar } from '@/shared/mobileUiPreferences';
+import MobileUiSettingRow, { MOBILEUI_SELECT_CLASS } from '@/modules/settings/tabs/mobileui-settings/MobileUiSettingRow';
+
+const TOOLBAR_FALLBACK: Record<ComposerToolbar, string> = {
+  standard: 'Standard (CloudCLI)',
+  compact: 'Compact with ⋯ (MobileUI)',
+  oneRow: 'One row (BP Night)',
+};
 
 export default function PhoneSection() {
   const { t } = useTranslation('mobileui');
   const [preferences, setPreference] = useMobileUiPreference();
   const swipeLabel = t('phone.swipeNavigation', { defaultValue: 'Swipe between tabs' });
   const recentsLabel = t('phone.homeRecents', { defaultValue: 'Recent conversations on the home screen' });
-  const compactComposerLabel = t('phone.compactComposer', { defaultValue: 'Compact composer toolbar on phones' });
+  const composerToolbarLabel = t('phone.composerToolbar.label', { defaultValue: 'Composer toolbar' });
 
   return (
     <SettingsSection title={t('sections.phone', { defaultValue: 'Phone & navigation' })}>
@@ -44,17 +50,24 @@ export default function PhoneSection() {
           />
         </MobileUiSettingRow>
         <MobileUiSettingRow
-          kind="toggle"
-          label={compactComposerLabel}
-          description={t('phone.compactComposerDescription', {
-            defaultValue: 'On a phone, keep the buttons under the message box on one row: the commands list, scheduling, voice input and clear context move into a “⋯” menu. Typing / still opens the commands. Off: every button in the row, which can wrap onto two rows.',
+          kind="control"
+          label={composerToolbarLabel}
+          description={t('phone.composerToolbar.description', {
+            defaultValue: 'The buttons under the message box. Standard: every button, as in CloudCLI; it can wrap onto two rows. Compact: on a phone the commands list, scheduling, voice input and clear context move into a “⋯” menu. One row: the BP Night row on every screen, with scheduling and clear context in a “⋯” menu.',
           })}
         >
-          <SettingsToggle
-            checked={preferences.compactComposer}
-            onChange={(value) => setPreference('compactComposer', value)}
-            ariaLabel={compactComposerLabel}
-          />
+          <select
+            value={preferences.composerToolbar}
+            onChange={(event) => setPreference('composerToolbar', event.target.value as ComposerToolbar)}
+            aria-label={composerToolbarLabel}
+            className={MOBILEUI_SELECT_CLASS}
+          >
+            {COMPOSER_TOOLBARS.map((value) => (
+              <option key={value} value={value}>
+                {t(`phone.composerToolbar.${value}`, { defaultValue: TOOLBAR_FALLBACK[value] })}
+              </option>
+            ))}
+          </select>
         </MobileUiSettingRow>
       </SettingsCard>
     </SettingsSection>

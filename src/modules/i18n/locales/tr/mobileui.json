@@ -154,8 +154,13 @@
     "swipeNavigationDescription": "Telefonda çalışma alanı sekmeleri arasında geçmek için sola veya sağa kaydırın; ilk sekmeden geri kaydırmak menüyü açar.",
     "homeRecents": "Ana ekranda son sohbetler",
     "homeRecentsDescription": "Açık proje yokken en son sohbetleri ve projelerini listeler. Kapalıyken: özgün “Bir proje seçin” ekranı.",
-    "compactComposer": "Telefonda sade yazma çubuğu",
-    "compactComposerDescription": "Telefonda mesaj kutusunun altındaki düğmeler tek satırda kalır: komut listesi, zamanlama, sesli giriş ve bağlamı temizleme bir “⋯” menüsüne taşınır. / yazmak komutları yine açar. Kapalı: tüm düğmeler çubukta olur ve çubuk iki satıra taşabilir."
+    "composerToolbar": {
+      "label": "Yazma çubuğu",
+      "description": "Mesaj kutusunun altındaki düğmeler. Standart: CloudCLI’daki gibi tüm düğmeler; çubuk iki satıra taşabilir. Sade: telefonda komut listesi, zamanlama, sesli giriş ve bağlamı temizleme bir “⋯” menüsüne taşınır. Tek satır: her ekranda BP Night satırı, zamanlama ve bağlamı temizleme “⋯” menüsünde.",
+      "standard": "Standart (CloudCLI)",
+      "compact": "⋯ ile sade (MobileUI)",
+      "oneRow": "Tek satır (BP Night)"
+    }
   },
   "serverSwitches": {
     "intro": "Sunucu anahtarları: sunucuda kaydedilir ve bir sonraki yeniden başlatmadan itibaren kullanılır. Sunucu yapılandırmasında ayarlanan değer her zaman önceliklidir.",

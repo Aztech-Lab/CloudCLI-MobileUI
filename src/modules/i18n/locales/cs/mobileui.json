@@ -154,8 +154,13 @@
     "swipeNavigationDescription": "Na telefonu přejeďte doleva nebo doprava pro přepnutí karet pracovního prostoru; přejetí zpět z první karty otevře nabídku.",
     "homeRecents": "Nedávné konverzace na úvodní obrazovce",
     "homeRecentsDescription": "Když není otevřený žádný projekt, zobrazit poslední konverzace a jejich projekty. Vypnuto: původní obrazovka „Vyberte projekt“.",
-    "compactComposer": "Kompaktní lišta pro psaní na telefonu",
-    "compactComposerDescription": "Na telefonu zůstanou tlačítka pod polem pro zprávu v jednom řádku: seznam příkazů, plánování, hlasový vstup a vymazání kontextu se přesunou do nabídky „⋯“. Napsáním / se příkazy stále otevřou. Vypnuto: všechna tlačítka v liště, která se může zalomit do dvou řádků."
+    "composerToolbar": {
+      "label": "Lišta pro psaní",
+      "description": "Tlačítka pod polem pro zprávu. Standardní: všechna tlačítka jako v CloudCLI; lišta se může zalomit do dvou řádků. Kompaktní: na telefonu se seznam příkazů, plánování, hlasový vstup a vymazání kontextu přesunou do nabídky „⋯“. Jeden řádek: řádek BP Night na každé obrazovce, plánování a vymazání kontextu v nabídce „⋯“.",
+      "standard": "Standardní (CloudCLI)",
+      "compact": "Kompaktní s ⋯ (MobileUI)",
+      "oneRow": "Jeden řádek (BP Night)"
+    }
   },
   "serverSwitches": {
     "intro": "Přepínače serveru: ukládají se na serveru a použijí se od jeho příštího restartu. Hodnota nastavená v konfiguraci serveru má vždy přednost.",

@@ -49,7 +49,7 @@ vi.mock('@/shared/context/UiPreferencesContext', () => ({ useUiPreferences: () =
 const { default: WorkspaceMain } = await import('@/modules/project-workspace/WorkspaceMain');
 const { default: WorkspaceStateView } = await import('@/modules/project-workspace/WorkspaceStateView');
 const { readMobileUiPreferences, writeMobileUiPreference } = await import('@/shared/mobileUiPreferences');
-const { readUserPreference, resetUserPreferences } = await import('@/shared/userSettings');
+const { readUserPreference, resetUserPreferences, writeUserPreference } = await import('@/shared/userSettings');
 
 const renderWorkspaceMain = (isMobile: boolean) => render(
   <WorkspaceMain
@@ -80,13 +80,26 @@ afterEach(() => {
 
 describe('mobileUi preferences', () => {
   it('default to the behaviour before the switches existed, plus the one-row phone composer', () => {
-    expect(readMobileUiPreferences()).toEqual({ swipeNavigation: true, homeRecents: true, compactComposer: true, sendAnimation: false });
+    expect(readMobileUiPreferences()).toEqual({ swipeNavigation: true, homeRecents: true, composerToolbar: 'compact', sendAnimation: false });
   });
 
   it('are stored as one user preference and ignore values that are not booleans', () => {
     writeMobileUiPreference('swipeNavigation', false);
     expect(readUserPreference('mobileUi', null)).toEqual({ swipeNavigation: false });
-    expect(readMobileUiPreferences()).toEqual({ swipeNavigation: false, homeRecents: true, compactComposer: true, sendAnimation: false });
+    expect(readMobileUiPreferences()).toEqual({ swipeNavigation: false, homeRecents: true, composerToolbar: 'compact', sendAnimation: false });
+  });
+
+  it('read the composer toolbar choice, and the older compact switch when there is no choice', () => {
+    writeUserPreference('mobileUi', { compactComposer: false });
+    expect(readMobileUiPreferences().composerToolbar).toBe('standard');
+    writeUserPreference('mobileUi', { compactComposer: true });
+    expect(readMobileUiPreferences().composerToolbar).toBe('compact');
+    writeUserPreference('mobileUi', { compactComposer: false, composerToolbar: 'oneRow' });
+    expect(readMobileUiPreferences().composerToolbar).toBe('oneRow');
+    writeUserPreference('mobileUi', { composerToolbar: 'from-a-newer-client' });
+    expect(readMobileUiPreferences().composerToolbar).toBe('compact');
+    writeMobileUiPreference('composerToolbar', 'standard');
+    expect(readMobileUiPreferences().composerToolbar).toBe('standard');
   });
 });
 

@@ -44,7 +44,7 @@ import ComposerPermissionMenu from '@/modules/chat/composer/ComposerPermissionMe
 import ComposerSendMenu from '@/modules/chat/composer/ComposerSendMenu';
 // [local] One-row composer toolbar on phones (Settings > MobileUI).
 import ComposerOverflowMenu, { PhoneHiddenAction } from '@/modules/chat/composer/ComposerOverflowMenu';
-import { COMPACT_COMPOSER_CLASSES } from '@/modules/chat/composer/compactComposerToolbar';
+import { COMPACT_COMPOSER_CLASSES, ONE_ROW_COMPOSER_CLASSES } from '@/modules/chat/composer/compactComposerToolbar';
 import { useMobileUiPreferences } from '@/shared/mobileUiPreferences';
 
 type MentionableFile = {
@@ -294,9 +294,13 @@ export default function ChatComposer({
   );
   const isRecording = voiceState === 'recording';
   const isTranscribing = voiceState === 'transcribing';
-  // [local] Compact phone toolbar: the low-frequency actions move into the "more"
-  // menu below `sm`. Voice stays in the row while it records, transcribes or errs.
-  const compact = useMobileUiPreferences().compactComposer;
+  // [local] The toolbar layout (Settings > MobileUI > Composer toolbar). Compact: the
+  // low-frequency actions move into the "more" menu below `sm`; voice stays in the row
+  // while it records, transcribes or errs. One row: the BP Night row on every screen,
+  // schedule and clear context in the "more" menu, the token count before send.
+  const toolbar = useMobileUiPreferences().composerToolbar;
+  const compact = toolbar === 'compact';
+  const oneRow = toolbar === 'oneRow';
   const hasVoice = Boolean(onVoiceTranscript && voiceAvailable);
 
   // Detect if an interactive panel that takes the person's answer is active:
@@ -520,8 +524,8 @@ export default function ChatComposer({
             />
         </PromptInputBody>
 
-        <PromptInputFooter className={`flex-wrap gap-y-1 ${compact ? COMPACT_COMPOSER_CLASSES.footer : ''}`}>{/* [local] compact */}
-          <PromptInputTools className="min-w-0">
+        <PromptInputFooter className={oneRow ? ONE_ROW_COMPOSER_CLASSES.footer : `flex-wrap gap-y-1 ${compact ? COMPACT_COMPOSER_CLASSES.footer : ''}`}>{/* [local] toolbar layout */}
+          <PromptInputTools className={oneRow ? ONE_ROW_COMPOSER_CLASSES.tools : 'min-w-0'}>
             <PromptInputButton
               tooltip={{ content: t('input.attachFiles') }}
               onClick={openAttachmentPicker}
@@ -530,13 +534,14 @@ export default function ChatComposer({
               <PaperclipIcon />
             </PromptInputButton>
 
-            {hasVoice && (
+            {!oneRow && hasVoice && (
               <PhoneHiddenAction hidden={compact && voiceState === 'idle' && !voiceError}>{/* [local] */}
               <VoiceInputButton state={voiceState} onToggle={voiceToggle} errorMsg={voiceError} />
               </PhoneHiddenAction>
             )}
 
-            <TokenUsageSummary usage={tokenBudget} onClick={onShowTokenUsage} />
+            {/* [local] The one-row toolbar shows the token count before send instead. */}
+            {!oneRow && <TokenUsageSummary usage={tokenBudget} onClick={onShowTokenUsage} />}
 
             {/* [local] Phones: clear context, schedule, commands and voice in one menu. */}
             {compact && (
@@ -552,7 +557,7 @@ export default function ChatComposer({
             )}
 
             <PhoneHiddenAction hidden={compact}>{/* [local] */}
-            {onClearContext && (
+            {!oneRow && onClearContext && (
               <PromptInputButton
                 tooltip={{ content: t('misc.clearContext') }}
                 onClick={onClearContext}
@@ -581,6 +586,11 @@ export default function ChatComposer({
             </PromptInputButton>
             </PhoneHiddenAction>
 
+            {/* [local] One row: voice after the commands, as in the BP Night row. */}
+            {oneRow && hasVoice && (
+              <VoiceInputButton state={voiceState} onToggle={voiceToggle} errorMsg={voiceError} />
+            )}
+
             {hasInput && (
               <PromptInputButton
                 tooltip={{ content: t('input.clearInput', { defaultValue: 'Clear input' }) }}
@@ -591,17 +601,30 @@ export default function ChatComposer({
               </PromptInputButton>
             )}
 
+            {/* [local] One row: schedule and clear context in the "more" menu, on every screen. */}
+            {oneRow && (
+              <ComposerOverflowMenu
+                phoneOnly={false}
+                onClearContext={onClearContext}
+                clearContextDisabled={isLoading}
+                onScheduleMessage={onScheduleMessage}
+                scheduleDisabled={!input.trim()}
+                slashCommandsCount={slashCommandsCount}
+              />
+            )}
           </PromptInputTools>
 
-          <div data-slot="prompt-input-actions" className={`ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2 ${compact ? COMPACT_COMPOSER_CLASSES.controls : ''}`}>{/* [local] compact */}
+          <div data-slot="prompt-input-actions" className={`ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2 ${compact ? COMPACT_COMPOSER_CLASSES.controls : oneRow ? ONE_ROW_COMPOSER_CLASSES.controls : ''}`}>{/* [local] toolbar layout */}
+            {!oneRow && (
             <PhoneHiddenAction hidden={compact}>{/* [local] */}
             <ScheduleMessagePopover
               disabled={!input.trim()}
               onSchedule={onScheduleMessage}
             />
             </PhoneHiddenAction>
+            )}
 
-            <div className={compact ? COMPACT_COMPOSER_CLASSES.modelSlot : 'contents'}>{/* [local] truncates first */}
+            <div className={compact ? COMPACT_COMPOSER_CLASSES.modelSlot : oneRow ? ONE_ROW_COMPOSER_CLASSES.pillSlot : 'contents'}>{/* [local] truncates first */}
             <ComposerModelMenu
               effort={effort}
               effortOptions={availableEffortOptions}
@@ -619,6 +642,8 @@ export default function ChatComposer({
               onSelectPermissionMode={onSelectPermissionMode}
               providerLabel={providerLabel}
             />
+
+            {oneRow && <TokenUsageSummary usage={tokenBudget} onClick={onShowTokenUsage} />}
 
             {(isLoading || activity?.background) && hasAnyInput && !isRecording && !isTranscribing ? (
               // The caret-trigger menu only replaces the plain button when there is
@@ -687,6 +712,7 @@ export default function ChatComposer({
             )}
           </div>
 
+          {!oneRow && (
           <div
             className={`order-last hidden basis-full px-2 text-center text-xs leading-4 text-muted-foreground/50 transition-opacity duration-200 lg:block ${
               input.trim() && !canQueueDraft ? 'opacity-0' : 'opacity-100'
@@ -694,6 +720,7 @@ export default function ChatComposer({
           >
             {submitHint}
           </div>
+          )}
         </PromptInputFooter>
       </PromptInput>
       </div>}
