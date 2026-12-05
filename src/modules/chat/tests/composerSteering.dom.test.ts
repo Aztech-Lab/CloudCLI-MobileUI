@@ -54,15 +54,15 @@ const fakeServer = async (url: RequestInfo | URL, init?: RequestInit): Promise<R
   return json([]);
 };
 
-type Props = { isLoading: boolean; supportsSteering: boolean };
+type Props = { isLoading: boolean; supportsSteering: boolean; session?: ProjectSession };
 
 const render = (initialProps: Partial<Props> = {}) => {
   const sent: Array<Record<string, unknown>> = [];
   const view = renderHook(
-    ({ isLoading, supportsSteering }: Props) => useChatComposerState({
+    ({ isLoading, supportsSteering, session = SESSION }: Props) => useChatComposerState({
       selectedProject: PROJECT,
-      selectedSession: SESSION,
-      currentSessionId: SESSION.id ?? null,
+      selectedSession: session,
+      currentSessionId: session.id ?? null,
       provider: 'claude',
       permissionMode: 'default',
       cyclePermissionMode: () => undefined,
@@ -329,4 +329,59 @@ test('a run that ends while a withdraw is on its way still puts the message back
 
   assert.deepEqual(view.result.current.pendingSteers, []);
   assert.equal(view.result.current.input, 'stop after this file');
+});
+
+// [local] A card stays with the session it was sent into across a switch: dropping it on the way
+// out lost every message the agent had not read yet. Back at the session it settles against the
+// transcript (`reconcileSteersWithHistory`), which a switched-away tab may get no live echo for.
+const OTHER: ProjectSession = { id: 'session-2' };
+
+const steerThenLeave = async () => {
+  const { view, sent } = render();
+  await steer(view, 'and also the tests');
+  const messageId = String(steerFrames(sent)[0].messageId);
+  act(() => view.result.current.handleSteerOutcome('session-1', messageId, 'accepted'));
+  view.rerender({ isLoading: false, supportsSteering: true, session: OTHER });
+  return { view, messageId };
+};
+
+test('a steered message survives a switch to another session and back', async () => {
+  const { view } = await steerThenLeave();
+  assert.equal(view.result.current.pendingSteers.length, 0, 'only the open session\'s cards show');
+  assert.equal(view.result.current.input, '', 'nothing lands in the other session\'s composer');
+
+  view.rerender({ isLoading: true, supportsSteering: true, session: SESSION });
+  assert.deepEqual(view.result.current.pendingSteers.map((steer) => [steer.content, steer.status]), [['and also the tests', 'accepted']]);
+});
+
+test('back at the session, a card whose message the transcript holds goes', async () => {
+  const { view, messageId } = await steerThenLeave();
+  view.rerender({ isLoading: true, supportsSteering: true, session: SESSION });
+
+  act(() => view.result.current.reconcileSteersWithHistory(['some-other-row', messageId], false));
+  assert.deepEqual(view.result.current.pendingSteers, []);
+  assert.equal(view.result.current.input, '');
+});
+
+test('back at an idle session, an unread card returns to the composer only once its transcript was read', async () => {
+  const { view } = await steerThenLeave();
+  view.rerender({ isLoading: false, supportsSteering: true, session: SESSION });
+  assert.equal(view.result.current.pendingSteers.length, 1, 'arriving idle restores nothing by itself');
+
+  act(() => view.result.current.reconcileSteersWithHistory([], false));
+  assert.equal(view.result.current.pendingSteers.length, 1, 'not before the transcript has been read');
+  assert.equal(view.result.current.input, '');
+
+  act(() => view.result.current.reconcileSteersWithHistory([], true));
+  assert.deepEqual(view.result.current.pendingSteers, []);
+  assert.equal(view.result.current.input, 'and also the tests');
+  assert.equal(queued.size, 0, 'never sent behind the user\'s back');
+});
+
+test('a refusal that arrives while the session is not open still sends the message as its next turn', async () => {
+  const { view, messageId } = await steerThenLeave();
+  await act(async () => {
+    view.result.current.handleSteerOutcome('session-1', messageId, 'refused');
+  });
+  await vi.waitFor(() => assert.equal(queued.get('session-1')?.content, 'and also the tests'));
 });

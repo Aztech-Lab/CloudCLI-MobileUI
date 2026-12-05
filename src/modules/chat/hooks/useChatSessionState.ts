@@ -207,6 +207,13 @@ export function useChatSessionState({
   const [isUserScrolledUp, setIsUserScrolledUp] = useState(false);
   const [tokenBudget, setTokenBudget] = useState<Record<string, unknown> | null>(null);
   const [windowStart, setWindowStart] = useState<WindowStart>(null);
+  /**
+   * [local] The viewed session once its transcript has been read from the server since it became
+   * the viewed one (a first page, or the latest-page read of a session shown from the store). The
+   * composer settles its steered-message cards against the transcript only then
+   * (useChatComposerState, `reconcileSteersWithHistory`).
+   */
+  const [historyReadFor, setHistoryReadFor] = useState<string | null>(null);
   const [allMessagesLoaded, setAllMessagesLoaded] = useState(false);
   const [isLoadingAllMessages, setIsLoadingAllMessages] = useState(false);
   const [loadAllJustFinished, setLoadAllJustFinished] = useState(false);
@@ -378,6 +385,19 @@ export function useChatSessionState({
     refreshCoordinatorRef.current?.request(sessionId, allowNetwork) ?? Promise.resolve()
   ), []);
 
+  /**
+   * [local] Reads the latest page and marks the transcript read only if the read really landed (the
+   * slot was fetched after it started): a refresh that was deferred or failed resolves too.
+   */
+  const readLatestHistory = useCallback((sessionId: string) => {
+    const startedAt = Date.now();
+    return requestLatestMessages(sessionId).then(() => {
+      if ((sessionStore.getSessionSlot(sessionId)?.fetchedAt ?? 0) >= startedAt) {
+        setHistoryReadFor(sessionId);
+      }
+    });
+  }, [requestLatestMessages, sessionStore]);
+
   /* ---------------------------------------------------------------- */
   /*  Derive chatMessages from the store                              */
   /* ---------------------------------------------------------------- */
@@ -441,6 +461,7 @@ export function useChatSessionState({
   const [windowSessionId, setWindowSessionId] = useState<string | null>(activeSessionId);
   if (windowSessionId !== activeSessionId) {
     setWindowSessionId(activeSessionId);
+    setHistoryReadFor(null);
     const storedSlot = activeSessionId ? sessionStore.getSessionSlot(activeSessionId) : undefined;
     setWindowStart(storedSlot?.fetchedAt ? windowStartAt(chatMessages, chatMessages.length - REVEAL_CHUNK) : null);
   }
@@ -863,7 +884,7 @@ export function useChatSessionState({
         setTokenBudget((existingSlot.tokenUsage as Record<string, unknown> | null) ?? null);
       }
       setIsLoadingSessionMessages(false);
-      void requestLatestMessages(selectedSessionId);
+      void readLatestHistory(selectedSessionId);
       return;
     }
 
@@ -889,7 +910,9 @@ export function useChatSessionState({
         // possibly from before the socket subscribed: a turn that ended in between is in neither
         // that page nor the replay. One latest-page read, after the rows are shown, closes it.
         if (slot.fetchedAt && slot.fetchedAt < loadStartedAt) {
-          void requestLatestMessages(selectedSessionId);
+          void readLatestHistory(selectedSessionId);
+        } else if (slot.status !== 'error') {
+          setHistoryReadFor(selectedSessionId);
         }
       }
       setIsLoadingSessionMessages(false);
@@ -899,6 +922,7 @@ export function useChatSessionState({
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- deliberately narrower than what the body reads; see the comment above this effect
   }, [
     isActive,
+    readLatestHistory,
     resetStreamingState,
     requestLatestMessages,
     selectedProject?.projectId,
@@ -1273,6 +1297,7 @@ export function useChatSessionState({
     tokenBudget,
     setTokenBudget,
     hiddenOlderCount: windowStartIndexValue,
+    historyReadFor,
     visibleMessages,
     revealMessage,
     loadAllMessages,

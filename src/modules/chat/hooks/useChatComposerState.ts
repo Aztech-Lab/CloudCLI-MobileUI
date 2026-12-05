@@ -1125,41 +1125,65 @@ export function useChatComposerState({
     sendMessage({ type: 'chat.cancel-steer', sessionId: steer.sessionKey, messageId });
   }, [sendMessage, updatePendingSteers]);
 
-  // The run ended with a steered message the server took but the agent never
-  // read — the user stopped the run, or it failed. Nothing will send it now,
-  // so it goes back into the composer (ahead of anything typed since) rather
-  // than vanishing or being sent behind the user's back after a stop.
-  const wasLoadingRef = useRef(isLoading);
-  useEffect(() => {
-    const wasLoading = wasLoadingRef.current;
-    wasLoadingRef.current = isLoading;
-    if (!wasLoading || isLoading || !sessionKey) {
+  // The open session's steered messages the server took but the agent never read. [local] One
+  // being withdrawn is as unread.
+  const unreadSteers = useCallback(() => pendingSteersRef.current.filter(
+    (steer) => steer.sessionKey === sessionKey && (steer.status === 'accepted' || steer.status === 'withdrawing'),
+  ), [sessionKey]);
+
+  // Nothing will send these now, so they go back into the composer (ahead of anything typed since)
+  // rather than vanishing or being sent behind the user's back after a stop.
+  const restoreSteers = useCallback((steers: PendingSteer[]) => {
+    if (steers.length === 0 || !sessionKey) {
       return;
     }
-    // [local] One being withdrawn is as unread.
-    const unread = pendingSteersRef.current.filter(
-      (steer) => steer.sessionKey === sessionKey && (steer.status === 'accepted' || steer.status === 'withdrawing'),
-    );
-    if (unread.length === 0) {
-      return;
-    }
-    updatePendingSteers((current) => current.filter((steer) => !unread.includes(steer)));
-    const restored = [...unread.map((steer) => steer.content), inputValueRef.current]
+    updatePendingSteers((current) => current.filter((steer) => !steers.includes(steer)));
+    const restored = [...steers.map((steer) => steer.content), inputValueRef.current]
       .filter((part) => part.trim())
       .join('\n\n');
     setInput(restored);
     inputValueRef.current = restored;
-    setAttachedFiles((current) => [...unread.flatMap((steer) => steer.attachments), ...current]);
+    setAttachedFiles((current) => [...steers.flatMap((steer) => steer.attachments), ...current]);
     writeDraftText(sessionKey, restored);
-  }, [isLoading, sessionKey, setInput, setAttachedFiles, updatePendingSteers]);
+  }, [sessionKey, setInput, setAttachedFiles, updatePendingSteers]);
 
-  // Cards belong to the session they were sent into; switching away drops
-  // them (the messages themselves are already the run's, on the server).
+  // The run ended, while the session was open, with steered messages the agent never read: the
+  // user stopped the run, or it failed.
+  // Only the same session going idle counts: arriving at an idle session is the reconcile's case,
+  // which waits for its transcript.
+  const wasLoadingRef = useRef({ isLoading, sessionKey });
+  const isLoadingRef = useRef(isLoading);
   useEffect(() => {
-    if (pendingSteersRef.current.some((steer) => steer.sessionKey !== sessionKey)) {
-      updatePendingSteers((current) => current.filter((steer) => steer.sessionKey === sessionKey));
+    isLoadingRef.current = isLoading;
+    const was = wasLoadingRef.current;
+    wasLoadingRef.current = { isLoading, sessionKey };
+    if (was.isLoading && !isLoading && was.sessionKey === sessionKey) {
+      restoreSteers(unreadSteers());
     }
-  }, [sessionKey, updatePendingSteers]);
+  }, [isLoading, restoreSteers, sessionKey, unreadSteers]);
+
+  /**
+   * [local] Settles the open session's cards against its transcript. Cards stay with the session
+   * they were sent into across a switch (dropping them lost every message the agent had not read
+   * yet), and a switched-away session may get no live echo, so: a card whose message the
+   * transcript holds was delivered and goes; once the transcript has been read from the server
+   * since the session was opened (`historyFresh`) and no turn runs, a card still unread is one the
+   * run ended without, and goes back into the composer. Never before that read: a message the
+   * agent did read would come back and could be sent twice.
+   */
+  const reconcileSteersWithHistory = useCallback((rowIds: readonly string[], historyFresh: boolean) => {
+    const mine = pendingSteersRef.current.filter((steer) => steer.sessionKey === sessionKey);
+    if (mine.length === 0) {
+      return;
+    }
+    const delivered = mine.filter((steer) => rowIds.some((rowId) => isEchoOfSteer(rowId, steer.messageId)));
+    if (delivered.length > 0) {
+      updatePendingSteers((current) => current.filter((steer) => !delivered.includes(steer)));
+    }
+    if (historyFresh && !isLoadingRef.current) {
+      restoreSteers(unreadSteers().filter((steer) => !delivered.includes(steer)));
+    }
+  }, [restoreSteers, sessionKey, unreadSteers, updatePendingSteers]);
 
   // Only the open session's cards are shown.
   const visiblePendingSteers = useMemo(
@@ -2126,6 +2150,7 @@ export function useChatComposerState({
     editQueuedDraft,
     deleteQueuedDraft,
     pendingSteers: visiblePendingSteers,
+    reconcileSteersWithHistory,
     handleSteerOutcome,
     // [local] Takes back an unread steered message.
     withdrawSteer,

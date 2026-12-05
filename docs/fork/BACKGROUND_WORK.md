@@ -12,6 +12,21 @@ A Claude CLI process is never killed to make room for the next message while it 
 
 Only an edit (which resumes the conversation partway) needs a fresh process, and the client asks before it ends running work.
 
+**A steered message's card in the composer** (`useChatComposerState`) stays with the session it was
+sent into until the message is settled; switching sessions only hides it. It used to be dropped on
+the way out, which lost a message the agent had not read yet: it was in neither the transcript nor
+the composer when the user came back, and if the run then ended without it, nothing put it back.
+Settling, by what the client knows:
+
+- the live echo (`delivered`), the server's answers (`accepted`, `refused`, a withdraw's), as before,
+  for any session, open or not: a refusal still sends the message as that session's next turn;
+- back at the session, the transcript: a card whose message a user row holds (`rowId`) was
+  delivered and goes (a switched-away tab may get no live echo);
+- once the session's transcript has been read from the server since it was opened
+  (`historyReadFor` in `useChatSessionState`, set only when the read really landed) and no turn
+  runs, a card still unread is one the run ended without: it goes back into the composer. Never
+  before that read, or a message the agent did read could come back and be sent twice.
+
 ## Modules (`server/modules/providers/list/claude/`)
 
 | Module | Responsibility |
