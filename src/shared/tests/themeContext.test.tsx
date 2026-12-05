@@ -188,6 +188,27 @@ test('an explicit toggle leaves system mode behind', () => {
   assert.equal(readUserPreference('theme', null), 'dark');
 });
 
+test('[local] a dark-only skin is dark whatever the mode, and gives the mode back when left', () => {
+  writeUserPreference('theme', 'light');
+  writeUserPreference('skin', 'bp-night');
+
+  const { result } = renderHook(() => useTheme(), { wrapper });
+  assert.equal(result.current.isDarkMode, true);
+  assert.equal(result.current.themeMode, 'light');
+  assert.ok(document.documentElement.classList.contains('dark'));
+
+  act(() => {
+    writeUserPreference('skin', 'otsr');
+  });
+  assert.equal(result.current.isDarkMode, false);
+  assert.equal(readUserPreference('theme', null), 'light');
+
+  act(() => {
+    writeUserPreference('skin', 'volt');
+  });
+  assert.equal(result.current.isDarkMode, true);
+});
+
 test('a stored value written by a newer client falls back to following the system', () => {
   emulateSystemDarkAppearance(true);
   writeUserPreference('theme', 'solarized');

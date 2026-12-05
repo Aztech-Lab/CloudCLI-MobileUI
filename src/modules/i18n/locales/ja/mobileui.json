@@ -19,12 +19,16 @@
     "names": {
       "default": "デフォルト",
       "otsr": "OTSR",
-      "aztecan": "Aztecan"
+      "aztecan": "Aztecan",
+      "bp-night": "BP Night",
+      "volt": "Volt"
     },
     "descriptions": {
       "otsr": "ラボホワイト、銅色、角張ったコーナー",
       "aztecan": "漆黒、シアン、ガラス",
-      "default": "オリジナルの CloudCLI の外観"
+      "default": "オリジナルの CloudCLI の外観",
+      "bp-night": "ダークのみ：真っ黒、やわらかなピンク、細い罫線",
+      "volt": "ダークのみ：オリーブブラック、エレクトリックライム、やわらかな光"
     }
   },
   "skinOptions": {

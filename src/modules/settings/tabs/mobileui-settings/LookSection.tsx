@@ -17,6 +17,8 @@ const SKIN_FALLBACK: Record<string, { name: string; description: string }> = {
   default: { name: 'Default', description: 'The original CloudCLI look' },
   otsr: { name: 'OTSR', description: 'Lab white, copper, square corners' },
   aztecan: { name: 'Aztecan', description: 'Near-black, cyan, glass' },
+  'bp-night': { name: 'BP Night', description: 'Dark only: true black, one soft pink, hairlines' },
+  volt: { name: 'Volt', description: 'Dark only: olive black, electric lime, a soft glow' },
 };
 
 export default function LookSection() {

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { isDarkOnlySkin, readStoredSkin } from '@/shared/skin';
 import { readThemeToken } from '@/shared/utils';
 import type { ThemeMode } from '@/shared/types';
 import {
@@ -34,9 +35,14 @@ const readStoredThemeMode = (): ThemeMode => {
 const prefersDarkAppearance = (): boolean =>
   Boolean(window.matchMedia?.('(prefers-color-scheme: dark)').matches);
 
-/** The colour a mode resolves to right now. */
+/**
+ * The colour a mode resolves to right now. [local] A dark-only skin (BP Night, Volt) is
+ * dark whatever the mode; the mode itself is kept, so another skin gets the choice back.
+ * The skin preference lives in the same store, so a skin change re-runs this through the
+ * store subscription below.
+ */
 const resolveIsDarkMode = (mode: ThemeMode): boolean =>
-  mode === 'system' ? prefersDarkAppearance() : mode === 'dark';
+  isDarkOnlySkin(readStoredSkin()) || (mode === 'system' ? prefersDarkAppearance() : mode === 'dark');
 
 export const useTheme = () => {
   const context = useContext(ThemeContext);
@@ -110,7 +116,7 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
       // Re-read rather than close over `themeMode`: a change that arrived from
       // another device lands in the store first, and only `system` follows the OS.
       if (readStoredThemeMode() === 'system') {
-        setIsDarkMode(e.matches);
+        setIsDarkMode(isDarkOnlySkin(readStoredSkin()) || e.matches);
       }
     };
 
@@ -133,7 +139,7 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
       const next = !previous;
       writeUserPreference('theme', next ? 'dark' : 'light');
       setThemeModeState(next ? 'dark' : 'light');
-      return next;
+      return resolveIsDarkMode(next ? 'dark' : 'light');
     });
   }, []);
 

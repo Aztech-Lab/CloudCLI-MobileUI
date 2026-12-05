@@ -325,7 +325,11 @@ export default function ChatComposer({
     isLoading && !hasAnyInput && !isRecording && !isTranscribing ? t('input.stop') : t('input.send');
 
   return (
-    <div className="chat-composer-shell relative flex-shrink-0 px-2 pb-2 pt-0 sm:px-4 sm:pb-4 md:px-4 md:pb-6">
+    <div
+      className="chat-composer-shell relative flex-shrink-0 px-2 pb-2 pt-0 sm:px-4 sm:pb-4 md:px-4 md:pb-6"
+      // [local] For a skin: whether the activity tab shows a turn it can stop, or work that runs on its own.
+      data-activity={hasActivityIndicator ? (activity?.canInterrupt ? 'stoppable' : 'running') : undefined}
+    >
       {!hasPendingPermissions && (
         <div className="pointer-events-none absolute bottom-full left-1/2 z-10 w-[calc(100%-1rem)] chat-content-width -translate-x-1/2 translate-y-px bg-transparent sm:w-[calc(100%-2rem)]">
           <ActivityIndicator activity={activity} onAbort={onAbortSession} isInputFocused={isInputFocused} />
@@ -401,7 +405,8 @@ export default function ChatComposer({
         </div>
       )}
 
-      {!hasQuestionPanel && <div className="relative mx-auto chat-content-width">
+      {/* [local] The frame: the form's box, which a skin may draw on. */}
+      {!hasQuestionPanel && <div data-slot="composer-frame" className="relative mx-auto chat-content-width">
         {showFileDropdown && filteredFiles.length > 0 && (
           <div
             ref={fileDropdownRef}
@@ -567,6 +572,7 @@ export default function ChatComposer({
               <MessageSquareIcon />
               {slashCommandsCount > 0 && (
                 <span
+                  data-slot="composer-commands-count"
                   className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground"
                 >
                   {slashCommandsCount}
@@ -587,7 +593,7 @@ export default function ChatComposer({
 
           </PromptInputTools>
 
-          <div className={`ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2 ${compact ? COMPACT_COMPOSER_CLASSES.controls : ''}`}>{/* [local] compact */}
+          <div data-slot="prompt-input-actions" className={`ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2 ${compact ? COMPACT_COMPOSER_CLASSES.controls : ''}`}>{/* [local] compact */}
             <PhoneHiddenAction hidden={compact}>{/* [local] */}
             <ScheduleMessagePopover
               disabled={!input.trim()}
@@ -670,6 +676,8 @@ export default function ChatComposer({
                 }
                 aria-label={submitAriaLabel}
                 title={submitAriaLabel}
+                data-slot="composer-send"
+                data-state={isLoading && !isRecording && !isTranscribing ? 'stop' : 'send'}
                 className="h-10 w-10 sm:h-10 sm:w-10"
               >
                 {isTranscribing ? (

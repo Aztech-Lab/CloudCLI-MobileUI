@@ -157,6 +157,7 @@ export const BackgroundTasksStrip = memo(({ messages, tasks, sessionId, sendMess
     <div
       role="status"
       aria-label={t('workflow.backgroundTasks', 'Background tasks')}
+      data-slot="bg-tasks"
       className="flex max-w-full flex-wrap items-center gap-1.5 rounded-md border border-border/60 bg-background/95 px-2 py-1 text-[11px] text-muted-foreground shadow-sm backdrop-blur"
     >
       {running.map((message) => {
@@ -172,7 +173,7 @@ export const BackgroundTasksStrip = memo(({ messages, tasks, sessionId, sendMess
               className="flex min-w-0 max-w-xs items-center gap-1.5 rounded px-1.5 py-0.5 hover:bg-muted hover:text-foreground"
             >
               <span className="h-1.5 w-1.5 flex-shrink-0 animate-pulse rounded-full bg-purple-500 dark:bg-purple-400" />
-              <span className="flex-shrink-0 font-medium text-foreground">{kind}</span>
+              <span data-slot="bg-task-kind" className="flex-shrink-0 font-medium text-foreground">{kind}</span>
               {name && <span className="min-w-0 truncate">{name}</span>}
               {progress && <span className="min-w-0 truncate text-muted-foreground/70">· {progress}</span>}
             </button>
@@ -200,7 +201,7 @@ export const BackgroundTasksStrip = memo(({ messages, tasks, sessionId, sendMess
         const label = (
           <>
             <span className="h-1.5 w-1.5 flex-shrink-0 animate-pulse rounded-full bg-purple-500 dark:bg-purple-400" />
-            <span className="flex-shrink-0 font-medium text-foreground">{kind}</span>
+            <span data-slot="bg-task-kind" className="flex-shrink-0 font-medium text-foreground">{kind}</span>
             {name && <span className="min-w-0 truncate">{name}</span>}
           </>
         );

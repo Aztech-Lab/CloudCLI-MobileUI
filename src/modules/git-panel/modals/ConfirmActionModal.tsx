@@ -124,6 +124,7 @@ export default function ConfirmActionModal({ action, onCancel, onConfirm }: Conf
       <div
         className="relative flex max-h-[calc(100dvh-2rem)] w-full max-w-md flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl"
         role="dialog"
+        data-slot="dialog-content"
         aria-modal="true"
         aria-labelledby={titleId}
       >

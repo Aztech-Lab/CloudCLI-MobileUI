@@ -1,0 +1,90 @@
+/*
+ * BP Night — black & pink theme for CloudCLI UI.
+ * Two colours: a true-black OLED canvas and one saturated, slightly cool hot pink,
+ * with white and a few greys between them. Bold and confident, never candy: large
+ * surfaces stay black, cards, the composer, menus and dialogs are black with a faint
+ * pink hairline, and pink is spent only where it means something (the send key, the
+ * selected session, links, the caret and selection, focus, key accents). States differ
+ * by pink intensity and white, not by hue; only errors keep a red.
+ *
+ * [local] A skin (src/shared/skin.ts, docs/fork/THEMING.md, "BP Night"), ported from xenosxiny's
+ * bp-night-theme branch, a member of the night family: the structure (layout, type, touch targets,
+ * motion) is src/skins/night.css; this file is BP Night's palette and its signature,
+ * the pink glows. Dark only: every rule needs `data-skin="bp-night"` and the `.dark` class
+ * on <html>. The scope is written as `html.dark:where([data-skin="bp-night"])`: :where()
+ * adds no specificity, so each rule weighs exactly what the family's matching rule weighs,
+ * and this file comes after the family's.
+ */
+
+/* ============ Palette ============ */
+html.dark:where([data-skin="bp-night"]) {
+  /* Black: the canvas and every surface on it (bars, sidebar, cards, composer, menus,
+     dialogs, fields). Surfaces are drawn by hairlines, not by grey fills. */
+  --n-0-rgb: 0 0 0;                         /* pixels off */
+  --n-1: var(--n-0);                        /* the raised surface is the canvas too */
+  --n-3: #1e1e21;                           /* press wash (neutral) */
+  --n-4: #2a2a2e;                           /* segmented-control thumb */
+  /* White and greys */
+  --n-text-rgb: 242 242 243;                /* #f2f2f3: 18.8:1 on black */
+  --n-text-hi: #fff;                        /* headings, strong, the switch knob */
+  --n-text-2: #b4b4b9;                      /* 10.2:1 */
+  --n-text-3: #8b8b91;                      /* 6.2:1, smallest text only */
+  --n-white-rgb: 255 255 255;               /* washes and hairlines */
+  /* Pink: the one accent. #edaac1, the soft neon-sign pink of a black-and-pink stage look
+     (taken from the user's reference): light, a little dusty, glowing on black; 11:1 as text */
+  --n-accent-rgb: 237 170 193;
+  --n-accent-strong: #d690a9;               /* pressed pink fill */
+  --n-accent-tint: rgb(var(--n-accent-rgb) / 0.12);   /* washes: selected row, disabled key, inline code */
+  --n-accent-line: rgb(var(--n-accent-rgb) / 0.3);    /* the faint hairline around black surfaces */
+  --n-accent-ink: #1a0b11;                  /* near-black ink on a pink fill: 10:1 */
+  --n-name-rgb: 246 213 224;                /* #f6d5e0, a pale blush for names: the model pill, agent card labels; 15:1 */
+  --n-background-work-rgb: 190 176 240;     /* #beb0f0, a soft lavender: background work's status dot, apart from the pink reply */
+  /* Red, for errors only: warmer than the pink (hue 3), same weight; 6.8:1 on black */
+  --n-red-rgb: 255 90 82;
+  --n-scroll-thumb: rgb(var(--n-accent-rgb) / 0.55);
+  --n-selection: rgb(var(--n-accent-rgb) / 0.45);     /* white on it: 9.8:1 */
+  /* The pink glows: a soft drop glow under the send key, a neon-sign edge on your bubble (the
+     pink line and a soft halo), and a pink ring and glow around the focused composer */
+  --n-send-glow: 0 2px 14px rgb(var(--n-accent-rgb) / 0.3);
+  --n-bubble-edge: inset 0 0 0 1px rgb(var(--n-accent-rgb) / 0.75), 0 0 10px rgb(var(--n-accent-rgb) / 0.18);
+  --n-composer-focus-line: rgb(var(--n-accent-rgb) / 0.6);
+  --n-composer-focus-glow: 0 0 0 3px rgb(var(--n-accent-rgb) / 0.12), 0 0 24px rgb(var(--n-accent-rgb) / 0.18);
+
+  --background: 0 0% 0%;
+  --foreground: 240 2% 95%;
+  --card: 0 0% 0%;
+  --card-foreground: 240 2% 95%;
+  --popover: 0 0% 0%;
+  --popover-foreground: 240 2% 95%;
+  --primary: 339 65% 80%;            /* the accent #edaac1, as Volt's primary is its accent */
+  --primary-foreground: 330 67% 5%;
+  --secondary: 240 5% 12%;
+  --secondary-foreground: 240 2% 95%;
+  --muted: 240 4% 8%;
+  --muted-foreground: 240 3.4483% 71.5686%;   /* --n-text-2, #b4b4b9 */
+  --accent: 240 5% 12%;
+  --accent-foreground: 240 2% 95%;
+  --destructive: 3 100% 66%;
+  --destructive-foreground: 330 67% 5%;
+  --border: 240 4% 16%;
+  --input: 240 4% 20%;
+  --ring: 339 65% 80%;
+  --nav-glass-bg: 0 0% 0% / 0.72;
+  --nav-tab-glow: 339 65% 80% / 0.14;
+  --nav-tab-ring: 339 65% 80% / 0.1;
+  --nav-float-ring: 0 0% 100% / 0.1;
+  --nav-divider-color: 0 0% 100% / 0.1;
+  --nav-input-bg: 0 0% 0% / 1;
+  --nav-input-focus-ring: 339 65% 80% / 0.3;
+  --app-theme-color-dark: #000000;          /* <meta name="theme-color">: the canvas, under the status bar */
+}
+
+/* ============ Signature: the composer's sweep ============
+ * While a turn started here is responding, a pink light runs along the composer's top line: it
+ * brightens the hairline itself, one device pixel, rather than adding a line beside it (the
+ * family places it on the line and moves it by transform). Under reduced motion it rests at the
+ * left end. */
+html.dark:where([data-skin="bp-night"]) .chat-composer-shell[data-activity="stoppable"] [data-slot="composer-frame"]::after {
+  height: 0;
+  background: linear-gradient(90deg, transparent, var(--n-accent), transparent) border-box;
+}

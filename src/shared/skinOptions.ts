@@ -51,6 +51,8 @@ export const SKIN_OPTIONS: Record<SkinId, readonly SkinOptionDefinition[]> = {
   default: [],
   otsr: OTSR_OPTIONS,
   aztecan: AZTECAN_OPTIONS,
+  'bp-night': [],
+  volt: [],
 };
 
 function isValidValue(definition: SkinOptionDefinition, value: unknown): value is SkinOptionValue {

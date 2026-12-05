@@ -19,12 +19,16 @@
     "names": {
       "default": "По умолчанию",
       "otsr": "OTSR",
-      "aztecan": "Aztecan"
+      "aztecan": "Aztecan",
+      "bp-night": "BP Night",
+      "volt": "Volt"
     },
     "descriptions": {
       "otsr": "Лабораторный белый, медь, прямые углы",
       "aztecan": "Почти чёрный, циан, стекло",
-      "default": "Исходный вид CloudCLI"
+      "default": "Исходный вид CloudCLI",
+      "bp-night": "Только тёмная: чистый чёрный, мягкий розовый, тонкие линии",
+      "volt": "Только тёмная: оливково-чёрный, электрический лайм, мягкое свечение"
     }
   },
   "skinOptions": {

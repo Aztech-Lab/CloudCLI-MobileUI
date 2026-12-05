@@ -19,12 +19,16 @@
     "names": {
       "default": "ברירת מחדל",
       "otsr": "OTSR",
-      "aztecan": "Aztecan"
+      "aztecan": "Aztecan",
+      "bp-night": "BP Night",
+      "volt": "Volt"
     },
     "descriptions": {
       "otsr": "לבן מעבדה, נחושת, פינות ישרות",
       "aztecan": "כמעט שחור, ציאן, זכוכית",
-      "default": "המראה המקורי של CloudCLI"
+      "default": "המראה המקורי של CloudCLI",
+      "bp-night": "כהה בלבד: שחור מוחלט, ורוד רך אחד, קווים דקים",
+      "volt": "כהה בלבד: שחור זית, ליים חשמלי, זוהר עדין"
     }
   },
   "skinOptions": {

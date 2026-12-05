@@ -19,12 +19,16 @@
     "names": {
       "default": "Default",
       "otsr": "OTSR",
-      "aztecan": "Aztecan"
+      "aztecan": "Aztecan",
+      "bp-night": "BP Night",
+      "volt": "Volt"
     },
     "descriptions": {
       "otsr": "Putih lab, tembaga, sudut persegi",
       "aztecan": "Hampir hitam, sian, kaca",
-      "default": "Tampilan asli CloudCLI"
+      "default": "Tampilan asli CloudCLI",
+      "bp-night": "Hanya gelap: hitam pekat, satu merah muda lembut, garis tipis",
+      "volt": "Hanya gelap: hitam zaitun, hijau limau elektrik, pendar lembut"
     }
   },
   "skinOptions": {

@@ -11,7 +11,7 @@ import { readUserPreference, writeUserPreference } from '@/shared/userSettings';
  * exactly the unthemed stylesheet.
  */
 
-export const SKIN_IDS = ['default', 'otsr', 'aztecan'] as const;
+export const SKIN_IDS = ['default', 'otsr', 'aztecan', 'bp-night', 'volt'] as const;
 
 export type SkinId = (typeof SKIN_IDS)[number];
 
@@ -19,6 +19,28 @@ export const DEFAULT_SKIN: SkinId = 'default';
 
 /** The `<html>` attribute the skin stylesheets key on; also read by index.html. */
 export const SKIN_ATTRIBUTE = 'data-skin';
+
+/**
+ * The family a skin builds on: a shared stylesheet keyed on `data-skin-family="<id>"`
+ * (src/skins/night.css), whose tokens each member defines. Also hard-coded in index.html's boot script.
+ */
+export const SKIN_FAMILIES: Partial<Record<SkinId, string>> = {
+  'bp-night': 'night',
+  volt: 'night',
+};
+
+/** The `<html>` attribute a family stylesheet keys on. */
+export const SKIN_FAMILY_ATTRIBUTE = 'data-skin-family';
+
+/**
+ * Skins with no light look: while one is selected the app is dark whatever the light/dark
+ * setting says (the setting itself is kept). Also hard-coded in index.html's boot script.
+ */
+export const DARK_ONLY_SKINS: readonly SkinId[] = ['bp-night', 'volt'];
+
+export function isDarkOnlySkin(skin: SkinId): boolean {
+  return DARK_ONLY_SKINS.includes(skin);
+}
 
 /** The localStorage mirror of the preference store, read by index.html before React. */
 export const PREFERENCES_MIRROR_STORAGE_KEY = 'user-preferences';
@@ -43,6 +65,12 @@ export function applySkin(skin: SkinId): void {
     document.documentElement.removeAttribute(SKIN_ATTRIBUTE);
   } else {
     document.documentElement.setAttribute(SKIN_ATTRIBUTE, skin);
+  }
+  const family = SKIN_FAMILIES[skin];
+  if (family) {
+    document.documentElement.setAttribute(SKIN_FAMILY_ATTRIBUTE, family);
+  } else {
+    document.documentElement.removeAttribute(SKIN_FAMILY_ATTRIBUTE);
   }
 }
 

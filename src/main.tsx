@@ -7,6 +7,10 @@ import '@/index.css'
 // [local] Skins override the design tokens; they must come after index.css.
 import '@/skins/otsr.css'
 import '@/skins/aztecan.css'
+// The night family's shared rules, then its members (BP Night, Volt).
+import '@/skins/night.css'
+import '@/skins/bp-night.css'
+import '@/skins/volt.css'
 import 'katex/dist/katex.min.css'
 
 // Initialize i18n

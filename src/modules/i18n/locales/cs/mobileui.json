@@ -19,12 +19,16 @@
     "names": {
       "default": "Výchozí",
       "otsr": "OTSR",
-      "aztecan": "Aztecan"
+      "aztecan": "Aztecan",
+      "bp-night": "BP Night",
+      "volt": "Volt"
     },
     "descriptions": {
       "otsr": "Laboratorní bílá, měď, hranaté rohy",
       "aztecan": "Téměř černá, azurová, sklo",
-      "default": "Původní vzhled CloudCLI"
+      "default": "Původní vzhled CloudCLI",
+      "bp-night": "Jen tmavý: čistá černá, jemná růžová, tenké linky",
+      "volt": "Jen tmavý: olivově černá, elektrická limetková, jemná záře"
     }
   },
   "skinOptions": {

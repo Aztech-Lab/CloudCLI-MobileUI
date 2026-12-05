@@ -19,12 +19,16 @@
     "names": {
       "default": "Default",
       "otsr": "OTSR",
-      "aztecan": "Aztecan"
+      "aztecan": "Aztecan",
+      "bp-night": "BP Night",
+      "volt": "Volt"
     },
     "descriptions": {
       "otsr": "Lab white, copper, square corners",
       "aztecan": "Near-black, cyan, glass",
-      "default": "The original CloudCLI look"
+      "default": "The original CloudCLI look",
+      "bp-night": "Dark only: true black, one soft pink, hairlines",
+      "volt": "Dark only: olive black, electric lime, a soft glow"
     }
   },
   "skinOptions": {

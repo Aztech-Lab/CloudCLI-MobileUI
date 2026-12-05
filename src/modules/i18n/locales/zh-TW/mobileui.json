@@ -19,12 +19,16 @@
     "names": {
       "default": "預設",
       "otsr": "OTSR",
-      "aztecan": "Aztecan"
+      "aztecan": "Aztecan",
+      "bp-night": "BP Night",
+      "volt": "Volt"
     },
     "descriptions": {
       "otsr": "實驗室白、銅色、直角",
       "aztecan": "近黑、青色、玻璃",
-      "default": "CloudCLI 原版外觀"
+      "default": "CloudCLI 原版外觀",
+      "bp-night": "僅深色：純黑、一抹柔粉、細線",
+      "volt": "僅深色：橄欖黑、電光青檸、柔和光暈"
     }
   },
   "skinOptions": {

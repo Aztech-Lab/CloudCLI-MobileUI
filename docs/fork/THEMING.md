@@ -70,6 +70,26 @@ The skins, and the designs they come from:
 |---|---|---|---|
 | `otsr` | lab white and near-black, copper, square corners | the [OTSR](https://github.com/Aztech-Lab/OTSR) application (`src/tokens.css`) | [`themes/otsr`](../../themes/otsr/README.md) |
 | `aztecan` | a starfield and halo behind frosted glass panels, cyan, Inter, pill tabs | the [Aztech Labs website](https://aztecan.net/) (`styles.bundle.css`); dark only on the site, light derived | [`themes/aztecan`](../../themes/aztecan/README.md) |
+| `bp-night` | dark only: a true-black canvas drawn by hairlines, one soft pink accent, system fonts | ported from xenosxiny's `bp-night-theme` branch | — |
+| `volt` | dark only: an olive-black canvas, one electric lime accent with a soft glow | ported from xenosxiny's `bp-night-theme` branch | — |
+
+### Skin families and dark-only skins
+
+BP Night and Volt share one structure, the **night family** (`src/skins/night.css`): every rule that
+reshapes the app (type, the composer, the sidebar, cards, motion) keys on `data-skin-family="night"`
+and reads `--n-*` tokens that each member's own stylesheet (`bp-night.css`, `volt.css`) defines.
+`SKIN_FAMILIES` in `src/shared/skin.ts` maps a skin to its family; `applySkin` and the
+`index.html` boot script set the attribute.
+
+A skin listed in `DARK_ONLY_SKINS` has no light look: while it is selected `ThemeProvider` resolves
+to dark whatever the light/dark setting says, and the boot script adds `.dark` before React mounts.
+The stored setting is kept, so switching to another skin gives it back. The boot script repeats both
+lists; `skin.test.tsx` checks they match.
+
+The night family keys on the components' `data-slot` hooks (`message-bubble`, `composer-send`,
+`session-row`, …), which are attributes only and change nothing for the other skins. It also
+hides the avatars (`data-slot="message-avatar"`) and the links out to the CloudCLI project
+(`data-slot="project-links"`).
 
 A skin that puts something *behind* the app (the Aztecan starfield) needs the large
 containers to be see-through. They carry `data-surface` hooks for that, with no style of

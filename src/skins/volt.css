@@ -1,0 +1,147 @@
+/*
+ * Volt — black & electric lime theme for CloudCLI UI.
+ * A near-black canvas with a faint olive cast and one electric chartreuse, with
+ * green-tinted whites and olive greys between them, drawn from an energy slash on
+ * black: an almost-white core, a chartreuse edge, a lime body falling off into deep
+ * olive. Premium and restrained: large surfaces stay black or dark olive grey, cards,
+ * the composer, menus and dialogs sit one step above the canvas with a faint lime
+ * hairline, and the full lime is spent only where it means something (the send key,
+ * focus, the open session, the active state, links, the caret and selection). Names
+ * (the model pill, agent card labels) are a pale lime. The glow is the signature, kept
+ * to the key accents: the send key, your bubble's edge, the focused composer, the
+ * breathing status dots and the sweep along a running composer.
+ *
+ * [local] A skin (src/shared/skin.ts, docs/fork/THEMING.md, "Volt"), ported from xenosxiny's
+ * bp-night-theme branch, a member of the night family: the structure is src/skins/night.css, shared with
+ * BP Night; this file is Volt's palette and its signature: the lime glow, the energy slash
+ * on the composer, the activity label's shimmer, diffs and toasts. Dark only: every rule
+ * needs `data-skin="volt"` and the `.dark` class on <html>. The scope is written as
+ * `html.dark:where([data-skin="volt"])`: :where() adds no specificity, so each rule weighs
+ * what the family's matching rule weighs, and this file comes after the family's.
+ *
+ * Contrast (WCAG) is measured on the canvas / the raised surface; every text pair is AA or
+ * better, most AAA. The values and ratios are in the palette below and in THEMING.md.
+ */
+
+/* ============ Palette ============ */
+html.dark:where([data-skin="volt"]) {
+  /* Black with an olive cast: the canvas (bars, sidebar, transcript, fields), and one step
+     up for what floats on it (cards, composer, menus, dialogs, sheets, the strip, toasts). */
+  --n-0-rgb: 5 7 3;                         /* #050703: the canvas, as good as pixels off */
+  --n-1: #0b0e07;                           /* raised surface, dark olive grey */
+  --n-3: #182012;                           /* press wash */
+  --n-4: #242b1b;                           /* segmented-control thumb */
+  /* Green-tinted whites and olive greys */
+  --n-text-rgb: 238 242 230;                /* #eef2e6: 17.8:1 on the canvas, 17.1:1 on the surface */
+  --n-text-hi: #f8fbf1;                     /* headings, strong, the switch knob */
+  --n-text-2: #b3b9a7;                      /* 10.0:1 / 9.6:1 */
+  --n-text-3: #8b9180;                      /* 6.2:1 / 6.0:1, smallest text only */
+  --n-white-rgb: var(--n-text-rgb);         /* washes and hairlines mix from the text white */
+  /* Lime: the one accent, an electric chartreuse eased off full strength (#ccff00 is
+     louder than anything else on the screen); 16.3:1 as text. The core is the near-white
+     centre of the slash, for the brightest highlights only. */
+  --n-accent-rgb: 212 245 74;               /* #d4f54a */
+  --n-accent-strong: #b5dc2c;               /* pressed lime fill */
+  --n-accent-tint: rgb(var(--n-accent-rgb) / 0.09);   /* washes: selected row, disabled key; lime text on it 13:1 */
+  --n-accent-line: rgb(var(--n-accent-rgb) / 0.24);   /* the faint hairline around raised surfaces */
+  --n-accent-ink: #0e1503;                  /* near-black olive ink on a lime fill: 15:1 */
+  --v-core-rgb: 242 255 208;                /* #f2ffd0 */
+  --n-name-rgb: 232 245 191;                /* #e8f5bf, a pale lime for names: the model pill, agent card labels; 17:1 */
+  --n-background-work-rgb: 138 214 230;     /* #8ad6e6, a soft aqua: background work's status dot, apart from the lime reply */
+  /* The glow, in two rings: a near halo and a far aura. Intensity lives here only. */
+  --v-halo: rgb(var(--n-accent-rgb) / 0.42);
+  --v-aura: rgb(var(--n-accent-rgb) / 0.16);
+  /* Red, for errors only: warm (hue 3) against the lime (hue 72); 6.6:1 / 6.3:1 */
+  --n-red-rgb: 255 90 82;
+  --v-red-pale: #ffc9c4;                    /* removed lines in a diff: 12:1 on their wash */
+  --n-scroll-thumb: rgb(var(--n-accent-rgb) / 0.45);
+  --n-selection: rgb(var(--n-accent-rgb) / 0.35);     /* white on it: 7.5:1 */
+  /* The lime glow: the send key gets a lit top edge, the halo and the aura; your bubble's
+     edge a 1px lime line, a breath of light just inside it, and the aura; the focused
+     composer a faint ring and the aura */
+  --n-send-glow: inset 0 1px 0 rgb(var(--v-core-rgb) / 0.7), 0 0 12px var(--v-halo), 0 0 30px var(--v-aura);
+  --n-bubble-edge: inset 0 0 0 1px rgb(var(--n-accent-rgb) / 0.7), inset 0 0 12px rgb(var(--n-accent-rgb) / 0.07), 0 0 12px var(--v-aura);
+  --n-composer-focus-line: rgb(var(--n-accent-rgb) / 0.55);
+  --n-composer-focus-glow: 0 0 0 3px rgb(var(--n-accent-rgb) / 0.08), 0 0 24px var(--v-aura);
+
+  --background: 90 40% 2%;
+  --foreground: 80 32% 93%;
+  --card: 86 33% 4%;
+  --card-foreground: 80 32% 93%;
+  --popover: 86 33% 4%;
+  --popover-foreground: 80 32% 93%;
+  --primary: 72 90% 63%;
+  --primary-foreground: 83 75% 5%;
+  --secondary: 86 23% 14%;
+  --secondary-foreground: 80 32% 93%;
+  --muted: 87 29% 6%;
+  --muted-foreground: 80 11.3924% 69.0196%;   /* --n-text-2, #b3b9a7 */
+  --accent: 86 23% 14%;
+  --accent-foreground: 80 32% 93%;
+  --destructive: 3 100% 66%;
+  --destructive-foreground: 83 75% 5%;
+  --border: 86 19% 14%;
+  --input: 86 17% 18%;
+  --ring: 72 90% 63%;
+  --nav-glass-bg: 90 40% 2% / 0.72;
+  --nav-tab-glow: 72 90% 63% / 0.14;
+  --nav-tab-ring: 72 90% 63% / 0.1;
+  --nav-float-ring: 80 32% 93% / 0.1;
+  --nav-divider-color: 80 32% 93% / 0.1;
+  --nav-input-bg: 90 40% 2% / 1;
+  --nav-input-focus-ring: 72 90% 63% / 0.3;
+  --app-theme-color-dark: #050703;          /* <meta name="theme-color">: the canvas, under the status bar */
+}
+
+/* ============ Signature: the energy slash ============
+ * While a turn started here is responding, an energy slash runs along the composer's top line:
+ * the reference's ramp (deep olive, lime body, chartreuse edge, near-white core) on the hairline's
+ * own device pixel, with its soft halo falling inside the tray (the family places it on the line
+ * and moves it by transform). Under reduced motion it is hidden. */
+html.dark:where([data-skin="volt"]) .chat-composer-shell[data-activity="stoppable"] [data-slot="composer-frame"]::after {
+  height: 4px;
+  background:
+    linear-gradient(90deg, transparent, #3f5a00 12%, #8cc800 30%, var(--n-accent) 44%, rgb(var(--v-core-rgb)) 50%, var(--n-accent) 56%, #8cc800 70%, #3f5a00 88%, transparent) top / 100% var(--n-frame-hair) no-repeat border-box,
+    radial-gradient(50% 100% at 50% 0, var(--v-halo), transparent) border-box;
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html.dark:where([data-skin="volt"]) .chat-composer-shell[data-activity="stoppable"] [data-slot="composer-frame"]::after { opacity: 1; }
+}
+
+/* ============ Signature: the activity tab and the strip ============ */
+/* the label's breath: the slash's near-white core with a lime halo, dimming and brightening
+   with the shared opacity breath (index.css, "Shimmer"). Colours only. */
+html.dark:where([data-skin="volt"]) .chat-activity-tab .shimmer { color: rgb(var(--v-core-rgb)); text-shadow: 0 0 8px var(--v-halo); }
+html.dark:where([data-skin="volt"]) .chat-messages-pane [data-slot="bg-tasks"] [data-slot="bg-task-tokens"] { color: var(--n-text-3) !important; }
+
+/* ============ Signature: diffs ============
+   Added lines in lime, removed lines in red, each as pale text on a faint wash of its colour with
+   the sign in the full colour: the tool cards' diffs (ToolDiffViewer, BashEditDiff) and the git
+   panel's (GitDiffViewer). Pale lime on its wash 14.5:1, pale red on its wash 12:1, the signs
+   12:1 and 5.4:1. */
+html.dark:where([data-skin="volt"]) .dark\:bg-green-950\/20 { background-color: rgb(var(--n-accent-rgb) / 0.07) !important; }
+html.dark:where([data-skin="volt"]) .dark\:bg-green-950\/30,
+html.dark:where([data-skin="volt"]) .dark\:bg-green-950\/50 { background-color: rgb(var(--n-accent-rgb) / 0.11) !important; }
+html.dark:where([data-skin="volt"]) .dark\:text-green-200,
+html.dark:where([data-skin="volt"]) .diff-viewer .dark\:text-green-300 { color: var(--n-name) !important; }
+html.dark:where([data-skin="volt"]) .dark\:bg-green-950\/30.dark\:text-green-500 { color: var(--n-accent) !important; }
+html.dark:where([data-skin="volt"]) .dark\:bg-red-950\/20 { background-color: rgb(var(--n-red-rgb) / 0.08) !important; }
+html.dark:where([data-skin="volt"]) .dark\:bg-red-950\/30,
+html.dark:where([data-skin="volt"]) .dark\:bg-red-950\/50 { background-color: rgb(var(--n-red-rgb) / 0.13) !important; }
+html.dark:where([data-skin="volt"]) .dark\:text-red-200,
+html.dark:where([data-skin="volt"]) .diff-viewer .dark\:text-red-300 { color: var(--v-red-pale) !important; }
+html.dark:where([data-skin="volt"]) .dark\:bg-red-950\/30.dark\:text-red-500 { color: var(--n-red) !important; }
+
+/* ============ Signature: toasts ============
+   The file tree's notices: the raised surface with a lime hairline and the aura for success, a
+   red hairline for an error, text white (17:1), instead of solid green and red slabs. */
+html.dark:where([data-skin="volt"]) div.fixed.bottom-4.right-4.bg-green-600,
+html.dark:where([data-skin="volt"]) div.fixed.bottom-4.right-4.bg-red-600 {
+  background: var(--n-1) !important; color: var(--n-text) !important;
+  border-radius: var(--n-r-card) !important;
+}
+html.dark:where([data-skin="volt"]) div.fixed.bottom-4.right-4.bg-green-600 { box-shadow: inset 0 0 0 var(--n-hair) rgb(var(--n-accent-rgb) / 0.5), 0 0 18px var(--v-aura), 0 8px 24px rgb(0 0 0 / 0.6) !important; }
+html.dark:where([data-skin="volt"]) div.fixed.bottom-4.right-4.bg-green-600 svg { color: var(--n-accent); }
+html.dark:where([data-skin="volt"]) div.fixed.bottom-4.right-4.bg-red-600 { box-shadow: inset 0 0 0 var(--n-hair) rgb(var(--n-red-rgb) / 0.55), 0 8px 24px rgb(0 0 0 / 0.6) !important; }
+html.dark:where([data-skin="volt"]) div.fixed.bottom-4.right-4.bg-red-600 svg { color: var(--n-red); }

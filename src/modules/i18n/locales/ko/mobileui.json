@@ -19,12 +19,16 @@
     "names": {
       "default": "기본",
       "otsr": "OTSR",
-      "aztecan": "Aztecan"
+      "aztecan": "Aztecan",
+      "bp-night": "BP Night",
+      "volt": "Volt"
     },
     "descriptions": {
       "otsr": "실험실 화이트, 구리색, 각진 모서리",
       "aztecan": "짙은 검정, 시안, 유리",
-      "default": "CloudCLI 원래 모습"
+      "default": "CloudCLI 원래 모습",
+      "bp-night": "다크 전용: 완전한 검정, 부드러운 분홍, 가는 선",
+      "volt": "다크 전용: 올리브 블랙, 일렉트릭 라임, 은은한 빛"
     }
   },
   "skinOptions": {

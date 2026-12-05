@@ -19,12 +19,16 @@
     "names": {
       "default": "Varsayılan",
       "otsr": "OTSR",
-      "aztecan": "Aztecan"
+      "aztecan": "Aztecan",
+      "bp-night": "BP Night",
+      "volt": "Volt"
     },
     "descriptions": {
       "otsr": "Laboratuvar beyazı, bakır, keskin köşeler",
       "aztecan": "Neredeyse siyah, camgöbeği, cam",
-      "default": "Özgün CloudCLI görünümü"
+      "default": "Özgün CloudCLI görünümü",
+      "bp-night": "Yalnızca koyu: saf siyah, yumuşak bir pembe, ince çizgiler",
+      "volt": "Yalnızca koyu: zeytin siyahı, elektrik limon yeşili, yumuşak parıltı"
     }
   },
   "skinOptions": {

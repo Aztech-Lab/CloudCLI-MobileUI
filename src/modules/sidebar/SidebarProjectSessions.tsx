@@ -200,7 +200,7 @@ export default function SidebarProjectSessions({
       : t('sessions.selectAll');
 
   return (
-    <div className="ml-1.5 space-y-1 border-l border-border/70 pl-1.5">
+    <div data-slot="project-sessions" className="ml-1.5 space-y-1 border-l border-border/70 pl-1.5">
       {isCompact ? (
         <div className="px-3 pb-1 pt-1">
           <button
