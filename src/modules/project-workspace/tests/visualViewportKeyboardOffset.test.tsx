@@ -76,3 +76,33 @@ it('never scrolls the page, and ignores pans', () => {
   expect(keyboardHeight()).toBe('300px');
   expect(scrollTo).not.toHaveBeenCalled();
 });
+
+// [local] iOS can fire the resize once midway through a fold or a rotation, with innerHeight and
+// visualViewport.height from different moments. The reading is repeated until the transition is
+// over, so a phantom keyboard never keeps the shell lifted (the Duo's blank screen on unfold).
+it('a mid-transition reading does not stay: the gap is read again until the viewport settles', () => {
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
+  vi.stubGlobal('cancelAnimationFrame', () => undefined);
+  render(<Harness />);
+
+  // Unfolding: one resize while innerHeight still has the old height and the visual viewport
+  // already the new, smaller one.
+  vi.stubGlobal('innerHeight', 900);
+  resizeTo(626);
+  expect(keyboardHeight()).toBe('274px');
+
+  // The transition ends with no further event; the next frames read the settled values.
+  vi.stubGlobal('innerHeight', 626);
+  act(() => { frames.shift()?.(performance.now()); });
+  expect(keyboardHeight()).toBe('0px');
+});
+
+it('a window resize (a fold, a rotation) reads the gap again too', () => {
+  render(<Harness />);
+  resizeTo(500);
+  expect(keyboardHeight()).toBe('300px');
+  viewport.height = 800;
+  act(() => { window.dispatchEvent(new Event('resize')); });
+  expect(keyboardHeight()).toBe('0px');
+});
