@@ -1,4 +1,4 @@
-import { act, render } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import '@/modules/i18n';
@@ -112,4 +112,19 @@ test('goes away at the reset, and shows nothing for a stale value', () => {
 
   push({ utilization: 38, resetsAt: Date.now() + 60 * MIN }, Date.now() - 6 * 60 * MIN);
   expect(pill(container)).toBeNull();
+});
+
+test('a tap shows the percent, the countdown and the reset time; a tap outside closes it', () => {
+  const { container } = render(<><PlanUsagePill provider="claude" /><p>outside</p></>);
+  push({ utilization: 38, resetsAt: NOW + 2 * 60 * MIN + 14 * MIN });
+  const panel = () => document.querySelector('[data-slot="plan-usage-panel"]');
+  expect(panel()).toBeNull();
+
+  fireEvent.click(pill(container)!);
+  expect(pill(container)?.getAttribute('aria-expanded')).toBe('true');
+  expect(panel()?.textContent).toContain('38% used');
+  expect(panel()?.textContent).toContain('Resets in 2h14m');
+
+  fireEvent.pointerDown(screen.getByText('outside'));
+  expect(panel()).toBeNull();
 });

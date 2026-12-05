@@ -161,13 +161,19 @@ owned elsewhere: never a transcript row). The pill's hook takes only frames nami
 |---|---|
 | `utils/planUsage.ts` | Pure: which providers have plan usage (`planUsageProviderOf`: Claude and Codex, else null), whether the value is current (before its reset, observed within the last 5 hours), its level (`high` above 80%, else `normal`), the whole percent (at most 100), the countdown (`2h14m`, `1h05m`, `42m`; rounded up so it never reads `0m`), and when the text next changes. |
 | `hooks/usePlanUsage.ts` | `usePlanUsage(provider)`: subscribes to that provider while mounted and connected; keeps the last snapshot for it and when it arrived; forgets it when the provider changes. |
-| `composer/PlanUsagePill.tsx` | The pill, for the `provider` it is given. It re-renders when its text next changes (a timer aimed at that moment, never a poll) and renders nothing for an unknown or stale value. A readout: no tap action, no popover. |
-| `hooks/useNarrowComposer.ts` | True below `sm`; the mode pill then shows its short name. |
+| `composer/PlanUsagePill.tsx` | The pill, for the `provider` it is given. It re-renders when its text next changes (a timer aimed at that moment, never a poll) and renders nothing for an unknown or stale value. A tap opens its details panel, placed like the composer's menus (`useComposerMenuAnchor`: fixed above the pill, so the composer frame cannot clip it). |
+| `hooks/useNarrowComposer.ts` | True below `sm`; the mode pill then shows its short name and the plan pill its percent alone. |
 
 - ChatInterface passes `planUsageProvider={planUsageProviderOf(provider)}` to ChatComposer, which
   renders the pill right after the mode pill, so the row reads model, mode, plan usage, send.
 - The text is `<percent>% · <countdown>` in every state, every language and for both providers,
-  at the limit too (`100% · 1h05m`): there is no separate limit state. Above 80% it takes
+  at the limit too (`100% · 1h05m`): there is no separate limit state. Below `sm` it is the
+  percent alone (`38%`): the battery's fill shows how full the window is, and the countdown is
+  what crowded the model and mode names into ellipses on a 466px screen.
+- A tap opens a small panel above the pill (`data-slot="plan-usage-panel"`,
+  `data-surface="readout-panel"`): "5-hour plan window", the percent used, the countdown and the
+  reset's clock time. A tap outside or Escape closes it. The night family draws every
+  `readout-panel` (this one and the context meter's) as a menu surface. Above 80% it takes
   `text-primary`. The accessible label is translated (`composer.planUsage.label`) and names no
   vendor.
 - Hooks: `data-slot="composer-plan-usage-pill"` (with `data-level` `normal` or `high`) on the pill,
@@ -177,8 +183,9 @@ owned elsewhere: never a transcript row). The pill's hook takes only frames nami
 - It is a battery: the pill sets `--plan-usage-fill` to the used percent and the theme fills that
   share from the left (index.css for every theme, the night family's own fill and terminal nub).
   See [CONTEXT_METER.md](CONTEXT_METER.md), "Plan-usage battery".
-- Room at 466px (BP Night): attach, commands, model, mode, plan usage and send share one row. Below
-  `sm` the mode pill shows its short name (`codex.modesShort`) in languages that have one.
+- Room at 466px (BP Night): attach, commands, voice, model with its effort, mode, plan usage and
+  send share one row with nothing truncated. Below `sm` the mode pill shows its short name
+  (`codex.modesShort`) in languages that have one and the plan pill its percent alone.
 
 ## Tests
 

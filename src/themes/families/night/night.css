@@ -732,7 +732,7 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-sl
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] .prompt-input-button svg { width: 17px; height: 17px; }
 
 /* status-line pills, told apart by intensity, not by hue: text on a 13% wash of its own colour
-   with a hairline. Model in the name colour, mode in the accent, plan usage white, accent above 80%.
+   with a hairline. Model in the name colour, mode in the accent, plan usage white text over an accent battery fill.
    Text only: no leading glyphs, so the row fits the 5.4" outer screen with "Opus 5.5 · High". */
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"],
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"],
@@ -749,8 +749,7 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-sl
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] :is([data-slot="composer-model-pill"], [data-slot="composer-mode-pill"], [data-slot="composer-plan-usage-pill"]) * { color: rgb(var(--pill)) !important; }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"] { --pill: var(--n-name-rgb); }   /* pale blush */
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"] > span + span { margin-left: 0.4em; }   /* "Opus 5.5 · High" */
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"],
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"][data-level="high"] { --pill: var(--n-accent-rgb); }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"] { --pill: var(--n-accent-rgb); }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"] > svg { display: none !important; }
 /* If the row still runs out of room (send options, voice button), only the model and mode
    pills give way, ending in an ellipsis; icon buttons, plan usage and send keep their size. */
@@ -759,17 +758,23 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-sl
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] :is([data-slot="composer-model-pill"], [data-slot="composer-mode-pill"]) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"],
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-send"] { flex-shrink: 0 !important; }
-/* plan usage is a battery (docs/fork/CONTEXT_METER.md): the used share filled from the left at 30%
-   of the pill's colour over its 13% wash (text AA over both: white about 8:1, the accent about
-   6:1), a battery's 7px corners and a 2x8px terminal on the right. One shape at every level. */
+/* plan usage is a battery (docs/fork/CONTEXT_METER.md): the used share filled from the left in the
+   accent at 34% over the pill's neutral 10% wash, white text (about 10:1 over the fill), a
+   battery's 7px corners and a 2x8px accent terminal on the right. Above 80% the fill deepens to
+   60% and an accent ring closes it (white about 6.8:1). One shape at every level. */
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"] {
+  --fill: 0.34;
   position: relative; margin-right: 3px;
   border-radius: 7px !important;
-  background: linear-gradient(90deg, rgb(var(--pill) / 0.30) var(--plan-usage-fill), rgb(var(--pill) / 0.13) var(--plan-usage-fill)) !important;
+  background: linear-gradient(90deg, rgb(var(--n-accent-rgb) / var(--fill)) var(--plan-usage-fill), rgb(var(--pill) / 0.10) var(--plan-usage-fill)) !important;
+}
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"][data-level="high"] {
+  --fill: 0.6;
+  box-shadow: inset 0 0 0 var(--n-hair) rgb(var(--n-accent-rgb) / 0.7) !important;
 }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"]::after {
   content: ""; position: absolute; right: -3px; top: 50%; width: 2px; height: 8px; transform: translateY(-50%);
-  border-radius: 0 1px 1px 0; background: rgb(var(--pill) / 0.32);
+  border-radius: 0 1px 1px 0; background: rgb(var(--n-accent-rgb) / 0.55);
 }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"]:active,
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"]:active { background: rgb(var(--pill) / 0.22) !important; }
@@ -853,10 +858,12 @@ html.dark:where([data-skin-family="night"]) [data-slot="context-meter-ring"] cir
 html.dark:where([data-skin-family="night"]) [data-slot="context-meter-arc"] { stroke: rgb(var(--n-white-rgb) / 0.85) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="context-meter"][data-level="high"] [data-slot="context-meter-arc"] { stroke: var(--n-accent) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="context-meter-percent"] { font-family: var(--n-mono) !important; font-size: 9.5px !important; font-weight: 600 !important; letter-spacing: 0; }
-html.dark:where([data-skin-family="night"]) [data-slot="context-meter-panel"] { font-family: var(--n-mono); color: var(--n-text-2) !important; }
-html.dark:where([data-skin-family="night"]) [data-slot="context-meter-panel"] :is([data-slot="context-meter-heading"], dd, p) { color: var(--n-text) !important; }
-html.dark:where([data-skin-family="night"]) [data-slot="context-meter-panel"] :is(dt, span) { color: var(--n-text-3) !important; }
-html.dark:where([data-skin-family="night"]) [data-slot="context-meter-panel"] dl { border-color: var(--n-line) !important; }
+/* the readout panels: the context meter's and the plan-usage battery's details */
+html.dark:where([data-skin-family="night"]) [data-surface="readout-panel"] { font-family: var(--n-mono); color: var(--n-text-2) !important; }
+html.dark:where([data-skin-family="night"]) [data-surface="readout-panel"] :is(dd, p) { color: var(--n-text) !important; }
+html.dark:where([data-skin-family="night"]) [data-surface="readout-panel"] :is(dt, span) { color: var(--n-text-3) !important; }
+html.dark:where([data-skin-family="night"]) [data-surface="readout-panel"] dl { border-color: var(--n-line) !important; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell [data-slot="composer-plan-usage-pill"]:active { filter: brightness(1.25); }
 
 /* stop one running agent / workflow from its card: a accent square, so it reads as tappable on touch */
 html.dark:where([data-skin-family="night"]) [data-slot="stop-task"] { color: var(--n-accent) !important; }
@@ -874,7 +881,7 @@ html.dark:where([data-skin-family="night"]) [data-slot="queued-message-label"] {
    Skinned by slot, not by role: the image lightbox is a full-screen dialog layer, Settings is
    full screen on a phone, and the session sheet is anchored to the bottom edge. */
 html.dark:where([data-skin-family="night"]) [data-slot="dialog-content"],
-html.dark:where([data-skin-family="night"]) [data-slot="context-meter-panel"],
+html.dark:where([data-skin-family="night"]) [data-surface="readout-panel"],
 html.dark:where([data-skin-family="night"]) [role="menu"] {
   background: var(--n-1) !important;
   border: var(--n-hair) solid var(--n-accent-line) !important;
@@ -957,8 +964,9 @@ html.dark:where([data-skin-family="night"]) .pb-safe-area-inset-bottom svg.lucid
    translate, which a theme keyframe ending at `transform: none` would erase. */
 html.dark:where([data-skin-family="night"]) [role="menu"] { transform-origin: top center; }
 html.dark:where([data-skin-family="night"]) [data-slot="context-meter-panel"] { transform-origin: top right; }
+html.dark:where([data-skin-family="night"]) [data-slot="plan-usage-panel"] { transform-origin: bottom right; }
 @media (prefers-reduced-motion: no-preference) {
-  html.dark:where([data-skin-family="night"]) :is([role="menu"], [data-slot="context-meter-panel"]) { animation: n-pop-in 0.22s var(--n-pop) both; }
+  html.dark:where([data-skin-family="night"]) :is([role="menu"], [data-surface="readout-panel"]) { animation: n-pop-in 0.22s var(--n-pop) both; }
 }
 html.dark:where([data-skin-family="night"]) [role="menuitem"] { transition: background-color 0.12s var(--n-ease), transform 0.2s var(--n-pop); }
 

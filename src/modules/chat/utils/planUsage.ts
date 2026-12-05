@@ -34,8 +34,10 @@ export type PlanUsagePillView = {
   percent: number;
   /** Time until the window resets: `2h14m`, `1h05m`, `42m`. */
   countdown: string;
-  /** What the pill reads. */
+  /** What the pill reads where there is room. */
   text: string;
+  /** When the window resets (epoch ms), for the panel's clock time. */
+  resetsAt: number;
 };
 
 /** The window, while it still describes the current 5 hours: before its reset, and observed within a window's length. */
@@ -76,7 +78,7 @@ export function planUsagePill(usage: PlanUsageSnapshot | null, now: number): Pla
   }
   const percent = wholePercent(window.utilization);
   const countdown = formatCountdown(window.resetsAt - now);
-  return { level: usageLevel(window), percent, countdown, text: `${percent}% · ${countdown}` };
+  return { level: usageLevel(window), percent, countdown, text: `${percent}% · ${countdown}`, resetsAt: window.resetsAt };
 }
 
 /**

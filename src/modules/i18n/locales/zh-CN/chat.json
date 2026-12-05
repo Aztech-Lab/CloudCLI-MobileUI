@@ -269,7 +269,10 @@
       "status": "显示系统状态与版本信息"
     },
     "planUsage": {
-      "label": "5小时额度：已用 {{percent}}%，{{countdown}} 后重置"
+      "label": "5小时额度：已用 {{percent}}%，{{countdown}} 后重置",
+      "heading": "5 小时额度",
+      "used": "已用 {{percent}}%",
+      "resets": "{{countdown}} 后重置"
     }
   },
   "providerSelection": {

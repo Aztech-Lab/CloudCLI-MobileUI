@@ -61,9 +61,14 @@ used share of the pill from the left, plus a small terminal nub on the right end
 
 - The pill sets one custom property, `--plan-usage-fill: <percent>%`; the theme draws the fill.
   The markup gains no element for it.
-- **Night family:** the fill is the pill's own colour at 30% over its usual 13% wash, so the text
-  stays AA over both halves (white on the filled half: about 8:1; the accent at `data-level="high"`:
-  about 6:1). The nub is a 2×8px tab in the pill's hairline colour. `--plan-usage-fill` is a
-  registered `<percentage>`, so a change slides over 0.6s instead of jumping.
+- **Night family:** the fill is the theme's accent (BP Night's pink, Volt's lime) at 34% over the
+  pill's neutral 10% wash, with white text (about 10:1 over the fill). Above 80%
+  (`data-level="high"`) the fill deepens to 60% and an accent ring closes the pill (white about
+  6.8:1). The nub is a 2×8px tab in the accent. A grey fill read as dead and was replaced.
+  `--plan-usage-fill` is a registered `<percentage>`, so a change slides over 0.6s instead of
+  jumping.
+- **Narrow and tap:** below `sm` the pill reads the percent alone; a tap opens the details
+  (percent, countdown, reset time) in the same kind of panel as the context meter's
+  (docs/fork/PLAN_USAGE.md).
 - **One shape in every state:** the radius and padding never change with the level; only the
   colour does (docs/fork/background-tasks-strip.md has the reason).

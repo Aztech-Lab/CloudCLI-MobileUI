@@ -9,7 +9,8 @@ import type { ServerEvent } from '@/shared/types';
  * On a phone (below `sm`) the composer's toolbar row must hold attach,
  * commands, the model, the mode, the plan usage and the send key on one line.
  * The room comes from the mode, which reads in its short name where the
- * language has one; the plan usage reads the same as anywhere else.
+ * language has one, and from the plan usage, which reads its percent alone
+ * (the countdown is a tap away).
  */
 
 const socket = vi.hoisted(() => ({ listeners: new Set<(event: ServerEvent) => void>() }));
@@ -73,7 +74,7 @@ test('a language without short names keeps its full name, never English', async 
   expect(renderMode().getByRole('button').textContent).toBe(frChat.codex.modes.default);
 });
 
-test('the plan usage keeps its one form', () => {
+test('the plan usage reads its percent alone', () => {
   const { container } = render(<PlanUsagePill provider="codex" />);
   act(() => {
     socket.listeners.forEach((listener) => listener({
@@ -82,5 +83,5 @@ test('the plan usage keeps its one form', () => {
       usage: { fiveHour: { utilization: 38, resetsAt: Date.now() + (2 * 60 + 14) * 60_000 - 1000 }, observedAt: Date.now() },
     }));
   });
-  expect(container.querySelector('[data-slot="plan-usage"]')?.textContent).toBe('38% · 2h14m');
+  expect(container.querySelector('[data-slot="plan-usage"]')?.textContent).toBe('38%');
 });

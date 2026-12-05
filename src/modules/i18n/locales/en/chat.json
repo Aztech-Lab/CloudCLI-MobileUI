@@ -269,7 +269,10 @@
       "status": "Show system status and version information"
     },
     "planUsage": {
-      "label": "5-hour plan usage: {{percent}}%, resets in {{countdown}}"
+      "label": "5-hour plan usage: {{percent}}%, resets in {{countdown}}",
+      "heading": "5-hour plan window",
+      "used": "{{percent}}% used",
+      "resets": "Resets in {{countdown}}"
     }
   },
   "providerSelection": {

@@ -579,7 +579,7 @@ top of `bp-night.css`; the ratios are WCAG contrast on black.
   accents (the thinking label, card icons, list markers, the progress bar).
 - **States differ by pink intensity and white, not by hue.** Running and the current step
   breathe pink, background work breathes white; the composer pills are model white, mode pink,
-  plan usage white (pink above 80%); a link is pink text, inline code is white on a pink-edged chip.
+  plan usage a pink battery fill under white text (deeper, ringed above 80%); a link is pink text, inline code is white on a pink-edged chip.
 - **Type with attitude.** Prose is SF Pro. Small labels (CLAUDE, THOUGHT, task kinds, card and
   section captions, every non-mono `uppercase` caption) are poster type: SF Pro, bold,
   uppercase, tracked 0.12em, at the size each already had. Machine information (times,
@@ -666,7 +666,7 @@ accents. Ratios are WCAG contrast on the canvas / on the raised surface.
 - **Surfaces in two steps.** The canvas is nearly pixels-off; what floats on it sits one step up
   in olive grey with a lime hairline, so cards and menus read as objects without grey slabs.
 - **States by lime intensity and white**, as in BP Night: model pill pale lime, mode pill lime,
-  plan usage white (lime above 80%); running dots breathe lime, background work breathes white.
+  plan usage a lime battery fill under white text (deeper, ringed above 80%); running dots breathe lime, background work breathes white.
 - **Diffs** are pale lime on a lime wash with a lime `+`, pale red on a red wash with a red `-`.
 - **Looping motion is compositor-only**: the slash and the dots move by transform and opacity,
   the shimmer's colours change but its motion stays the shared transform sweep. Under reduced

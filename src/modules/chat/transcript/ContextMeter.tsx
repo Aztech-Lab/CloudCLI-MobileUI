@@ -100,6 +100,7 @@ export const ContextMeter = memo(({ budget }: ContextMeterProps) => {
           role="group"
           aria-label={label}
           data-slot="context-meter-panel"
+          data-surface="readout-panel"
           className="absolute right-0 top-full z-50 mt-2 w-56 rounded-xl border border-border bg-popover p-3 text-xs text-popover-foreground shadow-xl"
         >
           <p data-slot="context-meter-heading" className="font-medium text-foreground">

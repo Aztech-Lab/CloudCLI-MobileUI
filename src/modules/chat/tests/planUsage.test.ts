@@ -61,14 +61,14 @@ describe('levels', () => {
 
 describe('planUsagePill', () => {
   test('reads the whole percent, the level and the countdown', () => {
-    expect(planUsagePill(snapshot(38.4, 2 * HOUR + 14 * MIN), NOW)).toEqual({ level: 'normal', percent: 38, countdown: '2h14m', text: '38% · 2h14m' });
-    expect(planUsagePill(snapshot(85, 42 * MIN), NOW)).toEqual({ level: 'high', percent: 85, countdown: '42m', text: '85% · 42m' });
-    expect(planUsagePill(snapshot(100, HOUR + 5 * MIN), NOW)).toEqual({ level: 'high', percent: 100, countdown: '1h05m', text: '100% · 1h05m' });
+    expect(planUsagePill(snapshot(38.4, 2 * HOUR + 14 * MIN), NOW)).toEqual({ level: 'normal', percent: 38, countdown: '2h14m', text: '38% · 2h14m', resetsAt: expect.any(Number) });
+    expect(planUsagePill(snapshot(85, 42 * MIN), NOW)).toEqual({ level: 'high', percent: 85, countdown: '42m', text: '85% · 42m', resetsAt: expect.any(Number) });
+    expect(planUsagePill(snapshot(100, HOUR + 5 * MIN), NOW)).toEqual({ level: 'high', percent: 100, countdown: '1h05m', text: '100% · 1h05m', resetsAt: expect.any(Number) });
   });
 
   test('at or past the limit it reads 100%, with no other wording', () => {
     expect(planUsagePill(snapshot(99.6, 42 * MIN), NOW)?.text).toBe('100% · 42m');
-    expect(planUsagePill(snapshot(112, HOUR + 5 * MIN), NOW)).toEqual({ level: 'high', percent: 100, countdown: '1h05m', text: '100% · 1h05m' });
+    expect(planUsagePill(snapshot(112, HOUR + 5 * MIN), NOW)).toEqual({ level: 'high', percent: 100, countdown: '1h05m', text: '100% · 1h05m', resetsAt: expect.any(Number) });
   });
 
   test('a stream fraction scaled to percent reads whole', () => {
