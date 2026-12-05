@@ -13,6 +13,10 @@
   },
   "autoExpandThinking": "Auto-expand thinking",
   "autoExpandThinkingDescription": "Open thinking blocks by default, also while they stream. You can still collapse a block yourself.",
+  "sendAnimation": {
+    "label": "Send animation",
+    "description": "A message you send flies up from the message box into the conversation. Never plays when your device asks for reduced motion."
+  },
   "skin": {
     "label": "Skin",
     "description": "The visual style of the interface; light and dark work with every skin",

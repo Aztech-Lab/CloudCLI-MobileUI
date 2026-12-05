@@ -13,6 +13,10 @@
   },
   "autoExpandThinking": "Déplier la réflexion automatiquement",
   "autoExpandThinkingDescription": "Ouvrir les blocs de réflexion par défaut, y compris pendant leur diffusion. Vous pouvez toujours replier un bloc vous-même.",
+  "sendAnimation": {
+    "label": "Animation d’envoi",
+    "description": "Un message envoyé s’envole de la zone de saisie vers la conversation. Jamais joué lorsque votre appareil demande moins d’animations."
+  },
   "skin": {
     "label": "Habillage",
     "description": "Le style visuel de l’interface ; les modes clair et sombre fonctionnent avec chaque habillage",

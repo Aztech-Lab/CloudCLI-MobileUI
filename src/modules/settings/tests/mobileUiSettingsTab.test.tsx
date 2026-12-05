@@ -144,6 +144,26 @@ describe('Settings > MobileUI', () => {
     expect(toggle.getAttribute('aria-checked')).toBe('false');
   });
 
+  it('stores the send animation switch, off by default', () => {
+    renderTab();
+    const toggle = screen.getByRole('switch', { name: 'Send animation' });
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(toggle);
+    expect(readUserPreference('mobileUi', null)).toEqual({ sendAnimation: true });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('lists the BP Night and Volt skins; choosing one marks the night family', () => {
+    renderTab();
+    fireEvent.click(screen.getByTestId('mobileui-skin-volt'));
+    expect(readUserPreference('skin', 'default')).toBe('volt');
+    expect(document.documentElement.getAttribute('data-skin-family')).toBe('night');
+    fireEvent.click(screen.getByTestId('mobileui-skin-bp-night'));
+    expect(document.documentElement.getAttribute('data-skin')).toBe('bp-night');
+    fireEvent.click(screen.getByTestId('mobileui-skin-default'));
+    expect(document.documentElement.getAttribute('data-skin-family')).toBeNull();
+  });
+
   it('stores the reply bubble style', () => {
     renderTab();
     fireEvent.change(screen.getByRole('combobox', { name: 'Agent reply bubble' }), { target: { value: 'off' } });

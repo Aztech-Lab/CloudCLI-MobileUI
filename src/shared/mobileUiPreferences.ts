@@ -23,12 +23,18 @@ export type MobileUiPreferences = {
    * and voice input move into a "more" menu. Off: every button in the row, as upstream (it wraps).
    */
   compactComposer: boolean;
+  /**
+   * A sent message flies up from the composer into the transcript (src/modules/chat/utils/sendFlight.ts).
+   * Off by default; never plays under prefers-reduced-motion.
+   */
+  sendAnimation: boolean;
 };
 
 export const MOBILE_UI_DEFAULTS: MobileUiPreferences = {
   swipeNavigation: true,
   homeRecents: true,
   compactComposer: true,
+  sendAnimation: false,
 };
 
 let cachedRaw: unknown;

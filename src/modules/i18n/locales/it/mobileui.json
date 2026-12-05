@@ -13,6 +13,10 @@
   },
   "autoExpandThinking": "Espandi ragionamento automaticamente",
   "autoExpandThinkingDescription": "Apre i blocchi di ragionamento per impostazione predefinita, anche durante lo streaming. Puoi comunque comprimere un blocco a mano.",
+  "sendAnimation": {
+    "label": "Animazione di invio",
+    "description": "Il messaggio inviato vola dalla casella di testo nella conversazione. Non viene mai riprodotta se il dispositivo chiede di ridurre il movimento."
+  },
   "skin": {
     "label": "Skin",
     "description": "Lo stile visivo dell’interfaccia; tema chiaro e scuro funzionano con ogni skin",

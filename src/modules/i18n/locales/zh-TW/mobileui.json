@@ -13,6 +13,10 @@
   },
   "autoExpandThinking": "自動展開思考細節",
   "autoExpandThinkingDescription": "思考內容預設展開，串流輸出時也即時顯示。仍可手動收合單個思考區塊。",
+  "sendAnimation": {
+    "label": "傳送動畫",
+    "description": "傳送的訊息從輸入框飛進對話。裝置開啟「減少動態效果」時不播放。"
+  },
   "skin": {
     "label": "外觀皮膚",
     "description": "介面的視覺風格；淺色與深色對每種皮膚都適用",

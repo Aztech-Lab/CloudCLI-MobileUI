@@ -13,6 +13,10 @@
   },
   "autoExpandThinking": "Automaticky rozbalit přemýšlení",
   "autoExpandThinkingDescription": "Bloky přemýšlení se ve výchozím stavu zobrazí rozbalené, i během streamování. Jednotlivý blok můžete stále sbalit ručně.",
+  "sendAnimation": {
+    "label": "Animace odeslání",
+    "description": "Odeslaná zpráva vyletí z pole pro zprávu do konverzace. Nikdy se nepřehraje, pokud zařízení žádá omezení pohybu."
+  },
   "skin": {
     "label": "Styl",
     "description": "Vizuální styl rozhraní; světlý i tmavý režim fungují s každým stylem",

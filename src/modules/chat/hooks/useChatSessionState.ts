@@ -143,7 +143,7 @@ function chatMessageToNormalized(
   provider: LLMProvider,
 ): NormalizedMessage | null {
   // [local] A row the composer may have to withdraw is stored under the id it chose.
-  const id = msg.optimisticId ?? `local_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const id = msg.rowId ?? `local_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const ts = msg.timestamp instanceof Date
     ? msg.timestamp.toISOString()
     : typeof msg.timestamp === 'number'
@@ -475,6 +475,9 @@ export function useChatSessionState({
       allMessagesLoadedRef.current = false;
     }
   }, [allMessagesLoaded, scrollToBottom]);
+
+  // [local] For the send flight: whether the reader follows the end of the transcript.
+  const isPinnedToBottom = useCallback(() => !isUserScrolledUpRef.current, []);
 
   const isNearBottom = useCallback(() => {
     const container = scrollContainerRef.current;
@@ -1193,6 +1196,7 @@ export function useChatSessionState({
     scrollContainerRef,
     scrollToBottom,
     scrollToBottomAndReset,
+    isPinnedToBottom,
     handleScroll,
     requestLatestMessages,
   };

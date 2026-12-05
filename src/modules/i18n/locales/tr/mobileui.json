@@ -13,6 +13,10 @@
   },
   "autoExpandThinking": "Düşünmeyi otomatik genişlet",
   "autoExpandThinkingDescription": "Düşünme blokları varsayılan olarak açık gösterilir, akış sırasında da. Bir bloğu yine elle daraltabilirsiniz.",
+  "sendAnimation": {
+    "label": "Gönderme animasyonu",
+    "description": "Gönderdiğiniz mesaj mesaj kutusundan sohbete uçar. Cihazınız hareketi azaltmayı istediğinde hiç oynatılmaz."
+  },
   "skin": {
     "label": "Kaplama",
     "description": "Arayüzün görsel stili; açık ve koyu mod her kaplamayla çalışır",

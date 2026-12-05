@@ -17,6 +17,7 @@ import MessageSpeakControl from '@/modules/chat/transcript/MessageSpeakControl';
 import { useIsExportingTranscript } from '@/modules/chat/context/TranscriptRenderContext';
 import { MemoryCitations } from '@/modules/chat/transcript/MemoryCitations';
 import { useDismissSideQuestion } from '@/modules/chat/hooks/useSideQuestions';
+import { useSendFlightLanding } from '@/modules/chat/context/SendFlightContext';
 import { MoveToBackgroundButton } from '@/modules/chat/tools/MoveToBackgroundButton';
 import { parseToolPayload } from '@/modules/chat/utils/messageTransforms';
 
@@ -93,6 +94,8 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
       (prevMessage?.type === 'tool') ||
       (prevMessage?.type === 'error'));
   const messageRef = useRef<HTMLDivElement | null>(null);
+  // [local] A message sent from this tab flies in from the composer as its bubble mounts (when the send animation is on).
+  const landSendFlight = useSendFlightLanding(message.type === 'user' ? message.rowId : undefined);
   const dismissSideQuestion = useDismissSideQuestion();
   const handleDismissSideQuestion = useCallback(() => {
     if (!message.sideQuestion) {
@@ -226,7 +229,7 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
               <ChatMessageFiles files={message.files} />
             )}
             {userCopyContent.trim().length > 0 || (!message.images?.length && !message.files?.length) ? (
-              <div data-slot="message-bubble" className="group max-w-full rounded-2xl rounded-br-md border border-border/60 bg-muted/60 px-3 py-2 text-foreground shadow-sm dark:bg-gray-800/60 sm:px-4">
+              <div ref={landSendFlight} data-slot="message-bubble" className="group max-w-full rounded-2xl rounded-br-md border border-border/60 bg-muted/60 px-3 py-2 text-foreground shadow-sm dark:bg-gray-800/60 sm:px-4">
                 <div dir="auto" className="break-words font-serif text-sm">
                   <Markdown
                     breaks

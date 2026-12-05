@@ -13,6 +13,10 @@
   },
   "autoExpandThinking": "Otomatis bentangkan proses berpikir",
   "autoExpandThinkingDescription": "Blok proses berpikir terbuka secara default, termasuk saat sedang di-stream. Anda tetap bisa menutup blok secara manual.",
+  "sendAnimation": {
+    "label": "Animasi kirim",
+    "description": "Pesan yang Anda kirim terbang dari kotak pesan ke percakapan. Tidak pernah diputar bila perangkat meminta gerakan dikurangi."
+  },
   "skin": {
     "label": "Skin",
     "description": "Gaya visual antarmuka; mode terang dan gelap berfungsi di setiap skin",

@@ -13,6 +13,10 @@
   },
   "autoExpandThinking": "Expandir raciocínio automaticamente",
   "autoExpandThinkingDescription": "Abre os blocos de raciocínio por padrão, inclusive durante a transmissão. Você ainda pode recolher um bloco manualmente.",
+  "sendAnimation": {
+    "label": "Animação de envio",
+    "description": "A mensagem enviada sobe voando da caixa de mensagem para a conversa. Nunca é reproduzida quando o dispositivo pede menos movimento."
+  },
   "skin": {
     "label": "Skin",
     "description": "O estilo visual da interface; os modos claro e escuro funcionam com todas as skins",

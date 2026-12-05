@@ -13,6 +13,10 @@
   },
   "autoExpandThinking": "Denken automatisch aufklappen",
   "autoExpandThinkingDescription": "Denkblöcke standardmäßig geöffnet anzeigen, auch während sie gestreamt werden. Einzelne Blöcke lassen sich weiterhin zuklappen.",
+  "sendAnimation": {
+    "label": "Sende-Animation",
+    "description": "Eine gesendete Nachricht fliegt aus dem Eingabefeld in die Unterhaltung. Läuft nie, wenn das Gerät reduzierte Bewegung verlangt."
+  },
   "skin": {
     "label": "Skin",
     "description": "Der visuelle Stil der Oberfläche; Hell und Dunkel funktionieren mit jedem Skin",

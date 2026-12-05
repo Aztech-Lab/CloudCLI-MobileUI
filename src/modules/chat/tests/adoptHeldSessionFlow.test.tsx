@@ -76,7 +76,7 @@ const renderSession = () => {
       // The optimistic echo, stored the way useChatSessionState stores it.
       addMessage: (message) => {
         store.appendRealtime(SESSION.id as string, {
-          id: message.optimisticId ?? `local_${rows.length}`,
+          id: message.rowId ?? `local_${rows.length}`,
           sessionId: SESSION.id,
           provider: 'claude',
           timestamp: new Date().toISOString(),

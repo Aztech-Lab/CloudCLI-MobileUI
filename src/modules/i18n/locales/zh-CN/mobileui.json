@@ -13,6 +13,10 @@
   },
   "autoExpandThinking": "自动展开思考细节",
   "autoExpandThinkingDescription": "思考内容默认展开，流式输出时也实时显示。仍可手动收起单个思考块。",
+  "sendAnimation": {
+    "label": "发送动画",
+    "description": "发送的消息从输入框飞入对话。设备开启“减弱动态效果”时不播放。"
+  },
   "skin": {
     "label": "皮肤",
     "description": "界面的视觉风格；浅色和深色对每种皮肤都适用",

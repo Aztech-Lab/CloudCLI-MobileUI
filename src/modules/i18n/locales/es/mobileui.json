@@ -13,6 +13,10 @@
   },
   "autoExpandThinking": "Expandir razonamiento automáticamente",
   "autoExpandThinkingDescription": "Abre los bloques de razonamiento por defecto, también mientras se transmiten. Puedes seguir contrayendo un bloque manualmente.",
+  "sendAnimation": {
+    "label": "Animación al enviar",
+    "description": "El mensaje que envías sube volando desde el cuadro de mensaje a la conversación. Nunca se reproduce si tu dispositivo pide movimiento reducido."
+  },
   "skin": {
     "label": "Estilo",
     "description": "El estilo visual de la interfaz; los modos claro y oscuro funcionan con todos los estilos",

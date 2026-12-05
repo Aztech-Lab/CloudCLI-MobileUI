@@ -13,6 +13,10 @@
   },
   "autoExpandThinking": "생각 과정 자동 펼치기",
   "autoExpandThinkingDescription": "생각 블록을 기본으로 펼쳐 표시합니다(스트리밍 중 포함). 각 블록은 직접 접을 수 있습니다.",
+  "sendAnimation": {
+    "label": "전송 애니메이션",
+    "description": "보낸 메시지가 입력창에서 대화로 날아 올라갑니다. 기기가 동작 줄이기를 요청하면 재생되지 않습니다."
+  },
   "skin": {
     "label": "스킨",
     "description": "인터페이스의 시각 스타일입니다. 라이트와 다크 모드는 모든 스킨에서 작동합니다",
