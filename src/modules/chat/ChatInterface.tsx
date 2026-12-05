@@ -133,9 +133,7 @@ function ChatInterface({
     setIsUserScrolledUp,
     tokenBudget,
     setTokenBudget,
-    visibleMessageCount,
     visibleMessages,
-    loadEarlierMessages,
     revealMessage,
     loadAllMessages,
     loadFullTranscript,
@@ -619,9 +617,7 @@ function ChatInterface({
               hasMoreMessages={hasMoreMessages}
               totalMessages={totalMessages}
               sessionMessagesCount={chatMessages.length}
-              visibleMessageCount={visibleMessageCount}
               visibleMessages={visibleMessages}
-              loadEarlierMessages={loadEarlierMessages}
               revealMessage={revealMessage}
               backgroundTasks={sessionActivity?.tasks}
               loadAllMessages={loadAllMessages}

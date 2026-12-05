@@ -18,10 +18,19 @@ import { captureScrollRestoreState, restoreAnchor } from '@/modules/chat/utils/s
 import type { ScrollRestoreState } from '@/modules/chat/utils/scrollAnchor';
 import { useReadingPositionOnResize } from '@/modules/chat/hooks/useReadingPositionOnResize';
 import { followToBottom } from '@/modules/chat/utils/followToBottom';
+import { pinnedWindowStart, windowStartAt, windowStartIndex } from '@/modules/chat/utils/renderWindow';
+import type { WindowStart } from '@/modules/chat/utils/renderWindow';
 
-const INITIAL_VISIBLE_MESSAGES = 100;
 /** [local] How many screens from the top the next older page starts loading in the background. */
-const OLDER_PAGE_PREFETCH_SCREENS = 3;
+const OLDER_PAGE_PREFETCH_SCREENS = 10;
+/**
+ * [local] The render window (docs/fork/TRANSCRIPT.md): rows come into it a chunk at a time, while
+ * the reader rests (no scroll for REVEAL_IDLE_MS, no finger down) within REVEAL_AHEAD_SCREENS of
+ * the top, or at the top. A session shown again from the store opens on its newest chunk.
+ */
+const REVEAL_CHUNK = SESSION_MESSAGES_PAGE_SIZE;
+const REVEAL_IDLE_MS = 160;
+const REVEAL_AHEAD_SCREENS = 8;
 
 /** Messages kept below a search hit so it lands mid-viewport rather than at the edge. */
 const SEARCH_TARGET_CONTEXT_MESSAGES = 20;
@@ -88,14 +97,11 @@ function findRenderedMessageElement(
 const NO_MESSAGES: NormalizedMessage[] = [];
 
 /**
- * The visible-window size that shows the row at `index` of `total` rows, with
- * a page of context above it; the current size when the row already shows.
- * The window is a tail slice, so a row is visible when at most `count` rows
- * follow it, itself included.
+ * The window start that shows the message at `index`, with a page of context above it; the
+ * current start when the message already shows.
  */
-export function visibleCountToReveal(total: number, index: number, current: number): number {
-  const needed = total - index;
-  return needed <= current ? current : needed + SESSION_MESSAGES_PAGE_SIZE;
+export function windowStartToReveal(index: number, currentStartIndex: number): number {
+  return index >= currentStartIndex ? currentStartIndex : Math.max(0, index - SESSION_MESSAGES_PAGE_SIZE);
 }
 
 type UseChatSessionStateArgs = {
@@ -200,7 +206,7 @@ export function useChatSessionState({
   const [totalMessages, setTotalMessages] = useState(0);
   const [isUserScrolledUp, setIsUserScrolledUp] = useState(false);
   const [tokenBudget, setTokenBudget] = useState<Record<string, unknown> | null>(null);
-  const [visibleMessageCount, setVisibleMessageCount] = useState(INITIAL_VISIBLE_MESSAGES);
+  const [windowStart, setWindowStart] = useState<WindowStart>(null);
   const [allMessagesLoaded, setAllMessagesLoaded] = useState(false);
   const [isLoadingAllMessages, setIsLoadingAllMessages] = useState(false);
   const [loadAllJustFinished, setLoadAllJustFinished] = useState(false);
@@ -226,6 +232,12 @@ export function useChatSessionState({
    */
   const isUserScrolledUpRef = useRef(false);
   const isLoadingMoreRef = useRef(false);
+  /** [local] The latest chatMessages and window start, for callbacks that act on the window. */
+  const chatMessagesRef = useRef<ChatMessage[]>([]);
+  const windowStartIndexRef = useRef(0);
+  /** [local] A finger is on the pane: rows are not revealed under it (see REVEAL_IDLE_MS). */
+  const touchActiveRef = useRef(false);
+  const revealIdleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const allMessagesLoadedRef = useRef(false);
   const topLoadLockRef = useRef(false);
   const pendingScrollRestoreRef = useRef<ScrollRestoreState | null>(null);
@@ -282,7 +294,7 @@ export function useChatSessionState({
     setTotalMessages(0);
     
     setTokenBudget(null);
-    setVisibleMessageCount(INITIAL_VISIBLE_MESSAGES);
+    setWindowStart(null);
     setAllMessagesLoaded(false);
     allMessagesLoadedRef.current = false;
     setIsLoadingAllMessages(false);
@@ -423,6 +435,27 @@ export function useChatSessionState({
     });
   }, [storeMessages, pendingUserMessage, sideQuestions, hasMoreMessages, t]);
 
+  // [local] Each session opens with its own window, set in the render that switches to it (an
+  // effect would commit one frame with the previous session's window first): a session already
+  // in the store opens on its newest chunk, any other from its first loaded message.
+  const [windowSessionId, setWindowSessionId] = useState<string | null>(activeSessionId);
+  if (windowSessionId !== activeSessionId) {
+    setWindowSessionId(activeSessionId);
+    const storedSlot = activeSessionId ? sessionStore.getSessionSlot(activeSessionId) : undefined;
+    setWindowStart(storedSlot?.fetchedAt ? windowStartAt(chatMessages, chatMessages.length - REVEAL_CHUNK) : null);
+  }
+
+  const windowStartIndexValue = useMemo(
+    () => windowStartIndex(chatMessages, windowStart, REVEAL_CHUNK),
+    [chatMessages, windowStart],
+  );
+  const visibleMessages = useMemo(
+    () => (windowStartIndexValue === 0 ? chatMessages : chatMessages.slice(windowStartIndexValue)),
+    [chatMessages, windowStartIndexValue],
+  );
+  chatMessagesRef.current = chatMessages;
+  windowStartIndexRef.current = windowStartIndexValue;
+
   /* ---------------------------------------------------------------- */
   /*  addMessage                                                       */
   /* ---------------------------------------------------------------- */
@@ -465,12 +498,13 @@ export function useChatSessionState({
     setIsUserScrolledUp(false);
     isUserScrolledUpRef.current = false;
     stopFollowingRef.current = followToBottom(container, () => true);
-    if (allMessagesLoaded) {
-      setVisibleMessageCount(INITIAL_VISIBLE_MESSAGES);
-      setAllMessagesLoaded(false);
-      allMessagesLoadedRef.current = false;
+    // Back at the end, the rows far above are let go again; scrolling up brings them back
+    // from the store a chunk at a time.
+    const messages = chatMessagesRef.current;
+    if (messages.length - windowStartIndexRef.current > REVEAL_CHUNK) {
+      setWindowStart(windowStartAt(messages, messages.length - REVEAL_CHUNK));
     }
-  }, [allMessagesLoaded]);
+  }, []);
 
   const isNearBottom = useCallback(() => {
     const container = scrollContainerRef.current;
@@ -522,7 +556,6 @@ export function useChatSessionState({
         // reader keeps scrolling while the page loads (a fling's momentum on a
         // phone), and restoring the older position would throw that away.
         pendingScrollRestoreRef.current = captureScrollRestoreState(container);
-        setVisibleMessageCount((prev) => prev + SESSION_MESSAGES_PAGE_SIZE);
         if (!slot.hasMore) {
           allMessagesLoadedRef.current = true;
           setAllMessagesLoaded(true);
@@ -540,6 +573,55 @@ export function useChatSessionState({
     },
     [hasMoreMessages, isActive, isLoadingMoreMessages, selectedProject, selectedSession, sessionStore],
   );
+
+  /**
+   * [local] Brings the next chunk of older rows into the window, keeping the reader's place: from
+   * the store while some are hidden, else the next page from the server.
+   */
+  const revealOlder = useCallback(async (container: HTMLDivElement): Promise<boolean> => {
+    const start = windowStartIndexRef.current;
+    if (start > 0) {
+      pendingScrollRestoreRef.current = captureScrollRestoreState(container);
+      setWindowStart(windowStartAt(chatMessagesRef.current, start - REVEAL_CHUNK));
+      return true;
+    }
+    if (allMessagesLoadedRef.current) return false;
+    return loadOlderMessages(container);
+  }, [loadOlderMessages]);
+
+  /**
+   * [local] Reveals a chunk while the reader rests near the top (docs/fork/TRANSCRIPT.md): no
+   * scroll for REVEAL_IDLE_MS (so no momentum for the anchor's scrollTop write to stop), no finger
+   * down, and the rows already in hand. Re-armed by every scroll, and by a read-ahead arriving.
+   */
+  const revealWhileResting = useCallback(() => {
+    revealIdleTimerRef.current = null;
+    const container = scrollContainerRef.current;
+    if (!isActiveRef.current || !container || touchActiveRef.current || isLoadingMoreRef.current) return;
+    if (container.scrollTop >= container.clientHeight * REVEAL_AHEAD_SCREENS) return;
+    const sessionId = activeSessionIdRef.current;
+    const inHand = windowStartIndexRef.current > 0 || (sessionId !== null && sessionStore.isOlderPageReady(sessionId));
+    if (inHand) void revealOlder(container);
+  }, [revealOlder, sessionStore]);
+
+  const armRevealWhileResting = useCallback(() => {
+    if (revealIdleTimerRef.current) clearTimeout(revealIdleTimerRef.current);
+    revealIdleTimerRef.current = setTimeout(revealWhileResting, REVEAL_IDLE_MS);
+  }, [revealWhileResting]);
+
+  useEffect(() => {
+    const down = () => { touchActiveRef.current = true; };
+    const up = (event: TouchEvent) => { touchActiveRef.current = event.touches.length > 0; };
+    document.addEventListener('touchstart', down, { passive: true });
+    document.addEventListener('touchend', up, { passive: true });
+    document.addEventListener('touchcancel', up, { passive: true });
+    return () => {
+      document.removeEventListener('touchstart', down);
+      document.removeEventListener('touchend', up);
+      document.removeEventListener('touchcancel', up);
+      if (revealIdleTimerRef.current) clearTimeout(revealIdleTimerRef.current);
+    };
+  }, []);
 
   const handleScroll = useCallback(async () => {
     if (!isActive) return;
@@ -562,11 +644,12 @@ export function useChatSessionState({
       && container.scrollTop < container.clientHeight * OLDER_PAGE_PREFETCH_SCREENS
     ) {
       const sessionId = activeSessionIdRef.current;
-      sessionStore.prefetchOlder(sessionId, {
+      void sessionStore.prefetchOlder(sessionId, {
         limit: SESSION_MESSAGES_PAGE_SIZE,
         canRequest: () => isActiveRef.current && activeSessionIdRef.current === sessionId,
-      });
+      })?.then(armRevealWhileResting);
     }
+    armRevealWhileResting();
 
     // "Load all" prompt: appear (with fade-in) when the user reaches the top
     if (scrolledNearTop && hasMoreMessages && !allMessagesLoadedRef.current) {
@@ -584,16 +667,14 @@ export function useChatSessionState({
       wasNearTopRef.current = false;
     }
 
-    if (!allMessagesLoadedRef.current) {
-      if (!scrolledNearTop) { topLoadLockRef.current = false; return; }
-      if (topLoadLockRef.current) {
-        if (container.scrollTop > 20) topLoadLockRef.current = false;
-        return;
-      }
-      const didLoad = await loadOlderMessages(container);
-      if (didLoad) topLoadLockRef.current = true;
+    if (!scrolledNearTop) { topLoadLockRef.current = false; return; }
+    if (topLoadLockRef.current) {
+      if (container.scrollTop > 20) topLoadLockRef.current = false;
+      return;
     }
-  }, [hasMoreMessages, isActive, isNearBottom, loadOlderMessages, sessionStore]);
+    const didReveal = await revealOlder(container);
+    if (didReveal) topLoadLockRef.current = true;
+  }, [armRevealWhileResting, hasMoreMessages, isActive, isNearBottom, revealOlder, sessionStore]);
 
   const wasChatActiveRef = useRef(isActive);
   useLayoutEffect(() => {
@@ -616,7 +697,7 @@ export function useChatSessionState({
         ? detachedTopRef.current
         : container.scrollHeight;
     }
-  }, [chatMessages.length, isActive, isUserScrolledUp]);
+  }, [chatMessages.length, isActive, isUserScrolledUp, windowStartIndexValue]);
 
   // Reset scroll/pagination state on session change
   useEffect(() => {
@@ -638,7 +719,6 @@ export function useChatSessionState({
     setSearchTarget(null);
 
     pendingInitialScrollRef.current = true;
-    setVisibleMessageCount(INITIAL_VISIBLE_MESSAGES);
     topLoadLockRef.current = false;
     pendingScrollRestoreRef.current = null;
     wasNearTopRef.current = false;
@@ -649,10 +729,16 @@ export function useChatSessionState({
   // highlighting and images finish after the first frame, so a single scroll
   // left the latest message off-screen. Follows the end until it settles;
   // cancels on session change via the pending flag.
-  useEffect(() => {
+  // [local] A layout effect, run as soon as the session's rows are committed, so their first
+  // paint is already at the end (it used to wait for the loading flag in a passive effect, and
+  // the rows painted at the top and jumped down a few hundred milliseconds later).
+  useLayoutEffect(() => {
     if (!isActive) return;
-    if (!pendingInitialScrollRef.current || !scrollContainerRef.current || isLoadingSessionMessages) return;
-    if (chatMessages.length === 0) { pendingInitialScrollRef.current = false; return; }
+    if (!pendingInitialScrollRef.current || !scrollContainerRef.current) return;
+    if (chatMessages.length === 0) {
+      if (!isLoadingSessionMessages) pendingInitialScrollRef.current = false;
+      return;
+    }
     if (searchScrollActiveRef.current) { pendingInitialScrollRef.current = false; return; }
 
     return followToBottom(
@@ -749,7 +835,6 @@ export function useChatSessionState({
     messagesOffsetRef.current = 0;
     setHasMoreMessages(false);
     setTotalMessages(0);
-    setVisibleMessageCount(INITIAL_VISIBLE_MESSAGES);
     setAllMessagesLoaded(false);
     allMessagesLoadedRef.current = false;
     setIsLoadingAllMessages(false);
@@ -766,6 +851,21 @@ export function useChatSessionState({
     setCurrentSessionId(selectedSessionId);
 
     lastLoadedSessionKeyRef.current = sessionKey;
+
+    // [local] A session read earlier in this page is still in the store: it is on screen already,
+    // from its newest chunk (the window is set in the render that switched to it), and one bounded
+    // latest-page read brings it up to date instead of a fresh first page replacing it.
+    if (existingSlot?.fetchedAt && existingSlot.status !== 'error') {
+      setHasMoreMessages(existingSlot.hasMore);
+      setTotalMessages(existingSlot.total);
+      messagesOffsetRef.current = existingSlot.offset;
+      if (existingSlot.tokenUsage !== undefined) {
+        setTokenBudget((existingSlot.tokenUsage as Record<string, unknown> | null) ?? null);
+      }
+      setIsLoadingSessionMessages(false);
+      void requestLatestMessages(selectedSessionId);
+      return;
+    }
 
     // Fetch from server → store updates → chatMessages re-derives automatically
     setIsLoadingSessionMessages(true);
@@ -879,6 +979,8 @@ export function useChatSessionState({
 
     const scrollToTarget = async () => {
       if (!allMessagesLoadedRef.current && selectedSession && selectedProject) {
+          // [local] The full read lands above the window; only what the hit needs is rendered.
+          setWindowStart(pinnedWindowStart(chatMessagesRef.current, windowStartIndexRef.current));
           try {
             // Load all messages into the store for search navigation
             const slot = await sessionStore.fetchFromServer(selectedSession.id, {
@@ -927,7 +1029,11 @@ export function useChatSessionState({
         targetIndex,
         SEARCH_TARGET_CONTEXT_MESSAGES,
       );
-      setVisibleMessageCount((previous) => Math.max(previous, requiredVisibleCount));
+      const requiredStart = Math.max(0, messagesForSearch.length - requiredVisibleCount);
+      setWindowStart((current) => {
+        const currentIndex = windowStartIndex(messagesForSearch, current, REVEAL_CHUNK);
+        return requiredStart < currentIndex ? windowStartAt(messagesForSearch, requiredStart) : current;
+      });
 
       const targetTimestamp = messagesForSearch[targetIndex].timestamp;
 
@@ -998,10 +1104,6 @@ export function useChatSessionState({
     fetchInitialTokenUsage();
   }, [selectedSession?.id]);
 
-  const visibleMessages = useMemo(() => {
-    if (chatMessages.length <= visibleMessageCount) return chatMessages;
-    return chatMessages.slice(-visibleMessageCount);
-  }, [chatMessages, visibleMessageCount]);
 
   useEffect(() => {
     if (!isActive) return;
@@ -1047,6 +1149,9 @@ export function useChatSessionState({
 
     const container = scrollContainerRef.current;
     const scrollRestoreState = container ? captureScrollRestoreState(container) : null;
+    // [local] The whole history lands above the window and stays out of it: scrolling up reveals
+    // it from memory a chunk at a time (docs/fork/TRANSCRIPT.md, "The render window").
+    setWindowStart(pinnedWindowStart(chatMessagesRef.current, windowStartIndexRef.current));
 
     try {
       const slot = await sessionStore.fetchFromServer(requestSessionId, {
@@ -1068,7 +1173,6 @@ export function useChatSessionState({
         setHasMoreMessages(false);
         setTotalMessages(slot.total);
         messagesOffsetRef.current = slot.offset;
-        setVisibleMessageCount(Infinity);
         setAllMessagesLoaded(true);
 
         setLoadAllJustFinished(true);
@@ -1122,10 +1226,6 @@ export function useChatSessionState({
     );
   }, [sessionStore, t]);
 
-  const loadEarlierMessages = useCallback(() => {
-    setVisibleMessageCount((prev) => prev + 100);
-  }, []);
-
   // Brings one row into view even when it is outside the visible window or
   // sits in a lazy row that has not mounted: widen the window to include it,
   // then scroll to the row's wrapper, which is in the DOM as soon as the row
@@ -1133,7 +1233,8 @@ export function useChatSessionState({
   const revealMessage = useCallback((message: ChatMessage) => {
     const index = chatMessages.indexOf(message);
     if (index >= 0) {
-      setVisibleMessageCount((prev) => visibleCountToReveal(chatMessages.length, index, prev));
+      const start = windowStartToReveal(index, windowStartIndexRef.current);
+      if (start < windowStartIndexRef.current) setWindowStart(windowStartAt(chatMessages, start));
     }
 
     const attempt = (remaining: number) => {
@@ -1171,9 +1272,8 @@ export function useChatSessionState({
     setIsUserScrolledUp,
     tokenBudget,
     setTokenBudget,
-    visibleMessageCount,
+    hiddenOlderCount: windowStartIndexValue,
     visibleMessages,
-    loadEarlierMessages,
     revealMessage,
     loadAllMessages,
     loadFullTranscript,

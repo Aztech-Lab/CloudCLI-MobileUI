@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { memo, useLayoutEffect, useMemo, useState } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 
 import type { BackgroundTaskSummary,
@@ -21,11 +21,31 @@ import { ContextMeter } from '@/modules/chat/transcript/ContextMeter';
 import { BackgroundTasksStrip } from '@/modules/chat/transcript/BackgroundTasksStrip';
 
 /**
- * The rows of a "Load all" commit that still lay out with real content (see
- * LazyMessageRow): the newest ones, a bit more than one screen of typical rows.
- * Every other commit adds at most a page and lays all its rows out.
+ * [local] The cross-fade when the pane changes from one session to another (docs/fork/TRANSCRIPT.md,
+ * "Switching sessions"): opacity only, so the scrollable area never changes under the follower;
+ * the curve is the one iOS animates its own sheets and transitions with.
  */
-const INITIAL_MOUNTED_TAIL_ROWS = 30;
+const SESSION_FADE_KEYFRAMES: Keyframe[] = [{ opacity: 0 }, { opacity: 1 }];
+const SESSION_FADE_TIMING: KeyframeAnimationOptions = { duration: 220, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' };
+
+/**
+ * Fades the rows in when they are the first rows of a session other than the one shown before;
+ * not on the first session the pane shows, nor on a new chat getting its id mid-run.
+ */
+function useSessionCrossFade(rows: RefObject<HTMLDivElement>, sessionId: string | null, hasRows: boolean) {
+  const shownSessionRef = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!sessionId) {
+      shownSessionRef.current = null;
+      return;
+    }
+    if (!hasRows || shownSessionRef.current === sessionId) return;
+    const previous = shownSessionRef.current;
+    shownSessionRef.current = sessionId;
+    if (previous === null || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    rows.current?.animate(SESSION_FADE_KEYFRAMES, SESSION_FADE_TIMING);
+  }, [hasRows, rows, sessionId]);
+}
 
 type ChatMessagesPaneProps = {
   scrollContainerRef: RefObject<HTMLDivElement>;
@@ -57,9 +77,7 @@ type ChatMessagesPaneProps = {
   hasMoreMessages: boolean;
   totalMessages: number;
   sessionMessagesCount: number;
-  visibleMessageCount: number;
   visibleMessages: ChatMessage[];
-  loadEarlierMessages: () => void;
   revealMessage: (message: ChatMessage) => void;
   /** The session's running background tasks from the activity map, for the strip to list ones whose rows are not loaded. */
   backgroundTasks?: BackgroundTaskSummary[];
@@ -119,9 +137,7 @@ function ChatMessagesPane({
   hasMoreMessages,
   totalMessages,
   sessionMessagesCount,
-  visibleMessageCount,
   visibleMessages,
-  loadEarlierMessages,
   revealMessage,
   backgroundTasks,
   loadAllMessages,
@@ -164,6 +180,9 @@ function ChatMessagesPane({
     onEditMessage,
     onForkFromMessage,
   };
+
+  const rowsRef = useRef<HTMLDivElement>(null);
+  useSessionCrossFade(rowsRef, selectedSession?.id ?? null, chatMessages.length > 0);
 
   const [topBar, setTopBar] = useState<HTMLDivElement | null>(null);
   useTranscriptTopBar(topBar, scrollContainerRef, isPinnedToBottom);
@@ -221,9 +240,9 @@ function ChatMessagesPane({
         </div>
       )}
       {/* The rows: a send's glide (utils/sendFlight.ts) finds the rows above the new one here. */}
-      <div data-slot="transcript-rows" className="chat-content-width mx-auto w-full space-y-3 px-2 sm:space-y-4 sm:px-4">
+      <div ref={rowsRef} data-slot="transcript-rows" className="chat-content-width mx-auto w-full space-y-3 px-2 sm:space-y-4 sm:px-4">
       {(isLoadingSessionMessages || isProcessing) && chatMessages.length === 0 ? (
-        <div className="mt-8 text-center text-gray-500 dark:text-gray-400">
+        <div data-slot="session-loading" className="mt-8 text-center text-gray-500 dark:text-gray-400">
           <div className="flex items-center justify-center space-x-2">
             <div className="h-4 w-4 animate-spin rounded-full border-b-2 border-gray-400" />
             <p>{t('session.loading.sessionMessages')}</p>
@@ -278,26 +297,8 @@ function ChatMessagesPane({
             onLoadAllMessages={loadAllMessages}
           />
 
-          {/* Legacy message count indicator (for non-paginated view) */}
-          {!hasMoreMessages && chatMessages.length > visibleMessageCount && (
-            <div data-slot="history-status" data-state="window" className="border-b border-gray-200 py-2 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
-              {t('session.messages.showingLast', { count: visibleMessageCount, total: chatMessages.length })} |
-              <button className="ml-1 text-blue-600 underline hover:text-blue-700" onClick={loadEarlierMessages}>
-                {t('session.messages.loadEarlier')}
-              </button>
-              {' | '}
-              <button
-                className="text-blue-600 underline hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
-                onClick={loadAllMessages}
-              >
-                {t('session.messages.loadAll')}
-              </button>
-            </div>
-          )}
-
           {(() => {
             let prevMessage: ChatMessage | null = null;
-            const rowCount = groupedVisibleMessages.length;
 
             return groupedVisibleMessages.map((item, index) => {
               const rowPrevMessage = prevMessage;
@@ -308,9 +309,6 @@ function ChatMessagesPane({
                   item={item}
                   prevMessage={rowPrevMessage}
                   lazyRows={lazyRows}
-                  // Only read by rows mounting in this commit: "Load all" commits
-                  // its whole history together with `loadAllJustFinished`.
-                  measureOnMount={!loadAllJustFinished || index >= rowCount - INITIAL_MOUNTED_TAIL_ROWS}
                   {...rowContext}
                 />
               );

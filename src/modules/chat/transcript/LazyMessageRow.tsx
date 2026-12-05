@@ -20,24 +20,14 @@ import type { LazyRowObserver } from '@/modules/chat/hooks/useLazyRowObserver';
  * no row ever changes height under the reader: restoring the scroll position
  * after older messages load measures real rows, and scrolling back through
  * them changes no geometry. That matters most where no browser scroll
- * anchoring absorbs a shift (Safari, so every iPhone). Only the older rows of
- * "Load all", too many to lay out at once on a long session, start from an
- * estimate.
+ * anchoring absorbs a shift (Safari, so every iPhone). A row with no
+ * measurement yet never becomes a placeholder, so there is no estimate.
  */
-
-/** Placeholder height for rows that have never been measured. */
-const ESTIMATED_ROW_HEIGHT_PX = 100;
 
 type LazyMessageRowProps = {
   lazyRows: LazyRowObserver | null;
   /** Mirrors the row's own `data-message-timestamp`, present even while unmounted. */
   timestamp: ChatMessage['timestamp'] | undefined;
-  /**
-   * Lay the row out with its real content on its first commit, so its height
-   * is real from the start. False only for the older rows of "Load all", which
-   * start as estimated placeholders and mount when scrolled toward.
-   */
-  measureOnMount: boolean;
   /** Extra classes on the row's own box, which is what the list spaces. */
   className?: string;
   children: ReactNode;
@@ -46,11 +36,10 @@ type LazyMessageRowProps = {
 export default function LazyMessageRow({
   lazyRows,
   timestamp,
-  measureOnMount,
   className,
   children,
 }: LazyMessageRowProps) {
-  const [isNearViewport, setIsNearViewport] = useState(measureOnMount);
+  const [isNearViewport, setIsNearViewport] = useState(true);
   const [measuredHeight, setMeasuredHeight] = useState<number | null>(null);
   const elementRef = useRef<HTMLDivElement | null>(null);
 
@@ -79,7 +68,7 @@ export default function LazyMessageRow({
     return lazyRows.observe(element, handleNearViewportChange);
   }, [lazyRows, handleNearViewportChange]);
 
-  const isMounted = lazyRows === null || isNearViewport;
+  const isMounted = lazyRows === null || isNearViewport || measuredHeight === null;
 
   return (
     <div
@@ -88,7 +77,7 @@ export default function LazyMessageRow({
       // flow-root keeps the content's margins inside this box, so the height
       // measured for the placeholder is exactly the space the row takes.
       className={className ? `flow-root ${className}` : 'flow-root'}
-      style={isMounted ? undefined : { height: measuredHeight ?? ESTIMATED_ROW_HEIGHT_PX }}
+      style={isMounted ? undefined : { height: measuredHeight }}
     >
       {isMounted ? children : null}
     </div>

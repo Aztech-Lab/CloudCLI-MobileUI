@@ -70,9 +70,7 @@ function paneProps(chatMessages: ChatMessage[], loadAllJustFinished = false) {
     hasMoreMessages: false,
     totalMessages: chatMessages.length,
     sessionMessagesCount: chatMessages.length,
-    visibleMessageCount: 1000,
     visibleMessages: chatMessages,
-    loadEarlierMessages: noop,
     revealMessage: noop,
     loadAllMessages: noop,
     allMessagesLoaded: true,
@@ -103,10 +101,10 @@ test('a page of older messages is laid out with real content in the commit that 
   expect(placeholders(view.container)).toBe(0);
 });
 
-test('only "Load all" starts its new rows as placeholders', () => {
+test('no commit starts its rows as placeholders, not even a whole history at once', () => {
   const view = render(pane(rows(1000, 1040)));
   view.rerender(pane(rows(0, 1040), true));
-  expect(placeholders(view.container)).toBe(1000);
+  expect(placeholders(view.container)).toBe(0);
 });
 
 test('a reader at the end stays there when the activity tab starts padding the pane', () => {

@@ -649,6 +649,19 @@
     transition: --plan-usage-fill 0.6s ease-out;
   }
 
+  /* [local] The "loading messages" spinner of a session being opened shows only after 300 ms of
+     waiting, so a first page faster than that never flashes one (docs/fork/TRANSCRIPT.md). */
+  [data-slot="session-loading"] {
+    animation: session-loading-in 200ms ease-out 300ms both;
+  }
+  @keyframes session-loading-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    [data-slot="session-loading"] { animation-duration: 1ms; }
+  }
+
   /* [local] The mobile drawer (ProjectSidebarRegion, docs/fork/GESTURES.md). One owner per
      motion: the panel's transform and the dim's opacity transition here, keyed on the
      overlay's data-state; a swipe writes them inline while the finger is down. Closing

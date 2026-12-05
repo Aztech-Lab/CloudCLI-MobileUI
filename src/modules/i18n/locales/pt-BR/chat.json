@@ -228,8 +228,6 @@
     "messages": {
       "showingOf": "Exibindo {{shown}} de {{total}} mensagens",
       "scrollToLoad": "Role para cima para carregar mais",
-      "showingLast": "Exibindo últimas {{count}} mensagens ({{total}} total)",
-      "loadEarlier": "Carregar mensagens anteriores",
       "loadAll": "Carregar todas as mensagens",
       "loadingAll": "Carregando todas as mensagens...",
       "allLoaded": "Todas as mensagens carregadas",

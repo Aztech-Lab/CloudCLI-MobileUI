@@ -13,7 +13,6 @@ type TranscriptRowProps = {
   item: MessageListItem;
   prevMessage: ChatMessage | null;
   lazyRows: LazyRowObserver | null;
-  measureOnMount: boolean;
   createDiff: (oldStr: string, newStr: string) => DiffLine[];
   onFileOpen?: (filePath: string, diffInfo?: unknown) => void;
   onShowSettings?: () => void;
@@ -47,10 +46,10 @@ const getGroupedMessageKey = (message: ChatMessage): string =>
  * rows it changed. Building the row inline in the pane handed LazyMessageRow
  * fresh `children` on every tick, which re-rendered every loaded row.
  */
-function TranscriptRow({ item, prevMessage, lazyRows, measureOnMount, onEditMessage, onForkFromMessage, ...shared }: TranscriptRowProps) {
+function TranscriptRow({ item, prevMessage, lazyRows, onEditMessage, onForkFromMessage, ...shared }: TranscriptRowProps) {
   if (isToolGroupItem(item)) {
     return (
-      <LazyMessageRow lazyRows={lazyRows} timestamp={item.timestamp} measureOnMount={measureOnMount}>
+      <LazyMessageRow lazyRows={lazyRows} timestamp={item.timestamp}>
         <ToolGroupContainer group={item} prevMessage={prevMessage} getMessageKey={getGroupedMessageKey} {...shared} />
       </LazyMessageRow>
     );
@@ -60,7 +59,6 @@ function TranscriptRow({ item, prevMessage, lazyRows, measureOnMount, onEditMess
     <LazyMessageRow
       lazyRows={lazyRows}
       timestamp={item.timestamp}
-      measureOnMount={measureOnMount}
       // A side question's answer is the bottom half of the aside its question
       // row starts, so the list's gap goes.
       className={item.sideQuestion && item.type === 'assistant' ? '!mt-0' : undefined}

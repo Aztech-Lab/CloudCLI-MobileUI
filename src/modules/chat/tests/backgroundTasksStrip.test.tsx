@@ -5,7 +5,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { i18n } from '@/modules/i18n';
 import { StripInSession } from '@/modules/chat/tests/fixtures/StripInSession';
 import { describeRunningCount, listStripTasks, orderNewestFirst } from '@/modules/chat/utils/backgroundTasksStrip';
-import { visibleCountToReveal } from '@/modules/chat/hooks/useChatSessionState';
+import { windowStartToReveal } from '@/modules/chat/hooks/useChatSessionState';
 import { SESSION_MESSAGES_PAGE_SIZE } from '@/modules/chat/utils/sessionMessagePagination';
 import type { ChatMessage } from '@/shared/types';
 
@@ -451,15 +451,15 @@ describe('the background tasks strip, for tasks only the activity map has a word
   });
 });
 
-describe('visibleCountToReveal', () => {
+describe('windowStartToReveal', () => {
   it('keeps the window when the row is already inside it', () => {
-    // 942 rows, window of 100: row 900 has 42 rows after it, itself included.
-    expect(visibleCountToReveal(942, 900, 100)).toBe(100);
+    // The window starts at row 842: row 900 is in it.
+    expect(windowStartToReveal(900, 842)).toBe(842);
   });
 
-  it('widens the window to the row plus a page of context when it is not', () => {
-    // Row 106 of 942 needs 836 rows shown; a page more gives it some context above.
-    expect(visibleCountToReveal(942, 106, 100)).toBe(836 + SESSION_MESSAGES_PAGE_SIZE);
+  it('opens the window to the row plus a page of context above it when it is not', () => {
+    expect(windowStartToReveal(106, 842)).toBe(106 - SESSION_MESSAGES_PAGE_SIZE);
+    expect(windowStartToReveal(5, 842)).toBe(0);
   });
 });
 

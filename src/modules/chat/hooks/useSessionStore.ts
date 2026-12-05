@@ -101,6 +101,8 @@ type OlderPagePrefetch = {
   limit: number;
   /** Null when the request failed: `fetchMore` then asks again. */
   page: Promise<SessionHistoryPage | null>;
+  /** The page has arrived (successfully): taking it now costs no wait. */
+  ready: boolean;
 };
 
 function enqueueHistoryMutation<T>(
@@ -863,19 +865,32 @@ export function useSessionStore() {
    * toward the top, so the rows are in hand when they reach it. Nothing is inserted here: the
    * rows go in where they always did, at the top, so the scroll position is never adjusted
    * mid-fling (Safari stops momentum on any scrollTop write). One prefetch per offset.
+   * Resolves when the page has arrived (or failed); undefined when nothing was requested.
    */
   const prefetchOlder = useCallback((
     sessionId: string,
     opts: { limit?: number; canRequest?: CanRequestHistory } = {},
-  ) => {
+  ): Promise<void> | undefined => {
     const slot = storeRef.current.get(sessionId);
-    if (!slot?.fetchedAt || !slot.hasMore || slot.status === 'loading') return;
-    if (slot._olderPrefetch?.offset === slot.offset || !(opts.canRequest ?? (() => true))()) return;
+    if (!slot?.fetchedAt || !slot.hasMore || slot.status === 'loading') return undefined;
+    if (slot._olderPrefetch?.offset === slot.offset || !(opts.canRequest ?? (() => true))()) return undefined;
     const request = { limit: opts.limit ?? SESSION_MESSAGES_PAGE_SIZE, offset: slot.offset };
-    slot._olderPrefetch = {
+    const prefetch: OlderPagePrefetch = {
       ...request,
-      page: requestSessionHistoryPage(sessionId, request).catch(() => null),
+      page: requestSessionHistoryPage(sessionId, request).then((page) => {
+        prefetch.ready = true;
+        return page;
+      }, () => null),
+      ready: false,
     };
+    slot._olderPrefetch = prefetch;
+    return prefetch.page.then(() => undefined);
+  }, []);
+
+  /** [local] Whether the next older page was read ahead and has arrived, so fetchMore costs no wait. */
+  const isOlderPageReady = useCallback((sessionId: string) => {
+    const slot = storeRef.current.get(sessionId);
+    return Boolean(slot?._olderPrefetch?.ready && slot._olderPrefetch.offset === slot.offset);
   }, []);
 
   /**
@@ -958,6 +973,7 @@ export function useSessionStore() {
     fetchFromServer,
     fetchMore,
     prefetchOlder,
+    isOlderPageReady,
     appendRealtime,
     removeRealtime,
     truncateAt,
@@ -969,7 +985,7 @@ export function useSessionStore() {
     getMessages,
     getSessionSlot,
   }), [
-    fetchFromServer, fetchMore, prefetchOlder, appendRealtime, removeRealtime, truncateAt, refreshLatestFromServer,
+    fetchFromServer, fetchMore, prefetchOlder, isOlderPageReady, appendRealtime, removeRealtime, truncateAt, refreshLatestFromServer,
     setActiveSession, isStale, updateStreaming, finalizeStreaming,
     getMessages, getSessionSlot,
   ]);

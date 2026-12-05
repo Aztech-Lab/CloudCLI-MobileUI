@@ -6,10 +6,40 @@ How the chat transcript keeps the reader's place, and what its cards remember. S
 
 `transcript/TranscriptRow.tsx` is one row: a `LazyMessageRow` holding a message or a collapsed tool group. It is memoized, and every prop is the row's own data or a pane-wide value that keeps its identity, so a stream tick re-renders only the rows it changed.
 
-`transcript/LazyMessageRow.tsx` wraps every row. A row is first laid out with its real content (`measureOnMount`), and only then may the lazy-row observer swap it for a placeholder of exactly the height it measured. Row boxes are `flow-root`, so that height includes the content's margins.
+`transcript/LazyMessageRow.tsx` wraps every row. A row is first laid out with its real content, and only then may the lazy-row observer swap it for a placeholder of exactly the height it measured. Row boxes are `flow-root`, so that height includes the content's margins. There is no estimate anywhere: every row is measured before it can become a placeholder.
 
 - No `content-visibility` / `contain-intrinsic-size` estimates on `.chat-message`: an estimate that settles to the real height later is a jump in Safari.
-- The one exception is "Load all": a long session's whole history is too much to lay out at once, so its older rows start as 100px estimates (`ChatMessagesPane`, `INITIAL_MOUNTED_TAIL_ROWS`).
+
+## The render window
+
+The store can hold more of a session than the pane renders. `useChatSessionState` keeps `hiddenOlderCount`: how many of the oldest loaded messages are not rendered yet. The pane renders `chatMessages.slice(hiddenOlderCount)`. Counting from the front, not the tail, matters: a new message appended at the end changes nothing above the reader, where a "last N" window would drop a row off its top (a jump in Safari).
+
+Rows come into the window in chunks (`REVEAL_CHUNK`, one history page), always above the reader and always with the scroll anchor kept (`pendingScrollRestoreRef`). Each chunk is a style and layout pass over the new rows: measured in the sandbox, about 250 ms of style recalculation at 4x CPU for 20 rows, spread evenly over the app's ~2,500 CSS rules (no single selector stands out). That cost cannot be made small, so it is made to land where it is not felt. A chunk goes in only:
+
+- **when the reader rests:** no scroll event for `REVEAL_IDLE_MS` (160 ms) and no finger on the screen, within `REVEAL_AHEAD_SCREENS` (8) of the top. A momentum fling fires scroll events until it ends, so a resting pane has no momentum for the anchor's `scrollTop` write to stop (Safari stops a fling on any such write). Each chunk's own scroll event re-arms the check, so a rest fills the buffer chunk by chunk until eight screens of rows sit above the reader: enough that the next fling does not run into the top. Two screens were not (measured below);
+- **or at the top** (`scrollTop < 100`), as before: there the fling has already ended against the edge.
+
+`revealOlder` takes the chunk from memory while `hiddenOlderCount > 0`, and only then asks the server for the next page (`loadOlderMessages`). A page read ahead (`prefetchOlder`, below) counts as in hand only once it has arrived (`isOlderPageReady`); the resting trigger does not wait on a request in flight, because a fling could start while it is out and the rows would then land mid-fling. When a read-ahead arrives the resting check runs again, so a reader who stopped two screens from the top gets the page without moving.
+
+**Load all** reads the whole transcript into the store (one request, as before) and keeps the window where it was: `hiddenOlderCount` becomes the number of messages that arrived above the oldest rendered one. Scrolling up then reveals chunk after chunk from memory, with no request and no wait. It used to render every row at once: on a 1,500-turn session that was 7,500 rows and 16,000 elements in one commit, a 2.2 s freeze at 4x CPU, two full style passes and a tab that kept all of it. The DOM now grows only as far as the reader actually goes. A search hit far back widens the window to the hit, as before.
+
+Measured in the sandbox at 4x CPU, reading a 1,800-row session upward in eight rounds of a 2 s continuous scroll (a scroll event every frame) and a 1.5 s rest:
+
+| | before | after |
+| --- | --- | --- |
+| Longest frame while scrolling | 261 ms | 90 ms |
+| 99th percentile frame | 100 ms | 57 ms |
+| Frames over 50 ms | 21 | 13 |
+| Rounds that ran into the top | 7 of 8 | 0 of 8 |
+
+"Load all" on a 1,500-turn session (9,000 messages): longest task 2,198 ms before, 335 ms after (most of it parsing the 20 MB answer); main thread busy 4.6 s before, 1.4 s after; rows in the DOM 7,516 before, 84 after. The frames over 50 ms that remain while scrolling are rows remounting their content as they come back into the lazy-row band.
+
+## Switching sessions
+
+- **Opened at the end, from the first frame.** The initial follow to the bottom (`utils/followToBottom.ts`) starts in a layout effect, as soon as the session's rows are committed, so their first paint is already at the end. It used to start in a passive effect after the loading flag cleared: the rows painted at the top and jumped to the end a few hundred milliseconds later.
+- **A session opened earlier in this page shows at once.** Its slot is still in the store; the pane renders its newest chunk (the rest is revealed from memory on the way up) and one latest-page read (`requestLatestMessages`, a bounded merge) brings it up to date. The window is set in the very render that switches sessions (`windowSessionId`), not in an effect, which would first commit the new session under the old window. It used to be read again from scratch, and the fresh first page replaced what was on screen half a second later. Measured at 4x CPU: the switched-to session's first frame came 452 ms after the tap before, 193 ms after, already at the end.
+- **A soft cross-fade.** When the pane changes from one session to another, the rows container fades in over 220 ms on the iOS curve (`cubic-bezier(0.32, 0.72, 0, 1)`). Opacity only: a transform would change the pane's scrollable area under the follower. Not on a new chat getting its id mid-run (that is the same conversation), and not with `prefers-reduced-motion`.
+- **No spinner flash.** The "loading messages" spinner fades in only after 300 ms of waiting; a first page that is faster than that never shows one.
 
 ## Scroll anchor
 
@@ -18,7 +48,7 @@ How the chat transcript keeps the reader's place, and what its cards remember. S
 Two users:
 
 - **Older messages load** (`hooks/useChatSessionState.ts`): the anchor is taken when the rows are inserted, not when the request goes out, so scrolling during the fetch (a fling's momentum) is kept.
-  The next older page is *read* ahead: within three screens of the top (`OLDER_PAGE_PREFETCH_SCREENS`) the scroll handler calls `sessionStore.prefetchOlder`, and the `fetchMore` at the top takes that read instead of making it (one per offset, used once; a failed read is simply made again). Only the read moves earlier. The rows still go in at the top, where they always did: inserting them further down would mean a `scrollTop` write mid-fling, and Safari stops momentum on any such write. A prefetched page passes the same "did the history shift" check as a page read at the top.
+  The next older page is *read* ahead: within ten screens of the top (`OLDER_PAGE_PREFETCH_SCREENS`) the scroll handler calls `sessionStore.prefetchOlder`, and the `fetchMore` that inserts it takes that read instead of making it (one per offset, used once; a failed read is simply made again). When the rows go in is the render window's business (below). A prefetched page passes the same "did the history shift" check as a page read on the spot.
 - **Width changes** (`hooks/useReadingPositionOnResize.ts`): fold/unfold, rotation, sidebar. The anchor is taken whenever scrolling settles and restored in the ResizeObserver callback, before paint. A pane pinned to the bottom stays pinned, through height changes too: the keyboard shrinks the pane from below, and without this the newest messages went under it. For a reader elsewhere a height-only change needs nothing.
 
 ### Hidden tab rule
