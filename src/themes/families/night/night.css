@@ -856,6 +856,13 @@ html.dark:where([data-skin-family="night"]) .chat-messages-pane [data-slot="bg-t
    hairline track, white like the plan pill and the accent from 80%; the percent in the status
    pills' mono. Its panel is a menu surface (below). */
 html.dark:where([data-skin-family="night"]) [data-slot="context-meter"] { color: var(--n-text) !important; }
+/* the top bar floats (no band behind it): the meter and Export each sit on a frosted chip of the
+   canvas, so the text scrolling under them stays out of their way */
+html.dark:where([data-skin-family="night"]) [data-slot="transcript-top-bar"] [data-slot="context-meter"],
+html.dark:where([data-skin-family="night"]) [data-slot="transcript-top-bar"] [data-slot="transcript-export"] button {
+  background: color-mix(in srgb, var(--n-1) 72%, transparent) !important;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
 html.dark:where([data-skin-family="night"]) [data-slot="context-meter"]:active { background: var(--n-3) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="context-meter-ring"] circle:first-child { stroke: rgb(var(--n-accent-rgb) / 0.18) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="context-meter-arc"] { stroke: rgb(var(--n-white-rgb) / 0.85) !important; }

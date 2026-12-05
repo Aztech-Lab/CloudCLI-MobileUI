@@ -206,15 +206,17 @@ function ChatMessagesPane({
       } ${hasActivityIndicator ? 'pb-12 sm:pb-14' : 'pb-3 sm:pb-4'}`}
     >
       {chatMessages.length > 0 && (
-        // The top bar: running background work and Export stay in view while the transcript
-        // scrolls under a solid band, never over the text (useTranscriptTopBar keeps the
-        // pane's scroll padding and a pinned bottom in step with its height).
+        // The top bar: running background work, the context meter and Export stay in view while
+        // the transcript scrolls. [local] They float: no band behind them, each control on its own
+        // surface, and the bar's empty space lets taps through to the text under it
+        // (useTranscriptTopBar keeps the pane's scroll padding and a pinned bottom in step with
+        // its height, so a message scrolled into view still lands below the controls).
         <div
           ref={setTopBar}
           data-slot="transcript-top-bar"
-          className="sticky top-0 z-10 mb-2 flex items-start justify-between gap-2 bg-background pb-1 pl-4 pt-2 sm:px-4 sm:pt-3"
+          className="pointer-events-none sticky top-0 z-10 mb-2 flex items-start justify-between gap-2 pb-1 pl-4 pt-2 sm:px-4 sm:pt-3"
         >
-          <div className="min-w-0">
+          <div className="pointer-events-auto min-w-0">
             <BackgroundTasksStrip
               messages={chatMessages}
               tasks={backgroundTasks}
@@ -224,7 +226,7 @@ function ChatMessagesPane({
             />
           </div>
           {/* [local] Top right: the context meter, then Export (docs/fork/CONTEXT_METER.md). */}
-          <div className="ml-auto flex items-center gap-2">
+          <div className="pointer-events-auto ml-auto flex items-center gap-2">
             <ContextMeter budget={tokenBudget} />
             <div data-slot="transcript-export">
               <ChatExportMenu
