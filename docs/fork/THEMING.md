@@ -297,6 +297,17 @@ emulated scale: a 0.5px border computes to 1px, three device pixels at 3x. Scree
 hairline work must use a real scale: start Chrome with `--force-device-scale-factor=3` and leave
 the emulated scale at 0. Then `getComputedStyle` reports 0.333px, as WebKit does on the iPhone.
 
+**Two device pixels at every scale.** The frame's line is `calc(2px / var(--dpr))`: index.html's
+head script sets `--dpr` to `devicePixelRatio` before the first paint and keeps it current when the
+ratio changes. A fixed width fits only some ratios: 0.7px was two device pixels at 3x but floored to
+one at 2.5x and 2.625x, where the corners measured thinner than the edges and unequal top to bottom
+(focused, at 2.625x: corners' brightest pixel 92 to 100 against the edges' 149). With the computed
+width every corner measures within a few percent of the edges at 2.5x, 2.625x and 3x.
+
+**Focus lights the line.** Focused, the frame's line takes the theme's full focus colour (not
+halved like the resting line) with a faint glow; there is no spread ring. The ring beside the line
+had read as a thicker, duller border rather than a highlight.
+
 ### Hooks, theme data and tokens
 
 A theme reaches the app in three ways, each with one owner. The composer was the first part built this way

@@ -46,11 +46,12 @@ html.dark:where([data-skin="bp-night"]) {
   --n-scroll-thumb: rgb(var(--n-accent-rgb) / 0.55);
   --n-selection: rgb(var(--n-accent-rgb) / 0.45);     /* white on it: 9.8:1 */
   /* The pink glows: a soft drop glow under the send key, a neon-sign edge on your bubble (the
-     pink line and a soft halo), and a pink ring and glow around the focused composer */
+     pink line and a soft halo), and the focused composer's line lighting up pink with a faint glow
+     (no ring: a spread ring beside the line read as a thicker border, not a highlight) */
   --n-send-glow: 0 2px 14px rgb(var(--n-accent-rgb) / 0.3);
   --n-bubble-edge: inset 0 0 0 1px rgb(var(--n-accent-rgb) / 0.75), 0 0 10px rgb(var(--n-accent-rgb) / 0.18);
-  --n-composer-focus-line: rgb(var(--n-accent-rgb) / 0.6);
-  --n-composer-focus-glow: 0 0 0 3px rgb(var(--n-accent-rgb) / 0.12), 0 0 24px rgb(var(--n-accent-rgb) / 0.18);
+  --n-composer-focus-line: rgb(var(--n-accent-rgb) / 0.8);
+  --n-composer-focus-glow: 0 0 16px rgb(var(--n-accent-rgb) / 0.12);
 
   --background: 0 0% 0%;
   --foreground: 240 2% 95%;

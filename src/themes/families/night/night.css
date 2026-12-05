@@ -86,12 +86,12 @@ html.dark:where([data-skin-family="night"]) {
    device pixels, not one: a one-pixel line stays crisp on the straight edges but its 20px corners
    are antialiased across two pixels, so they read thinner and dimmer than the edges (measured on the tray at 3x:
    the corners' brightest pixel was under half the edges'). At two device pixels the corners match the
-   edges. 0.7px floors to 2 device pixels at 3x (0.667px could floor to 1); 1px is 2 at 2x. Its
-   colours are half the family's line colours, so the thicker line weighs the same (measured). */
-html.dark:where([data-skin-family="night"]) { --n-frame-hair: 1px; }
-@media (-webkit-min-device-pixel-ratio: 2.5), (min-resolution: 2.5dppx) {
-  html.dark:where([data-skin-family="night"]) { --n-frame-hair: 0.7px; }
-}
+   edges. Exactly two at every scale: --dpr is the device pixel ratio (index.html keeps it current).
+   A fixed width only fits some ratios: 0.7px was two device pixels at 3x but floored to one at 2.5x
+   and 2.625x, where the corners came out thinner than the edges and unequal top to bottom (measured
+   at real device scales). Its colours are half the family's line colours, so the thicker line weighs
+   the same (measured). */
+html.dark:where([data-skin-family="night"]) { --n-frame-hair: calc(2px / var(--dpr, 2)); }
 html.dark:where([data-skin-family="night"]) body { background: var(--n-0); color: var(--n-text); }
 
 /* ============ No backdrop blur ============
@@ -668,9 +668,12 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell {
   /* the activity tab sits on the frame's line; it does not cut into it */
   --activity-tab-overlap: 0px;
 }
-/* focused: the line lights up and the theme's glow rises around the tray (below); a turn the
-   activity tab can stop keeps its own, steadier line */
-html.dark:where([data-skin-family="night"]) .chat-composer-shell:focus-within { --n-frame-line: color-mix(in srgb, var(--n-composer-focus-line) 50%, transparent); }
+/* focused: the line itself lights up, in the theme's full focus colour (not halved like the resting
+   line), with a faint glow around the tray (below). Measured at 3x: twice to three times the resting
+   line's brightness on the same two device pixels, so it reads as a highlight; the old 3px spread
+   ring beside it read as a thicker, duller border. A turn the activity tab can stop keeps its own,
+   steadier line. */
+html.dark:where([data-skin-family="night"]) .chat-composer-shell:focus-within { --n-frame-line: var(--n-composer-focus-line); }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell[data-activity="stoppable"] { --n-frame-line: rgb(var(--n-accent-rgb) / 0.225); }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form {
   position: relative;

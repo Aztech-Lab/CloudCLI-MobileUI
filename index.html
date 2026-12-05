@@ -116,6 +116,20 @@
           html.setAttribute('data-assistant-bubble', bubble);
         }
       })();
+      /* [local] The device pixel ratio as --dpr, so a hairline can be a whole number of device
+         pixels at any scale (the night family's composer frame, docs/fork/THEMING.md). Kept
+         current when the ratio changes: another screen, a zoom, a fold. */
+      (function () {
+        var html = document.documentElement;
+        var track = function () {
+          var ratio = window.devicePixelRatio || 1;
+          html.style.setProperty('--dpr', String(ratio));
+          if (window.matchMedia) {
+            window.matchMedia('(resolution: ' + ratio + 'dppx)').addEventListener('change', track, { once: true });
+          }
+        };
+        track();
+      })();
     </script>
   </head>
   <body>
