@@ -82,3 +82,18 @@ test('the section on screen keeps its place in the row', () => {
   assert.equal(screen.queryByRole('button', { name: 'Conversations' }), null);
   assert.ok(screen.getByRole('button', { name: 'More' }));
 });
+
+test('a tap moves the highlight at once, before the new section has rendered', () => {
+  const changes: string[] = [];
+  const { rerender } = render(
+    <SidebarModeTabs searchMode="projects" onSearchModeChange={(mode) => changes.push(mode)} runningSessionsCount={0} t={t} />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Conversations' }));
+  assert.equal(screen.getByRole('button', { name: 'Conversations' }).getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(changes, ['conversations']);
+
+  // The parent catches up, then changes the mode on its own: the strip follows it.
+  rerender(<SidebarModeTabs searchMode="conversations" onSearchModeChange={(mode) => changes.push(mode)} runningSessionsCount={0} t={t} />);
+  rerender(<SidebarModeTabs searchMode="projects" onSearchModeChange={(mode) => changes.push(mode)} runningSessionsCount={0} t={t} />);
+  assert.equal(screen.getByRole('button', { name: 'Projects' }).getAttribute('aria-pressed'), 'true');
+});
