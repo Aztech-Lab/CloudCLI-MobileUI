@@ -32,7 +32,7 @@ Measured in the sandbox at 4x CPU, reading a 1,800-row session upward in eight r
 | Frames over 50 ms | 21 | 13 |
 | Rounds that ran into the top | 7 of 8 | 0 of 8 |
 
-"Load all" on a 1,500-turn session (9,000 messages): longest task 2,198 ms before, 335 ms after (most of it parsing the 20 MB answer); main thread busy 4.6 s before, 1.4 s after; rows in the DOM 7,516 before, 84 after. The frames over 50 ms that remain while scrolling are rows remounting their content as they come back into the lazy-row band.
+"Load all" on a 1,500-turn session (9,000 messages): longest task 2,198 ms before, 335 ms after (most of it parsing the 20 MB answer); main thread busy 4.6 s before, 1.4 s after; rows in the DOM 7,516 before, 84 after. The frames over 50 ms that remain while scrolling (about 2% at 4x; 3 of 970 at 1x, where the 99th percentile is 28 ms) have no single cause: they are spread over paint, compositing, garbage collection and the scroll handler, and a shown row is light (about 30 elements). Keeping rows' content mounted out of view (`content-visibility: hidden` instead of unmounting) was measured and rejected: it saved the React work of remounting but cost as much again in style, paint and a second observer, with the same frame times.
 
 ## Switching sessions
 
