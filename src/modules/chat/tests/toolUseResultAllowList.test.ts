@@ -31,7 +31,10 @@ const sourceFiles = (dir: string): string[] => fs.readdirSync(dir, { withFileTyp
   return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [full] : [];
 });
 
-const SOURCES = sourceFiles(SRC)
+// [local] The checklist replay (shared with the server) reads the Task tools' results for the client.
+const SHARED_READERS = [path.resolve(SRC, '..', 'shared', 'checklist.ts')];
+
+const SOURCES = [...sourceFiles(SRC), ...SHARED_READERS]
   .map((file) => ({ file: path.relative(SRC, file), text: fs.readFileSync(file, 'utf8') }))
   .filter(({ text }) => text.includes('toolUseResult'));
 

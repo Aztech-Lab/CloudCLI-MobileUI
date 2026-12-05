@@ -19,6 +19,8 @@ import LoadAllMessagesOverlay from '@/modules/chat/transcript/LoadAllMessagesOve
 import ChatExportMenu from '@/modules/chat/transcript/ChatExportMenu';
 import { ContextMeter } from '@/modules/chat/transcript/ContextMeter';
 import { BackgroundTasksStrip } from '@/modules/chat/transcript/BackgroundTasksStrip';
+import { TaskChecklistPanel } from '@/modules/chat/transcript/TaskChecklistPanel';
+import type { TaskChecklistView } from '@/modules/chat/utils/taskChecklist';
 
 /**
  * [local] The cross-fade when the pane changes from one session to another (docs/fork/TRANSCRIPT.md,
@@ -103,6 +105,8 @@ type ChatMessagesPaneProps = {
   onLoadFullTranscript?: () => Promise<ChatMessage[]>;
   /** [local] The viewed session's token budget, for the context meter at the top right. */
   tokenBudget?: unknown;
+  /** [local] The session's current checklist (docs/fork/TASK_CHECKLIST.md), pinned at the transcript's bottom. */
+  taskChecklist?: TaskChecklistView | null;
 };
 
 /**
@@ -157,6 +161,7 @@ function ChatMessagesPane({
   autoExpandThinking,
   selectedProject,
   tokenBudget,
+  taskChecklist = null,
 }: ChatMessagesPaneProps) {
   const { t } = useTranslation('chat');
   const lazyRows = useLazyRowObserver(scrollContainerRef);
@@ -317,6 +322,9 @@ function ChatMessagesPane({
         </>
       )}
       </div>
+      {taskChecklist && chatMessages.length > 0 && (
+        <TaskChecklistPanel key={selectedSession?.id ?? currentSessionId ?? 'new'} view={taskChecklist} aboveActivity={hasActivityIndicator} />
+      )}
     </div>
   );
 }

@@ -629,5 +629,14 @@
       "input": "New input",
       "output": "Last output"
     }
+  },
+  "taskChecklist": {
+    "label": "Task list: {{done}} of {{total}} done",
+    "allDone": "All done",
+    "status": {
+      "pending": "to do",
+      "in_progress": "in progress",
+      "completed": "done"
+    }
   }
 }

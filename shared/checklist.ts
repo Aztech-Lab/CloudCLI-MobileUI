@@ -1,0 +1,209 @@
+// The running checklist: replaying a session's checklist tool calls into the list they describe.
+// Imported by both sides (docs/fork/TASK_CHECKLIST.md): the server rewrites history rows onto one
+// `TodoWrite` snapshot per call (server/shared/message-unification.ts); the client rebuilds the
+// current list from history snapshots plus the raw calls of the live stream, which no server pass
+// rewrites, for the checklist panel above the composer.
+
+import type { ToolUseResultSummary } from './toolUseResult.js';
+
+//----------------- SHAPES ------------
+
+export type ChecklistStatus = 'pending' | 'in_progress' | 'completed';
+
+export type ChecklistEntry = {
+  id: string;
+  content: string;
+  status: ChecklistStatus;
+  activeForm?: string;
+};
+
+/**
+ * The parts of a transcript row the checklist reads. Its result is what the client receives
+ * (pickToolUseResult): the server passes its rows through the same pick before replaying, so
+ * both sides replay the same fields.
+ */
+export type ChecklistMessage = {
+  kind?: string;
+  toolName?: string;
+  toolId?: string;
+  toolInput?: unknown;
+  toolResult?: { toolUseResult?: ToolUseResultSummary } | null;
+};
+
+/** The one tool name every provider's checklist is rewritten onto. */
+export const CHECKLIST_TOOL = 'TodoWrite';
+
+/**
+ * Claude's incremental task tracker. Each call mutates one entry of a list the transcript never
+ * states in full, so the list is rebuilt by replaying them.
+ */
+export const TASK_TOOLS: ReadonlySet<string> = new Set(['TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet']);
+
+//----------------- READERS (untrusted provider JSON) ------------
+
+type AnyRecord = Record<string, unknown>;
+
+const readRecord = (value: unknown): AnyRecord | null => (
+  typeof value === 'object' && value !== null && !Array.isArray(value) ? value as AnyRecord : null
+);
+
+const readNonEmptyString = (value: unknown): string => (typeof value === 'string' && value.trim() ? value : '');
+
+/** A tool payload, stored as an object (Claude) or as the raw JSON string it arrived as (Codex). */
+export function readToolPayload(value: unknown): AnyRecord | null {
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed.startsWith('{')) {
+      return null;
+    }
+    try {
+      return readRecord(JSON.parse(trimmed));
+    } catch {
+      return null;
+    }
+  }
+  return readRecord(value);
+}
+
+/** Claude's task statuses already match the todo vocabulary; anything else is pending. */
+export function readTaskStatus(value: unknown): ChecklistStatus {
+  const status = readNonEmptyString(value);
+  return status === 'in_progress' || status === 'completed' ? status : 'pending';
+}
+
+/** The entries of a `TodoWrite` call's input (`{ todos: [...] }`); entries without text are skipped. */
+export function readChecklistTodos(toolInput: unknown): ChecklistEntry[] {
+  const todos = readToolPayload(toolInput)?.todos;
+  if (!Array.isArray(todos)) {
+    return [];
+  }
+  return todos.flatMap((todo, index) => {
+    const entry = readRecord(todo);
+    const content = readNonEmptyString(entry?.content);
+    if (!content) {
+      return [];
+    }
+    const activeForm = readNonEmptyString(entry?.activeForm);
+    return [{
+      id: readNonEmptyString(entry?.id) || String(index),
+      content,
+      status: readTaskStatus(entry?.status),
+      ...(activeForm ? { activeForm } : {}),
+    }];
+  });
+}
+
+//----------------- REPLAY ------------
+
+/**
+ * Replays task-tracker calls into the list they describe.
+ *
+ * `TaskCreate` returns the id the tracker assigned, so entries are keyed by it and later
+ * `TaskUpdate` calls land on the right row. A create whose result has not arrived yet is keyed by
+ * its tool call id, which is unique for the same reason an assigned id would be. A whole snapshot
+ * (a history row already rewritten to `TodoWrite`) replaces the list, keeping its ids, so the
+ * live calls that follow land on it.
+ */
+export class ChecklistState {
+  private readonly entries = new Map<string, ChecklistEntry>();
+
+  adoptSnapshot(entries: readonly ChecklistEntry[]): void {
+    this.entries.clear();
+    for (const entry of entries) {
+      this.entries.set(entry.id, { ...entry });
+    }
+  }
+
+  applyTaskCall(message: ChecklistMessage): void {
+    const input = readToolPayload(message.toolInput) ?? {};
+
+    // A listing restates the whole tracker, which is the most reliable source there is: adopt
+    // it wholesale. It omits the present-tense wording each task was created with, so that is
+    // carried over from what is already known.
+    const listed = message.toolResult?.toolUseResult?.tasks;
+    if (listed) {
+      const known = new Map(this.entries);
+      this.entries.clear();
+      for (const entry of listed) {
+        const task = readRecord(entry);
+        const activeForm = known.get(readNonEmptyString(task?.id))?.activeForm ?? '';
+        this.upsertTask(task, { content: '', activeForm });
+      }
+      return;
+    }
+
+    const single = message.toolResult?.toolUseResult?.task;
+    if (single) {
+      // A create keyed by its call id until now (its result had not arrived) moves to its id.
+      if (message.toolId) {
+        this.entries.delete(message.toolId);
+      }
+      this.upsertTask(single, {
+        content: readNonEmptyString(input.subject),
+        activeForm: readNonEmptyString(input.activeForm),
+      });
+      return;
+    }
+
+    const id = readNonEmptyString(input.taskId) || readNonEmptyString(message.toolId);
+    if (!id) {
+      return;
+    }
+
+    const existing = this.entries.get(id);
+    const activeForm = readNonEmptyString(input.activeForm) || existing?.activeForm;
+    this.entries.set(id, {
+      id,
+      content: readNonEmptyString(input.subject) || existing?.content || id,
+      status: input.status === undefined ? existing?.status ?? 'pending' : readTaskStatus(input.status),
+      ...(activeForm ? { activeForm } : {}),
+    });
+  }
+
+  private upsertTask(task: AnyRecord | null, defaults: { content: string; activeForm: string }): void {
+    const id = readNonEmptyString(task?.id);
+    if (!task || !id) {
+      return;
+    }
+    const existing = this.entries.get(id);
+    const activeForm = defaults.activeForm || existing?.activeForm;
+    this.entries.set(id, {
+      id,
+      content: readNonEmptyString(task.subject) || defaults.content || existing?.content || id,
+      status: task.status === undefined ? existing?.status ?? 'pending' : readTaskStatus(task.status),
+      ...(activeForm ? { activeForm } : {}),
+    });
+  }
+
+  snapshot(): ChecklistEntry[] {
+    return [...this.entries.values()].map((entry) => ({ ...entry }));
+  }
+}
+
+/**
+ * The session's checklist as it stands after `messages`, in order: each `TodoWrite` snapshot
+ * replaces the list and each task-tracker call updates it. A call's result may come as a row of
+ * its own (the live stream) rather than attached to the call; `resultsByToolId` supplies those.
+ * Null when the session has never made a checklist.
+ */
+export function currentChecklist(
+  messages: readonly ChecklistMessage[],
+  resultsByToolId: ReadonlyMap<string, { toolUseResult?: ToolUseResultSummary }> = new Map(),
+): ChecklistEntry[] | null {
+  const state = new ChecklistState();
+  let seen = false;
+  for (const message of messages) {
+    if (message.kind !== 'tool_use' || !message.toolName) {
+      continue;
+    }
+    if (message.toolName === CHECKLIST_TOOL) {
+      state.adoptSnapshot(readChecklistTodos(message.toolInput));
+      seen = true;
+    } else if (TASK_TOOLS.has(message.toolName)) {
+      const toolResult = message.toolResult ?? (message.toolId ? resultsByToolId.get(message.toolId) : undefined);
+      state.applyTaskCall({ ...message, toolResult });
+      seen = true;
+    }
+  }
+  return seen ? state.snapshot() : null;
+}

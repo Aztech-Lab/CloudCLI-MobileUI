@@ -13,6 +13,8 @@ type ActivityIndicatorProps = {
   activity: SessionActivity | null;
   /** [local] The session the activity is for: its turn's live output tokens show beside the time. */
   sessionId?: string | null;
+  /** [local] The checklist step in progress: named in place of the rotating action words. */
+  stepLabel?: string | null;
   onAbort?: () => void;
   isInputFocused?: boolean;
 };
@@ -50,7 +52,7 @@ function describeBackgroundTasks(allTasks: BackgroundTaskSummary[], t: TFunction
  * Rendered by chat's ChatComposer above the input so the user can see and
  * interrupt the in-flight turn without leaving the composer.
  */
-export default function ActivityIndicator({ activity, sessionId = null, onAbort, isInputFocused = false }: ActivityIndicatorProps) {
+export default function ActivityIndicator({ activity, sessionId = null, stepLabel = null, onAbort, isInputFocused = false }: ActivityIndicatorProps) {
   const { t } = useTranslation('chat');
   // The last activity shown, kept after `activity` clears so the tab can animate out.
   const [lastActivity, setLastActivity] = useState<SessionActivity | null>(activity);
@@ -75,7 +77,7 @@ export default function ActivityIndicator({ activity, sessionId = null, onAbort,
   const actionWords = ACTION_KEYS.map((key, i) => t(key, { defaultValue: DEFAULT_ACTION_WORDS[i] }));
   const label = isBackground
     ? t('claudeStatus.backgroundWork', 'Background work')
-    : (renderedActivity.statusText || actionWords[Math.floor(elapsedSeconds / 4) % actionWords.length])
+    : (stepLabel || renderedActivity.statusText || actionWords[Math.floor(elapsedSeconds / 4) % actionWords.length])
       .replace(/\.+$/, '');
   const detail = isBackground ? describeBackgroundTasks(renderedActivity.tasks ?? [], t) : '';
 

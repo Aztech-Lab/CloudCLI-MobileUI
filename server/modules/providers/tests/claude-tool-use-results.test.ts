@@ -10,6 +10,8 @@ import { createProviderRuntimeService } from '@/modules/providers/services/provi
 import type { IProvider } from '@/shared/interfaces.js';
 import type { NormalizedMessage, ProviderRuntimeContext } from '@/shared/types.js';
 
+import { TASK_TOOLS } from '../../../../shared/checklist.js';
+
 /**
  * A tool's structured result reaches the client with only the fields it reads, on both paths a
  * Claude row takes: the live stream (normalized and projected in the runtime context) and the
@@ -122,6 +124,8 @@ test('history: every tool call carries its result with exactly the fields the cl
     );
 
     FIXTURES.forEach((fixture, index) => {
+      // The task tracker's calls become checklist snapshots in history (message-unification tests).
+      if (TASK_TOOLS.has(fixture.toolName)) return;
       const call = callsById.get(toolIdOf(index));
       assert.ok(call?.toolResult, `${fixture.name}: the call carries its result`);
       // (The text is the history reader's to rewrite: it swaps a background

@@ -19,6 +19,7 @@ import type { ScrollRestoreState } from '@/modules/chat/utils/scrollAnchor';
 import { useReadingPositionOnResize } from '@/modules/chat/hooks/useReadingPositionOnResize';
 import { followToBottom } from '@/modules/chat/utils/followToBottom';
 import { pinnedWindowStart, windowStartAt, windowStartIndex } from '@/modules/chat/utils/renderWindow';
+import { readTaskChecklistView } from '@/modules/chat/utils/taskChecklist';
 import type { WindowStart } from '@/modules/chat/utils/renderWindow';
 
 /** [local] How many screens from the top the next older page starts loading in the background. */
@@ -438,6 +439,10 @@ export function useChatSessionState({
   }, [activeSessionId, pendingUserMessage, sessionStore]);
 
   const storeMessages = activeSessionId ? sessionStore.getMessages(activeSessionId) : NO_MESSAGES;
+  // [local] The session's current checklist: its loaded rows, from the newest snapshot in the whole
+  // transcript when that row is older than the loaded pages (docs/fork/TASK_CHECKLIST.md).
+  const checklistSeed = (activeSessionId && sessionStore.getSessionSlot(activeSessionId)?.checklist) || null;
+  const taskChecklist = useMemo(() => readTaskChecklistView(storeMessages, checklistSeed), [storeMessages, checklistSeed]);
   const sideQuestions = useSideQuestions(activeSessionId);
 
   const chatMessages = useMemo(() => {
@@ -1298,6 +1303,7 @@ export function useChatSessionState({
     setTokenBudget,
     hiddenOlderCount: windowStartIndexValue,
     historyReadFor,
+    taskChecklist,
     visibleMessages,
     revealMessage,
     loadAllMessages,

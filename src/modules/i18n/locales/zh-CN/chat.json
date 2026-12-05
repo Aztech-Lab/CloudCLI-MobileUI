@@ -629,5 +629,14 @@
       "input": "新输入",
       "output": "上次输出"
     }
+  },
+  "taskChecklist": {
+    "label": "任务清单：已完成 {{done}}/{{total}}",
+    "allDone": "全部完成",
+    "status": {
+      "pending": "待办",
+      "in_progress": "进行中",
+      "completed": "已完成"
+    }
   }
 }
