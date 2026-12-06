@@ -275,6 +275,24 @@
 }
 
 @layer utilities {
+  /* [local] A control drawn at its compact size whose touch target is still 44px: an invisible
+     extension centred on it, as iOS pads its small controls, so a phone shows the same refined
+     size as the desktop. Neighbouring extensions may overlap; the later control takes the overlap. */
+  .touch-target {
+    position: relative;
+  }
+  @media (pointer: coarse) {
+    .touch-target::after {
+      content: '';
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: max(100%, 44px);
+      height: max(100%, 44px);
+      transform: translate(-50%, -50%);
+    }
+  }
+
   /* Nav glass surface — uses theme tokens */
   .nav-glass {
     background: hsl(var(--nav-glass-bg));

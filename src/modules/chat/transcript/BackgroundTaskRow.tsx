@@ -124,9 +124,11 @@ function describeMappedTask(task: BackgroundTaskSummary, t: TFunction, onLoadAll
   };
 }
 
-/** Coarse pointers get 44px-tall targets in the multi-task strip. */
-const TOUCH_ROW = '[@media(pointer:coarse)]:min-h-11';
-const TOUCH_SQUARE = '[@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11';
+/**
+ * Coarse pointers get 44px targets in the multi-task strip without a bigger look: the chip and its
+ * ✕ keep the desktop size, and an invisible extension takes the touch (`touch-target`, index.css).
+ */
+const TOUCH_TARGET = 'touch-target';
 
 type BackgroundTaskRowProps = {
   entry: StripTask;
@@ -153,7 +155,7 @@ export function BackgroundTaskRow({ entry, sessionId, onReveal, onLoadAll, touch
   const outputTokens = useAgentChipTokens(entry, sessionId);
   const tokens = outputTokens ? formatOutputTokens(outputTokens) : '';
   const chipTitle = [title, tokens].filter(Boolean).join(' · ');
-  const chipClassName = cn('flex min-w-0 max-w-xs items-center gap-1.5 rounded px-1.5 py-0.5', touchSized && TOUCH_ROW);
+  const chipClassName = cn('flex min-w-0 max-w-xs items-center gap-1.5 rounded px-1.5 py-0.5', touchSized && TOUCH_TARGET);
   const label = (
     <>
       <StatusDot tone="background" className="h-1.5 w-1.5 flex-shrink-0 bg-purple-500 dark:bg-purple-400" />
@@ -182,7 +184,7 @@ export function BackgroundTaskRow({ entry, sessionId, onReveal, onLoadAll, touch
           onClick={() => stopTask(stopTaskId)}
           aria-label={t('workflow.stopTask', 'Stop')}
           title={t('workflow.stopTask', 'Stop')}
-          className={cn('flex h-5 w-5 flex-shrink-0 items-center justify-center rounded text-muted-foreground/60 hover:bg-muted hover:text-destructive', touchSized && TOUCH_SQUARE)}
+          className={cn('flex h-5 w-5 flex-shrink-0 items-center justify-center rounded text-muted-foreground/60 hover:bg-muted hover:text-destructive', touchSized && TOUCH_TARGET)}
         >
           <X className="h-3 w-3" />
         </button>

@@ -30,8 +30,12 @@ wrapped into a cluttered block, so with two or more it now collapses to one row.
   and `aria-hidden`, so its buttons are neither focusable nor announced.
 - The toggle is one `<button>`: its accessible name is the visible count, with
   `aria-expanded` and `aria-controls`, and a focus ring. With a coarse pointer
-  the toggle, every row of the multi-task strip and its "Stop all" are at least
-  44px tall. The one-task strip keeps its old size.
+  the toggle, every row of the multi-task strip, its ✕ and "Stop all" take
+  touches over at least 44x44px, but keep the desktop's size on screen: an
+  invisible extension carries the target (`touch-target` in index.css), as iOS
+  pads its small controls. Sizing the controls themselves to 44px made the
+  strip twice as tall and wide on a phone. The open list spaces its rows 12px
+  apart there, so neighbouring targets barely overlap.
 
 ## Structure
 
