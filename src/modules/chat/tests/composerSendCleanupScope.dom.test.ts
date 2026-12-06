@@ -65,6 +65,7 @@ const renderComposer = (
       currentProviderModel: 'test-model',
       currentProviderEffort: 'medium',
       isLoading,
+      readLatestHistory: async () => undefined,
       supportsSteering,
       processingSessions,
       supportsSideQuestions: true,

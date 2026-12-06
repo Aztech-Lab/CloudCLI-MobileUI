@@ -35,6 +35,7 @@ const render = (isConnected: boolean) => {
       currentProviderModel: 'test-model',
       currentProviderEffort: 'medium',
       isLoading: true,
+      readLatestHistory: async () => undefined,
       processingSessions: new Map([[
         'session-1',
         { statusText: 'Writing', canInterrupt: true, startedAt: 1 },

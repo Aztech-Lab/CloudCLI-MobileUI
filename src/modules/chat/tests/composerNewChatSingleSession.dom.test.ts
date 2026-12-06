@@ -65,6 +65,7 @@ const renderComposer = (initialSession: ProjectSession | null) => {
       currentProviderModel: 'test-model',
       currentProviderEffort: 'medium',
       isLoading: false,
+      readLatestHistory: async () => undefined,
       canAbortSession: false,
       tokenBudget: null,
       sendMessage: (message) => { sent.push(message as { type: string }); },

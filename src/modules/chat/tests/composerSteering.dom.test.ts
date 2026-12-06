@@ -58,6 +58,7 @@ type Props = { isLoading: boolean; supportsSteering: boolean; session?: ProjectS
 
 const render = (initialProps: Partial<Props> = {}) => {
   const sent: Array<Record<string, unknown>> = [];
+  const historyReads: string[] = [];
   const view = renderHook(
     ({ isLoading, supportsSteering, session = SESSION }: Props) => useChatComposerState({
       selectedProject: PROJECT,
@@ -70,6 +71,7 @@ const render = (initialProps: Partial<Props> = {}) => {
       currentProviderModel: 'model-1',
       currentProviderEffort: 'medium',
       isLoading,
+      readLatestHistory: async (sessionId) => { historyReads.push(sessionId); },
       canAbortSession: true,
       tokenBudget: null,
       sendMessage: (message) => { sent.push(message as Record<string, unknown>); },
@@ -81,7 +83,7 @@ const render = (initialProps: Partial<Props> = {}) => {
     }),
     { initialProps: { isLoading: true, supportsSteering: true, ...initialProps } },
   );
-  return { view, sent };
+  return { view, sent, historyReads };
 };
 
 type View = ReturnType<typeof render>['view'];
@@ -184,8 +186,14 @@ test('a steer refused because the turn had ended is queued as the next turn, lea
   assert.equal(view.result.current.input, 'half-typed', 'the composer is not touched');
 });
 
+/** Ends the run, then settles the cards against a transcript read after the end, as the app does. */
+const endRunAndRead = (view: View, rowIds: string[] = []) => {
+  view.rerender({ isLoading: false, supportsSteering: true });
+  act(() => view.result.current.reconcileSteersWithHistory(rowIds, Date.now()));
+};
+
 test('a run that ends with an accepted message unread puts it back in the composer', async () => {
-  const { view, sent } = render();
+  const { view, sent, historyReads } = render();
   await steer(view, 'stop after this file');
   const messageId = String(steerFrames(sent)[0].messageId);
   act(() => view.result.current.handleSteerOutcome('session-1', messageId, 'accepted'));
@@ -193,7 +201,10 @@ test('a run that ends with an accepted message unread puts it back in the compos
 
   // The user pressed stop before the agent reached a tool call.
   view.rerender({ isLoading: false, supportsSteering: true });
+  assert.deepEqual(historyReads, ['session-1'], 'the run\'s end asks for the transcript');
+  assert.equal(view.result.current.input, 'typed since', 'nothing comes back before that read');
 
+  act(() => view.result.current.reconcileSteersWithHistory([], Date.now()));
   assert.deepEqual(view.result.current.pendingSteers, []);
   assert.equal(view.result.current.input, 'stop after this file\n\ntyped since');
   assert.equal(queued.size, 0, 'not sent behind the user\'s back after a stop');
@@ -206,9 +217,29 @@ test('a message the agent read before the run ended is not restored', async () =
   act(() => view.result.current.handleSteerOutcome('session-1', messageId, 'accepted'));
   act(() => view.result.current.handleSteerOutcome('session-1', messageId, 'delivered'));
 
-  view.rerender({ isLoading: false, supportsSteering: true });
+  endRunAndRead(view);
 
   assert.equal(view.result.current.input, '');
+});
+
+// [local] The socket dropped while the run read the message and ended: its delivered echo never
+// came, and the transcript on hand is from before the end. It must not come back (it did, and the
+// user had to delete a second copy of a message already sent).
+test('a message whose delivery was missed is not restored from a transcript read before the run ended', async () => {
+  const { view, sent } = render();
+  await steer(view, 'noted');
+  const messageId = String(steerFrames(sent)[0].messageId);
+  act(() => view.result.current.handleSteerOutcome('session-1', messageId, 'accepted'));
+  const readBeforeTheEnd = Date.now() - 1;
+
+  view.rerender({ isLoading: false, supportsSteering: true });
+  act(() => view.result.current.reconcileSteersWithHistory([], readBeforeTheEnd));
+  assert.equal(view.result.current.input, '', 'an older read settles nothing');
+  assert.equal(view.result.current.pendingSteers.length, 1);
+
+  act(() => view.result.current.reconcileSteersWithHistory([messageId], Date.now()));
+  assert.equal(view.result.current.input, '');
+  assert.deepEqual(view.result.current.pendingSteers, []);
 });
 
 // [local] Enter during a turn steers, as it does while the official client is
@@ -325,7 +356,7 @@ test('a run that ends while a withdraw is on its way still puts the message back
   act(() => view.result.current.handleSteerOutcome('session-1', messageId, 'accepted'));
   act(() => view.result.current.withdrawSteer(messageId));
 
-  view.rerender({ isLoading: false, supportsSteering: true });
+  endRunAndRead(view);
 
   assert.deepEqual(view.result.current.pendingSteers, []);
   assert.equal(view.result.current.input, 'stop after this file');
@@ -358,7 +389,7 @@ test('back at the session, a card whose message the transcript holds goes', asyn
   const { view, messageId } = await steerThenLeave();
   view.rerender({ isLoading: true, supportsSteering: true, session: SESSION });
 
-  act(() => view.result.current.reconcileSteersWithHistory(['some-other-row', messageId], false));
+  act(() => view.result.current.reconcileSteersWithHistory(['some-other-row', messageId], null));
   assert.deepEqual(view.result.current.pendingSteers, []);
   assert.equal(view.result.current.input, '');
 });
@@ -368,11 +399,11 @@ test('back at an idle session, an unread card returns to the composer only once 
   view.rerender({ isLoading: false, supportsSteering: true, session: SESSION });
   assert.equal(view.result.current.pendingSteers.length, 1, 'arriving idle restores nothing by itself');
 
-  act(() => view.result.current.reconcileSteersWithHistory([], false));
+  act(() => view.result.current.reconcileSteersWithHistory([], null));
   assert.equal(view.result.current.pendingSteers.length, 1, 'not before the transcript has been read');
   assert.equal(view.result.current.input, '');
 
-  act(() => view.result.current.reconcileSteersWithHistory([], true));
+  act(() => view.result.current.reconcileSteersWithHistory([], Date.now()));
   assert.deepEqual(view.result.current.pendingSteers, []);
   assert.equal(view.result.current.input, 'and also the tests');
   assert.equal(queued.size, 0, 'never sent behind the user\'s back');

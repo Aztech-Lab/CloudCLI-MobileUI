@@ -94,6 +94,7 @@ const renderComposer = (sendMessage: ReturnType<typeof vi.fn>, sendByCtrlEnter?:
     currentProviderModel: 'test-model',
     currentProviderEffort: 'medium',
     isLoading: false,
+    readLatestHistory: async () => undefined,
     canAbortSession: false,
     tokenBudget: null,
     sendMessage,

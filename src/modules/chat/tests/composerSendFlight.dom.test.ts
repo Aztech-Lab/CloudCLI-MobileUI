@@ -38,6 +38,7 @@ const render = (isLoading: boolean) => {
     currentProviderModel: 'model-1',
     currentProviderEffort: 'medium',
     isLoading,
+    readLatestHistory: async () => undefined,
     canAbortSession: true,
     tokenBudget: null,
     sendMessage: (message) => { sent.push(message as Record<string, unknown>); },

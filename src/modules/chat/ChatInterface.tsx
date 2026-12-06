@@ -135,7 +135,8 @@ function ChatInterface({
     tokenBudget,
     setTokenBudget,
     visibleMessages,
-    historyReadFor,
+    historyRead,
+    readLatestHistory,
     taskChecklist,
     revealMessage,
     loadAllMessages,
@@ -347,6 +348,7 @@ function ChatInterface({
     currentProviderModel,
     currentProviderEffort,
     isLoading: isProcessing,
+    readLatestHistory,
     processingSessions,
     canAbortSession,
     tokenBudget,
@@ -373,16 +375,17 @@ function ChatInterface({
   });
 
   // [local] Steered-message cards settle against the open session's transcript: delivered ones
-  // go, and once its transcript has been read since it was opened, unread ones come back into the
-  // composer (useChatComposerState, `reconcileSteersWithHistory`).
+  // go, and unread ones come back into the composer once a transcript read after the run ended
+  // shows them unread (useChatComposerState, `reconcileSteersWithHistory`).
   const userRowIds = useMemo(
     () => chatMessages.flatMap((message) => (message.type === 'user' && message.rowId ? [message.rowId] : [])),
     [chatMessages],
   );
   const viewedSessionId = selectedSession?.id ?? currentSessionId;
   useEffect(() => {
-    reconcileSteersWithHistory(userRowIds, viewedSessionId !== null && historyReadFor === viewedSessionId);
-  }, [historyReadFor, reconcileSteersWithHistory, userRowIds, viewedSessionId]);
+    const historyAsOf = historyRead && historyRead.sessionId === viewedSessionId ? historyRead.asOf : null;
+    reconcileSteersWithHistory(userRowIds, historyAsOf);
+  }, [historyRead, reconcileSteersWithHistory, userRowIds, viewedSessionId]);
 
   // On WebSocket reconnect, request a bounded persisted-tail sync (deferred
   // while Chat is hidden), then re-subscribe — the

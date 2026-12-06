@@ -39,6 +39,7 @@ function ComposerHarness() {
     currentProviderModel: 'test-model',
     currentProviderEffort: 'medium',
     isLoading: false,
+    readLatestHistory: async () => undefined,
     canAbortSession: false,
     tokenBudget: null,
     sendMessage: () => undefined,

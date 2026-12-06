@@ -214,7 +214,9 @@ export function useChatSessionState({
    * composer settles its steered-message cards against the transcript only then
    * (useChatComposerState, `reconcileSteersWithHistory`).
    */
-  const [historyReadFor, setHistoryReadFor] = useState<string | null>(null);
+  // [local] The viewed session's last transcript read from the server: whose, and as of when (the
+  // read's request time). Every read replaces it, so the steer reconcile reruns on each.
+  const [historyRead, setHistoryRead] = useState<{ sessionId: string; asOf: number } | null>(null);
   const [allMessagesLoaded, setAllMessagesLoaded] = useState(false);
   const [isLoadingAllMessages, setIsLoadingAllMessages] = useState(false);
   const [loadAllJustFinished, setLoadAllJustFinished] = useState(false);
@@ -388,13 +390,15 @@ export function useChatSessionState({
 
   /**
    * [local] Reads the latest page and marks the transcript read only if the read really landed (the
-   * slot was fetched after it started): a refresh that was deferred or failed resolves too.
+   * slot holds a read requested after this one started): a refresh that was deferred or failed
+   * resolves too.
    */
   const readLatestHistory = useCallback((sessionId: string) => {
     const startedAt = Date.now();
     return requestLatestMessages(sessionId).then(() => {
-      if ((sessionStore.getSessionSlot(sessionId)?.fetchedAt ?? 0) >= startedAt) {
-        setHistoryReadFor(sessionId);
+      const asOf = sessionStore.getSessionSlot(sessionId)?.fetchedAt ?? 0;
+      if (asOf >= startedAt) {
+        setHistoryRead({ sessionId, asOf });
       }
     });
   }, [requestLatestMessages, sessionStore]);
@@ -466,7 +470,7 @@ export function useChatSessionState({
   const [windowSessionId, setWindowSessionId] = useState<string | null>(activeSessionId);
   if (windowSessionId !== activeSessionId) {
     setWindowSessionId(activeSessionId);
-    setHistoryReadFor(null);
+    setHistoryRead(null);
     const storedSlot = activeSessionId ? sessionStore.getSessionSlot(activeSessionId) : undefined;
     setWindowStart(storedSlot?.fetchedAt ? windowStartAt(chatMessages, chatMessages.length - REVEAL_CHUNK) : null);
   }
@@ -917,7 +921,7 @@ export function useChatSessionState({
         if (slot.fetchedAt && slot.fetchedAt < loadStartedAt) {
           void readLatestHistory(selectedSessionId);
         } else if (slot.status !== 'error') {
-          setHistoryReadFor(selectedSessionId);
+          setHistoryRead({ sessionId: selectedSessionId, asOf: slot.fetchedAt });
         }
       }
       setIsLoadingSessionMessages(false);
@@ -1302,7 +1306,8 @@ export function useChatSessionState({
     tokenBudget,
     setTokenBudget,
     hiddenOlderCount: windowStartIndexValue,
-    historyReadFor,
+    historyRead,
+    readLatestHistory,
     taskChecklist,
     visibleMessages,
     revealMessage,

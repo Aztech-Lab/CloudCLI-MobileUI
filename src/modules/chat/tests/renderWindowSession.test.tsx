@@ -110,16 +110,16 @@ describe('the render window', () => {
 
   it('marks a session read once its transcript really came from the server, and not after a failed refresh', async () => {
     const { hook } = await renderSession();
-    await waitFor(() => expect(hook.result.current.historyReadFor).toBe('session-a'));
+    await waitFor(() => expect(hook.result.current.historyRead?.sessionId).toBe('session-a'));
 
     hook.rerender({ selectedSession: sessionB });
-    await waitFor(() => expect(hook.result.current.historyReadFor).toBe('session-b'));
+    await waitFor(() => expect(hook.result.current.historyRead?.sessionId).toBe('session-b'));
 
     // Back to A from the store: its refresh fails, so A is not marked read.
     sessionMessages.mockImplementation(() => Promise.resolve({ ok: false, status: 503, json: async () => ({}) }));
     hook.rerender({ selectedSession: sessionA });
     await waitFor(() => expect(shown(hook.result.current.visibleMessages).at(-1)).toBe('session-a row 59'));
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(hook.result.current.historyReadFor).toBeNull();
+    expect(hook.result.current.historyRead).toBeNull();
   });
 });

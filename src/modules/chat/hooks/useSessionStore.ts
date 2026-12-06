@@ -61,6 +61,7 @@ export type SessionSlot = {
    */
   checklist: ChecklistSnapshot | null;
   status: SessionStatus;
+  /** [local] When the server rows were requested: the transcript is as of then (0: never read). */
   fetchedAt: number;
   total: number;
   hasMore: boolean;
@@ -512,7 +513,7 @@ async function refreshLatestSlotFromServer(
     const tokenUsageChanged = latestPage.tokenUsage !== undefined
       && !hasEquivalentTokenUsage(latestPage.tokenUsage, slot.tokenUsage);
     if (tokenUsageChanged) slot.tokenUsage = latestPage.tokenUsage;
-    slot.fetchedAt = Date.now();
+    slot.fetchedAt = latestPage.requestedAt;
     return { applied: true, changed: tokenUsageChanged, deferred: false };
   }
 
@@ -611,7 +612,7 @@ async function refreshLatestSlotFromServer(
   slot.hasMore = nextHasMore;
   slot._olderPrefetch = null;
   slot.checklist = latestPage.checklist;
-  slot.fetchedAt = Date.now();
+  slot.fetchedAt = latestPage.requestedAt;
   slot.realtimeMessages = pruneRealtimeSupersededByServer(
     slot.serverMessages,
     slot.realtimeMessages,

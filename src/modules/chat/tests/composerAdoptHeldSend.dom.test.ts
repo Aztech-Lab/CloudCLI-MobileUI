@@ -83,6 +83,7 @@ const render = (initialProps: Partial<Props> = {}) => {
       currentProviderModel: 'test-model',
       currentProviderEffort: 'medium',
       isLoading,
+      readLatestHistory: async () => undefined,
       processingSessions,
       canAbortSession: false,
       tokenBudget: null,

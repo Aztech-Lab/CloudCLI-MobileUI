@@ -53,6 +53,8 @@ type UseChatComposerStateArgs = {
   currentProviderModel: string;
   currentProviderEffort: string;
   isLoading: boolean;
+  /** [local] Reads the session's latest transcript page; a run's end asks for one. */
+  readLatestHistory: (sessionId: string) => Promise<void>;
   processingSessions?: SessionActivityMap;
   canAbortSession: boolean;
   tokenBudget: Record<string, unknown> | null;
@@ -288,6 +290,7 @@ export function useChatComposerState({
   currentProviderModel,
   currentProviderEffort,
   isLoading,
+  readLatestHistory,
   processingSessions,
   canAbortSession,
   tokenBudget,
@@ -1162,31 +1165,32 @@ export function useChatComposerState({
     writeDraftText(sessionKey, restored);
   }, [sessionKey, setInput, setAttachedFiles, updatePendingSteers]);
 
-  // The run ended, while the session was open, with steered messages the agent never read: the
-  // user stopped the run, or it failed.
-  // Only the same session going idle counts: arriving at an idle session is the reconcile's case,
-  // which waits for its transcript.
+  // [local] When the open session's run last ended. A card still unread then may yet be one the
+  // agent read: its live echo can be lost (a dropped socket while the run ends), so only the
+  // transcript as of a read after that moment settles it. The run's end asks for that read.
+  const runEndedRef = useRef<{ sessionKey: string | null; at: number }>({ sessionKey: null, at: 0 });
   const wasLoadingRef = useRef({ isLoading, sessionKey });
   const isLoadingRef = useRef(isLoading);
   useEffect(() => {
     isLoadingRef.current = isLoading;
     const was = wasLoadingRef.current;
     wasLoadingRef.current = { isLoading, sessionKey };
-    if (was.isLoading && !isLoading && was.sessionKey === sessionKey) {
-      restoreSteers(unreadSteers());
+    if (was.isLoading && !isLoading && was.sessionKey === sessionKey && sessionKey) {
+      runEndedRef.current = { sessionKey, at: Date.now() };
+      void readLatestHistory(sessionKey);
     }
-  }, [isLoading, restoreSteers, sessionKey, unreadSteers]);
+  }, [isLoading, readLatestHistory, sessionKey]);
 
   /**
-   * [local] Settles the open session's cards against its transcript. Cards stay with the session
-   * they were sent into across a switch (dropping them lost every message the agent had not read
-   * yet), and a switched-away session may get no live echo, so: a card whose message the
-   * transcript holds was delivered and goes; once the transcript has been read from the server
-   * since the session was opened (`historyFresh`) and no turn runs, a card still unread is one the
-   * run ended without, and goes back into the composer. Never before that read: a message the
+   * [local] Settles the open session's cards against its transcript (`historyAsOf`: when the
+   * server read that transcript, or null before the session's first read). Cards stay with the
+   * session they were sent into across a switch, and their live echo can be missed, so: a card
+   * whose message the transcript holds was delivered and goes; a card still unread in a
+   * transcript read after the run ended, with no turn running, is one the run ended without (a
+   * stop, a failure), and goes back into the composer. Never on an older read: a message the
    * agent did read would come back and could be sent twice.
    */
-  const reconcileSteersWithHistory = useCallback((rowIds: readonly string[], historyFresh: boolean) => {
+  const reconcileSteersWithHistory = useCallback((rowIds: readonly string[], historyAsOf: number | null) => {
     const mine = pendingSteersRef.current.filter((steer) => steer.sessionKey === sessionKey);
     if (mine.length === 0) {
       return;
@@ -1195,7 +1199,8 @@ export function useChatComposerState({
     if (delivered.length > 0) {
       updatePendingSteers((current) => current.filter((steer) => !delivered.includes(steer)));
     }
-    if (historyFresh && !isLoadingRef.current) {
+    const runEnded = runEndedRef.current.sessionKey === sessionKey ? runEndedRef.current.at : 0;
+    if (historyAsOf !== null && historyAsOf >= runEnded && !isLoadingRef.current) {
       restoreSteers(unreadSteers().filter((steer) => !delivered.includes(steer)));
     }
   }, [restoreSteers, sessionKey, unreadSteers, updatePendingSteers]);

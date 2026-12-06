@@ -55,6 +55,7 @@ const renderComposer = (selectedSession: ProjectSession | null) => renderHook(
     currentProviderModel: 'test-model',
     currentProviderEffort: 'medium',
     isLoading: false,
+    readLatestHistory: async () => undefined,
     canAbortSession: false,
     tokenBudget: null,
     sendMessage: () => undefined,

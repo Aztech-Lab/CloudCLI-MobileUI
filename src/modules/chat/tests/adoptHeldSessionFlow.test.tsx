@@ -64,6 +64,7 @@ const renderSession = () => {
       currentProviderModel: 'test-model',
       currentProviderEffort: 'medium',
       isLoading: isProcessing,
+      readLatestHistory: async () => undefined,
       processingSessions: protection.processingSessions,
       canAbortSession: isProcessing,
       tokenBudget: null,

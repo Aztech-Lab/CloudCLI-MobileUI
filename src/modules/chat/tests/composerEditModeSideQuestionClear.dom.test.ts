@@ -39,6 +39,7 @@ const render = () => {
       // also the state where a plain Enter sends immediately rather than
       // opening the background-work dialog.
       isLoading: false,
+      readLatestHistory: async () => undefined,
       processingSessions: new Map() as SessionActivityMap,
       canAbortSession: false,
       tokenBudget: null,

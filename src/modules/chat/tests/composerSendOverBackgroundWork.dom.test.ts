@@ -67,6 +67,7 @@ const render = (processingSessions: SessionActivityMap) => {
       currentProviderModel: 'test-model',
       currentProviderEffort: 'medium',
       isLoading: false,
+      readLatestHistory: async () => undefined,
       processingSessions,
       canAbortSession: false,
       tokenBudget: null,
