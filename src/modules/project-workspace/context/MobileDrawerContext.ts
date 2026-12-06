@@ -12,9 +12,11 @@ export type DrawerHandle = {
   follow: (offset: number, openness: number) => void;
   /**
    * The finger lets go: the drawer slides to `open` from where it was left, and the app's
-   * drawer state follows when that differs from it.
+   * drawer state follows when that differs from it. `alongside` (a pick that made the drawer
+   * close) runs after the slide's first frame, in the same task as that state, so both render
+   * at once.
    */
-  settle: (open: boolean) => void;
+  settle: (open: boolean, alongside?: () => void) => void;
 };
 
 export type DrawerSlot = {

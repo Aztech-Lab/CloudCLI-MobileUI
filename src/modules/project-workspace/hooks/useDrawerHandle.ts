@@ -45,11 +45,39 @@ export function useDrawerHandle(
   // Created once: its functions read the refs when called, never during render.
   const [handle] = useState<DrawerHandle>(() => {
     const layers = (): DrawerLayers => ({ overlay: overlay.current, panel: panel.current, backdrop: backdrop.current });
+    // What runs once the slide's first frame is painted: the picks that settled the drawer, then
+    // the drawer's own state, all in one task, so React renders them together (a pick closing
+    // the drawer and the drawer's state are one render, not two).
+    const followUps: Array<() => void> = [];
+    let flushScheduled = false;
+    const flush = () => {
+      flushScheduled = false;
+      followUps.splice(0).forEach((run) => run());
+      const target = heading.current;
+      if (target === null) return;
+      // The state is there already (closed and opened again within one frame): no render
+      // will hand the pose back, so it is handed back here.
+      if (latest.current.open === target) {
+        heading.current = null;
+        clearDrawerPose(layers());
+        return;
+      }
+      latest.current.setOpen(target);
+    };
+    const scheduleFlush = () => {
+      if (flushScheduled) return;
+      flushScheduled = true;
+      afterNextPaint(flush);
+    };
     return {
       width: () => panel.current?.getBoundingClientRect().width ?? 0,
       follow: (offset, openness) => writeDragPose(layers(), offset, openness),
-      settle: (nextOpen) => {
-        // Already on its way there (the menu button tapped twice).
+      settle: (nextOpen, alongside) => {
+        if (alongside) {
+          followUps.push(alongside);
+          scheduleFlush();
+        }
+        // Already on its way there (the menu button tapped twice, a row's two picks).
         if (heading.current === nextOpen) return;
         // Let go where it rests: back to the stylesheet's pose.
         if (heading.current === null && nextOpen === latest.current.open) {
@@ -62,18 +90,7 @@ export function useDrawerHandle(
         // the new state, touches included, so the render changes nothing on screen.
         heading.current = nextOpen;
         writeSettlePose(layers(), nextOpen);
-        afterNextPaint(() => {
-          // A later settle took over; it sets the state itself.
-          if (heading.current !== nextOpen) return;
-          // The state is there already (closed and opened again within one frame): no
-          // render will hand the pose back, so it is handed back here.
-          if (latest.current.open === nextOpen) {
-            heading.current = null;
-            clearDrawerPose(layers());
-            return;
-          }
-          latest.current.setOpen(nextOpen);
-        });
+        scheduleFlush();
       },
     };
   });

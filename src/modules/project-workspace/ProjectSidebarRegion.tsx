@@ -19,7 +19,6 @@ import {
   useSidebarWidth,
 } from '@/shared/hooks/useSidebarWidth';
 import type { ProjectWorkspaceShellProps } from '@/shared/types';
-import { afterNextPaint } from '@/shared/utils';
 
 /** Rendered by ProjectWorkspaceShell to host the sidebar module, docked on desktop and as a drawer on mobile. */
 function ProjectSidebarRegion({
@@ -54,14 +53,12 @@ function ProjectSidebarRegion({
 
   // Mobile: picking a session, a project or a new session starts the drawer's slide out
   // and paints it before the app switches to what was picked, so the tap answers within a
-  // frame; the slide runs on the compositor while the session renders. Each of these
-  // closes the drawer anyway (useProjectsState), so this only reorders the two; all three
-  // are deferred alike, so a row that calls two of them still runs them in order.
+  // frame; the slide runs on the compositor while the session renders. The picks then run
+  // in order, in one task with the drawer's state, so the switch is a single render.
   const drawerSidebarProps = useMemo(() => {
     if (!isMobile) return sidebarSharedProps;
     const slideOutFirst = <Args extends unknown[]>(pick: (...args: Args) => void) => (...args: Args) => {
-      drawer.settle(false);
-      afterNextPaint(() => pick(...args));
+      drawer.settle(false, () => pick(...args));
     };
     return {
       ...sidebarSharedProps,

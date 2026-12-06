@@ -58,7 +58,12 @@ stylesheet's transition, and sets the app's `sidebarOpen` after that frame has p
 (`afterNextPaint`). Rendering the drawer's state, and the sidebar under it, before that frame
 held the slide's start back by the render. Picking a session, a project or a new session in the
 drawer works the same way (`ProjectSidebarRegion`): the drawer starts sliding out, and the pick
-runs after the slide's first frame, so the session renders while the compositor slides. Measured
+runs after the slide's first frame, so the session renders while the compositor slides. The
+picks a row makes (its project, then its session) and the drawer's own state run in one task,
+so React renders them as one; run as separate tasks they rendered the sidebar's closing on its
+own first and put the session about 150 ms (4x CPU) later. Measured over 8 switches at 4x: the
+slide starts at about 35 ms (before: 165 ms); the session is ready at about 600 ms against 450 ms
+before, well inside the slide's 320 ms at full speed, so it is there when the drawer is gone. Measured
 in the sandbox at 4x CPU throttling: the slide's first frame came 160 to 500 ms after the tap,
 now 13 to 50 ms. Closing never writes the overlay's `visibility` or `pointer-events`: both are
 inherited, and writing them restyled the whole sidebar (about 1000 elements, 80 to 130 ms at 4x)

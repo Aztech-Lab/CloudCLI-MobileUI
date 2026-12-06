@@ -400,4 +400,22 @@ describe('useDrawerHandle', () => {
     expect(getByTestId('overlay').getAttribute('style') ?? '').toBe('');
     expect(getByTestId('panel').style.transform).toBe('');
   });
+
+  it('runs the picks that settled it after the first frame of the slide, in order, in one task with its state', async () => {
+    const slot = createDrawerSlot();
+    const onOpen = vi.fn();
+    render(<ClosedDrawer onOpen={onOpen} slot={slot} />);
+    act(() => slot.get()?.settle(true));
+    await afterPaint();
+    const ran: string[] = [];
+    // A row's two picks (its project, then its session) close the drawer.
+    act(() => {
+      slot.get()?.settle(false, () => ran.push(`project, drawer open: ${String(onOpen.mock.calls.length)}`));
+      slot.get()?.settle(false, () => ran.push('session'));
+    });
+    expect(ran).toEqual([]);
+    await afterPaint();
+    expect(ran).toEqual(['project, drawer open: 1', 'session']);
+    expect(onOpen.mock.calls).toEqual([[true], [false]]);
+  });
 });
