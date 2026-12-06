@@ -201,7 +201,7 @@ function SidebarSessionItem({
           tabIndex={isSelecting ? 0 : undefined}
           className={cn(
             treeRow
-              ? 'mx-0.5 my-px rounded-md border border-transparent bg-transparent px-1.5 py-1 active:scale-[0.98] transition-colors duration-150 relative'
+              ? 'mx-0.5 my-px rounded-md border border-transparent bg-transparent px-1.5 py-1 active:scale-[0.98] active:bg-accent transition-colors duration-150 relative'
               : 'mx-3 my-0.5 rounded-md bg-card border p-2 active:scale-[0.98] transition-all duration-150 relative',
             isSelected ? 'bg-primary/5 border-primary/20' : '',
             !treeRow && (!isSelected && isProcessing

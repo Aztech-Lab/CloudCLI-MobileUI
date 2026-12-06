@@ -296,3 +296,14 @@ export function readThemeToken(name: string): string {
 export function toTokenName(key: string): string {
   return key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 }
+
+/**
+ * [local] Runs `task` once the browser has painted the current frame: a frame callback,
+ * then a task after it. A cheap visible change (the drawer starting to slide) reaches the
+ * screen first; the expensive work it leads to (rendering a session) follows.
+ */
+export function afterNextPaint(task: () => void): void {
+  requestAnimationFrame(() => {
+    setTimeout(task, 0);
+  });
+}

@@ -28,6 +28,7 @@ vi.mock('@/modules/project-workspace/context/ProjectsStateContext', () => ({
 }));
 
 // WorkspaceMain's neighbours, reduced to what its loading state touches.
+vi.mock('@/modules/project-workspace/context/MobileDrawerContext', () => ({ useMobileDrawer: () => ({ get: () => null, install: () => () => {} }) }));
 vi.mock('@/modules/project-workspace/hooks/useWorkspaceSwipeNavigation', () => ({ useWorkspaceSwipeNavigation: swipeNavigation }));
 vi.mock('@/modules/project-workspace/hooks/useWorkspaceTabs', () => ({ useWorkspaceTabs: () => ({ tabs: [] }) }));
 vi.mock('@/modules/project-workspace/hooks/useFileOpenResolver', () => ({ useFileOpenResolver: () => vi.fn() }));

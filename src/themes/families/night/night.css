@@ -20,10 +20,12 @@
  *
  * Tokens a member defines (docs/fork/THEMING.md, "The night family's tokens"):
  *   --n-0-rgb, --n-1, --n-3, --n-4          canvas (channels), raised surface, press wash, segmented thumb
+ *   --n-row-press                            a sidebar list row under the finger
  *   --n-text-rgb, --n-text-hi, --n-text-2, --n-text-3, --n-white-rgb
  *                                            text, headings, secondary and caption text, the white washes mix from
  *   --n-accent-rgb, --n-accent-strong, --n-accent-tint, --n-accent-line, --n-accent-ink
  *   --n-name-rgb, --n-red-rgb               names (model pill, card labels), errors
+ *   --n-usage-light, --n-usage-deep          the plan-usage battery's fill, emptiest and fullest shade (opaque, white text on both)
  *   --n-background-work-rgb                 background work's status dot, a hue apart from the accent
  *   --n-mark                                 the app mark, as a url()
  *   --n-scroll-thumb, --n-selection          scrollbar thumb, text selection
@@ -507,7 +509,6 @@ html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot=
   background: var(--n-0) !important;
   box-shadow: inset 0 0 0 var(--n-hair) var(--n-line) !important;
 }
-html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="project-row"]:active { background: var(--n-3) !important; }
 /* one :is() on purpose: its weight (the second argument's) keeps every h3 under .pb-safe-area-inset-bottom
    (Settings' section titles too) at 500 against the poster-label rule */
 html.dark:where([data-skin-family="night"]) .pb-safe-area-inset-bottom :is(h3, [data-slot="project-row"][data-variant="row"] .text-sm.text-foreground) {
@@ -563,8 +564,16 @@ html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot=
 }
 html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="card"][data-selected],
 html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="row"][data-selected] { background: var(--n-accent-tint) !important; box-shadow: inset 0 0 0 var(--n-hair) var(--n-accent-line) !important; }
-html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="card"]:active,
-html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="row"]:active { background: var(--n-3) !important; }
+/* The press on every list row (projects, sessions in every variant, conversations): the wash
+   is there the moment the finger lands and fades out over 250 ms once it lifts, as an iOS
+   list cell's highlight does. After the selected rules, so a press shows on the open row too. */
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] :is([data-slot="project-row"], [data-slot="session-row"], [data-slot="conversation-row"]) {
+  transition: background-color 250ms ease-out, transform 150ms ease-out !important;
+}
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] :is([data-slot="project-row"], [data-slot="session-row"], [data-slot="conversation-row"]):active {
+  background: var(--n-row-press) !important;
+  transition-duration: 0s !important;
+}
 html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="card"][data-selected] .text-sm,
 html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="card"][data-selected] svg,
 html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="row"][data-selected] .text-sm,
@@ -761,18 +770,19 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-sl
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] :is([data-slot="composer-model-pill"], [data-slot="composer-mode-pill"]) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"],
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-send"] { flex-shrink: 0 !important; }
-/* plan usage is a battery (docs/fork/CONTEXT_METER.md): the used share filled from the left in the
-   accent at 34% over the pill's neutral 10% wash, white text (about 10:1 over the fill), a
-   battery's 7px corners and a 2x8px accent terminal on the right. Above 80% the fill deepens to
-   60% and an accent ring closes it (white about 6.8:1). One shape at every level. */
+/* plan usage is a battery (docs/fork/CONTEXT_METER.md): the used share filled from the left over
+   the pill's neutral 10% wash, a battery's 7px corners and a 2x8px accent terminal on the right.
+   The fill deepens in five shades as the window fills (--plan-usage-shade, 0 to 1, one step per
+   20%): mixed in oklab from the theme's light usage tone to its deep one, both opaque, so every
+   step stays in the accent's hue and only gets deeper. White text stays at least 5.3:1 over
+   every shade in both members. Above 80% an accent ring closes it. One shape at every level. */
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"] {
-  --fill: 0.34;
+  --usage-fill: color-mix(in oklab, var(--n-usage-deep) calc(var(--plan-usage-shade, 0) * 100%), var(--n-usage-light));
   position: relative; margin-right: 3px;
   border-radius: 7px !important;
-  background: linear-gradient(90deg, rgb(var(--n-accent-rgb) / var(--fill)) var(--plan-usage-fill), rgb(var(--pill) / 0.10) var(--plan-usage-fill)) !important;
+  background: linear-gradient(90deg, var(--usage-fill) var(--plan-usage-fill), rgb(var(--pill) / 0.10) var(--plan-usage-fill)) !important;
 }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"][data-level="high"] {
-  --fill: 0.6;
   box-shadow: inset 0 0 0 var(--n-hair) rgb(var(--n-accent-rgb) / 0.7) !important;
 }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"]::after {

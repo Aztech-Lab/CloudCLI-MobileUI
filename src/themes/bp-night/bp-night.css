@@ -24,6 +24,7 @@ html.dark:where([data-skin="bp-night"]) {
   --n-1: var(--n-0);                        /* the raised surface is the canvas too */
   --n-3: #1e1e21;                           /* press wash (neutral) */
   --n-4: #2a2a2e;                           /* segmented-control thumb */
+  --n-row-press: #2c2c2e;                   /* a list row under the finger: iOS's dark cell highlight */
   /* White and greys */
   --n-text-rgb: 242 242 243;                /* #f2f2f3: 18.8:1 on black */
   --n-text-hi: #fff;                        /* headings, strong, the switch knob */
@@ -37,6 +38,8 @@ html.dark:where([data-skin="bp-night"]) {
   --n-accent-tint: rgb(var(--n-accent-rgb) / 0.12);   /* washes: selected row, disabled key, inline code */
   --n-accent-line: rgb(var(--n-accent-rgb) / 0.3);    /* the faint hairline around black surfaces */
   --n-accent-ink: #1a0b11;                  /* near-black ink on a pink fill: 10:1 */
+  --n-usage-light: #8c586c;                 /* the plan-usage battery's fill, emptiest shade: dusty pink, white on it 5.6:1 */
+  --n-usage-deep: #6e1a40;                  /* its fullest shade: deep wine rose, white on it 11:1 */
   --n-name-rgb: 246 213 224;                /* #f6d5e0, a pale blush for names: the model pill, agent card labels; 15:1 */
   --n-background-work-rgb: 190 176 240;     /* #beb0f0, a soft lavender: background work's status dot, apart from the pink reply */
   /* Red, for errors only: warmer than the pink (hue 3), same weight; 6.8:1 on black */

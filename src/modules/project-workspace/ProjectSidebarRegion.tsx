@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
 import type {
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
@@ -6,8 +6,10 @@ import type {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { useDrawerSwipeToClose } from '@/modules/project-workspace/hooks/useDrawerSwipeToClose';
+import { useMobileDrawer } from '@/modules/project-workspace/context/MobileDrawerContext';
 import { useProjectSidebarState } from '@/modules/project-workspace/context/ProjectsStateContext';
+import { useDrawerHandle } from '@/modules/project-workspace/hooks/useDrawerHandle';
+import { useDrawerSwipeToClose } from '@/modules/project-workspace/hooks/useDrawerSwipeToClose';
 import { Sidebar } from '@/modules/sidebar';
 import { useUiPreferences } from '@/shared/context/UiPreferencesContext';
 import {
@@ -17,6 +19,7 @@ import {
   useSidebarWidth,
 } from '@/shared/hooks/useSidebarWidth';
 import type { ProjectWorkspaceShellProps } from '@/shared/types';
+import { afterNextPaint } from '@/shared/utils';
 
 /** Rendered by ProjectWorkspaceShell to host the sidebar module, docked on desktop and as a drawer on mobile. */
 function ProjectSidebarRegion({
@@ -34,24 +37,46 @@ function ProjectSidebarRegion({
   const resizeFrameRef = useRef<number | null>(null);
   const pendingWidthRef = useRef<number>(sidebarWidth);
 
-  // Mobile drawer: swipe it (or its dim) left to close; a tap on the dim closes it too.
+  // Mobile drawer: it follows the finger both ways. Swipe it (or its dim) left to close,
+  // and a tap on the dim closes it too; the workspace's drag to the right pulls it out
+  // through the handle installed here (docs/fork/GESTURES.md).
   const overlayRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLButtonElement>(null);
-  const closeSidebar = useCallback(() => setSidebarOpen(false), [setSidebarOpen]);
-  useDrawerSwipeToClose({
-    overlay: overlayRef,
-    panel: panelRef,
-    backdrop: backdropRef,
-    open: isMobile && sidebarOpen,
-    onClose: closeSidebar,
-  });
+  const drawer = useDrawerHandle(
+    { overlay: overlayRef, panel: panelRef, backdrop: backdropRef },
+    sidebarOpen,
+    setSidebarOpen,
+    useMobileDrawer(),
+    isMobile,
+  );
+  useDrawerSwipeToClose({ overlay: overlayRef, backdrop: backdropRef, drawer, open: isMobile && sidebarOpen });
 
-  // A mouse click on the dim (touch is handled by useDrawerSwipeToClose).
+  // Mobile: picking a session, a project or a new session starts the drawer's slide out
+  // and paints it before the app switches to what was picked, so the tap answers within a
+  // frame; the slide runs on the compositor while the session renders. Each of these
+  // closes the drawer anyway (useProjectsState), so this only reorders the two; all three
+  // are deferred alike, so a row that calls two of them still runs them in order.
+  const drawerSidebarProps = useMemo(() => {
+    if (!isMobile) return sidebarSharedProps;
+    const slideOutFirst = <Args extends unknown[]>(pick: (...args: Args) => void) => (...args: Args) => {
+      drawer.settle(false);
+      afterNextPaint(() => pick(...args));
+    };
+    return {
+      ...sidebarSharedProps,
+      onSessionSelect: slideOutFirst(sidebarSharedProps.onSessionSelect),
+      onProjectSelect: slideOutFirst(sidebarSharedProps.onProjectSelect),
+      onNewSession: slideOutFirst(sidebarSharedProps.onNewSession),
+    };
+  }, [drawer, isMobile, sidebarSharedProps]);
+
+  // A mouse click on the dim, or a tap in the frame before the open drawer's touch
+  // handling attaches (a tap is otherwise handled by useDrawerSwipeToClose).
   const handleBackdropClick = useCallback((event: ReactMouseEvent<HTMLButtonElement>) => {
     event.stopPropagation();
-    setSidebarOpen(false);
-  }, [setSidebarOpen]);
+    drawer.settle(false);
+  }, [drawer]);
 
   // Sidebar resizing (desktop only). Pointer capture keeps the drag alive when
   // the cursor leaves the 4px handle, and the width is only written to storage
@@ -178,7 +203,7 @@ function ProjectSidebarRegion({
         onClick={(event) => event.stopPropagation()}
         onTouchStart={(event) => event.stopPropagation()}
       >
-        <Sidebar {...sidebarSharedProps} />
+        <Sidebar {...drawerSidebarProps} />
       </div>
     </div>
   );

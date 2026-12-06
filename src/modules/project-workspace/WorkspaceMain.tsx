@@ -16,6 +16,7 @@ import WorkspaceHeader from '@/modules/project-workspace/WorkspaceHeader';
 import WorkspaceStateView from '@/modules/project-workspace/WorkspaceStateView';
 import WorkspaceErrorBoundary from '@/modules/project-workspace/WorkspaceErrorBoundary';
 import { useWorkspaceTabs } from '@/modules/project-workspace/hooks/useWorkspaceTabs';
+import { useMobileDrawer } from '@/modules/project-workspace/context/MobileDrawerContext';
 import { useWorkspaceSwipeNavigation } from '@/modules/project-workspace/hooks/useWorkspaceSwipeNavigation';
 import { useMobileUiPreferences } from '@/shared/mobileUiPreferences';
 
@@ -136,9 +137,9 @@ function WorkspaceMain({
   // rewriting the whole palette registry on every render.
   usePaletteOpsRegister({ openFile, openFileInEditor, openDirectory });
 
-  // [local] Mobile: swipe left/right anywhere in the content to switch tabs; swiping
-  // back from the first tab opens the menu drawer. On the home screen (loading, or no
-  // project chosen yet) there are no tabs, so swiping back just opens the menu.
+  // [local] Mobile: swipe left/right anywhere in the content to switch tabs; a drag to the
+  // right on the first tab pulls the menu drawer out with the finger. On the home screen
+  // (loading, or no project chosen yet) there are no tabs, so that drag is all there is.
   const { tabs } = useWorkspaceTabs(shouldShowTasksTab, shouldShowBrowserTab);
   const [swipeContainer, setSwipeContainer] = useState<HTMLDivElement | null>(null);
   const hasWorkspace = !isLoading && Boolean(selectedProject);
@@ -150,7 +151,7 @@ function WorkspaceMain({
     tabIds: hasWorkspace ? tabs.map((tab) => tab.id) : [],
     activeTab,
     onSelectTab: setActiveTab,
-    onOpenMenu: onMenuClick,
+    drawer: useMobileDrawer(),
   });
 
   if (isLoading) {

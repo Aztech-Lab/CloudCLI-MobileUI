@@ -80,3 +80,25 @@ export function hasTextSelection(): boolean {
   const selection = window.getSelection();
   return Boolean(selection && !selection.isCollapsed && selection.toString().trim());
 }
+
+/**
+ * Holds still the vertical scrollers between `target` and `container` (the transcript) while
+ * a sideways drag owns the touch, and returns the function that lets them scroll again. The
+ * drag listens passively, so it cannot prevent the scroll; without this, the vertical part
+ * of a sideways drag would scroll the transcript under the drawer. Switching overflow off
+ * also stops a scroll already under way (iOS included).
+ */
+export function holdVerticalScrollers(target: EventTarget | null, container: Element): () => void {
+  const held = ancestorsBelow(target, container)
+    .filter((element): element is HTMLElement => element instanceof HTMLElement)
+    .filter((element) => {
+      const { overflowY } = window.getComputedStyle(element);
+      return (overflowY === 'auto' || overflowY === 'scroll') && element.scrollHeight > element.clientHeight + 1;
+    });
+  held.forEach((element) => {
+    element.style.overflowY = 'hidden';
+  });
+  return () => held.forEach((element) => {
+    element.style.overflowY = '';
+  });
+}

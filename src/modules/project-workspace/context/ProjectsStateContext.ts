@@ -15,7 +15,6 @@ export type ProjectMainState = Pick<
   | 'selectedSession'
   | 'activeTab'
   | 'setActiveTab'
-  | 'setSidebarOpen'
   | 'isLoadingProjects'
   | 'openSettings'
   | 'externalMessageUpdate'

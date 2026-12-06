@@ -60,7 +60,6 @@ export function ProjectsStateProvider({
       selectedSession: state.selectedSession,
       activeTab: state.activeTab,
       setActiveTab: state.setActiveTab,
-      setSidebarOpen: state.setSidebarOpen,
       isLoadingProjects: state.isLoadingProjects,
       openSettings: state.openSettings,
       externalMessageUpdate: state.externalMessageUpdate,
@@ -83,7 +82,6 @@ export function ProjectsStateProvider({
       state.selectedProject,
       state.selectedSession,
       state.setActiveTab,
-      state.setSidebarOpen,
     ],
   );
 

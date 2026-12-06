@@ -1,25 +1,40 @@
 import { useEffect, useRef } from 'react';
 
 import type { AppTab } from '@/shared/types';
+import type { DrawerSlot } from '@/modules/project-workspace/context/MobileDrawerContext';
+import {
+  DRAWER_DRAG_IDLE,
+  drawerOffset,
+  drawerOpenness,
+  moveDrawerDrag,
+  releaseDrawerDrag,
+  startDrawerDrag,
+} from '@/modules/project-workspace/utils/drawerDrag';
+import type { DrawerDragState } from '@/modules/project-workspace/utils/drawerDrag';
 import {
   hasTextSelection,
+  holdVerticalScrollers,
   inspectTouchTarget,
   scrollersKeepSwipe,
 } from '@/modules/project-workspace/utils/touchTarget';
 import type { ScrollerSnapshot, SwipeDirection } from '@/modules/project-workspace/utils/touchTarget';
+import { getIsPWA } from '@/shared/hooks/useDeviceSettings';
 import { listenToSingleTouch } from '@/shared/touchGesture';
 import type { TouchSample } from '@/shared/touchGesture';
 
 /**
- * [local] Mobile swipe navigation between workspace tabs.
+ * [local] Mobile swipe navigation between workspace tabs (docs/fork/GESTURES.md).
  *
  * A horizontal swipe anywhere in the workspace content switches tabs: finger moving
  * left goes to the next tab (to the right in the tab strip), finger moving right goes
- * to the previous one, and on the first tab it opens the menu drawer instead.
+ * to the previous one. On the first tab (or the home screen) a drag to the right pulls
+ * the menu drawer out instead, following the finger like an iOS sidebar
+ * (utils/drawerDrag.ts), and letting go opens it or puts it back.
  *
  * It deliberately stays out of the way of everything else:
- * - touches that start next to the left/right screen edge belong to the system
- *   (iOS back gesture), so they are ignored;
+ * - in a browser tab, touches that start next to the left/right screen edge belong to
+ *   the system (Safari's back gesture), so they are ignored; the home-screen app has no
+ *   such gesture, so there the edge is where a drawer drag naturally starts;
  * - content that scrolls horizontally scrolls first: a swipe only switches tabs when
  *   every horizontal scroller under the finger was already at its end in that
  *   direction when the finger landed, and none of them moved during the gesture;
@@ -83,7 +98,15 @@ export function classifySwipe(
   return dx < 0 ? 'next' : 'previous';
 }
 
-type SwipeStart = { origin: TouchSample; scrollers: readonly ScrollerSnapshot[] };
+type SwipeStart = {
+  origin: TouchSample;
+  target: EventTarget | null;
+  scrollers: readonly ScrollerSnapshot[];
+  /** The drawer drag, where a drag to the right means the menu; idle otherwise. */
+  drawer: DrawerDragState;
+  /** Lets the transcript scroll again once a drawer drag ends; set while one is under way. */
+  releaseScroll: (() => void) | null;
+};
 
 type UseWorkspaceSwipeNavigationOptions = {
   enabled: boolean;
@@ -92,7 +115,8 @@ type UseWorkspaceSwipeNavigationOptions = {
   tabIds: readonly AppTab[];
   activeTab: AppTab;
   onSelectTab: (tab: AppTab) => void;
-  onOpenMenu: () => void;
+  /** The mobile drawer, which a drag to the right from the first tab pulls out. */
+  drawer: DrawerSlot;
 };
 
 /** Attaches the swipe gesture to `container` while `enabled` (mobile layout). */
@@ -102,48 +126,85 @@ export function useWorkspaceSwipeNavigation({
   tabIds,
   activeTab,
   onSelectTab,
-  onOpenMenu,
+  drawer,
 }: UseWorkspaceSwipeNavigationOptions) {
   // Read through a ref so the listeners are attached once per container, not per render.
-  const latest = useRef({ tabIds, activeTab, onSelectTab, onOpenMenu });
+  const latest = useRef({ tabIds, activeTab, onSelectTab });
   useEffect(() => {
-    latest.current = { tabIds, activeTab, onSelectTab, onOpenMenu };
-  }, [tabIds, activeTab, onSelectTab, onOpenMenu]);
+    latest.current = { tabIds, activeTab, onSelectTab };
+  }, [tabIds, activeTab, onSelectTab]);
 
   useEffect(() => {
-
     if (!enabled || !container) return undefined;
 
-    let start: SwipeStart | null = null;
-    const nearScreenEdge = (x: number) => x < SWIPE_EDGE_GUARD_PX || x > window.innerWidth - SWIPE_EDGE_GUARD_PX;
+    let swipe: SwipeStart | null = null;
+    const edgeGuard = getIsPWA() ? 0 : SWIPE_EDGE_GUARD_PX;
+    const nearScreenEdge = (x: number) => x < edgeGuard || x > window.innerWidth - edgeGuard;
+    const backOpensMenu = () => {
+      const { tabIds: currentTabs, activeTab: currentTab } = latest.current;
+      return resolveSwipeAction(currentTabs, currentTab, 'previous')?.type === 'menu';
+    };
+    const endDrawerDrag = (current: SwipeStart, open: boolean) => {
+      current.releaseScroll?.();
+      drawer.get()?.settle(open);
+    };
 
-    // Decided at touchend from the whole movement, so it needs no moves.
+    // A tab switch is decided at touchend, from the whole movement. The drawer drag is
+    // decided once the finger leaves the tap slop, and then follows it.
     return listenToSingleTouch(container, {
       start: (origin, event) => {
         const scrollers = nearScreenEdge(origin.x) ? null : inspectTouchTarget(event.target, container);
-        start = scrollers && { origin, scrollers };
+        const handle = drawer.get();
+        swipe = scrollers && {
+          origin,
+          target: event.target,
+          scrollers,
+          drawer: handle && backOpensMenu() ? startDrawerDrag('open', origin, handle.width(), scrollers) : DRAWER_DRAG_IDLE,
+          releaseScroll: null,
+        };
+      },
+      move: (point) => {
+        const current = swipe;
+        if (!current || current.drawer.phase === 'idle' || current.drawer.phase === 'ignored') return;
+        const wasDragging = current.drawer.phase === 'dragging';
+        current.drawer = moveDrawerDrag(current.drawer, point);
+        if (current.drawer.phase !== 'dragging') return;
+        if (!wasDragging) {
+          // A drag that starts as a text selection stays one.
+          if (hasTextSelection()) {
+            current.drawer = { phase: 'ignored', origin: current.origin };
+            return;
+          }
+          current.releaseScroll = holdVerticalScrollers(current.target, container);
+        }
+        drawer.get()?.follow(drawerOffset(current.drawer), drawerOpenness(current.drawer));
       },
       end: (point) => {
-        const swipe = start;
-        start = null;
-        if (!swipe) return;
+        const current = swipe;
+        swipe = null;
+        if (!current) return;
+        if (current.drawer.phase === 'dragging') {
+          endDrawerDrag(current, releaseDrawerDrag(current.drawer, point) === 'commit');
+          return;
+        }
         const direction = classifySwipe(
-          point.x - swipe.origin.x,
-          point.y - swipe.origin.y,
-          point.t - swipe.origin.t,
+          point.x - current.origin.x,
+          point.y - current.origin.y,
+          point.t - current.origin.t,
           container.clientWidth || window.innerWidth,
         );
-        if (!direction || hasTextSelection() || scrollersKeepSwipe(swipe.scrollers, direction)) return;
+        if (!direction || hasTextSelection() || scrollersKeepSwipe(current.scrollers, direction)) return;
 
         const { tabIds: currentTabs, activeTab: currentTab } = latest.current;
         const action = resolveSwipeAction(currentTabs, currentTab, direction);
-        if (!action) return;
-        if (action.type === 'menu') latest.current.onOpenMenu();
-        else latest.current.onSelectTab(action.tab);
+        // The menu opens only through the drawer drag above.
+        if (action?.type === 'tab') latest.current.onSelectTab(action.tab);
       },
       cancel: () => {
-        start = null;
+        const current = swipe;
+        swipe = null;
+        if (current?.drawer.phase === 'dragging') endDrawerDrag(current, false);
       },
     }, { claimsTouch: false });
-  }, [container, enabled]);
+  }, [container, drawer, enabled]);
 }

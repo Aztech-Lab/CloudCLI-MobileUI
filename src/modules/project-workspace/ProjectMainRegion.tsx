@@ -1,5 +1,6 @@
 import { memo, useCallback } from 'react';
 
+import { useMobileDrawer } from '@/modules/project-workspace/context/MobileDrawerContext';
 import { useProjectMainState } from '@/modules/project-workspace/context/ProjectsStateContext';
 import type { SessionEstablishedContext, SessionNavigationOptions,ProjectWorkspaceShellProps } from '@/shared/types';
 import WorkspaceMain from '@/modules/project-workspace/WorkspaceMain';
@@ -16,7 +17,6 @@ function ProjectMainRegion({
     selectedSession,
     activeTab,
     setActiveTab,
-    setSidebarOpen,
     isLoadingProjects,
     openSettings,
     externalMessageUpdate,
@@ -27,9 +27,12 @@ function ProjectMainRegion({
     renameSession,
   } = useProjectMainState();
 
+  // The menu button is mobile only: it opens the drawer through its handle, so the slide
+  // starts this frame and the sidebar's render follows (useDrawerHandle).
+  const drawer = useMobileDrawer();
   const handleOpenSidebar = useCallback(() => {
-    setSidebarOpen(true);
-  }, [setSidebarOpen]);
+    drawer.get()?.settle(true);
+  }, [drawer]);
 
   const handleNavigateToSession = useCallback((
     targetSessionId: string,

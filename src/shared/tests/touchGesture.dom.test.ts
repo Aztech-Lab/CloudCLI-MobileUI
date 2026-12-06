@@ -1,7 +1,7 @@
 import { fireEvent } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { dominantDirection, listenToSingleTouch } from '@/shared/touchGesture';
+import { dominantDirection, listenToSingleTouch, TAP_SLOP_PX } from '@/shared/touchGesture';
 
 /**
  * [local] The touch plumbing every gesture shares (docs/fork/GESTURES.md): the first-move
@@ -106,5 +106,53 @@ describe('listenToSingleTouch', () => {
     claiming.stop();
     fireEvent.touchStart(claiming.element, { touches: [finger(10, 20)] });
     expect(claiming.handlers.start).toHaveBeenCalledTimes(1);
+  });
+
+  describe('a tap a gesture claimed', () => {
+    function claimingSetup() {
+      const view = setup(true);
+      const row = document.createElement('button');
+      view.element.appendChild(row);
+      const clicks = vi.fn();
+      row.addEventListener('click', clicks);
+      // Like the pull and the drawer: the first move, however small, is claimed.
+      view.handlers.move.mockImplementation((_s, event: TouchEvent) => event.preventDefault());
+      return { ...view, row, clicks };
+    }
+
+    it('still clicks what the finger landed on, once, when it lifts within the tap slop', () => {
+      const { row, clicks } = claimingSetup();
+      fireEvent.touchStart(row, { touches: [finger(100, 100)] });
+      fireEvent.touchMove(row, { touches: [finger(102, 103)] });
+      // The touchend's default is prevented, so the browser sends no click of its own.
+      expect(fireEvent.touchEnd(row, { touches: [], changedTouches: [finger(103, 104)] })).toBe(false);
+      expect(clicks).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends nothing once the finger strayed past the slop, even if it came back', () => {
+      const { row, clicks } = claimingSetup();
+      fireEvent.touchStart(row, { touches: [finger(100, 100)] });
+      fireEvent.touchMove(row, { touches: [finger(100, 100 + TAP_SLOP_PX + 30)] });
+      fireEvent.touchMove(row, { touches: [finger(101, 101)] });
+      expect(fireEvent.touchEnd(row, { touches: [], changedTouches: [finger(101, 101)] })).toBe(true);
+      expect(clicks).not.toHaveBeenCalled();
+    });
+
+    it('leaves an unclaimed tap, and one whose release the gesture claimed, to the browser', () => {
+      const unclaimed = setup(true);
+      const clicks = vi.fn();
+      unclaimed.element.addEventListener('click', clicks);
+      fireEvent.touchStart(unclaimed.element, { touches: [finger(100, 100)] });
+      fireEvent.touchMove(unclaimed.element, { touches: [finger(102, 101)] });
+      expect(fireEvent.touchEnd(unclaimed.element, { touches: [], changedTouches: [finger(102, 101)] })).toBe(true);
+      expect(clicks).not.toHaveBeenCalled();
+
+      const released = claimingSetup();
+      released.handlers.end.mockImplementation((_s, event: TouchEvent) => event.preventDefault());
+      fireEvent.touchStart(released.row, { touches: [finger(100, 100)] });
+      fireEvent.touchMove(released.row, { touches: [finger(102, 101)] });
+      fireEvent.touchEnd(released.row, { touches: [], changedTouches: [finger(102, 101)] });
+      expect(released.clicks).not.toHaveBeenCalled();
+    });
   });
 });

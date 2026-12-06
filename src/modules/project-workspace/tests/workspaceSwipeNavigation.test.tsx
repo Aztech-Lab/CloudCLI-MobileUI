@@ -155,6 +155,8 @@ describe('useWorkspaceSwipeNavigation', () => {
     document.body.innerHTML = '';
   });
 
+  const DRAWER_WIDTH = 300;
+
   function setup(activeTab: AppTab, enabled = true, tabIds: AppTab[] = TABS) {
     const container = document.createElement('div');
     const target = document.createElement('p');
@@ -163,16 +165,17 @@ describe('useWorkspaceSwipeNavigation', () => {
     Object.defineProperty(container, 'clientWidth', { configurable: true, value: 400 });
 
     const onSelectTab = vi.fn();
-    const onOpenMenu = vi.fn();
+    const handle = { width: () => DRAWER_WIDTH, follow: vi.fn(), settle: vi.fn() };
+    const drawer = { get: () => handle, install: () => () => {} };
     renderHook(() => useWorkspaceSwipeNavigation({
       enabled,
       container,
       tabIds,
       activeTab,
       onSelectTab,
-      onOpenMenu,
+      drawer,
     }));
-    return { target, onSelectTab, onOpenMenu };
+    return { container, target, onSelectTab, drawer: handle };
   }
 
   function swipe(target: Element, fromX: number, toX: number, fingers = 1) {
@@ -184,7 +187,7 @@ describe('useWorkspaceSwipeNavigation', () => {
     target.dispatchEvent(touchEvent('touchend', toX, 310));
   }
 
-  it('switches to the next and previous tab', () => {
+  it('switches to the next and previous tab, never touching the drawer', () => {
     const next = setup('files');
     swipe(next.target, 300, 150);
     expect(next.onSelectTab).toHaveBeenCalledWith('git');
@@ -193,31 +196,81 @@ describe('useWorkspaceSwipeNavigation', () => {
     const previous = setup('files');
     swipe(previous.target, 100, 260);
     expect(previous.onSelectTab).toHaveBeenCalledWith('chat');
+    expect(previous.drawer.follow).not.toHaveBeenCalled();
+    expect(previous.drawer.settle).not.toHaveBeenCalled();
   });
 
-  it('opens the menu when swiping back from chat', () => {
-    const { target, onSelectTab, onOpenMenu } = setup('chat');
+  it('pulls the drawer out with the finger when dragging right from chat, and opens it past 30%', () => {
+    const { target, onSelectTab, drawer } = setup('chat');
     swipe(target, 100, 260);
-    expect(onOpenMenu).toHaveBeenCalledTimes(1);
+    // The move to x=180 carries the drawer 80 px out of 300.
+    expect(drawer.follow).toHaveBeenCalledWith(80 - DRAWER_WIDTH, expect.closeTo(80 / DRAWER_WIDTH));
+    expect(drawer.settle).toHaveBeenCalledWith(true);
     expect(onSelectTab).not.toHaveBeenCalled();
   });
 
-  it('on the home screen opens the menu on a back swipe and never changes the tab', () => {
+  it('puts the drawer back after a short slow drag', () => {
+    const { target, drawer } = setup('chat');
+    swipe(target, 100, 150);
+    expect(drawer.follow).toHaveBeenCalled();
+    expect(drawer.settle).toHaveBeenCalledWith(false);
+  });
+
+  it('waits for the finger to leave the tap slop, and leaves steep drags to the scroll', () => {
+    const { target, drawer } = setup('chat');
+    let now = 1_000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    target.dispatchEvent(touchEvent('touchstart', 100, 300));
+    target.dispatchEvent(touchEvent('touchmove', 106, 302));
+    expect(drawer.follow).not.toHaveBeenCalled();
+    // Then mostly down: a scroll, for the rest of the touch.
+    target.dispatchEvent(touchEvent('touchmove', 112, 330));
+    target.dispatchEvent(touchEvent('touchmove', 250, 335));
+    now += 200;
+    target.dispatchEvent(touchEvent('touchend', 260, 335));
+    expect(drawer.follow).not.toHaveBeenCalled();
+    expect(drawer.settle).not.toHaveBeenCalled();
+  });
+
+  it('holds the transcript still while the drawer follows the finger', () => {
+    const { container, drawer } = setup('chat');
+    const pane = document.createElement('div');
+    pane.style.overflowY = 'auto';
+    Object.defineProperty(pane, 'scrollHeight', { configurable: true, value: 2000 });
+    Object.defineProperty(pane, 'clientHeight', { configurable: true, value: 600 });
+    const row = document.createElement('p');
+    pane.appendChild(row);
+    container.appendChild(pane);
+
+    let now = 1_000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    row.dispatchEvent(touchEvent('touchstart', 100, 300));
+    row.dispatchEvent(touchEvent('touchmove', 160, 305));
+    expect(pane.style.overflowY).toBe('hidden');
+    now += 200;
+    row.dispatchEvent(touchEvent('touchend', 260, 310));
+    expect(pane.style.overflowY).toBe('');
+    expect(drawer.settle).toHaveBeenCalledWith(true);
+  });
+
+  it('on the home screen a drag right pulls the drawer out, and a forward swipe does nothing', () => {
     const back = setup('chat', true, []);
     swipe(back.target, 100, 260);
-    expect(back.onOpenMenu).toHaveBeenCalledTimes(1);
+    expect(back.drawer.settle).toHaveBeenCalledWith(true);
 
     document.body.innerHTML = '';
     const forward = setup('chat', true, []);
     swipe(forward.target, 300, 150);
-    expect(forward.onOpenMenu).not.toHaveBeenCalled();
+    expect(forward.drawer.follow).not.toHaveBeenCalled();
+    expect(forward.drawer.settle).not.toHaveBeenCalled();
     expect(forward.onSelectTab).not.toHaveBeenCalled();
   });
 
-  it('leaves edge swipes to the system', () => {
-    const { target, onSelectTab, onOpenMenu } = setup('chat');
+  it('leaves edge swipes to the system in a browser tab', () => {
+    const { target, onSelectTab, drawer } = setup('chat');
     swipe(target, 10, 200);
-    expect(onOpenMenu).not.toHaveBeenCalled();
+    expect(drawer.follow).not.toHaveBeenCalled();
+    expect(drawer.settle).not.toHaveBeenCalled();
     expect(onSelectTab).not.toHaveBeenCalled();
   });
 
@@ -242,10 +295,15 @@ describe('useWorkspaceSwipeNavigation', () => {
     expect(onSelectTab).toHaveBeenCalledWith('git');
   });
 
-  it('ignores multi-finger gestures and does nothing when disabled', () => {
-    const multi = setup('files');
-    swipe(multi.target, 300, 150, 2);
-    expect(multi.onSelectTab).not.toHaveBeenCalled();
+  it('puts the drawer back when a second finger lands, and does nothing when disabled', () => {
+    const multi = setup('chat');
+    let now = 1_000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    multi.target.dispatchEvent(touchEvent('touchstart', 100, 300));
+    multi.target.dispatchEvent(touchEvent('touchmove', 200, 305));
+    multi.target.dispatchEvent(touchEvent('touchstart', 200, 305, 2));
+    expect(multi.drawer.settle).toHaveBeenCalledWith(false);
+    now += 100;
 
     document.body.innerHTML = '';
     const disabled = setup('files', false);

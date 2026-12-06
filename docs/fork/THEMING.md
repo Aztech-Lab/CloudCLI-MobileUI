@@ -227,6 +227,7 @@ the composer frame's line by state, see [The composer frame](#the-composer-frame
 | `--n-0-rgb` | the canvas (channels) | `0 0 0` | `5 7 3` |
 | `--n-1` | the raised surface: cards, code, composer, activity tab, menus, dialogs, sheets, the strip | the canvas | `#0b0e07` |
 | `--n-3`, `--n-4` | press wash, segmented-control thumb | `#1e1e21`, `#2a2a2e` | `#182012`, `#242b1b` |
+| `--n-row-press` | a sidebar list row under the finger (instant on, 250 ms fade out) | `#2c2c2e` | `#2b3420` |
 | `--n-text-rgb`, `--n-text-hi`, `--n-text-2`, `--n-text-3` | text, headings, secondary text, captions | `#f2f2f3`, `#fff`, `#b4b4b9`, `#8b8b91` | `#eef2e6`, `#f8fbf1`, `#b3b9a7`, `#8b9180` |
 | `--n-white-rgb` | the white that washes and hairlines mix from | `255 255 255` | the text white |
 | `--n-accent-rgb`, `--n-accent-strong`, `--n-accent-tint`, `--n-accent-line`, `--n-accent-ink` | the accent, pressed, wash, hairline, ink on it | pink | lime |
@@ -365,6 +366,7 @@ applying in zh-CN (`registry.test.ts` checks every theme for it). A control a th
 | `project-chevron` | the expand chevron's box on the touch card |
 | `project-sessions` | the list of a project's sessions, with New Session first |
 | `session-row` (`data-variant` `card`, `row` or `tree`; `data-selected`, `data-processing`, `data-active`) | a session's row: the touch card, the desktop row, or a row of a project's fork tree in either layout. `data-active`: touched in the last ten minutes |
+| `conversation-row` (`data-selected`) | a row of the sidebar's Conversations list (recent sessions across projects) |
 | `provider-tile` (`data-provider` `claude`, `codex`, `cursor`, `opencode`; `data-state="selected"` for the open session) | a session's icon: its agent's logo on a tile (`ProviderTile`), in the session lists, the session sheet and the workspace header |
 | `favorite-toggle` (`data-state` `on`, `off`), `project-action`, `session-pin` | project and session row controls |
 | `dialog-content`, `sheet-content` | a centred dialog, the bottom sheet |
@@ -660,6 +662,7 @@ accents. Ratios are WCAG contrast on the canvas / on the raised surface.
 | `--n-0` (`--n-0-rgb`) | `#050703` | the canvas: bars, sidebar, transcript, fields; also the theme-color under the status bar and the first paint |
 | `--n-1` | `#0b0e07` | the raised surface: cards, code blocks, composer, activity tab, menus, dialogs, sheets, the strip, toasts |
 | `--n-3`, `--n-4` | `#182012`, `#242b1b` | press wash, segmented-control thumb |
+| `--n-row-press` | `#2b3420` | a sidebar list row under the finger |
 | `--n-text` (`--n-text-rgb`), `--n-text-2`, `--n-text-3` | `#eef2e6` 17.8 / 17.1:1, `#b3b9a7` 10.0 / 9.6:1, `#8b9180` 6.2 / 6.0:1 | text, secondary text, the smallest captions |
 | `--n-accent` (`--n-accent-rgb`) | `#d4f54a` 16.3 / 15.7:1 | the accent: the send key, focus, the open session, the active state, links, the caret, switches |
 | `--n-accent-strong` | `#b5dc2c` | a pressed lime fill |

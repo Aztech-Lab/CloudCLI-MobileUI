@@ -31,6 +31,7 @@ html.dark:where([data-skin="volt"]) {
   --n-1: #0b0e07;                           /* raised surface, dark olive grey */
   --n-3: #182012;                           /* press wash */
   --n-4: #242b1b;                           /* segmented-control thumb */
+  --n-row-press: #2b3420;                   /* a list row under the finger */
   /* Green-tinted whites and olive greys */
   --n-text-rgb: 238 242 230;                /* #eef2e6: 17.8:1 on the canvas, 17.1:1 on the surface */
   --n-text-hi: #f8fbf1;                     /* headings, strong, the switch knob */
@@ -46,6 +47,8 @@ html.dark:where([data-skin="volt"]) {
   --n-accent-line: rgb(var(--n-accent-rgb) / 0.24);   /* the faint hairline around raised surfaces */
   --n-accent-ink: #0e1503;                  /* near-black olive ink on a lime fill: 15:1 */
   --v-core-rgb: 242 255 208;                /* #f2ffd0 */
+  --n-usage-light: #647226;                 /* the plan-usage battery's fill, emptiest shade: olive lime, white on it 5.3:1 */
+  --n-usage-deep: #3e4d08;                  /* its fullest shade: deep olive, white on it 9.5:1 */
   --n-name-rgb: 232 245 191;                /* #e8f5bf, a pale lime for names: the model pill, agent card labels; 17:1 */
   --n-background-work-rgb: 138 214 230;     /* #8ad6e6, a soft aqua: background work's status dot, apart from the lime reply */
   /* The glow, in two rings: a near halo and a far aura. Intensity lives here only. */

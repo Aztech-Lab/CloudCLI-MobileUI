@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import type { RefObject } from 'react';
 
+import type { DrawerHandle } from '@/modules/project-workspace/context/MobileDrawerContext';
 import {
   DRAWER_DRAG_IDLE,
   drawerOffset,
-  drawerProgress,
+  drawerOpenness,
   moveDrawerDrag,
   releaseDrawerDrag,
   startDrawerDrag,
@@ -13,123 +14,67 @@ import type { DrawerDragState, DrawerRelease } from '@/modules/project-workspace
 import { inspectTouchTarget } from '@/modules/project-workspace/utils/touchTarget';
 import { listenToSingleTouch } from '@/shared/touchGesture';
 
-type DrawerParts = {
-  /** The full-screen overlay holding both; it receives every touch while open. */
+type UseDrawerSwipeToCloseOptions = {
+  /** The full-screen overlay holding the panel and its dim; it receives every touch while open. */
   overlay: RefObject<HTMLElement | null>;
-  panel: RefObject<HTMLElement | null>;
   backdrop: RefObject<HTMLElement | null>;
-};
-
-type UseDrawerSwipeToCloseOptions = DrawerParts & {
+  drawer: DrawerHandle;
   open: boolean;
-  onClose: () => void;
 };
 
-/** Inline styles this hook writes; the stylesheet owns every resting pose. */
-const clearPose = (element: HTMLElement | null) => {
-  if (!element) return;
-  element.style.transform = '';
-  element.style.opacity = '';
-  element.style.transition = '';
-};
-
-/**
- * What letting go does to the drawer. Both endings hand the motion back to the
- * stylesheet's transitions, from wherever the finger left the drawer.
- */
-const RELEASE_EFFECTS: Record<DrawerRelease, (parts: { panel: HTMLElement | null; backdrop: HTMLElement | null }, close: () => void, event: TouchEvent, onBackdrop: boolean) => void> = {
-  // The closed pose is written inline at once, so the slide starts this frame instead of
-  // waiting for React; the open-state effect clears it once the closed render is in.
-  close: ({ panel, backdrop }, close, event) => {
+/** What letting go does to the open drawer. */
+const RELEASE_EFFECTS: Record<DrawerRelease, (drawer: DrawerHandle, event: TouchEvent, onBackdrop: boolean) => void> = {
+  commit: (drawer, event) => {
     if (event.cancelable) event.preventDefault();
-    if (panel) {
-      panel.style.transition = '';
-      panel.style.transform = 'translateX(-100%)';
-    }
-    if (backdrop) {
-      backdrop.style.transition = '';
-      backdrop.style.opacity = '0';
-    }
-    close();
+    drawer.settle(false);
   },
-  restore: ({ panel, backdrop }) => {
-    clearPose(panel);
-    clearPose(backdrop);
-  },
+  restore: (drawer) => drawer.settle(true),
   // A tap on the dim closes; preventing the touch's default keeps the click iOS would
   // send afterwards from landing on whatever is under the overlay once it lets taps through.
-  tap: (_parts, close, event, onBackdrop) => {
+  tap: (drawer, event, onBackdrop) => {
     if (!onBackdrop) return;
     if (event.cancelable) event.preventDefault();
-    close();
+    drawer.settle(false);
   },
   none: () => {},
 };
 
 /**
  * [local] Swipe the open mobile drawer, or its dim, to the left to close it
- * (utils/drawerDrag.ts, docs/fork/GESTURES.md). The panel follows the finger by
- * writing its transform directly, so a drag never re-renders the sidebar. Letting go
- * past 30% of its width, or with a flick, closes it; otherwise it springs back. A tap
- * on the dim closes it as before.
+ * (utils/drawerDrag.ts, docs/fork/GESTURES.md). The panel follows the finger through the
+ * drawer's handle, which writes its transform directly, so a drag never re-renders the
+ * sidebar. Letting go past 30% of its width, or with a flick, closes it; otherwise it
+ * springs back. A tap on the dim closes it as before.
  */
-export function useDrawerSwipeToClose({ overlay, panel, backdrop, open, onClose }: UseDrawerSwipeToCloseOptions) {
-  const onCloseRef = useRef(onClose);
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
-
-  // Whatever pose a drag left inline belongs to the drag; once the drawer has rendered
-  // open or closed, the stylesheet owns it again (an unchanged value, so nothing moves).
-  useLayoutEffect(() => {
-    clearPose(panel.current);
-    clearPose(backdrop.current);
-  }, [open, panel, backdrop]);
-
+export function useDrawerSwipeToClose({ overlay, backdrop, drawer, open }: UseDrawerSwipeToCloseOptions) {
   useEffect(() => {
     const surface = overlay.current;
     if (!surface || !open) return undefined;
     let state: DrawerDragState = DRAWER_DRAG_IDLE;
     let startedOnBackdrop = false;
 
-    const follow = () => {
-      const offset = drawerOffset(state);
-      const panelElement = panel.current;
-      const backdropElement = backdrop.current;
-      if (panelElement) {
-        panelElement.style.transition = 'none';
-        panelElement.style.transform = `translateX(${offset}px)`;
-      }
-      if (backdropElement) {
-        backdropElement.style.transition = 'none';
-        backdropElement.style.opacity = String(1 - drawerProgress(state));
-      }
-    };
-
     return listenToSingleTouch(surface, {
       start: (point, event) => {
         startedOnBackdrop = event.target === backdrop.current;
-        const width = panel.current?.getBoundingClientRect().width ?? 0;
-        state = startDrawerDrag(point, width, inspectTouchTarget(event.target, surface));
+        state = startDrawerDrag('close', point, drawer.width(), inspectTouchTarget(event.target, surface));
       },
       move: (point, event) => {
         state = moveDrawerDrag(state, point);
         if (state.phase !== 'dragging') return;
         if (event.cancelable) event.preventDefault();
-        follow();
+        drawer.follow(drawerOffset(state), drawerOpenness(state));
       },
       end: (point, event) => {
         const outcome = releaseDrawerDrag(state, point);
         state = DRAWER_DRAG_IDLE;
-        RELEASE_EFFECTS[outcome]({ panel: panel.current, backdrop: backdrop.current }, () => onCloseRef.current(), event, startedOnBackdrop);
+        RELEASE_EFFECTS[outcome](drawer, event, startedOnBackdrop);
       },
       // A second finger, or the system took the touch (a call, the app switcher): the
       // drawer stays open, back in its resting pose.
       cancel: () => {
         state = DRAWER_DRAG_IDLE;
-        clearPose(panel.current);
-        clearPose(backdrop.current);
+        drawer.settle(true);
       },
     }, { claimsTouch: true });
-  }, [open, overlay, panel, backdrop]);
+  }, [open, overlay, backdrop, drawer]);
 }
