@@ -69,6 +69,19 @@ describe('reading the next older page ahead', () => {
     expect(sessionMessages.mock.calls[2][1]).toEqual({ limit: 20, offset: 40 });
   });
 
+  it('survives a latest refresh that finds nothing new, which re-renders nothing either', async () => {
+    const hook = await openStore();
+    await act(async () => { await hook.result.current.prefetchOlder('s1', { limit: 20 }); });
+    const before = hook.result.current.getMessages('s1');
+    let changed = true;
+    await act(async () => { ({ changed } = await hook.result.current.refreshLatestFromServer('s1')); });
+    expect(changed).toBe(false);
+    expect(hook.result.current.getMessages('s1')).toBe(before);
+    // The page read ahead is still the one fetchMore takes: first page, read-ahead, refresh.
+    await act(async () => { await hook.result.current.fetchMore('s1', { limit: 20 }); });
+    expect(sessionMessages).toHaveBeenCalledTimes(3);
+  });
+
   it('is read again by fetchMore when it failed', async () => {
     const hook = await openStore();
     sessionMessages.mockImplementationOnce(() => Promise.reject(new TypeError('offline')));

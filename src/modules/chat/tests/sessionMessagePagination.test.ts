@@ -7,6 +7,7 @@ import {
   buildSessionMessagesUrl,
   findLatestPageOverlapLength,
   hasReachedCachedTailTimeBoundary,
+  latestPageIsCachedTail,
   mergeLatestServerPage,
   mergeOlderServerPage,
   planLatestPageBridge,
@@ -176,4 +177,16 @@ test('offset counts loaded persisted rows even when renderable total excludes to
 
   assert.equal(pagination.offset, 23);
   assert.ok(pagination.offset > renderableTotal);
+});
+
+test('a latest page is the cached tail only when nothing about it changed', () => {
+  const cached = [1, 2, 3, 4, 5].map((n) => message(n));
+  const page = (rows: NormalizedMessage[], total = 5) => ({ messages: rows, total });
+
+  assert.equal(latestPageIsCachedTail(cached, 5, page([3, 4, 5].map((n) => message(n)))), true);
+  // A row more (the total moved), or a row whose tool result arrived since: something to apply.
+  assert.equal(latestPageIsCachedTail(cached, 5, page([4, 5, 6].map((n) => message(n)), 6)), false);
+  assert.equal(latestPageIsCachedTail(cached, 5, page([message(4), message(5, { toolResult: { content: 'done' } } as Partial<NormalizedMessage>)])), false);
+  // A page longer than what is cached cannot be its tail.
+  assert.equal(latestPageIsCachedTail(cached.slice(3), 5, page(cached.slice(1))), false);
 });

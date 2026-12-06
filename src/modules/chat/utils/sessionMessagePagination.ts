@@ -75,6 +75,22 @@ export function messagesRepresentSamePersistedRow(
   );
 }
 
+/**
+ * [local] Whether a freshly read latest page is exactly the tail the cache already holds: the same
+ * total and the same rows, field for field (enrichment included, unlike the row identity above,
+ * since a row whose tool result arrived has something new to show). Then a refresh has nothing
+ * to apply.
+ */
+export function latestPageIsCachedTail(
+  cachedMessages: NormalizedMessage[],
+  cachedTotal: number,
+  page: { messages: NormalizedMessage[]; total: number },
+): boolean {
+  if (page.total !== cachedTotal || page.messages.length > cachedMessages.length) return false;
+  const tail = cachedMessages.slice(cachedMessages.length - page.messages.length);
+  return page.messages.every((message, index) => JSON.stringify(message) === JSON.stringify(tail[index]));
+}
+
 /** Returns the longest cached-suffix/latest-prefix overlap. */
 export function findLatestPageOverlapLength(
   cachedMessages: NormalizedMessage[],

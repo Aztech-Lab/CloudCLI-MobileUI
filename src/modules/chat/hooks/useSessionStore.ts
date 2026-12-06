@@ -22,6 +22,7 @@ import { takeLaunchHistoryPage } from '@/modules/chat/utils/launchHistoryPage';
 import { readMessageTime } from '@/modules/chat/utils/messageTime';
 import {
   hasReachedCachedTailTimeBoundary,
+  latestPageIsCachedTail,
   mergeLatestServerPage,
   mergeOlderServerPage,
   planLatestPageBridge,
@@ -503,6 +504,17 @@ async function refreshLatestSlotFromServer(
     limit,
     offset: 0,
   });
+
+  // [local] Nothing new since the slot was read (the launch's second read, a revisit): the slot
+  // keeps its rows and the older page read ahead for them, which a new tail would have shifted
+  // and so had to drop, and nothing re-renders. Only the read time moves.
+  if (latestPageIsCachedTail(previousServerMessages, previousTotal, latestPage)) {
+    const tokenUsageChanged = latestPage.tokenUsage !== undefined
+      && !hasEquivalentTokenUsage(latestPage.tokenUsage, slot.tokenUsage);
+    if (tokenUsageChanged) slot.tokenUsage = latestPage.tokenUsage;
+    slot.fetchedAt = Date.now();
+    return { applied: true, changed: tokenUsageChanged, deferred: false };
+  }
 
   let nextServerMessages: NormalizedMessage[] | null = null;
   let nextHasMore = previousHasMore;
