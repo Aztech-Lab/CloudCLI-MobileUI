@@ -19,6 +19,8 @@ import LoadAllMessagesOverlay from '@/modules/chat/transcript/LoadAllMessagesOve
 import ChatExportMenu from '@/modules/chat/transcript/ChatExportMenu';
 import { ContextMeter } from '@/modules/chat/transcript/ContextMeter';
 import { BackgroundTasksStrip } from '@/modules/chat/transcript/BackgroundTasksStrip';
+import { TaskChecklistPanel } from '@/modules/chat/transcript/TaskChecklistPanel';
+import type { TaskChecklistView } from '@/modules/chat/utils/taskChecklist';
 
 /**
  * [local] The cross-fade when the pane changes from one session to another (docs/fork/TRANSCRIPT.md,
@@ -56,10 +58,7 @@ type ChatMessagesPaneProps = {
   isLoadingSessionMessages: boolean;
   /** True while the viewed session has an active provider run in flight. */
   isProcessing?: boolean;
-  /**
-   * True while ChatComposer's floating activity/stop tab rides over this pane's bottom edge (not
-   * when the docked checklist sits between them and takes the tab instead).
-   */
+  /** True while ChatComposer's floating activity/stop tab is rendered above the input. */
   hasActivityIndicator?: boolean;
   chatMessages: ChatMessage[];
   selectedSession: ProjectSession | null;
@@ -106,6 +105,8 @@ type ChatMessagesPaneProps = {
   onLoadFullTranscript?: () => Promise<ChatMessage[]>;
   /** [local] The viewed session's token budget, for the context meter at the top right. */
   tokenBudget?: unknown;
+  /** [local] The session's current checklist (docs/fork/TASK_CHECKLIST.md), floating under the context meter. */
+  taskChecklist?: TaskChecklistView | null;
 };
 
 /**
@@ -160,6 +161,7 @@ function ChatMessagesPane({
   autoExpandThinking,
   selectedProject,
   tokenBudget,
+  taskChecklist = null,
 }: ChatMessagesPaneProps) {
   const { t } = useTranslation('chat');
   const lazyRows = useLazyRowObserver(scrollContainerRef);
@@ -229,8 +231,9 @@ function ChatMessagesPane({
               onLoadAll={loadAllMessages}
             />
           </div>
-          {/* [local] Top right: the context meter, then Export (docs/fork/CONTEXT_METER.md). */}
-          <div className="pointer-events-auto ml-auto flex items-center gap-2">
+          {/* [local] Top right: the context meter, then Export (docs/fork/CONTEXT_METER.md); the
+              checklist floats under them, out of the bar's flow, so it never pushes the transcript. */}
+          <div className="pointer-events-auto relative ml-auto flex items-center gap-2">
             <ContextMeter budget={tokenBudget} />
             <div data-slot="transcript-export">
               <ChatExportMenu
@@ -242,6 +245,9 @@ function ChatMessagesPane({
                 onLoadFullTranscript={onLoadFullTranscript}
               />
             </div>
+            {taskChecklist && (
+              <TaskChecklistPanel key={selectedSession?.id ?? currentSessionId ?? 'new'} view={taskChecklist} />
+            )}
           </div>
         </div>
       )}

@@ -1025,14 +1025,18 @@ html.dark:where([data-skin-family="night"]) [data-slot="context-meter-ring"] cir
 html.dark:where([data-skin-family="night"]) [data-slot="context-meter-arc"] { stroke: rgb(var(--n-white-rgb) / 0.85) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="context-meter"][data-level="high"] [data-slot="context-meter-arc"] { stroke: var(--n-accent) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="context-meter-percent"] { font-family: var(--n-mono) !important; font-size: 9.5px !important; font-weight: 600 !important; letter-spacing: 0; }
-/* the task checklist docked above the composer (docs/fork/TASK_CHECKLIST.md): the cards' surface,
-   flat like the desktop app's plan, as it floats over nothing; done steps recede, the step in
-   progress takes the accent, pending ones stay quiet */
+/* the task checklist floating under the context meter (docs/fork/TASK_CHECKLIST.md): the cards'
+   surface, solid like every surface here; a capsule while folded, the card's radius once open;
+   done steps recede, the step in progress takes the accent, pending ones stay quiet */
 html.dark:where([data-skin-family="night"]) [data-slot="task-checklist"] > div {
   --corner-fill: var(--n-1); --corner-line: var(--n-round-accent-line);
   border: var(--n-round-hair) solid transparent !important;
   border-radius: var(--n-r-card) !important;
 }
+html.dark:where([data-skin-family="night"]) [data-slot="task-checklist"][data-open="false"] > div { border-radius: 9999px !important; }
+/* the panel clips its header's press wash to its curve, which would clip a shadow of its own: the
+   shadow is the wrapper's, cast by the clipped shape */
+html.dark:where([data-skin-family="night"]) [data-slot="task-checklist"] { filter: drop-shadow(0 12px 32px rgb(0 0 0 / 0.55)); }
 html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-progress"] { font-family: var(--n-mono); color: var(--n-text-3) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-item"][data-status="completed"] { color: var(--n-text-3) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-item"][data-status="in_progress"] { color: var(--n-text) !important; }

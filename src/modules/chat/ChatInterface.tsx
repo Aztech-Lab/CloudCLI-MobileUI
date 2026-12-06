@@ -37,7 +37,6 @@ import {
 import ChatMessagesPane from '@/modules/chat/transcript/ChatMessagesPane';
 import ThreadHeldElsewhereStatus from '@/modules/chat/transcript/ThreadHeldElsewhereStatus';
 import ChatComposer from '@/modules/chat/composer/ChatComposer';
-import { TaskChecklistPanel } from '@/modules/chat/composer/TaskChecklistPanel';
 import CommandResultModal from '@/modules/chat/modals/CommandResultModal';
 import { activeStepLabel } from '@/modules/chat/utils/taskChecklist';
 
@@ -565,8 +564,6 @@ function ChatInterface({
   // reserve enough bottom space to keep the floating status tab from
   // overlapping the last message.
   const hasActivityIndicator = Boolean(sessionActivity && pendingPermissionRequests.length === 0);
-  // [local] The session's checklist docks above the composer, as the desktop app docks its plan.
-  const dockedChecklist = chatMessages.length > 0 ? taskChecklist : null;
 
   const selectedProviderLabel =
     provider === 'cursor'
@@ -619,7 +616,7 @@ function ChatInterface({
               onTouchMove={handleScroll}
               isLoadingSessionMessages={isLoadingSessionMessages}
               isProcessing={isProcessing}
-              hasActivityIndicator={hasActivityIndicator && !dockedChecklist}
+              hasActivityIndicator={hasActivityIndicator}
               chatMessages={chatMessages}
               selectedSession={selectedSession}
               currentSessionId={currentSessionId}
@@ -662,6 +659,7 @@ function ChatInterface({
               onForkFromMessage={supportsSessionForking ? handleForkFromMessage : undefined}
               onLoadFullTranscript={loadFullTranscript}
               tokenBudget={tokenBudget}
+              taskChecklist={taskChecklist}
             />
             </ToolCardActionsContext.Provider>
           </TranscriptLayoutContext.Provider>
@@ -671,11 +669,11 @@ function ChatInterface({
         <div className="relative flex-shrink-0">
           {isUserScrolledUp && chatMessages.length > 0 && (
             // Just the round button, floating over the transcript's bottom edge (no
-            // band behind it). It clears the activity tab (32px) when that rides over the transcript.
+            // band behind it). It clears the activity tab (32px) when that is showing.
             <div
               data-slot="scroll-to-bottom"
               className={`pointer-events-none absolute inset-x-0 bottom-full z-20 flex justify-center pb-3 ${
-                hasActivityIndicator && !dockedChecklist ? 'mb-8' : ''
+                hasActivityIndicator ? 'mb-8' : ''
               }`}
             >
               <button
@@ -688,10 +686,6 @@ function ChatInterface({
                 <ArrowDownIcon className="h-4 w-4" aria-hidden />
               </button>
             </div>
-          )}
-
-          {dockedChecklist && (
-            <TaskChecklistPanel key={selectedSession?.id ?? currentSessionId ?? 'new'} view={dockedChecklist} aboveActivity={hasActivityIndicator} />
           )}
 
           <ChatComposer

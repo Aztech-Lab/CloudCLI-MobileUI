@@ -42,16 +42,15 @@ how many are done, the current step (the one in progress, else the first pending
 shows at all. It shows while the list is the current one: the agent touched it since your last
 message, or it still has steps to do. A finished list that a new message has moved past goes.
 
-- **Panel** (`composer/TaskChecklistPanel.tsx`): docked between the transcript and the composer,
-  as the desktop app docks its plan, so it stays in view while you scroll back through the run. It
-  takes its height from the transcript instead of floating over the newest lines (it used to be
-  sticky inside the transcript and covered them), and leaves room under it for the activity tab,
-  which then rides over the panel's margin rather than the transcript. Unfolding it shrinks the
-  transcript; a reader at the end stays at the end (useReadingPositionOnResize).
-  - Folded: one line, `3/7` and the current step, with a chevron. Unfolded: every step, with the
-    desktop app's marks: a ticked circle when done, a filled ring while in progress, a dashed
-    circle while pending; long lists scroll inside the panel.
-  - It starts folded on a phone-narrow pane and unfolded on a wide one; a tap on the header turns
+- **Panel** (`transcript/TaskChecklistPanel.tsx`): floats at the top right of the transcript,
+  under the context meter and Export, so it stays in view while you scroll back through the run.
+  It is out of the top bar's flow: it never pushes the transcript, and folded it covers only a
+  capsule's width. (It used to be sticky at the transcript's bottom, over the newest lines, then
+  briefly docked above the composer, which took a row of height from a phone's transcript.)
+  - Folded: a capsule, `3/7` and the current step, with a chevron. Unfolded: a card below it,
+    over the transcript, with every step and the desktop app's marks: a ticked circle when done, a
+    filled ring while in progress, a dashed circle while pending; long lists scroll inside it.
+  - It starts folded on every width (open, it would sit over the text); a tap on the capsule turns
     it either way for the rest of the session's view.
 - **Activity tab:** while a step is in progress the tab names it (its present-tense wording, else
   its text) in place of the rotating action words, with the time as before.

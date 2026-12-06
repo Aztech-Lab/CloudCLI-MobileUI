@@ -1,8 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 
 import '@/modules/i18n';
-import { TaskChecklistPanel } from '@/modules/chat/composer/TaskChecklistPanel';
+import { TaskChecklistPanel } from '@/modules/chat/transcript/TaskChecklistPanel';
 import type { TaskChecklistView } from '@/modules/chat/utils/taskChecklist';
 
 const VIEW: TaskChecklistView = {
@@ -16,18 +16,8 @@ const VIEW: TaskChecklistView = {
   current: { id: '2', content: 'Write the design', status: 'in_progress', activeForm: 'Writing the design' },
 };
 
-// A phone-narrow pane (useNarrowComposer reads this query).
-const originalMatchMedia = window.matchMedia;
-beforeAll(() => {
-  window.matchMedia = ((media: string) => ({
-    matches: media === '(max-width: 639px)', media, onchange: null,
-    addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
-  })) as typeof window.matchMedia;
-});
-afterAll(() => { window.matchMedia = originalMatchMedia; });
-
-it('folds to one line on a phone, the count and the step in progress; a tap shows every step', () => {
-  const { container } = render(<TaskChecklistPanel view={VIEW} aboveActivity />);
+it('starts as a capsule, the count and the step in progress; a tap shows every step, another folds it', () => {
+  const { container } = render(<TaskChecklistPanel view={VIEW} />);
   const header = screen.getByRole('button', { name: 'Task list: 1 of 3 done' });
   expect(header.textContent).toContain('1/3');
   expect(header.textContent).toContain('Writing the design');
@@ -46,6 +36,6 @@ it('folds to one line on a phone, the count and the step in progress; a tap show
 });
 
 it('says so when every step is done', () => {
-  render(<TaskChecklistPanel view={{ ...VIEW, done: 3, current: null }} aboveActivity={false} />);
+  render(<TaskChecklistPanel view={{ ...VIEW, done: 3, current: null }} />);
   expect(screen.getByRole('button').textContent).toContain('All done');
 });
