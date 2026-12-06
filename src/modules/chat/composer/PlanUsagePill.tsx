@@ -6,7 +6,7 @@ import { cn } from '@/shared/utils';
 import { useComposerMenuAnchor } from '@/modules/chat/hooks/useComposerMenuAnchor';
 import { useNarrowComposer } from '@/modules/chat/hooks/useNarrowComposer';
 import { usePlanUsage } from '@/modules/chat/hooks/usePlanUsage';
-import { msUntilPillChanges, planUsagePill, type PlanUsageLevel, type PlanUsageProvider } from '@/modules/chat/utils/planUsage';
+import { msUntilPillChanges, planUsagePill, USAGE_SHADES, type PlanUsageLevel, type PlanUsageProvider } from '@/modules/chat/utils/planUsage';
 
 const LEVEL_CLASS: Record<PlanUsageLevel, string> = {
   normal: 'text-muted-foreground',
@@ -73,6 +73,7 @@ function PlanUsageReadout({ view }: { view: NonNullable<ReturnType<typeof planUs
         type="button"
         data-slot="composer-plan-usage-pill"
         data-level={view.level}
+        data-shade={view.shade}
         aria-label={label}
         aria-expanded={open}
         aria-controls={panelId}
@@ -81,8 +82,12 @@ function PlanUsageReadout({ view }: { view: NonNullable<ReturnType<typeof planUs
           updateAnchor();
           setOpen((wasOpen) => !wasOpen);
         }}
-        // [local] A battery: the theme fills the used share from the left (docs/fork/CONTEXT_METER.md).
-        style={{ '--plan-usage-fill': `${view.percent}%` } as CSSProperties}
+        // [local] A battery: the theme fills the used share from the left, in a shade that
+        // deepens as it fills, 0 (light) to 1 (deep) (docs/fork/CONTEXT_METER.md).
+        style={{
+          '--plan-usage-fill': `${view.percent}%`,
+          '--plan-usage-shade': view.shade / (USAGE_SHADES - 1),
+        } as CSSProperties}
         className={cn(
           'flex h-8 shrink-0 items-center whitespace-nowrap rounded-lg border border-border/60 bg-muted/40 px-2 text-xs font-medium tabular-nums',
           LEVEL_CLASS[view.level],

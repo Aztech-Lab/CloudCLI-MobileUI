@@ -28,10 +28,20 @@ export const HIGH_USAGE_PERCENT = 80;
 
 export type PlanUsageLevel = 'normal' | 'high';
 
+/** The battery's fill deepens through this many shades as the window fills, light to deep. */
+export const USAGE_SHADES = 5;
+
+/** Which shade the fill takes: 0 (lightest) to USAGE_SHADES - 1 (deepest), one per 20% used. */
+export const usageShade = (percent: number): number => (
+  Math.min(USAGE_SHADES - 1, Math.floor(percent / (100 / USAGE_SHADES)))
+);
+
 export type PlanUsagePillView = {
   level: PlanUsageLevel;
   /** Whole percent used. */
   percent: number;
+  /** The fill's shade, 0 to USAGE_SHADES - 1 (usageShade). */
+  shade: number;
   /** Time until the window resets: `2h14m`, `1h05m`, `42m`. */
   countdown: string;
   /** What the pill reads where there is room. */
@@ -78,7 +88,14 @@ export function planUsagePill(usage: PlanUsageSnapshot | null, now: number): Pla
   }
   const percent = wholePercent(window.utilization);
   const countdown = formatCountdown(window.resetsAt - now);
-  return { level: usageLevel(window), percent, countdown, text: `${percent}% · ${countdown}`, resetsAt: window.resetsAt };
+  return {
+    level: usageLevel(window),
+    percent,
+    shade: usageShade(percent),
+    countdown,
+    text: `${percent}% · ${countdown}`,
+    resetsAt: window.resetsAt,
+  };
 }
 
 /**
