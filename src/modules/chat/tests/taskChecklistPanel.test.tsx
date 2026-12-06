@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 
 import '@/modules/i18n';
-import { TaskChecklistPanel } from '@/modules/chat/transcript/TaskChecklistPanel';
+import { TaskChecklistPanel } from '@/modules/chat/composer/TaskChecklistPanel';
 import type { TaskChecklistView } from '@/modules/chat/utils/taskChecklist';
 
 const VIEW: TaskChecklistView = {

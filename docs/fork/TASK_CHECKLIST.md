@@ -42,8 +42,12 @@ how many are done, the current step (the one in progress, else the first pending
 shows at all. It shows while the list is the current one: the agent touched it since your last
 message, or it still has steps to do. A finished list that a new message has moved past goes.
 
-- **Panel** (`transcript/TaskChecklistPanel.tsx`): the last thing in the transcript, sticky at its
-  bottom (above the activity tab), so it stays in view while you scroll back through the run.
+- **Panel** (`composer/TaskChecklistPanel.tsx`): docked between the transcript and the composer,
+  as the desktop app docks its plan, so it stays in view while you scroll back through the run. It
+  takes its height from the transcript instead of floating over the newest lines (it used to be
+  sticky inside the transcript and covered them), and leaves room under it for the activity tab,
+  which then rides over the panel's margin rather than the transcript. Unfolding it shrinks the
+  transcript; a reader at the end stays at the end (useReadingPositionOnResize).
   - Folded: one line, `3/7` and the current step, with a chevron. Unfolded: every step, with the
     desktop app's marks: a ticked circle when done, a filled ring while in progress, a dashed
     circle while pending; long lists scroll inside the panel.

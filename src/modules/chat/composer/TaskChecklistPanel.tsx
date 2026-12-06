@@ -10,14 +10,15 @@ import { ContinuousCorners } from '@/shared/ui/ContinuousCorners';
 
 type TaskChecklistPanelProps = {
   view: TaskChecklistView;
-  /** The activity tab floats over the pane's bottom edge: the panel sticks above it. */
+  /** The activity tab rides on the composer's top edge, under the panel: the panel leaves it room. */
   aboveActivity: boolean;
 };
 
 /**
- * [local] Rendered by ChatMessagesPane as the last thing in the transcript, sticky at its bottom:
- * the session's current checklist, so a long run shows what is being done now and what is still
- * to come (docs/fork/TASK_CHECKLIST.md). Folded to one line on a phone-narrow pane, unfolded on a
+ * [local] Docked between the transcript and the composer, as the Claude desktop app docks its
+ * plan: the session's current checklist, so a long run shows what is being done now and what is
+ * still to come (docs/fork/TASK_CHECKLIST.md). It takes its own height from the transcript rather
+ * than floating over the newest lines. Folded to one line on a phone-narrow pane, unfolded on a
  * wide one; a tap on the header turns it either way. The parent keys it by session.
  */
 export const TaskChecklistPanel = memo(({ view, aboveActivity }: TaskChecklistPanelProps) => {
@@ -36,11 +37,11 @@ export const TaskChecklistPanel = memo(({ view, aboveActivity }: TaskChecklistPa
       data-slot="task-checklist"
       data-open={open}
       className={cn(
-        'chat-content-width sticky z-10 mx-auto mt-3 w-full px-2 sm:px-4',
-        aboveActivity ? 'bottom-12 sm:bottom-14' : 'bottom-3 sm:bottom-4',
+        'chat-content-width mx-auto w-full px-2 pt-1 sm:px-4',
+        aboveActivity ? 'pb-10' : 'pb-2',
       )}
     >
-      <div className="rounded-xl border border-border bg-card/95 shadow-lg backdrop-blur">
+      <div className="rounded-xl border border-border bg-card">
         <ContinuousCorners />
         <button
           type="button"
