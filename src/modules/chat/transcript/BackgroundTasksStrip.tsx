@@ -68,7 +68,7 @@ function BackgroundTasksToggle({ count, expanded, controls, onToggle }: Backgrou
       title={expanded
         ? t('workflow.hideRunningTasks', 'Hide running tasks')
         : t('workflow.showAllRunningTasks', 'Show all running tasks')}
-      className="ml-auto flex flex-shrink-0 items-center justify-center gap-1 rounded px-1.5 py-0.5 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+      className="touch-target ml-auto flex flex-shrink-0 items-center justify-center gap-1 rounded px-1.5 py-0.5 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span data-slot="bg-tasks-count" className="tabular-nums">{describeRunningCount(count, t)}</span>
       <ChevronDown
@@ -141,7 +141,7 @@ export const BackgroundTasksStrip = memo(({ messages, tasks, sessionId, onReveal
         className="grid transition-[grid-template-rows,opacity,visibility] duration-200 ease-out data-[state=closed]:invisible data-[state=closed]:grid-rows-[0fr] data-[state=open]:grid-rows-[1fr] data-[state=closed]:opacity-0 motion-reduce:transition-none"
       >
         <div className="min-h-0 overflow-hidden">
-          <ul className="flex max-h-[40vh] flex-col items-start gap-1.5 overflow-y-auto overscroll-contain pt-1.5 [@media(pointer:coarse)]:gap-0">
+          <ul className="flex max-h-[40vh] flex-col items-start gap-1.5 overflow-y-auto overscroll-contain pt-1.5 [@media(pointer:coarse)]:gap-3">
             {rest.map((entry) => (
               <li key={entry.key} className="flex max-w-full">
                 <BackgroundTaskRow entry={entry} touchSized {...rowProps} />
@@ -150,7 +150,7 @@ export const BackgroundTasksStrip = memo(({ messages, tasks, sessionId, onReveal
           </ul>
           {stopAll && (
             <div className="mt-1.5 flex border-t border-border/60 pt-1.5">
-              <StopAllBackgroundButton {...stopAll} className="ml-auto [@media(pointer:coarse)]:min-h-11" />
+              <StopAllBackgroundButton {...stopAll} className="touch-target ml-auto" />
             </div>
           )}
         </div>
