@@ -38,6 +38,8 @@ import {
   summarizeClaudeTokenUsage,
 } from '@/modules/providers/services/provider-token-usage.service.js';
 
+import { asChecklistCall } from '../../../../../shared/checklist.js';
+
 const PROVIDER = 'claude';
 
 /** Tokens the way the CLI writes them: 725k rather than 724,871. */
@@ -1636,8 +1638,7 @@ export class ClaudeSessionsProvider implements IProviderSessions {
         timestamp: ts,
         provider: PROVIDER,
         kind: 'tool_use',
-        toolName: raw.toolName,
-        toolInput: raw.toolInput,
+        ...asChecklistCall(raw.toolName, raw.toolInput),
         toolId: raw.toolCallId || baseId,
       }));
       return messages;
@@ -1686,8 +1687,7 @@ export class ClaudeSessionsProvider implements IProviderSessions {
               timestamp: ts,
               provider: PROVIDER,
               kind: 'tool_use',
-              toolName: part.name,
-              toolInput: part.input,
+              ...asChecklistCall(part.name, part.input),
               toolId: part.id,
             }));
           } else if (part.type === 'thinking' && part.thinking) {

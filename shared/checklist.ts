@@ -71,13 +71,12 @@ export function readTaskStatus(value: unknown): ChecklistStatus {
   return status === 'in_progress' || status === 'completed' ? status : 'pending';
 }
 
-/** The entries of a `TodoWrite` call's input (`{ todos: [...] }`); entries without text are skipped. */
-export function readChecklistTodos(toolInput: unknown): ChecklistEntry[] {
-  const todos = readToolPayload(toolInput)?.todos;
-  if (!Array.isArray(todos)) {
+/** Checklist entries from a list of `{ content, status, activeForm?, id? }`; entries without text are skipped. */
+function readEntries(list: unknown): ChecklistEntry[] {
+  if (!Array.isArray(list)) {
     return [];
   }
-  return todos.flatMap((todo, index) => {
+  return list.flatMap((todo, index) => {
     const entry = readRecord(todo);
     const content = readNonEmptyString(entry?.content);
     if (!content) {
@@ -91,6 +90,29 @@ export function readChecklistTodos(toolInput: unknown): ChecklistEntry[] {
       ...(activeForm ? { activeForm } : {}),
     }];
   });
+}
+
+/** The entries of a `TodoWrite` call's input (`{ todos: [...] }`). */
+export function readChecklistTodos(toolInput: unknown): ChecklistEntry[] {
+  return readEntries(readToolPayload(toolInput)?.todos);
+}
+
+/** Tools other than `TodoWrite` that state the whole list in every call, and how to read it. */
+const WHOLE_LIST_ALIASES: ReadonlyMap<string, (toolInput: unknown) => ChecklistEntry[]> = new Map([
+  // The Claude desktop app's plan tool (`{ items: [{ content, status }] }`), which a session
+  // started in the desktop app keeps its list with.
+  ['mcp__ccd_turn__update_plan', (toolInput: unknown) => readEntries(readToolPayload(toolInput)?.items)],
+]);
+
+/**
+ * A tool call as the chat sees it: a whole-list alias becomes the `TodoWrite` snapshot it
+ * describes, any other call stays as it is. A provider's reader applies it to every call it
+ * parses, so the live stream and history carry the same `TodoWrite` and nothing downstream
+ * knows the alias.
+ */
+export function asChecklistCall(toolName: string, toolInput: unknown): { toolName: string; toolInput: unknown } {
+  const readWholeList = WHOLE_LIST_ALIASES.get(toolName);
+  return readWholeList ? { toolName: CHECKLIST_TOOL, toolInput: { todos: readWholeList(toolInput) } } : { toolName, toolInput };
 }
 
 //----------------- REPLAY ------------

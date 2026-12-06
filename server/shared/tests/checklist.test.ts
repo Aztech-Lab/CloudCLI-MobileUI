@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { currentChecklist } from '../../../shared/checklist.js';
+import { asChecklistCall, currentChecklist } from '../../../shared/checklist.js';
 import type { ChecklistMessage } from '../../../shared/checklist.js';
 
 /**
@@ -79,4 +79,15 @@ test('a listing restates the tracker, keeping the wording each task was created 
     { kind: 'tool_use', toolName: 'TaskList', toolId: 'list', toolInput: {} },
   ], results);
   assert.deepEqual(view(list), [['1', 'Read', 'completed', 'Reading'], ['2', 'Write', 'pending', '']]);
+});
+
+test("the desktop app's plan call reads as the TodoWrite snapshot it states", () => {
+  const items = [{ content: 'Read the hooks', status: 'completed' }, { content: 'Write the design', status: 'in_progress' }];
+  const call = asChecklistCall('mcp__ccd_turn__update_plan', { items, scope: 'continuation' });
+  assert.equal(call.toolName, 'TodoWrite');
+  assert.deepEqual(view(currentChecklist([{ kind: 'tool_use', toolId: 'p', ...call }])), [
+    ['0', 'Read the hooks', 'completed', ''],
+    ['1', 'Write the design', 'in_progress', ''],
+  ]);
+  assert.deepEqual(asChecklistCall('Bash', { command: 'ls' }), { toolName: 'Bash', toolInput: { command: 'ls' } });
 });

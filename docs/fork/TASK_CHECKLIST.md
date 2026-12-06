@@ -9,8 +9,16 @@ current.
 ## Where the list comes from
 
 The agent keeps it with its checklist tools: Claude Code's task tracker (`TaskCreate`,
-`TaskUpdate`, `TaskList`, `TaskGet`, one entry per call), `TodoWrite` (the whole list per call) and
-Codex's plan (`update_plan`, which the Codex reader already turns into `TodoWrite`).
+`TaskUpdate`, `TaskList`, `TaskGet`, one entry per call), `TodoWrite` (the whole list per call),
+Codex's plan (`update_plan`, which the Codex reader already turns into `TodoWrite`), and the Claude
+desktop app's plan tool (`mcp__ccd_turn__update_plan`, `{ items: [{ content, status }] }`, the whole
+list per call), which a session started in the desktop app keeps its list with: without it such a
+session showed no panel here, though the desktop app showed its list.
+
+The Claude reader turns each desktop plan call into the `TodoWrite` snapshot it states as it parses
+the call (`asChecklistCall` in `shared/checklist.ts`, a table of such aliases), as the Codex reader
+does with `update_plan`. Live stream and history take that one path, so a live card is the checklist
+card from the first call, and nothing past the reader knows the alias.
 
 `shared/checklist.ts` replays those calls into the list they describe, and both sides use it:
 
