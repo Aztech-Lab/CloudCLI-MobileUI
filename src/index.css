@@ -293,6 +293,16 @@
     }
   }
 
+  /* [local] Every control answers a touch the moment the finger lands, as iOS dims a pressed
+     button: buttons, tabs, menu items and anything acting as one, unless disabled. Opacity only,
+     so it never fights a control's own transform or background press; no transition, so it is
+     there on the first frame. The session lists' rows keep their full-width wash instead. */
+  @media (pointer: coarse) {
+    :is(button, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="option"], summary):not(:disabled, [aria-disabled="true"]):active {
+      opacity: 0.6;
+    }
+  }
+
   /* Nav glass surface — uses theme tokens */
   .nav-glass {
     background: hsl(var(--nav-glass-bg));
