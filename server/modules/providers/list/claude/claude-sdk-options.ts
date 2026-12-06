@@ -26,7 +26,7 @@ import type { AnyRecord, ProviderModelsDefinition, ProviderRuntimeContext } from
 //
 // The hold normally ends long before this: a turn with nothing outstanding closes
 // stdin immediately, background work releases it as soon as it reports back, and a
-// new turn supersedes the previous hold. This ceiling only catches background work
+// new turn joins the held process (or, for an edit, retires it). This ceiling only catches background work
 // that never reports at all, so an abandoned session cannot leak a CLI process
 // forever. The timer resets on every message, so it measures silence, not total time.
 //

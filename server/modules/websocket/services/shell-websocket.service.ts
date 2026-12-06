@@ -5,7 +5,7 @@ import path from 'node:path';
 import pty, { type IPty } from 'node-pty';
 import { WebSocket, type RawData } from 'ws';
 
-import { resolveCodexCommandLine } from '@/modules/providers/index.js';
+import { hasLiveClaudeSDKProcess, resolveCodexCommandLine } from '@/modules/providers/index.js';
 import { parseIncomingJsonObject, projectIdentityKey, stripAnsiSequences } from '@/shared/utils.js';
 
 type ShellIncomingMessage = {
@@ -129,7 +129,20 @@ type ShellWebSocketDependencies = {
   spawnPty?: typeof pty.spawn;
   /** Program and arguments that start Codex; tests replace the real resolver. */
   resolveCodexCommandLine?: () => string[] | null;
+  /**
+   * [local] Whether the chat runs a Claude process for the app session. Resuming
+   * it here starts a second process on the same conversation, so the tab
+   * warns (and still starts it). Tests replace the runtime's answer.
+   */
+  isSessionLiveInChat?: (sessionId: string) => boolean;
 };
+
+/**
+ * [local] Printed under the "Resuming" line when the chat is running the same
+ * Claude session: both processes would answer and write to one conversation.
+ */
+const LIVE_IN_CHAT_NOTICE = '\x1b[33mThis session is also running in the chat. Two Claude processes on one conversation both '
+  + 'answer and both write to it; use one of them at a time.\x1b[0m\r\n';
 
 /**
  * Reads a string field from untyped payloads and falls back when absent.
@@ -825,6 +838,14 @@ export function handleShellConnection(
           welcomeMsg = hasSession && resumeSessionId
             ? `\x1b[36mResuming ${providerName} session ${resumeSessionId} in: ${projectPath}\x1b[0m\r\n`
             : `\x1b[36mStarting new ${providerName} session in: ${projectPath}\x1b[0m\r\n`;
+          const liveInChat = provider === 'claude'
+            && hasSession
+            && Boolean(resumeSessionId)
+            && sessionId !== null
+            && (dependencies.isSessionLiveInChat ?? hasLiveClaudeSDKProcess)(sessionId);
+          if (liveInChat) {
+            welcomeMsg += LIVE_IN_CHAT_NOTICE;
+          }
         }
 
         ws.send(

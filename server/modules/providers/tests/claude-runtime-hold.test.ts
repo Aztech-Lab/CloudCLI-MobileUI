@@ -285,9 +285,9 @@ test('a new turn stops the tasks the held process still has going before letting
     assert.equal(first.script.released(), false, 'the first process is held for its agent');
 
     // Closing stdin alone would leave the CLI waiting for the agent, so the
-    // superseded process would live on next to the new one for as long as
-    // the agent runs. The stop has to reach it before stdin ends, because the
-    // SDK drops control requests written to an ended stdin.
+    // replaced process would live on next to the new one for as long as the
+    // agent runs. The stop has to reach it before stdin ends, because the SDK
+    // drops control requests written to an ended stdin.
     const secondRun = queryClaudeSDK('Continue', { sessionId: SESSION_ID, cwd }, writer as never, { ...context, createQuery: second.createQuery });
     await settle();
     assert.deepEqual(first.script.stopped, ['a1'], 'the held process is told to stop its agent');

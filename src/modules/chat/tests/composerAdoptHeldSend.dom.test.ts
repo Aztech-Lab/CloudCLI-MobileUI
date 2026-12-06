@@ -265,6 +265,23 @@ test('a slash command sent over background work still asks', async () => {
   assert.equal(view.result.current.input, '/not-a-known-command now');
 });
 
+test('a slash command sent anyway over background work says the user agreed to stop the work, and carries its id', async () => {
+  const { view, sends } = render();
+  await act(async () => { view.result.current.setInput('/not-a-known-command now'); });
+
+  let pending!: Promise<void>;
+  act(() => { pending = view.result.current.handleSubmit({ preventDefault: () => undefined } as never); });
+  await waitFor(() => assert.notEqual(view.result.current.backgroundSendPrompt, null));
+  await act(async () => {
+    view.result.current.resolveBackgroundSendPrompt('send');
+    await pending;
+  });
+
+  assert.equal(sends().length, 1);
+  assert.equal(sends()[0].options?.adoptHeld, false, 'the server may replace the process for it');
+  assert.match(String(sends()[0].options?.messageId), UUID_V4);
+});
+
 test('ADOPT_UNAVAILABLE takes the row back, restores the composer, puts the session back to its work, and asks again', async () => {
   const { view, sends, removed, background } = render();
   const file = new File(['notes'], 'notes.txt', { type: 'text/plain' });
@@ -297,7 +314,7 @@ test('ADOPT_UNAVAILABLE takes the row back, restores the composer, puts the sess
   assert.equal(sends().length, 2);
   assert.equal(sends()[1].content, 'hello');
   assert.equal(sends()[1].options?.adoptHeld, false);
-  assert.equal('messageId' in (sends()[1].options ?? {}), false);
+  assert.match(String(sends()[1].options?.messageId), UUID_V4, 'the server still joins it to the process if it can, matching the echo by this id');
   assert.deepEqual(sends()[1].options?.attachments, [UPLOADED]);
   assert.equal(uploads().length, 1, 'not uploaded again');
   assert.equal(view.result.current.input, '');

@@ -841,3 +841,35 @@ test('resuming a session keeps the requested path when the stored one is another
 
   assert.deepEqual(spawnedCwds, [path.resolve(process.cwd())]);
 });
+
+test('resuming a Claude session the chat is running warns, and still starts claude', () => {
+  const outputFor = (liveInChat: boolean) => {
+    const spawnedCommands: string[] = [];
+    const asked: string[] = [];
+    const dependencies = {
+      resolveProviderSessionId: () => 'provider-resume-id',
+      isSessionLiveInChat: (sessionId: string) => { asked.push(sessionId); return liveInChat; },
+      spawnPty: (_shell: string, args: string | string[]) => {
+        spawnedCommands.push(Array.isArray(args) ? args[args.length - 1] : args);
+        return createFakePty() as never;
+      },
+    };
+    // Its own session id each time: a second connection to one id reattaches to the first PTY.
+    const sessionId = `app-live-session-${liveInChat}-${Date.now()}`;
+    const socket = createFakeSocket();
+    handleShellConnection(socket as never, dependencies as never);
+    socket.emit('message', JSON.stringify({ type: 'init', projectPath: process.cwd(), sessionId, hasSession: true, provider: 'claude' }));
+    const output = socket.frames.map((frame) => JSON.parse(frame)).filter((frame) => frame.type === 'output').map((frame) => String(frame.data)).join('');
+    return { output, spawnedCommands, asked, sessionId };
+  };
+
+  const live = outputFor(true);
+  assert.deepEqual(live.asked, [live.sessionId], 'asked about the app session id');
+  assert.match(live.output, /Resuming Claude session provider-resume-id/);
+  assert.match(live.output, /also running in the chat/);
+  assert.equal(live.spawnedCommands.length, 1, 'claude --resume still starts');
+
+  const idle = outputFor(false);
+  assert.doesNotMatch(idle.output, /also running in the chat/);
+  assert.equal(idle.spawnedCommands.length, 1);
+});

@@ -925,6 +925,8 @@ export type ClaudeQueryControls = {
   applyFlagSettings(settings: AnyRecord): Promise<void>;
   /** [local] Drops a uuid-stamped message the CLI has queued and not run; resolves whether it did. */
   cancelAsyncMessage(uuid: string): Promise<boolean>;
+  /** Ends the query and its CLI process (SIGTERM, then SIGKILL, if the process will not go). */
+  close(): void;
   /**
    * [local] The plan's rate-limit windows (the CLI's /usage). Experimental in
    * the SDK, so optional here and its answer is read as `unknown`: it is

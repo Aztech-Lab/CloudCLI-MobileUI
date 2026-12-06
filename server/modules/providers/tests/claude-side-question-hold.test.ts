@@ -43,20 +43,25 @@ type Scripted = {
   released: () => boolean;
   /** How many emitted messages the production side has finished handling. */
   consumed: () => number;
+  /** Whether the runtime has started this process. */
+  started: () => boolean;
 };
 
 /**
  * A stand-in for the session's own query: scripted messages plus a toggled
  * `askSideQuestion`, and a `released` flag read off its held stdin — the CLI
- * exits once that stream ends, so this is the whole outcome to watch.
+ * exits once that stream ends, so this is the whole outcome to watch. With
+ * `outlivesStdin` it keeps running after that (work it still waits for)
+ * until the test ends its stream or the runtime closes it.
  */
-function createScriptedQuery(askSideQuestion?: NativeAsk): {
+function createScriptedQuery(askSideQuestion?: NativeAsk, { outlivesStdin = false } = {}): {
   createQuery: NonNullable<ProviderRuntimeContext['createQuery']>;
   script: Scripted;
 } {
   const queue: Array<Record<string, unknown> | null> = [];
   let wake: (() => void) | null = null;
   let released = false;
+  let started = false;
   // Advances only once the generator below is resumed for the *next* item —
   // which the consumer only asks for after it finishes handling this one.
   let consumed = 0;
@@ -66,12 +71,17 @@ function createScriptedQuery(askSideQuestion?: NativeAsk): {
     end: () => { queue.push(null); wake?.(); },
     released: () => released,
     consumed: () => consumed,
+    started: () => started,
   };
 
   const createQuery: NonNullable<ProviderRuntimeContext['createQuery']> = ({ prompt }) => {
+    started = true;
     void (async () => {
       for await (const _message of prompt) { /* the CLI reads its stdin */ }
       released = true;
+      if (!outlivesStdin) {
+        script.end();
+      }
     })();
 
     const iterator = (async function* () {
@@ -93,6 +103,7 @@ function createScriptedQuery(askSideQuestion?: NativeAsk): {
     const instance = Object.assign(iterator, idleQueryControls(), {
       interrupt: async () => {},
       stopTask: async () => {},
+      close: () => script.end(),
     });
     if (askSideQuestion) {
       // SDK 0.3.311's method is `askSideQuestion(e, t) { … this.request(…) }`:
@@ -294,12 +305,12 @@ test('a CLI cancellation the side question\'s own signal did not cause (a new tu
     const asked = ask(makeRequest(cwd, controller.signal), fork.createQuery);
     await waitFor(nativeCalled);
 
-    // A new turn on the same session supersedes the held one directly
-    // (`releaseHeldSession`), which does not consult the pending-question
-    // count: the first process is let go while the question is still out.
+    // A new turn on the same session retires the held process, which does
+    // not consult the pending-question count: the first process is let go
+    // while the question is still out.
     const secondRun = queryClaudeSDK('continue', { sessionId: SESSION_ID, cwd }, writer as never, makeContext(second.createQuery));
     await waitFor(() => first.script.released());
-    assert.equal(first.script.released(), true, 'the superseded process is let go');
+    assert.equal(first.script.released(), true, 'the replaced process is let go');
 
     rejectNative(new Error('Side question cancelled'));
     const { outcome } = await asked;
@@ -346,14 +357,13 @@ test('a dismissed question (its own signal aborted) is not retried', { concurren
   }
 });
 
-test('a superseded run\'s late task-stopped notification does not release the run that replaced it', { concurrency: false }, async () => {
-  // Pins review-fixes-2 item 1: `maybeReleasePromptStream` used to find the
-  // activeSessions entry by session key alone, so a notification that
-  // reaches the *stale* run after a new turn has taken the session over
-  // released the *new* run's stdin instead of (at most) the stale run's own
-  // already-resolved closer.
+test('a run that replaces a held process starts only once that process has exited, so nothing late of it reaches the new run', { concurrency: false }, async () => {
+  // Pinned review-fixes-2 item 1 when a stale run could still be streaming
+  // next to the run that replaced it: a late notification of the stale run
+  // used to release the new run's stdin. [local] Now the new process is not
+  // started until the old one has exited, which rules that out altogether.
   const cwd = await mkdtemp(path.join(os.tmpdir(), 'claude-side-question-hold-'));
-  const first = createScriptedQuery();
+  const first = createScriptedQuery(undefined, { outlivesStdin: true });
   const second = createScriptedQuery();
   const writer = { send: () => {}, userId: null };
 
@@ -369,28 +379,21 @@ test('a superseded run\'s late task-stopped notification does not release the ru
     await settle();
     assert.equal(first.script.released(), false, 'the first process is held for its agent');
 
-    // A new turn supersedes the held one directly: its process is let go at
-    // once, and the map entry under the session key now belongs to it.
+    // A new turn retires the held process: its stdin is closed, and the CLI
+    // is still winding down when its agent's stop reply arrives.
     const secondRun = queryClaudeSDK('continue', { sessionId: SESSION_ID, cwd }, writer as never, makeContext(second.createQuery));
     await waitFor(() => first.script.released());
-    assert.equal(first.script.released(), true, 'the superseded process is let go');
-
-    // The stale run's own stream is still open on its scripted side (nothing
-    // called `first.script.end()` yet), so this notification — the agent's
-    // real-world stop reply, arriving late — still reaches its loop.
     await emitAndFlush(first.script, taskNotification('a1', 'toolu_agent', 'stopped'));
-    // Confirmed the stale run's own loop finished handling it; give any
-    // (buggy) cross-session release a moment too before the negative check.
     await settle();
-    assert.equal(second.script.released(), false, 'the new run\'s input is untouched by the stale run\'s own release check');
+    assert.equal(second.script.started(), false, 'no second process was started next to the first');
 
     first.script.end();
     await firstRun;
+    await waitFor(() => second.script.started());
     second.script.emit(init());
     await emitAndFlush(second.script, result());
     await waitFor(() => second.script.released());
-    assert.equal(second.script.released(), true, 'the new run still releases normally once its own turn ends');
-    second.script.end();
+    assert.equal(second.script.released(), true, 'the new run releases normally once its own turn ends');
     await secondRun;
   } finally {
     await rm(cwd, { recursive: true, force: true });
@@ -424,12 +427,12 @@ test('a native side question answered on a superseded run does not touch the pen
     const firstAsked = ask(makeRequest(cwd, firstController.signal), fork.createQuery);
     await waitFor(firstNativeCalled);
 
-    // Supersede while the first question is still outstanding. The CLI
-    // cancels it once its own process is let go, so `firstAsked` will settle
-    // on the fork path below — exercising the `finally` this pins.
+    // Replace the first process while its question is still outstanding.
+    // The CLI cancels it once its own process is let go, so `firstAsked` will
+    // settle on the fork path below — exercising the `finally` this pins.
     const secondRun = queryClaudeSDK('continue', { sessionId: SESSION_ID, cwd }, writer as never, makeContext(second.createQuery));
     await waitFor(() => first.script.released());
-    assert.equal(first.script.released(), true, 'the superseded process is let go');
+    assert.equal(first.script.released(), true, 'the replaced process is let go');
     await emitAndFlush(second.script, init());
 
     // The new run gets its own native side question, still pending, and lets

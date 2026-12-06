@@ -149,8 +149,23 @@ type SubmitOptions = {
 };
 
 /**
- * [local] A send that asked to join the session's running process. Kept until
- * the server can no longer refuse it, so a refusal can take the message back.
+ * [local] What a send tells the server about the session's running process:
+ * the id a refusal names it by, and whether it asks to join the process
+ * (`adoptHeld: true`) or the user agreed it may stop the process's background
+ * work (`adoptHeld: false`). The server tries to join the process either way;
+ * only `false` lets a refused send replace it. The id is also what the echo
+ * of a joined send is matched by. A send without an id (an edit, or a server
+ * without adoption) says nothing about the process: its frame is as it was.
+ */
+function runningProcessOptions(messageId: string | null, joins: boolean, stopsWork: boolean) {
+  const adoption = joins ? { adoptHeld: true } : stopsWork ? { adoptHeld: false } : {};
+  return messageId ? { ...adoption, messageId } : {};
+}
+
+/**
+ * [local] A send the server may refuse rather than stop the session's
+ * background work. Kept until the server can no longer refuse it, so a
+ * refusal can take the message back.
  */
 type PendingAdoptedSend = {
   sessionKey: string;
@@ -1412,6 +1427,14 @@ export function useChatComposerState({
         && !editingAnchorId
         && !messageContent.trimStart().startsWith('/')
         && !adoptRetry;
+      // [local] Whether the server may refuse this send rather than stop the
+      // session's background work (ADOPT_UNAVAILABLE): every send that is not
+      // an edit, joining or not, since the server tries to join the running
+      // process for all of them. Such a send carries an id the refusal names.
+      const refusable = supportsBackgroundAdoption && !editingAnchorId;
+      // [local] Set once the user agreed this send may stop the background
+      // work: the retry of a refused message, or Send in the dialog below.
+      let stopsBackgroundWork = Boolean(adoptRetry);
 
       // A new turn replaces the CLI process a session's background work runs
       // under: the agents, workflows and commands it still has going are
@@ -1454,13 +1477,16 @@ export function useChatComposerState({
           }, targetSessionId);
           return;
         }
+        // Send: one that does not join the process was asked about, and the
+        // user chose to stop the work.
+        stopsBackgroundWork = !adoptHeld;
       }
 
-      // [local] A send that asks to join the running process carries its own
-      // id, which a refusal names; its echo is stored under an id derived
-      // from it, so the refusal can take the row back. Any other echo gets a
-      // fresh local id, which keys its send flight.
-      const adoptMessageId = adoptHeld ? createUuidV4() : null;
+      // [local] A send the server may refuse carries its own id, which a
+      // refusal names; its echo is stored under an id derived from it, so the
+      // refusal can take the row back. Any other echo gets a fresh local id,
+      // which keys its send flight.
+      const adoptMessageId = refusable ? createUuidV4() : null;
       const rowId = adoptMessageId ? `local_adopt_${adoptMessageId}` : `local_send_${createUuidV4()}`;
 
       const attachmentRecords = uploadedAttachments as ChatAttachment[];
@@ -1528,12 +1554,8 @@ export function useChatComposerState({
         options: {
           ...sendOptions,
           attachments: uploadedAttachments,
-          // [local] Join the session's running process if it has one. The
-          // retry of a refused message says outright that it does not, as the
-          // user chose to send it anyway.
-          ...(adoptMessageId
-            ? { adoptHeld: true, messageId: adoptMessageId }
-            : adoptRetry ? { adoptHeld: false } : {}),
+          // [local] See runningProcessOptions.
+          ...runningProcessOptions(adoptMessageId, adoptHeld, stopsBackgroundWork),
         },
       });
       // Only this send's edit: an edit begun in another chat during the upload stays.
@@ -1726,7 +1748,8 @@ export function useChatComposerState({
    */
   const handleRunInProgress = useCallback((sessionId: string, messageId: string): boolean => {
     const refused = pendingAdoptedSendsRef.current.get(messageId);
-    if (!refused || refused.sessionKey !== sessionId) {
+    // A slash command is a turn of its own, never read mid-turn.
+    if (!refused || refused.sessionKey !== sessionId || refused.content.trimStart().startsWith('/')) {
       return false;
     }
     pendingAdoptedSendsRef.current.delete(messageId);

@@ -97,6 +97,15 @@ export function sendTaskStops(instance: ClaudeQuery, tasks: BackgroundTaskSummar
   }
 }
 
+/**
+ * [local] Sends a `stop_task` for each task and resolves once every one has
+ * been answered, refused or timed out. Used before stdin is closed: a stop
+ * still in flight when it closes may never reach the CLI.
+ */
+export async function stopTasks(instance: ClaudeQuery, tasks: BackgroundTaskSummary[]): Promise<void> {
+  await Promise.all(tasks.map((task) => sendControlRequest(() => instance.stopTask(task.taskId))));
+}
+
 /** The uuids an interrupt receipt says will still run, or null for a CLI that sends no receipt. */
 export function readStillQueued(receipt: unknown): string[] | null {
   const stillQueued = (receipt as AnyRecord | null | undefined)?.still_queued;

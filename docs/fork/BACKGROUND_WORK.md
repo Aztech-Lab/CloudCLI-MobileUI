@@ -12,6 +12,92 @@ A Claude CLI process is never killed to make room for the next message while it 
 
 Only an edit (which resumes the conversation partway) needs a fresh process, and the client asks before it ends running work.
 
+## One process per session
+
+**Invariant: CloudCLI never has two Claude CLI processes on one session key.** A process counts
+from the moment it is started until the operating system has reported its exit, whatever its
+stdin is doing. Concurrency lives elsewhere and is untouched: different sessions run side by side,
+and inside one process the CLI runs subagents, background agents, workflows, Monitors and
+wake-ups; side questions and forks run in their own read-only processes on their own keys.
+
+### Why it broke (EHR-RSI report, 2026-12-05)
+
+One conversation had up to 9 `claude --resume` processes at once. Each repeated actions (a result
+written into the notes 9 times, a cross-session message received by every copy), their background
+tasks were shown as running forever, and every message resumed a 188 MB transcript again. Causes:
+
+1. The runtime adopted a send into the held process only when the client set `options.adoptHeld`.
+   Every other send (a slash command, a retry, a queued or scheduled message without the flag, a
+   held process whose stdin had already been closed) let the old process go and started another.
+2. "Letting go" wrote the `stop_task`s and closed stdin at once, without waiting for the stops to
+   arrive (31 × "Error interrupting superseded run ... Query closed before response received").
+3. Nothing made sure a process that was let go actually exited: the supersede path, the idle
+   ceiling and a full Stop only closed stdin. A CLI with background work outlives its stdin, and
+   starts relay turns of its own whenever that work reports in: an orphan, invisible to CloudCLI
+   and still writing to the transcript (one heartbeat task kept a 16:32 process alive until 21:35).
+4. When a process died, nothing told the clients its tasks had ended; worse, an orphan folded its
+   task events into the tracker entry of the process that replaced it, so they were never cleared.
+
+### The rules
+
+- **A send goes into the live process when it can.** For every send a person makes through the
+  chat gateway (`options.adoptable`) that is not an edit, the runtime tries `adoptTurn` on the
+  session's held process first; `applyLiveOptions` carries the model, effort and permission mode
+  over. The client's `adoptHeld` no longer decides this. Slash content is still never adopted (the
+  CLI does not echo it under our uuid).
+- **Refused with background work running: nothing is stopped.** When the held process cannot take
+  the send while it still has tracked tasks, the runtime throws `ADOPT_UNAVAILABLE` (as before)
+  and the client puts the message back and asks. `options.adoptHeld === false` is now the client's
+  explicit "stop the work and send" (the dialog's Send, or the retry after a refusal); only then
+  does a refused send replace a process that has work. Runs that are not adoptable (agent API,
+  commit messages) have nobody to ask and replace the process as before.
+- **Replacing a process ends it for sure, and the new one starts after.** An edit, a refused send
+  with consent, a send after a full Stop, or a non-adoptable run first retires every process the
+  session still has (`SessionProcesses.retireAll`) and only then starts the new one. Retiring
+  (`HeldClaudeProcess.retire`) is one ordered sequence:
+  1. hand the stream to the new run's writer, and go quiet: no relay turn is announced and no
+     transcript row is forwarded, only task status;
+  2. send `stop_task` for every tracked task and **wait for the answers** (bounded, 5 s);
+  3. interrupt a turn the CLI is in (bounded), since the SDK holds stdin open until a turn ends;
+  4. close stdin; the exit watchdog below takes it from there;
+  5. resolve once the OS reported the exit. A process that has not exited within the watchdog's
+     whole window fails the new run with an error instead of starting a second process.
+- **Every process that is let go is made to exit.** Closing stdin (end of a turn with nothing
+  held, the idle ceiling, Stop all, a full Stop, retiring) arms an exit watchdog: if the process
+  has not exited `EXIT_GRACE_MS` (10 s) later, `instance.close()` ends it (the SDK sends SIGTERM 2 s
+  later and SIGKILL 5 s after that). A CLI only outlives its stdin when it has background work we
+  decided to let go of, which is exactly the orphan.
+- **A process's tasks end with it.** When a process exits, or a full Stop drops its tracker entry,
+  every task it still had outstanding is reported on its writer as `task_status`
+  `{ event: 'notification', status: 'stopped' }`, which settles the task's card the way a real
+  stop does, and the tracker entry, the running-sessions list and the history cache are cleared.
+- **The Shell tab only warns.** Opening the Shell tab on a Claude session the chat is running
+  prints a notice under the "Resuming" line (two processes on one conversation both write to it);
+  `claude --resume` still starts.
+
+### Where it lives
+
+| Piece | Where |
+|---|---|
+| Which processes a session has (from start until exit), retiring them all | `claude-session-processes.ts` (`SessionProcesses`: `track` from `addSession`, `retireAll`) |
+| Adopt or refuse or replace, for one send | `claude-runtime.provider.ts`: `sendIntoLiveProcess`, called by `queryClaudeSDK` |
+| The exit (from the SDK's `onProcessSpawned` / `onProcessExit` hooks), the exit watchdog | `claude-process-exit.ts` (`ProcessExit`) |
+| The retire sequence | `HeldClaudeProcess.retire` |
+| Reporting a dead process's tasks as stopped | `HeldClaudeProcess.reportTasksEnded` |
+| The Shell tab notice | `shell-websocket.service.ts` (`isSessionLiveInChat` dependency) |
+
+The exit comes from the child process itself: `query()` ends its message stream as soon as
+`close()` is called, while the child may live up to 7 s longer, so the end of the stream is not
+proof of exit. The SDK reports the child's pid and its `exit` through two options it calls but does
+not type (`onProcessSpawned`, `onProcessExit`, SDK 0.3.333). `claude-process-exit.test.ts` drives
+the real SDK against a fake CLI (`tests/fixtures/fake-claude-cli.mjs`) and fails if an SDK upgrade
+stops calling them. A process for which no spawn was reported (the SDK failed before spawning, or a
+scripted query in a test) has exited once its stream has ended.
+
+The run registry admits one run per session (`RUN_IN_PROGRESS`), and every caller that starts a
+Claude run for a session goes through it (chat, queued and scheduled messages, the agent API), so
+two sends never retire and start in parallel on one key.
+
 **A steered message's card in the composer** (`useChatComposerState`) stays with the session it was
 sent into until the message is settled; switching sessions only hides it. It used to be dropped on
 the way out, which lost a message the agent had not read yet: it was in neither the transcript nor
@@ -33,6 +119,8 @@ Settling, by what the client knows:
 |---|---|
 | `claude-runtime.provider.ts` | The registry of live processes by session, completing a run's SDK options (hooks, permission callbacks, MCP servers), and the runtime's entry points (`run`, `abort`, `steer`, `stopAllBackgroundWork`, `holdsSession`, ...). |
 | `claude-held-process.ts` | `HeldClaudeProcess`: one live CLI process and everything that happens in it. |
+| `claude-process-exit.ts` | `ProcessExit`: when a process has really exited (the SDK's spawn/exit hooks), and the watchdog that closes one that was let go. |
+| `claude-session-processes.ts` | `SessionProcesses`: every process a session has from start until exit; `retireAll` before a new one starts. |
 | `claude-hold-account.ts` | `HoldAccount`: whether stdin stays open once a turn has ended, from the evidence the turn left (a launch of lasting work, task events, relays owed after an adoption, a hold carried into an adopted turn). It decides; the held process owns the timers and the release. |
 | `claude-query-control.ts` | The control requests sent to a live process (`setModel`, `cancelAsyncMessage`, `backgroundTasks`, `stopTask`, ...), each bounded, a rejection read as a refusal. |
 | `claude-background-work.ts` | What a turn leaves running: `startsBackgroundWork`, the background-task tracker, the main-thread tool calls in flight. |
@@ -104,4 +192,4 @@ Every provider run passes `providerRuntimeService.run`, which checks the run's f
 
 ## Tests
 
-`server/modules/providers/tests/`: `claude-adopt-held` (adoption, watchdogs, doomed messages, relay accounting, Stop), `claude-hold-account` (the hold decision on its own), `claude-background-work` (tracker), `claude-runtime-hold` (the hold), `claude-steer`, `sessions.service` (listing); `server/modules/websocket/tests/chat-adopt-held`, `chat-background-subscribe`, `chat-run-registry`; `server/modules/scheduled-messages/tests/scheduled-messages-adopt`. Scripted queries spread `fixtures/claude-query-controls.ts` (`idleQueryControls()`) under their own behaviour, so every stand-in has the SDK's whole control surface.
+`server/modules/providers/tests/`: `claude-one-process` (one process per session: server-side adoption, refusal, the retire order, the exit watchdog, Stop, the idle ceiling, two sessions side by side), `claude-process-exit` (the real SDK against `fixtures/fake-claude-cli.mjs`: the spawn/exit hooks, and OS-level process counts for adopt and edit), `claude-adopt-held` (adoption, watchdogs, doomed messages, relay accounting, Stop), `claude-hold-account` (the hold decision on its own), `claude-background-work` (tracker), `claude-runtime-hold` (the hold), `claude-steer`, `sessions.service` (listing); `server/modules/websocket/tests/chat-adopt-held`, `shell-websocket.service` (the Shell tab notice), `chat-background-subscribe`, `chat-run-registry`; `server/modules/scheduled-messages/tests/scheduled-messages-adopt`. Scripted queries spread `fixtures/claude-query-controls.ts` (`idleQueryControls()`) under their own behaviour, so every stand-in has the SDK's whole control surface. A stand-in models the process's exit too: its stream ends when its stdin is released (or on `close()`), unless the test opts into a process that outlives stdin, since a retire waits for that exit.

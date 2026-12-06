@@ -77,6 +77,12 @@ type Controls = {
   /** Resolves the interrupt receipt; default undefined (an older CLI). */
   interrupt?: () => Promise<unknown>;
   askSideQuestion?: (question: string, options?: { signal?: AbortSignal }) => Promise<unknown>;
+  /**
+   * The CLI keeps running after its stdin ends (a turn still ending, or work
+   * it waits for), until the test ends its stream or the runtime closes it.
+   * By default it exits once its stdin ends, as a CLI with nothing left does.
+   */
+  outlivesStdin?: boolean;
 };
 
 type Scripted = {
@@ -130,6 +136,9 @@ function createScriptedQuery(controls: Controls = {}): {
         log.push({ method: 'stdin', args: [message] });
       }
       released = true;
+      if (!controls.outlivesStdin) {
+        script.end();
+      }
     })();
 
     const iterator = (async function* () {
@@ -168,6 +177,10 @@ function createScriptedQuery(controls: Controls = {}): {
       applyFlagSettings: async (settings: AnyRecord) => {
         log.push({ method: 'applyFlagSettings', args: [settings] });
         await script.controls.applyFlagSettings?.(settings);
+      },
+      close: () => {
+        log.push({ method: 'close', args: [] });
+        script.end();
       },
       // Untyped in SDK 0.3.311, present at runtime (cancel_async_message).
       cancelAsyncMessage: async (uuid: string) => {
@@ -728,9 +741,10 @@ test('l / required 2: a relay result before the echo, then silence, fails the ad
     assert.equal(completes(w2)[0].exitCode, 1);
     assert.equal(first.script.released(), false, 'still held for a1');
 
+    await endRuns([first.script], [done]);
+    assert.deepEqual(w2.sent.at(-1), { ...w2.sent.at(-1), kind: 'task_status', taskId: 'a1', status: 'stopped' }, 'a1 ended with its process');
     const w1Count = w1.sent.length;
     const w2Count = w2.sent.length;
-    await endRuns([first.script], [done]);
     // No timer of the dead run may fire afterwards.
     t.mock.timers.tick(3 * 60 * 60 * 1000);
     await settle();
@@ -1011,8 +1025,7 @@ test('required 7 [local]: Stop on a turn that was never adopted ends only the tu
     await emitAndFlush(only.script, assistantText('b1 is done.'));
     await emitAndFlush(only.script, result());
     await waitFor(() => only.script.released(), 'released after the relay');
-    assert.equal(run.resolved(), false);
-    only.script.end();
+    // ...and the CLI, with nothing left, exits: the run ends.
     await run.promise;
   });
 });
@@ -1352,7 +1365,7 @@ test('required 13: effort changes always send both keys', { concurrency: false }
   });
 });
 
-test('required 14: a held run that is not adoptable keeps today\'s supersede path', { concurrency: false }, async () => {
+test('required 14: a held run that is not adoptable is retired, and the new process starts once it exited', { concurrency: false }, async () => {
   await withCwd(async (cwd) => {
     // Started without `adoptable` (not through dispatchRun), held by the launch rule.
     const { first, done } = await startHeld(cwd, { kind: 'static', options: { adoptable: undefined } });
@@ -1361,9 +1374,8 @@ test('required 14: a held run that is not adoptable keeps today\'s supersede pat
     const run2 = adoptSend(cwd, w2, second.createQuery);
     await waitFor(() => second.script.options() !== null, 'a new process is spawned');
     assert.equal(first.script.released(), true);
-    assert.equal(first.script.stdin.length, 1);
-    first.script.end();
     await done;
+    assert.equal(first.script.stdin.length, 1);
     await emitAndFlush(second.script, init());
     await emitAndFlush(second.script, result());
     await waitFor(() => completes(w2).length === 1);
@@ -1573,7 +1585,9 @@ test('review 1: Stop on an adopted turn spares tasks launched inside work from b
 
 test('review 2: a full Stop withdraws an adopted message that was pushed but not read yet', { concurrency: false }, async () => {
   await withCwd(async (cwd) => {
-    const { first, done } = await startHeld(cwd, { controls: { cancelAsyncMessage: async () => false } });
+    // The CLI goes on after the Stop closes its stdin: it still ends the relay
+    // turn, and starts the message it would not cancel.
+    const { first, done } = await startHeld(cwd, { controls: { cancelAsyncMessage: async () => false, outlivesStdin: true } });
     const w2 = createWriter();
     const run2 = track(adoptSend(cwd, w2, createScriptedQuery().createQuery));
     await waitFor(() => first.script.stdin.length === 2);

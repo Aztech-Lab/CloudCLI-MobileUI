@@ -8,6 +8,7 @@ import {
 } from '@/modules/providers/list/claude/claude-background-work.js';
 import { HoldAccount } from '@/modules/providers/list/claude/claude-hold-account.js';
 import { OutputTokenMeter } from '@/modules/providers/list/claude/claude-output-tokens.js';
+import { EXIT_WINDOW_MS, ProcessExit } from '@/modules/providers/list/claude/claude-process-exit.js';
 import { buildPromptMessages, createHeldPromptStream } from '@/modules/providers/list/claude/claude-prompt-stream.js';
 import {
   cancelQueuedMessage,
@@ -16,6 +17,7 @@ import {
   requestBackgroundTasks,
   sendControlRequest,
   sendTaskStops,
+  stopTasks,
   type ClaudeQuery,
   type CreateClaudeQuery,
 } from '@/modules/providers/list/claude/claude-query-control.js';
@@ -49,6 +51,7 @@ import {
 import type {
   AnyRecord,
   BackgroundTaskSummary,
+  NormalizedMessage,
   ProviderModelsDefinition,
   ProviderRuntimeContext,
   ProviderRuntimeWriter,
@@ -192,7 +195,8 @@ type TurnState =
 type HeldProcessRegistry = {
   get(sessionKey: string): HeldClaudeProcess | undefined;
   register(sessionKey: string, process: HeldClaudeProcess): void;
-  remove(sessionKey: string): void;
+  /** Drops the session's entry; returns the background tasks that ended with it. */
+  remove(sessionKey: string): BackgroundTaskSummary[];
 };
 
 export type HeldProcessDeps = {
@@ -286,6 +290,28 @@ export function isSubagentPromptEcho(message: AnyRecord | null | undefined) {
 }
 
 /**
+ * [local] The `task_status` a stop of the task would have produced, for a task
+ * whose process is gone: it settles the task's card like a real stop. A task
+ * no tool call of the transcript launched has no card, so it gets none.
+ */
+function taskEndedFrames(tasks: BackgroundTaskSummary[], sessionId: string | null): NormalizedMessage[] {
+  return tasks
+    .filter((task) => task.toolUseId)
+    .map((task) => createNormalizedMessage({
+      kind: 'task_status',
+      event: 'notification',
+      status: 'stopped',
+      taskId: task.taskId,
+      toolUseId: task.toolUseId,
+      sessionId,
+      provider: 'claude',
+    }));
+}
+
+/** [local] While a process is retiring, only its task status still reaches the client. */
+const isTaskStatus = (message: NormalizedMessage) => message.kind === 'task_status';
+
+/**
  * One live Claude CLI process and everything that happens in it: the run's
  * own turn, the hold for background work after it, steered messages, relay
  * turns the CLI starts when that work reports in, and ([local]) later sends
@@ -315,10 +341,13 @@ export class HeldClaudeProcess {
   // `complete` (aborted: true) to the client, so the run loop must not emit a
   // second one when its generator winds down.
   aborted = false;
-  // Interrupted because a newer run took over the session id (see the
-  // registry). The run loop must stay silent on wind-down: the map entry, the
-  // abort flag, and all client-facing events belong to the new run.
-  superseded = false;
+  // [local] When the CLI process has really exited, and the watchdog that
+  // closes it once it has been let go (see ProcessExit).
+  readonly exit = new ProcessExit();
+  // [local] Set once a run that replaces this process began retiring it
+  // (`retire`). From then on the process stays silent: no turn of it, and no
+  // terminal complete, reaches the client; only its tasks' status does.
+  private retirement: Promise<void> | null = null;
 
   // ---- The run --------------------------------------------------------------
 
@@ -512,10 +541,11 @@ export class HeldClaudeProcess {
 
   // ---- Stdin and the hold ---------------------------------------------------
 
-  /** Closes the held stdin; the CLI winds down. */
+  /** Closes the held stdin; the CLI winds down, and is closed if it has not exited within the grace. */
   releaseInput(): void {
     this.inputReleased = true;
     this.releasePromptStream();
+    this.exit.closeAfterGrace(() => this.instance.close());
   }
 
   /** Whether the registry's entry for this session is this process, live with stdin open. */
@@ -542,10 +572,8 @@ export class HeldClaudeProcess {
   // answering it. `askSideQuestion`'s `finally` asks again once the count
   // drops back to zero, picking the deferred release back up.
   //
-  // The registry entry under this session's key may belong to a newer run
-  // that superseded this one; the registry already released this process's
-  // stdin when it did. Only this process's own entry is read or written;
-  // otherwise this run's own stream is closed directly.
+  // A process whose registry entry is gone (a full Stop dropped it) closes
+  // its stdin all the same.
   //
   // `isIdleCeiling` is true only when this call is the idle timer itself
   // firing. A normal call (turn end, background work settling) still defers
@@ -562,7 +590,7 @@ export class HeldClaudeProcess {
       return;
     }
     if (!this.isRegistered()) {
-      this.releasePromptStream();
+      this.releaseInput();
       return;
     }
     if (this.pendingNativeSideQuestions > 0 && !isIdleCeiling) {
@@ -595,18 +623,22 @@ export class HeldClaudeProcess {
     const tasksRunning = Boolean(holdKey) && this.deps.backgroundWork.hasOutstanding(holdKey!);
     this.idleReleaseTimer = setTimeout(() => {
       this.idleReleaseTimer = null;
-      // [local] Tasks still running at the long bound are stopped first, while
-      // stdin is open, as releaseHeldSession does: the CLI would otherwise wait
-      // for its agents as long again after the release.
-      const key = this.sessionKey();
-      if (key && this.isRegistered() && this.deps.backgroundWork.hasOutstanding(key)) {
-        console.warn(`[Claude SDK] Background work of session ${key} said nothing for the hold bound; stopping it.`);
-        sendTaskStops(this.instance, this.deps.backgroundWork.outstanding(key));
-      }
-      this.maybeReleasePromptStream(true);
+      void this.releaseAtHoldBound();
     }, tasksRunning ? resolveBackgroundMaxHoldMs() : BG_WAIT_CEILING_MS);
     // Never let the hold keep the server process alive on its own.
     this.idleReleaseTimer.unref();
+  }
+
+  // [local] Tasks still running at the long bound are stopped first, and the
+  // stops are waited on while stdin is open: the CLI would otherwise wait for
+  // its agents as long again after the release.
+  private async releaseAtHoldBound(): Promise<void> {
+    const key = this.sessionKey();
+    if (key && this.isRegistered() && this.deps.backgroundWork.hasOutstanding(key)) {
+      console.warn(`[Claude SDK] Background work of session ${key} said nothing for the hold bound; stopping it.`);
+      await stopTasks(this.instance, this.deps.backgroundWork.outstanding(key));
+    }
+    this.maybeReleasePromptStream(true);
   }
 
   // ---- [local] Adoption bookkeeping -----------------------------------------
@@ -812,6 +844,8 @@ export class HeldClaudeProcess {
     const heldPrompt = createHeldPromptStream(promptMessages);
     this.releasePromptStream = heldPrompt.release;
     this.pushPromptMessage = heldPrompt.push;
+    // [local] The child's spawn and exit, for ProcessExit.
+    Object.assign(sdkOptions, this.exit.hooks());
     this.instance = createQuery({
       prompt: heldPrompt.stream as AsyncIterable<SDKUserMessage>,
       options: sdkOptions
@@ -1050,8 +1084,7 @@ export class HeldClaudeProcess {
       releaseDeferred: this.releaseDeferred,
       idleArmed: this.idleReleaseTimer !== null,
     };
-    writer.adoptConnectionsFrom?.(previous.writer);
-    this.writer = writer;
+    this.bindWriter(writer);
     if (this.capturedSessionId) {
       this.writer.setSessionId?.(this.capturedSessionId);
     }
@@ -1080,6 +1113,13 @@ export class HeldClaudeProcess {
     };
   }
 
+  // Every client-facing event goes to `writer` from now on, and so do the
+  // sockets that were watching the previous one.
+  private bindWriter(writer: ClaudeRuntimeWriter): void {
+    writer.adoptConnectionsFrom?.(this.writer);
+    this.writer = writer;
+  }
+
   // However the attempt ended: a cancelled or refused one puts the process
   // back the way it was, and picks up a release asked for meanwhile.
   private endAttempt(attempt: AdoptAttempt): void {
@@ -1095,6 +1135,50 @@ export class HeldClaudeProcess {
         this.maybeReleasePromptStream();
       }
     }
+  }
+
+  // ---- [local] Retiring ------------------------------------------------------
+
+  /**
+   * [local] Ends this process for sure, for a run that replaces it (an edit, a
+   * send the user agreed may stop the work, a send after a full Stop). Its
+   * stream goes to the successor's writer, where only task status still
+   * arrives; every tracked task is stopped and the stops are waited on; a turn
+   * the CLI is in is interrupted, since the SDK keeps stdin open until a turn
+   * ends; then stdin is closed and the exit watchdog takes over. Resolves once
+   * the OS reported the exit, and rejects when that took longer than the
+   * watchdog's whole window: the successor must not start next to it.
+   * Idempotent; see "One process per session" in docs/fork/BACKGROUND_WORK.md.
+   */
+  retire(successor: ClaudeRuntimeWriter): Promise<void> {
+    this.retirement ??= this.windDown(successor);
+    return this.retirement;
+  }
+
+  private async windDown(successor: ClaudeRuntimeWriter): Promise<void> {
+    this.bindWriter(successor);
+    this.cancelAdoption();
+    this.finishAdoptedTurn();
+    this.clearTimers();
+    const key = this.sessionKey();
+    if (!this.inputReleased) {
+      await stopTasks(this.instance, key ? this.deps.backgroundWork.outstanding(key) : []);
+      if (this.cliTurnActive) {
+        await sendControlRequest(() => this.instance.interrupt());
+      }
+      this.releaseInput();
+    }
+    if (!(await this.exit.within(EXIT_WINDOW_MS))) {
+      throw new Error(`The previous Claude process of session ${key} did not exit, so no new one was started next to it. Please try again.`);
+    }
+  }
+
+  /**
+   * [local] Reports tasks whose process is gone (it exited, or a full Stop
+   * dropped its registry entry) as stopped, so their cards settle.
+   */
+  reportTasksEnded(tasks: BackgroundTaskSummary[]): void {
+    taskEndedFrames(tasks, this.eventSessionId()).forEach((frame) => this.writer.send(frame));
   }
 
   /**
@@ -1240,14 +1324,23 @@ export class HeldClaudeProcess {
     if (tasks.length === 0 && !(idle && this.hold.held)) {
       return false;
     }
-    sendTaskStops(this.instance, tasks);
+    const stopped = stopTasks(this.instance, tasks);
     if (idle) {
-      this.hold.release();
-      this.hold.forgiveRelays();
-      this.clearRelayGrace();
-      this.maybeReleasePromptStream();
+      void stopped.then(() => this.letGoIfIdle());
     }
     return true;
+  }
+
+  // [local] Once the stops have landed: lets the process go, unless a turn
+  // started meanwhile, whose own end then decides the hold.
+  private letGoIfIdle(): void {
+    if (!this.reported || this.adoptInFlight) {
+      return;
+    }
+    this.hold.release();
+    this.hold.forgiveRelays();
+    this.clearRelayGrace();
+    this.maybeReleasePromptStream();
   }
 
   // ---- Settling turns -------------------------------------------------------
@@ -1407,6 +1500,11 @@ export class HeldClaudeProcess {
       }
     }
 
+    if (this.retirement) {
+      this.handleWhileRetiring(message);
+      return;
+    }
+
     // [local] Whether the CLI is inside a turn of its own. The adopted
     // message's pickup watchdog is suspended while it is, and otherwise
     // measures silence, so any message pushes it back.
@@ -1456,6 +1554,21 @@ export class HeldClaudeProcess {
     }
   }
 
+  // [local] A retiring process keeps its task bookkeeping, so the tasks it
+  // still reports settle in the tracker and on their cards; nothing of its
+  // turns is shown. `cliTurnActive` tells `windDown` whether to interrupt.
+  private handleWhileRetiring(message: AnyRecord): void {
+    if (message.type === 'system' && message.subtype === 'init') {
+      this.cliTurnActive = true;
+    } else if (message.type === 'result') {
+      this.cliTurnActive = false;
+    }
+    if (message.type === 'system' && this.isRegistered()) {
+      this.deps.backgroundWork.apply(this.sessionKey()!, message);
+      this.forward(message, isTaskStatus);
+    }
+  }
+
   // The CLI has started a turn (its `init`).
   private beginCliTurn(): void {
     // [local] A turn the CLI starts on its own once the last one was reported
@@ -1475,6 +1588,7 @@ export class HeldClaudeProcess {
       && !this.interruptedResultPending
       && this.doomedIds.size === 0
       && !this.aborted
+      && this.retirement === null
     ) {
       this.turn = { owner: 'relay' };
       this.reported = false;
@@ -1533,10 +1647,10 @@ export class HeldClaudeProcess {
     }
   }
 
-  // Transform and normalize message via adapter, and send it on.
-  private forward(message: AnyRecord): void {
+  // Transform and normalize message via adapter, and send on what `admits`.
+  private forward(message: AnyRecord, admits: (normalized: NormalizedMessage) => boolean = () => true): void {
     const transformedMessage = transformMessage(message);
-    const normalized = this.context.normalizeMessage(transformedMessage, this.eventSessionId());
+    const normalized = this.context.normalizeMessage(transformedMessage, this.eventSessionId()).filter(admits);
     for (const msg of normalized) {
       // Preserve parentToolUseId from SDK wrapper for subagent tool grouping
       if (transformedMessage.parentToolUseId && !msg.parentToolUseId) {
@@ -1664,30 +1778,27 @@ export class HeldClaudeProcess {
 
   // ---- How the run ends -------------------------------------------------------
 
-  // The stream ended: clean up the registry entry (only while it is still
-  // this process's — a superseding run may have replaced it, and deleting
-  // here would strand that run), then send the terminal completion event
-  // unless the turn already reported it.
+  // The stream ended: leave the registry (only while the entry is still this
+  // process's: a full Stop dropped it already), then send the terminal
+  // completion event unless the turn already reported it.
   private finishRun(): void {
     this.loopEnded = true;
     const ws = this.writer;
-    if (this.isRegistered()) {
-      this.deps.sessions.remove(this.sessionKey()!);
-    }
+    this.leaveRegistry();
 
-    // A superseded run winds down silently: the map entry, the abort flag,
-    // and all client-facing events belong to the run that replaced it.
-    const superseded = this.superseded;
+    // [local] A retired process winds down silently: the client-facing
+    // events belong to the run that replaced it.
+    const retired = this.retirement !== null;
 
     // Skipped for aborted runs, whose terminal `complete` (aborted: true) was
     // already sent by abort-session, and for runs that already reported
     // completion when their `result` arrived.
-    const wasAborted = !superseded && this.aborted;
+    const wasAborted = !retired && this.aborted;
     // [local] The process ended with an adopted message it never read: that
     // message was not answered, so its run ends as failed, not completed.
     const unreadAdoptedId = this.unreadAdoptedId;
     this.clearAdoptWatchdog();
-    if (!this.reported && !superseded) {
+    if (!this.reported && !retired) {
       this.reported = true;
       if (!wasAborted && unreadAdoptedId) {
         ws.send(createNormalizedMessage({ kind: 'error', content: ADOPTED_MESSAGE_NOT_PICKED_UP, sessionId: this.eventSessionId(), provider: 'claude' }));
@@ -1723,14 +1834,12 @@ export class HeldClaudeProcess {
     const ws = this.writer;
 
     // Clean up session on error — only while this run still owns the map
-    // entry (a superseding run may have replaced it).
-    if (this.isRegistered()) {
-      this.deps.sessions.remove(this.sessionKey()!);
-    }
+    // entry (a full Stop dropped it already).
+    this.leaveRegistry();
 
-    if (this.superseded) {
-      // Interrupted because a newer run took over this session id; that run
-      // owns the abort flag and all further client-facing events.
+    if (this.retirement) {
+      // [local] Retired by the run that replaced it, which owns all further
+      // client-facing events.
       return;
     }
 
@@ -1774,13 +1883,16 @@ export class HeldClaudeProcess {
     });
   }
 
-  /**
-   * However the run ended: no timer may fire later (nor be armed again by a
-   * Stop still awaiting a control request), an adopting run still waiting
-   * returns, and stdin is closed — otherwise an aborted or failed run leaves
-   * the CLI process (and its MCP servers) alive until the server exits.
-   */
-  dispose(): void {
+  // [local] The registry entry goes, and the tasks still tracked under it end
+  // with it: they are reported as stopped on this process's writer.
+  private leaveRegistry(): void {
+    if (this.isRegistered()) {
+      this.reportTasksEnded(this.deps.sessions.remove(this.sessionKey()!));
+    }
+  }
+
+  // No hold, follow-up, relay or pickup timer of this process fires after this.
+  private clearTimers(): void {
     if (this.idleReleaseTimer) {
       clearTimeout(this.idleReleaseTimer);
       this.idleReleaseTimer = null;
@@ -1789,11 +1901,25 @@ export class HeldClaudeProcess {
       clearTimeout(this.steerFollowUpTimer);
       this.steerFollowUpTimer = null;
     }
-    this.loopEnded = true;
     this.clearAdoptWatchdog();
     this.clearRelayGrace();
+  }
+
+  /**
+   * However the run ended: no timer may fire later (nor be armed again by a
+   * Stop still awaiting a control request), an adopting run still waiting
+   * returns, and stdin is closed — otherwise an aborted or failed run leaves
+   * the CLI process (and its MCP servers) alive until the server exits.
+   * [local] A spawned process that is still running once its stream ended is
+   * closed after the exit grace.
+   */
+  dispose(): void {
+    this.clearTimers();
+    this.loopEnded = true;
     this.outputTokens.dispose();
     this.finishAdoptedTurn();
     this.releasePromptStream();
+    this.exit.streamEnded();
+    this.exit.closeAfterGrace(() => this.instance.close());
   }
 }

@@ -22,6 +22,10 @@ export { reapOrphanedOpenCodeServers } from './list/opencode/opencode-runtime.pr
 // the same Codex install that chats run.
 export { resolveCodexCommandLine } from './list/codex/codex-cli.js';
 
+// [local] hasLiveClaudeSDKProcess: used by the websocket module's Shell tab to
+// warn before resuming a Claude session the chat is running in a second process.
+export { hasLiveClaudeSDKProcess } from './list/claude/claude-runtime.provider.js';
+
 // [local] planUsageRegistry: used by the websocket module's chat gateway to
 // subscribe sockets to a provider's plan usage (`plan_usage` frames).
 export { planUsageRegistry } from './services/plan-usage.registry.js';

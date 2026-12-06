@@ -35,9 +35,11 @@ import {
   sdkCreateQuery,
   sendTaskStops,
 } from '@/modules/providers/list/claude/claude-query-control.js';
+import { SessionProcesses } from '@/modules/providers/list/claude/claude-session-processes.js';
 import {
   HeldClaudeProcess,
   type AdoptOutcome,
+  type AdoptRequest,
   type ClaudeRuntimeWriter,
   type HeldProcessDeps,
 } from '@/modules/providers/list/claude/claude-held-process.js';
@@ -70,6 +72,10 @@ type ToolApprovalResolver = ((decision: ToolApprovalDecision) => void) & AnyReco
 
 // The live CLI processes, by session key.
 const activeSessions = new Map<string, HeldClaudeProcess>();
+// [local] Every process a session has, from start until exit, including one a
+// full Stop already dropped from `activeSessions`: no new process starts for a
+// session before all of these have exited.
+const sessionProcesses = new SessionProcesses();
 // Outstanding background tasks per live session, keyed like activeSessions. An
 // entry lives exactly as long as the map entry it shadows: cleared when the
 // session is removed, and reset when a newer run takes the key over.
@@ -226,30 +232,13 @@ function matchesToolPermission(entry: string, toolName: string, input: unknown) 
  * Registers a live process under its session key. Called when the process
  * starts and again once the provider session id lands.
  *
- * A different live process under the same key means an earlier run was
- * superseded without being stopped (e.g. an abort that raced run setup and
- * found nothing to interrupt). Overwriting it here would strand its
- * generator forever — this map entry is the only handle for interrupting
- * it. Stop it directly rather than via abortClaudeSDKSession, which would
- * mark the old run aborted and go through its whole Stop path.
+ * [local] No other process can hold the key: `queryClaudeSDK` retires every
+ * process of the session, and waits for their exit, before it starts one.
  * @param {string} sessionId - Session key
  * @param {HeldClaudeProcess} process - The live process
  */
 function addSession(sessionId: string, process: HeldClaudeProcess) {
   const existing = activeSessions.get(sessionId);
-  const superseding = Boolean(existing && existing.status === 'active' && existing !== process);
-  if (superseding && existing) {
-    existing.superseded = true;
-    Promise.resolve()
-      .then(() => existing.instance.interrupt())
-      .catch((error) => {
-        console.error(`Error interrupting superseded run for session ${sessionId}:`, error?.message || error);
-      });
-    existing.releaseInput();
-    // Whatever the superseded process had outstanding dies with it and will
-    // never report, so the new run starts from an empty task set.
-    backgroundWork.clear(sessionId);
-  }
   // Registered afresh unless this is the same process registering again: its
   // start time and native side-question count carry over then.
   if (existing !== process) {
@@ -260,6 +249,7 @@ function addSession(sessionId: string, process: HeldClaudeProcess) {
   process.status = 'active';
   process.inputReleased = false;
   activeSessions.set(sessionId, process);
+  sessionProcesses.track(sessionId, process);
   // The history reader reports a background agent as running or stopped by
   // whether this entry exists, and the cached history does not see this map.
   sessionHistoryCache.invalidate(sessionId);
@@ -268,14 +258,18 @@ function addSession(sessionId: string, process: HeldClaudeProcess) {
 /**
  * Removes a session from the active sessions map
  * @param {string} sessionId - Session identifier
+ * @returns {BackgroundTaskSummary[]} [local] The tasks that ended with the entry, for the
+ *   process to report as stopped
  */
-function removeSession(sessionId: string) {
+function removeSession(sessionId: string): BackgroundTaskSummary[] {
+  const ended = backgroundWork.outstanding(sessionId);
   activeSessions.delete(sessionId);
   // No process, no background work: anything still tracked was killed with it.
   backgroundWork.clear(sessionId);
   // See addSession: a page cached while the process was up still says
   // `running` for any agent that never reported back.
   sessionHistoryCache.invalidate(sessionId);
+  return ended;
 }
 
 /**
@@ -301,46 +295,25 @@ const heldProcessDeps: HeldProcessDeps = {
   planUsage,
 };
 
-/**
- * Lets go of the process an earlier run left holding a session open, so the
- * next turn can take the session over.
- *
- * Closing stdin is not enough on its own: the CLI's wind-down waits for the
- * background agents the process still has going — for up to the ceiling it
- * was started with ([local] the hold bound, hours) — so an abandoned process with an
- * agent outstanding would run next to the process that replaced it for as
- * long as the agent does, both appending to the same session file. Stop the
- * tasks first, while stdin is still open: the SDK drops control requests
- * written after stdin has ended, which is also why the interrupt a later
- * supersede sends to this process cannot do the job.
- *
- * The stops are not awaited — each request is written to the CLI before this
- * returns, and a reply is only missing when the process has already gone.
- * @param {string} sessionId - Session identifier
- */
-function releaseHeldSession(sessionId: string) {
-  const held = getSession(sessionId);
-  if (!held) {
-    return;
-  }
-  sendTaskStops(held.instance, backgroundWork.outstanding(sessionId));
-  held.releaseInput();
-}
+/** [local] An edit resumes the conversation partway, which only a new process can. */
+const isEdit = (options: AnyRecord) => Boolean(options.resumeAnchorId || options.resumeFromScratch);
 
 /**
- * [local] A `chat.send` that asked to go into the session's held process
- * (`options.adoptHeld`, set by the client only when its composer shows
- * background work and the send is not an edit). Hands it to the held
- * process's `adoptTurn` and waits for the adopted turn to be reported complete.
+ * [local] Sends a message into the session's live process when it can take
+ * it, as a turn of its own (`adoptTurn`), so its background work keeps
+ * running. Tried for every send a person makes through the chat gateway
+ * (`adoptable`), except an edit and slash content (the CLI echoes no uuid
+ * for it, so its turn would never start for us).
  *
- * Resolves true when the send was adopted (or cancelled by a Stop while being
- * set up): the caller is done. Resolves false when there is nothing to adopt,
- * so the caller goes on exactly as before (stop the held work, spawn). Throws
- * an ADOPT_UNAVAILABLE AppError when the held process could not take the send
- * while it still has background work outstanding: the client promised the
- * user that work keeps running, so it is neither stopped nor replaced.
+ * Resolves true once the adopted turn has been reported complete (or a Stop
+ * cancelled it while being set up): the caller is done. Resolves false when
+ * the send needs a process of its own; the caller then retires the session's
+ * processes and starts one. Throws an ADOPT_UNAVAILABLE AppError instead when
+ * the live process could not take the send while it has background work
+ * outstanding, unless the send says the user agreed to stop that work
+ * (`adoptHeld: false`): nothing is stopped, and the client asks.
  */
-async function adoptHeldSession(
+async function sendIntoLiveProcess(
   sessionKey: string,
   command: string,
   options: AnyRecord,
@@ -349,37 +322,18 @@ async function adoptHeldSession(
   providerSessionId: string | null,
 ): Promise<boolean> {
   const held = getSession(sessionKey);
-  if (!held || held.status !== 'active' || held.inputReleased) {
+  if (!held || options.adoptable !== true || isEdit(options)) {
     return false;
   }
   const requestedId = typeof options.messageId === 'string' ? options.messageId.trim() : '';
-  let outcome: AdoptOutcome = { adopted: false };
-  // Slash content is not adopted until a probe confirms the CLI echoes it
-  // with our uuid: without that echo the adopted turn never starts for us.
-  if (!command.trimStart().startsWith('/')) {
-    try {
-      outcome = await held.adoptTurn({
-        command,
-        images: options.images,
-        files: options.files,
-        messageId: requestedId,
-        writer,
-        options,
-        providerSessionId,
-        context,
-      });
-    } catch (error) {
-      // A lookup the adoption depends on failed (the session's model, an
-      // attachment): no adoption, decided below exactly as a refusal.
-      console.warn(`[Claude SDK] Adopting the held process of session ${sessionKey} failed:`, errorMessage(error));
-    }
-  }
+  const outcome = command.trimStart().startsWith('/')
+    ? { adopted: false as const }
+    : await adoptInto(held, { command, images: options.images, files: options.files, messageId: requestedId, writer, options, providerSessionId, context });
   if (outcome.adopted) {
     await outcome.done;
     return true;
   }
-  const live = getSession(sessionKey);
-  if (live && live.status === 'active' && !live.inputReleased && backgroundWork.hasOutstanding(sessionKey)) {
+  if (options.adoptHeld !== false && holdsClaudeSDKSession(sessionKey) && backgroundWork.hasOutstanding(sessionKey)) {
     throw new AppError(
       'The message could not be sent into the running Claude process, and sending it as a new turn would stop its background work.',
       {
@@ -390,6 +344,16 @@ async function adoptHeldSession(
     );
   }
   return false;
+}
+
+/** [local] `adoptTurn`, where a lookup it depends on that fails (the session's model, an attachment) counts as a refusal. */
+async function adoptInto(held: HeldClaudeProcess, request: AdoptRequest): Promise<AdoptOutcome> {
+  try {
+    return await held.adoptTurn(request);
+  } catch (error) {
+    console.warn(`[Claude SDK] Adopting the held process of session ${held.sessionKey()} failed:`, errorMessage(error));
+    return { adopted: false };
+  }
 }
 
 /**
@@ -634,22 +598,19 @@ async function queryClaudeSDK(
   const providerSessionId = held.resumeSessionId;
   const sessionKey = held.sessionKey();
 
-  // [local] A send marked `adoptHeld` goes into the session's held process
-  // when it can (see adoptHeldSession). An edit never does: it must resume the
-  // conversation partway, which only a new process can.
-  if (options.adoptHeld === true && !options.resumeAnchorId && !options.resumeFromScratch && sessionKey) {
-    if (await adoptHeldSession(sessionKey, command, options, writer, context, providerSessionId)) {
-      return;
-    }
-  }
-
-  // A new turn supersedes any earlier one still holding this session's process
-  // open, so held runs cannot stack up across a conversation.
-  if (sessionKey) {
-    releaseHeldSession(sessionKey);
+  // [local] One process per session: a send goes into the live process when it
+  // can (see sendIntoLiveProcess).
+  if (sessionKey && await sendIntoLiveProcess(sessionKey, command, options, writer, context, providerSessionId)) {
+    return;
   }
 
   try {
+    // [local] ...and otherwise the session's processes are ended for sure,
+    // and gone, before this one starts.
+    if (sessionKey) {
+      await sessionProcesses.retireAll(sessionKey, writer);
+    }
+
     const { sdkOptions, effortModels } = await resolveRunSdkOptions(options, context, {
       sessionId,
       providerSessionId,
@@ -753,8 +714,9 @@ async function abortClaudeSDKSession(sessionId: string) {
     // Update session status
     session.status = 'aborted';
 
-    // Clean up session
-    removeSession(sessionId);
+    // Clean up session. [local] The tasks dropped with it end on screen too;
+    // the process itself is closed after the exit grace if it lingers.
+    session.reportTasksEnded(removeSession(sessionId));
 
     return true;
   } catch (error) {
@@ -953,6 +915,16 @@ function holdsClaudeSDKSession(sessionId: string) {
 }
 
 /**
+ * [local] Whether any Claude process CloudCLI started for the session is still
+ * running, held or winding down. The Shell tab warns before resuming such a
+ * session in a second process.
+ * @param {string} sessionId - App session identifier
+ */
+function hasLiveClaudeSDKProcess(sessionId: string) {
+  return sessionProcesses.has(sessionId);
+}
+
+/**
  * Get pending tool approvals for a specific session.
  * @param {string} sessionId - The session ID
  * @returns {Array} Array of pending permission request objects
@@ -1044,21 +1016,20 @@ async function askSideQuestion(
     } catch (error) {
       // `request.signal` is what `dismiss` aborts to end this ask at once —
       // a deliberate drop, never retried. A session whose stdin was
-      // released while this ask was still outstanding (a new turn
-      // superseding this one via `releaseHeldSession`, which lets the old
-      // process go directly and does not consult the pending count above)
-      // is the CLI cancelling the question for a reason that was not that
-      // signal — most of all "Side question cancelled" — so it gets one
-      // more try on the read-only fork instead of surfacing the CLI's own
-      // error. A plain failure with the session still live is not retried.
-      // `session` (not a fresh lookup) so a map entry replaced meanwhile by
-      // a new turn's own registration does not hide this very query's
-      // release, which `releaseHeldSession` sets on this same object.
+      // released while this ask was still outstanding (a new run retiring
+      // this process, which closes stdin without consulting the pending
+      // count above) is the CLI cancelling the question for a reason that
+      // was not that signal — most of all "Side question cancelled" — so it
+      // gets one more try on the read-only fork instead of surfacing the
+      // CLI's own error. A plain failure with the session still live is not
+      // retried. `session` (not a fresh lookup) so a map entry replaced
+      // meanwhile by the next run's own registration does not hide this
+      // very query's release, which is set on this same object.
       // Cast through `unknown`: the `if` above narrowed `session.inputReleased`
       // to the literal `false`, but that narrowing does not survive the
-      // `await` above in reality — `releaseHeldSession` can flip it from
-      // other code while this call is in flight — so TS's belief that this
-      // comparison can never be true is the stale part, not the check.
+      // `await` above in reality — a retirement can flip it from other code
+      // while this call is in flight — so TS's belief that this comparison
+      // can never be true is the stale part, not the check.
       if (!request.signal?.aborted && (session.inputReleased as unknown) === true) {
         return askClaudeSideQuestion(request, sink, {
           createQuery: context.createQuery,
@@ -1068,10 +1039,10 @@ async function askSideQuestion(
       return { status: 'error', error: errorMessage(error), answer: '' };
     } finally {
       // Re-fetched: only while the session's entry is still the process this
-      // question was asked on. A turn that superseded this run while the
-      // question was in flight replaced the map entry with the new run's own
-      // process, whose count was never incremented for this question, and
-      // which must not be decremented or released on its account.
+      // question was asked on. A run that retired this process while the
+      // question was in flight registered its own process meanwhile, whose
+      // count was never incremented for this question, and which must not be
+      // decremented or released on its account.
       const entry = getSession(request.appSessionId);
       if (entry === session) {
         entry.pendingNativeSideQuestions = Math.max(0, entry.pendingNativeSideQuestions - 1);
@@ -1120,6 +1091,7 @@ export {
   stopAllClaudeSDKBackgroundWork,
   isClaudeSDKSessionActive,
   holdsClaudeSDKSession,
+  hasLiveClaudeSDKProcess,
   getClaudeSDKSessionStartTime,
   resolveToolApproval,
   getPendingApprovalsForSession,
