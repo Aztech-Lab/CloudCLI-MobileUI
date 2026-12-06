@@ -614,8 +614,8 @@ against this one, so its header comment (palette by role, contrast ratios) and i
 
 One radius per level, as tokens at the top of `bp-night.css`; no literal radius elsewhere in the
 file (the scrollbar thumb aside). A surface keeps its radius while it opens, closes or is pressed:
-the press wash in the transcript takes the element's own shape, and a card's `overflow: hidden`
-clips its square header and body.
+the press wash in the transcript takes the element's own shape, and a card's clip (its continuous
+curve, see below) clips its square header and body.
 
 **Nested corners are concentric, as iOS draws them.** Where a rounded box sits in a rounded
 container's corner, its radius is the container's less the gap between them (the container's line
@@ -643,6 +643,42 @@ on, never as a second literal:
 
 `--radius` (Tailwind's `rounded-lg/md/sm`) stays at 10px: it shapes every component that has no
 slot, and moving it would reshape them all at once.
+
+### Continuous corners
+
+**The curve is iOS's, not CSS's.** CSS `border-radius` draws a circular arc: where the straight
+edge meets it, the curvature jumps from 0 to 1/r, a kink an iOS eye sees at once. UIKit's
+`cornerCurve = .continuous` eases the curvature in and out over about 1.6r of each edge; at the
+same radius its corner sits up to 0.1r further in (2.7px at the composer's 28px, measured).
+Safari has no `corner-shape: squircle` yet, so the night family draws every rounded surface's
+outline itself:
+
+- `shared/continuousCorners.ts` (pure geometry): each corner is the Figma corner-smoothing
+  construction (a cubic, a shortened circular arc, a cubic) at a smoothing of 0.6, which matches
+  UIKit. A box too small for the full ease (a one-line bubble) shrinks the smoothing first, so the
+  corner tends to a circular arc, as UIKit's capsule does. The border's inner edge is the box inset
+  by each side's width, each corner's radius less the wider of its two sides, as CSS defines it.
+- `shared/ui/ContinuousCorners.tsx`: rendered as a surface's first children. It reads the surface's
+  own border-box size, four radii and four border widths (so radii stay theme tokens) and writes
+  the paths straight into the DOM, on every resize of the surface and for every outline at once on
+  a theme switch or a new device pixel ratio; never through React state. Two layers, as CSS paints
+  a box: the fill under the content (it casts the shadow), the line over it. It also sets
+  `--corner-clip`, the same shape half a pixel larger, as a clip-path.
+- The theme opts in (base CSS hides the outline). In the night family a surface names its paint
+  (`--corner-fill`, `--corner-line`, and `--corner-shadow`, a `drop-shadow()` filter, which follows
+  the curve where a `box-shadow` would follow the circle) and keeps a transparent border of the
+  line's width, so its layout is unchanged.
+- A surface whose children reach into its corners (transcript card, code block, checklist panel,
+  dialog) clips them with `--corner-clip` instead of a circular `overflow: hidden`, which would also
+  clip the line drawn in the border area. A clip cuts the surface's own shadow too, so those cast
+  none, or their wrapper casts it (the checklist).
+- A scrolling surface would scroll its outline away: the composer's menus scroll an inner list
+  (`composer-menu-scroll`) inside a surface that does not scroll.
+
+Surfaces drawn this way: composer, user bubble, background-tasks strip, transcript cards, code
+blocks, the queue, the checklist panel, the activity tab, menus, readout panels, dialogs and the
+bottom sheet. Small radii (chips, pills, rows) stay CSS: under 8px the two curves differ by less
+than a device pixel, and a capsule is a circle at its ends in both.
 
 ### What became of apply-theme.sh
 

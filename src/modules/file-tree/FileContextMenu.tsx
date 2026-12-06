@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Copy, Download, FileText, FolderPlus, Pencil, RefreshCw, Trash2, Upload, type LucideIcon } from 'lucide-react';
 
 import { cn } from '@/shared/utils';
+import { ContinuousCorners } from '@/shared/ui/ContinuousCorners';
 
 type FileContextItem = {
   name: string;
@@ -289,6 +290,7 @@ export default function FileContextMenu({
             'data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95',
           )}
         >
+          <ContinuousCorners />
           {isLoading ? (
             <div className="flex items-center justify-center py-4">
               <RefreshCw className="h-4 w-4 animate-spin text-muted-foreground" />

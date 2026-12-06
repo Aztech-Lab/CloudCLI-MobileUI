@@ -68,7 +68,8 @@ html.dark:where([data-skin="volt"]) {
      composer its line lit in lime with the aura (no ring: it read as a thicker border) */
   --n-send-glow: inset 0 1px 0 rgb(var(--v-core-rgb) / 0.7), 0 0 12px var(--v-halo), 0 0 30px var(--v-aura);
   --n-bubble-line: rgb(var(--n-accent-rgb) / 0.7);
-  --n-bubble-glow: inset 0 0 12px rgb(var(--n-accent-rgb) / 0.07), 0 0 12px var(--v-aura);
+  --n-bubble-glow: 0 0 12px var(--v-aura);
+  --n-bubble-inner-glow: inset 0 0 12px rgb(var(--n-accent-rgb) / 0.07);
   --n-composer-focus-line: rgb(var(--n-accent-rgb) / 0.75);
   --n-composer-focus-glow: 0 0 16px var(--v-aura);
 

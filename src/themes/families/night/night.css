@@ -31,6 +31,8 @@
  *   --n-mark                                 the app mark, as a url()
  *   --n-scroll-thumb, --n-selection          scrollbar thumb, text selection
  *   --n-send-glow, --n-bubble-line, --n-bubble-glow, --n-composer-focus-line, --n-composer-focus-glow
+ *   (the two glows are one shadow each, no spread or inset: they become drop-shadow() filters)
+ *   optional: --n-bubble-inner-glow (an inset box-shadow inside the bubble)
  *                                            the glows: the send key, your bubble's edge, the focused composer
  *   and the semantic tokens (--background … --nav-*, --app-theme-color-dark).
  *
@@ -116,6 +118,36 @@ html.dark:where([data-skin-family="night"]) {
   --n-round-accent-line: color-mix(in srgb, var(--n-accent-line) 33.3%, transparent);
 }
 html.dark:where([data-skin-family="night"]) body { background: var(--n-0); color: var(--n-text); }
+
+/* ============ Continuous corners (docs/fork/THEMING.md) ============
+ * Every rounded surface is drawn with iOS's continuous corner, not CSS's circular arc: its
+ * outline (shared/ui/ContinuousCorners.tsx) paints the fill and the line from the surface's own
+ * radii and border widths. A surface names its paint (--corner-fill, --corner-line, and
+ * --corner-shadow, a drop-shadow filter that follows the curve) and keeps a transparent border
+ * of the line's width, so its layout is unchanged. A surface whose children reach into its
+ * corners clips them to the same curve (--corner-clip) instead of to a circular overflow; such a
+ * clip would cut a shadow of its own, so those surfaces cast none (or their wrapper casts it). */
+:where(html.dark[data-skin-family="night"] [data-corners="continuous"]) { position: relative; }
+html.dark:where([data-skin-family="night"]) [data-corners="continuous"] {
+  isolation: isolate;
+  background: transparent !important;
+  border-color: transparent !important;
+}
+html.dark:where([data-skin-family="night"]) [data-corners="continuous"] > [data-slot="corner-outline"] {
+  display: block; position: absolute; pointer-events: none; overflow: visible;
+}
+/* The fill under the content, casting the surface's shadow; the line over the content. */
+html.dark:where([data-skin-family="night"]) [data-slot="corner-outline"][data-part="fill"] { z-index: -1; filter: var(--corner-shadow, none); }
+html.dark:where([data-skin-family="night"]) [data-slot="corner-outline"][data-part="fill"] > path { fill: var(--corner-fill, transparent); transition: fill 0.25s var(--n-ease); }
+html.dark:where([data-skin-family="night"]) [data-slot="corner-outline"][data-part="line"] > path { fill: var(--corner-line, transparent); transition: fill 0.25s var(--n-ease); }
+html.dark:where([data-skin-family="night"]) :is([data-slot="transcript-card"], [data-slot="code-block"], [data-slot="task-checklist"] > div, [data-slot="dialog-content"]) {
+  overflow: visible !important;
+  clip-path: var(--corner-clip);
+  box-shadow: none !important;
+}
+html.dark:where([data-skin-family="night"]) [data-slot="code-block"] {
+  --corner-fill: rgb(24 24 27); --corner-line: hsl(var(--border));
+}
 
 /* ============ No backdrop blur ============
  * Blur recomputes every frame while content scrolls underneath (2.6x paints in the
@@ -737,12 +769,15 @@ html.dark:where([data-skin-family="night"]) .prose blockquote { border-left: 2px
    changes as a card opens or is pressed; insets inside a body are 8px; a group's rows have no
    frame. Body text is 13px, labels SF Mono. */
 html.dark:where([data-skin-family="night"]) [data-slot="transcript-card"][data-placement="card"] {
-  background: var(--n-1) !important;
-  border: var(--n-round-hair) solid var(--n-round-accent-line) !important;
+  --corner-fill: var(--n-1); --corner-line: var(--n-round-accent-line);
+  border: var(--n-round-hair) solid transparent !important;
   border-radius: var(--n-r-card) !important;
-  box-shadow: none !important;
 }
-html.dark:where([data-skin-family="night"]) [data-slot="transcript-card"][data-placement="inset"],
+html.dark:where([data-skin-family="night"]) [data-slot="transcript-card"][data-placement="inset"] {
+  --corner-fill: rgb(var(--n-white-rgb) / 0.03); --corner-line: var(--n-round-line);
+  border: var(--n-round-hair) solid transparent !important;
+  border-radius: var(--n-r-inner) !important;
+}
 html.dark:where([data-skin-family="night"]) [data-slot="transcript-card-inset"] {
   background: rgb(var(--n-white-rgb) / 0.03) !important;
   border: var(--n-round-hair) solid var(--n-round-line) !important;
@@ -750,7 +785,7 @@ html.dark:where([data-skin-family="night"]) [data-slot="transcript-card-inset"] 
   box-shadow: none !important;
 }
 html.dark:where([data-skin-family="night"]) [data-slot="transcript-card"][data-placement="row"] { background: transparent !important; box-shadow: none !important; }
-html.dark:where([data-skin-family="night"]) [data-slot="transcript-card"][data-tone="error"]:not([data-placement="row"]) { border-color: rgb(var(--n-red-rgb) / 0.133) !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="transcript-card"][data-tone="error"]:not([data-placement="row"]) { --corner-line: rgb(var(--n-red-rgb) / 0.133); }
 html.dark:where([data-skin-family="night"]) [data-slot="transcript-card-body"],
 html.dark:where([data-skin-family="night"]) [data-slot="transcript-card-rows"] > div { border-color: var(--n-line) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="transcript-card-label"] { font-family: var(--n-mono) !important; font-size: 12.5px; color: var(--n-name) !important; }
@@ -789,19 +824,22 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell {
 /* focused: the line itself lights up, in the theme's full focus colour (not halved like the resting
    line), with a faint glow around the tray (below). Measured at 3x: twice to three times the resting
    line's brightness on the same two device pixels, so it reads as a highlight; the old 3px spread
-   ring beside it read as a thicker, duller border. A turn the activity tab can stop keeps its own,
-   steadier line. */
+   ring beside it read as a thicker, duller border. Unfocused, a turn the activity tab can stop keeps
+   its own, steadier line. */
 html.dark:where([data-skin-family="night"]) .chat-composer-shell:focus-within { --n-frame-line: var(--n-composer-focus-line); }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell[data-activity="stoppable"] { --n-frame-line: rgb(var(--n-accent-rgb) / 0.225); }
+/* Focus wins over the running turn's steadier line: typing while a turn runs lights the frame as
+   it does at rest (the sweep keeps running on the brighter line). */
+html.dark:where([data-skin-family="night"]) .chat-composer-shell[data-activity="stoppable"]:focus-within { --n-frame-line: var(--n-composer-focus-line); }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form {
   position: relative;
   border-radius: var(--n-r-composer) !important;
-  background: var(--n-1) !important;
-  border: var(--n-frame-hair) solid var(--n-frame-line) !important;
-  box-shadow: 0 10px 30px rgb(0 0 0 / 0.5) !important;
-  transition: border-color 0.25s var(--n-ease), box-shadow 0.3s var(--n-spring);
+  border: var(--n-frame-hair) solid transparent !important;
+  overflow: visible !important;
+  --corner-fill: var(--n-1); --corner-line: var(--n-frame-line);
+  --corner-shadow: drop-shadow(0 10px 30px rgb(0 0 0 / 0.5));
 }
-html.dark:where([data-skin-family="night"]) .chat-composer-shell:focus-within form { box-shadow: var(--n-composer-focus-glow), 0 10px 30px rgb(0 0 0 / 0.5) !important; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell:focus-within form { --corner-shadow: drop-shadow(var(--n-composer-focus-glow)) drop-shadow(0 10px 30px rgb(0 0 0 / 0.5)); }
 /* The light runs ON the line: it is a border-top of its own, which WebKit and Blink snap to whole
    device pixels like the tray's border (0.5px is one device pixel at 2x and at 3x), so it covers
    exactly the line's top row instead of adding a thicker line inside it. It is drawn by the frame
@@ -935,9 +973,8 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell form [data-slot
 }
 html.dark:where([data-skin-family="night"]) .chat-activity-rail > .chat-content-width { padding-inline: var(--n-r-composer); }
 html.dark:where([data-skin-family="night"]) .chat-activity-tab {
-  background: var(--n-1) !important;
-  border-width: var(--n-frame-hair) var(--n-frame-hair) 0 !important; border-color: var(--n-frame-line) !important;
-  box-shadow: none !important;
+  --corner-fill: var(--n-1); --corner-line: var(--n-frame-line);
+  border-width: var(--n-frame-hair) var(--n-frame-hair) 0 !important;
   border-radius: var(--n-r-card) var(--n-r-card) 0 0 !important;
   font-family: var(--n-font) !important; font-size: 11px !important; font-weight: 700;
   letter-spacing: 0.12em; text-transform: uppercase;
@@ -951,8 +988,9 @@ html.dark:where([data-skin-family="night"]) .chat-activity-tab [data-slot="activ
 /* background tasks strip, pinned at the top of the transcript: one chip per
    running task (tap = jump to its card, ✕ = stop that task only) */
 html.dark:where([data-skin-family="night"]) .chat-messages-pane [data-slot="bg-tasks"] {
-  background: var(--n-1) !important; border: var(--n-round-hair) solid var(--n-round-accent-line) !important;
-  border-radius: var(--n-r-surface) !important; box-shadow: 0 4px 16px rgb(0 0 0 / 0.6) !important;
+  --corner-fill: var(--n-1); --corner-line: var(--n-round-accent-line); --corner-shadow: drop-shadow(0 4px 16px rgb(0 0 0 / 0.6));
+  border: var(--n-round-hair) solid transparent !important;
+  border-radius: var(--n-r-surface) !important;
   padding: 2px 8px !important; gap: 2px !important;
   font-family: var(--n-mono) !important; font-size: 11px !important; color: var(--n-text-2) !important;
 }
@@ -992,13 +1030,13 @@ html.dark:where([data-skin-family="night"]) [data-slot="context-meter-percent"] 
    panel let the transcript's text show between its steps); done steps recede, the step in
    progress takes the accent, pending ones stay quiet */
 html.dark:where([data-skin-family="night"]) [data-slot="task-checklist"] > div {
-  background: var(--n-1) !important;
-  border: var(--n-round-hair) solid var(--n-round-accent-line) !important;
+  --corner-fill: var(--n-1); --corner-line: var(--n-round-accent-line);
+  border: var(--n-round-hair) solid transparent !important;
   border-radius: var(--n-r-card) !important;
-  /* the header's press wash meets the panel's corners: clipped, it takes the concentric inner curve */
-  overflow: hidden;
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.55) !important;
 }
+/* the panel clips its header's press wash to its curve, which would clip a shadow of its own: the
+   shadow is the wrapper's, cast by the clipped shape */
+html.dark:where([data-skin-family="night"]) [data-slot="task-checklist"] { filter: drop-shadow(0 12px 32px rgb(0 0 0 / 0.55)); }
 html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-progress"] { font-family: var(--n-mono); color: var(--n-text-3) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-item"][data-status="completed"] { color: var(--n-text-3) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-item"][data-status="in_progress"] { color: var(--n-text) !important; }
@@ -1030,10 +1068,9 @@ html.dark:where([data-skin-family="night"]) [data-slot="queued-message-label"] {
 html.dark:where([data-skin-family="night"]) [data-slot="dialog-content"],
 html.dark:where([data-skin-family="night"]) [data-surface="readout-panel"],
 html.dark:where([data-skin-family="night"]) [role="menu"] {
-  background: var(--n-1) !important;
-  border: var(--n-round-hair) solid var(--n-round-accent-line) !important;
+  --corner-fill: var(--n-1); --corner-line: var(--n-round-accent-line); --corner-shadow: drop-shadow(0 16px 48px rgb(0 0 0 / 0.65));
+  border: var(--n-round-hair) solid transparent !important;
   border-radius: var(--n-r-card) !important;
-  box-shadow: 0 16px 48px rgb(0 0 0 / 0.65) !important;
 }
 /* A menu's rows sit in its corners, so they follow iOS's concentric rule: a row's radius is the
    menu's, less its line and its padding (one padding for every menu). */
@@ -1042,10 +1079,9 @@ html.dark:where([data-skin-family="night"]) [role="menu"] :is([role="menuitem"],
   border-radius: calc(var(--n-r-card) - var(--n-round-hair) - var(--n-menu-pad)) !important;
 }
 html.dark:where([data-skin-family="night"]) [data-slot="sheet-content"] {
-  background: var(--n-1) !important;
-  border: 0 !important; border-top: var(--n-round-hair) solid var(--n-round-accent-line) !important;
+  --corner-fill: var(--n-1); --corner-line: var(--n-round-accent-line);
+  border: 0 !important; border-top: var(--n-round-hair) solid transparent !important;
   border-radius: var(--n-r-card) var(--n-r-card) 0 0 !important;
-  box-shadow: 0 -16px 48px rgb(0 0 0 / 0.65) !important;
 }
 html.dark:where([data-skin-family="night"]) .modal-backdrop > [role="dialog"] { background: var(--n-0) !important; border: 0 !important; }
 @media (min-width: 768px) {
@@ -1235,9 +1271,9 @@ html.dark:where([data-skin-family="night"]) [data-slot="quick-settings-handle"][
 html.dark:where([data-skin-family="night"]) [data-slot="queue"] {
   margin-top: 2px;
   padding: 8px 10px;
-  border: var(--n-round-hair) solid var(--n-round-accent-line);
+  --corner-fill: var(--n-1); --corner-line: var(--n-round-accent-line);
+  border: var(--n-round-hair) solid transparent;
   border-radius: var(--n-r-card);
-  background: var(--n-1);
 }
 html.dark:where([data-skin-family="night"]) [data-slot="queue-item"] { gap: 10px; padding: 4px 0; align-items: center; }
 html.dark:where([data-skin-family="night"]) [data-slot="queue-item"] + [data-slot="queue-item"] { border-top: var(--n-hair) solid var(--n-line); }
@@ -1271,11 +1307,11 @@ html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="
 html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] {
   max-width: 100%;
   padding: 9px 14px 7px !important;
-  border: calc(3px / var(--dpr, 3)) solid var(--n-bubble-line) !important;
+  border: calc(3px / var(--dpr, 3)) solid transparent !important;
   border-radius: var(--n-r-surface) var(--n-r-surface) var(--n-r-chip) var(--n-r-surface) !important;
   color: var(--n-text) !important;
-  background: transparent !important;
-  box-shadow: var(--n-bubble-glow) !important;
+  --corner-line: var(--n-bubble-line); --corner-shadow: drop-shadow(var(--n-bubble-glow));
+  box-shadow: var(--n-bubble-inner-glow, none) !important;
 }
 html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .break-words,
 html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose,

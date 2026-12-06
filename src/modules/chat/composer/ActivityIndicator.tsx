@@ -8,6 +8,7 @@ import { describeBackgroundTask, ownBackgroundTasks } from '@/modules/chat/utils
 import { useElapsedSeconds } from '@/modules/chat/hooks/useElapsedSeconds';
 import { useTurnOutputTokens } from '@/modules/chat/hooks/useLiveTokens';
 import { formatElapsed, formatOutputTokens } from '@/modules/chat/utils/liveMetrics';
+import { ContinuousCorners } from '@/shared/ui/ContinuousCorners';
 
 type ActivityIndicatorProps = {
   activity: SessionActivity | null;
@@ -100,6 +101,7 @@ export default function ActivityIndicator({ activity, sessionId = null, stepLabe
     >
       <div className="flex items-end justify-between gap-2">
         <div className={`${tabSurfaceClassName} min-w-0 max-w-full gap-2`}>
+          <ContinuousCorners />
           <StatusDot
             tone={isBackground ? 'background' : 'alive'}
             className={`h-1.5 w-1.5 shrink-0 ${isBackground ? 'bg-purple-500 dark:bg-purple-400' : 'bg-primary'}`}

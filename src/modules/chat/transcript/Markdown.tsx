@@ -22,6 +22,7 @@ import { renderHighlightedRows } from '@/modules/chat/utils/syntaxHighlightRende
 import { usePaletteOps } from '@/modules/command-palette';
 import { buildSyntaxTheme } from '@/modules/chat/utils/syntaxHighlightTheme';
 import type { PrismStyleSheet } from '@/modules/chat/utils/syntaxHighlightTheme';
+import { ContinuousCorners } from '@/shared/ui/ContinuousCorners';
 
 type MarkdownProps = {
   children: React.ReactNode;
@@ -161,7 +162,8 @@ const CodeBlock = ({ node: _node, className, children, forceBlock, ...props }: C
 
   return (
     // data-no-swipe-nav: a sideways drag on code scrolls or selects it, never switches tabs.
-    <div data-no-swipe-nav className="group my-3 overflow-hidden rounded-xl border border-border bg-muted/50 shadow-sm dark:bg-zinc-900">
+    <div data-no-swipe-nav data-slot="code-block" className="group my-3 overflow-hidden rounded-xl border border-border bg-muted/50 shadow-sm dark:bg-zinc-900">
+      <ContinuousCorners />
       {/* Label row shares the block's background — no divider, ChatGPT-style */}
       <div className="flex items-center justify-between px-4 pt-2">
         <span className="select-none text-xs text-muted-foreground">{languageLabel}</span>

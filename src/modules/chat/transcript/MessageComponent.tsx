@@ -23,6 +23,7 @@ import { useSendFlightLanding } from '@/modules/chat/context/SendFlightContext';
 import { MoveToBackgroundButton } from '@/modules/chat/tools/MoveToBackgroundButton';
 import { useCardPlacement } from '@/modules/chat/tools/cardPlacement';
 import { parseToolPayload } from '@/modules/chat/utils/messageTransforms';
+import { ContinuousCorners } from '@/shared/ui/ContinuousCorners';
 
 type MessageComponentProps = {
   message: ChatMessage;
@@ -240,6 +241,7 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
             )}
             {userCopyContent.trim().length > 0 || (!message.images?.length && !message.files?.length) ? (
               <div ref={landSendFlight} data-slot="message-bubble" className="group max-w-full rounded-2xl rounded-br-md border border-border/60 bg-muted/60 px-3 py-2 text-foreground shadow-sm dark:bg-gray-800/60 sm:px-4">
+                <ContinuousCorners />
                 <div dir="auto" className="break-words font-serif text-sm">
                   <Markdown
                     breaks

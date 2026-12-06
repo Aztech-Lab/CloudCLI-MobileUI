@@ -1,6 +1,7 @@
 import { Plus, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ContinuousCorners } from '@/shared/ui/ContinuousCorners';
 
 type NewBranchModalProps = {
   isOpen: boolean;
@@ -59,6 +60,7 @@ export default function NewBranchModal({
         aria-modal="true"
         aria-labelledby="new-branch-title"
       >
+        <ContinuousCorners />
         <div className="p-6">
           <h3 className="mb-4 text-lg font-semibold text-foreground">{t('git:newBranch.title')}</h3>
 

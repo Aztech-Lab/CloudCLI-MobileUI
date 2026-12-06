@@ -21,3 +21,14 @@ if (typeof window.matchMedia !== 'function') {
     dispatchEvent: () => false,
   })) as typeof window.matchMedia;
 }
+
+// jsdom ships no ResizeObserver either, and every surface with continuous corners
+// (shared/ui/ContinuousCorners.tsx) observes its size from mount. An inert one;
+// a test that needs sizes stubs its own.
+if (typeof window.ResizeObserver !== 'function') {
+  window.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+}

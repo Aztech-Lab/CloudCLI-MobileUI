@@ -4,6 +4,7 @@ import { ChevronRight } from 'lucide-react';
 import { CardPlacementContext, useCardPaddingX, useCardPlacement } from '@/modules/chat/tools/cardPlacement';
 import type { CardPlacement } from '@/modules/chat/tools/cardPlacement';
 import { cn } from '@/shared/utils';
+import { ContinuousCorners } from '@/shared/ui/ContinuousCorners';
 
 const FRAME: Record<CardPlacement, string> = {
   card: 'overflow-hidden rounded-lg border border-border/60 bg-muted/40',
@@ -26,6 +27,7 @@ export function TranscriptCard({ tone, className, children, ...props }: HTMLAttr
       className={cn(FRAME[placement], tone === 'error' && 'border-red-500/30', className)}
       {...props}
     >
+      {placement !== 'row' && <ContinuousCorners />}
       {children}
     </div>
   );

@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { MergeWorktreeOptions, WorktreeInfo } from '@/shared/types';
+import { ContinuousCorners } from '@/shared/ui/ContinuousCorners';
 
 type MergeWorktreeModalProps = {
   /** Worktree being merged; null keeps the modal closed. */
@@ -83,6 +84,7 @@ export default function MergeWorktreeModal({
         aria-modal="true"
         aria-labelledby="merge-worktree-title"
       >
+        <ContinuousCorners />
         <div className="p-6">
           <h3 id="merge-worktree-title" className="mb-1 text-lg font-semibold text-foreground">
             {t('git:merge.title')}

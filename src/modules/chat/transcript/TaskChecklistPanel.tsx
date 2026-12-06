@@ -6,6 +6,7 @@ import { cn } from '@/shared/utils';
 import { useNarrowComposer } from '@/modules/chat/hooks/useNarrowComposer';
 import type { TaskChecklistView } from '@/modules/chat/utils/taskChecklist';
 import { TaskStatusMark } from '@/modules/chat/tools/Queue';
+import { ContinuousCorners } from '@/shared/ui/ContinuousCorners';
 
 type TaskChecklistPanelProps = {
   view: TaskChecklistView;
@@ -40,6 +41,7 @@ export const TaskChecklistPanel = memo(({ view, aboveActivity }: TaskChecklistPa
       )}
     >
       <div className="rounded-xl border border-border bg-card/95 shadow-lg backdrop-blur">
+        <ContinuousCorners />
         <button
           type="button"
           data-slot="task-checklist-header"

@@ -3,6 +3,7 @@ import { SendHorizonalIcon, SquareIcon } from 'lucide-react';
 
 import { cn } from '@/shared/utils';
 import { Button, Tooltip } from '@/shared/ui';
+import { ContinuousCorners } from '@/shared/ui/ContinuousCorners';
 
 /* ─── Context ────────────────────────────────────────────────────── */
 
@@ -45,6 +46,7 @@ export const PromptInput = React.forwardRef<HTMLFormElement, PromptInputProps>(
           )}
           {...props}
         >
+          <ContinuousCorners />
           {children}
         </form>
       </PromptInputContext.Provider>

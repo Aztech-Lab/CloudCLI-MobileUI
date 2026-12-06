@@ -253,7 +253,7 @@ test('the trigger and the menu speak the user\'s language', async () => {
     MODES.forEach((mode, index) => {
       assert.ok(rows[index].textContent?.startsWith(frChat.codex.modes[mode]), `${mode} row is in French`);
     });
-    assert.equal(getByRole('menu').lastElementChild?.textContent, frChat.composer.permissionCycleHint);
+    assert.equal(getByRole('menu').querySelector('[data-slot="composer-menu-scroll"]')?.lastElementChild?.textContent, frChat.composer.permissionCycleHint);
   } finally {
     await act(async () => {
       await i18n.changeLanguage('en');
@@ -265,7 +265,7 @@ test('the menu ends by saying Tab in the message box switches modes', () => {
   const { getByRole } = renderMenu('default');
   fireEvent.click(getByRole('button'));
 
-  assert.equal(getByRole('menu').lastElementChild?.textContent, 'Press Tab in the message box to switch modes');
+  assert.equal(getByRole('menu').querySelector('[data-slot="composer-menu-scroll"]')?.lastElementChild?.textContent, 'Press Tab in the message box to switch modes');
 });
 
 const CODEX_MODES: PermissionMode[] = ['default', 'approveForMe', 'acceptEdits', 'bypassPermissions'];

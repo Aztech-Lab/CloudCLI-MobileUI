@@ -106,6 +106,7 @@
           "src/shared/chatDrafts.ts",
           "src/shared/syntaxHighlighter.ts",
           "src/shared/assistantBubble.ts",
+          "src/shared/continuousCorners.ts",
           "src/shared/skin.ts",
           "src/shared/skinOptions.ts",
           "src/shared/themeMode.ts",

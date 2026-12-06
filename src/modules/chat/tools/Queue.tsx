@@ -4,6 +4,7 @@ import type { LucideIcon } from 'lucide-react';
 
 import { cn } from '@/shared/utils';
 import type { QueueItemStatus } from '@/shared/types';
+import { ContinuousCorners } from '@/shared/ui/ContinuousCorners';
 
 /* ─── Context ────────────────────────────────────────────────────── */
 
@@ -23,14 +24,17 @@ function useQueueItem() {
 
 /** Renders a tool's todo list as a progress queue; used by TodoList. */
 export const Queue = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-  ({ className, ...props }, ref) => (
+  ({ className, children, ...props }, ref) => (
     <div
       ref={ref}
       data-slot="queue"
       role="list"
       className={cn('space-y-0.5', className)}
       {...props}
-    />
+    >
+      <ContinuousCorners />
+      {children}
+    </div>
   ),
 );
 Queue.displayName = 'Queue';

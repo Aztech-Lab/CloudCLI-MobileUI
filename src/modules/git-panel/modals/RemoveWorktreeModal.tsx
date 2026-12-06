@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { RemoveWorktreeOptions, WorktreeInfo } from '@/shared/types';
+import { ContinuousCorners } from '@/shared/ui/ContinuousCorners';
 
 type RemoveWorktreeModalProps = {
   /** Worktree being removed; null keeps the modal closed. */
@@ -60,6 +61,7 @@ export default function RemoveWorktreeModal({
         aria-modal="true"
         aria-labelledby="remove-worktree-title"
       >
+        <ContinuousCorners />
         <div className="p-6">
           <div className="mb-4 flex items-center">
             <div className="mr-3 rounded-full bg-red-100 p-2 dark:bg-red-900/30">

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { cn } from '@/shared/utils';
 import { readContextUsage, type ContextLevel } from '@/modules/chat/utils/contextUsage';
 import { formatTokenCount } from '@/modules/chat/utils/liveMetrics';
+import { ContinuousCorners } from '@/shared/ui/ContinuousCorners';
 
 type ContextMeterProps = {
   /** The viewed session's token budget (useChatSessionState), as the server sent it. */
@@ -103,6 +104,7 @@ export const ContextMeter = memo(({ budget }: ContextMeterProps) => {
           data-surface="readout-panel"
           className="absolute right-0 top-full z-50 mt-2 w-56 rounded-xl border border-border bg-popover p-3 text-xs text-popover-foreground shadow-xl"
         >
+          <ContinuousCorners />
           <p data-slot="context-meter-heading" className="font-medium text-foreground">
             {t('contextMeter.heading', { percent: view.percent })}
           </p>

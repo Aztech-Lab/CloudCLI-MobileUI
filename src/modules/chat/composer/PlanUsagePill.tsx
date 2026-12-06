@@ -7,6 +7,7 @@ import { useComposerMenuAnchor } from '@/modules/chat/hooks/useComposerMenuAncho
 import { useNarrowComposer } from '@/modules/chat/hooks/useNarrowComposer';
 import { usePlanUsage } from '@/modules/chat/hooks/usePlanUsage';
 import { msUntilPillChanges, planUsagePill, USAGE_SHADES, type PlanUsageLevel, type PlanUsageProvider } from '@/modules/chat/utils/planUsage';
+import { ContinuousCorners } from '@/shared/ui/ContinuousCorners';
 
 const LEVEL_CLASS: Record<PlanUsageLevel, string> = {
   normal: 'text-muted-foreground',
@@ -106,6 +107,7 @@ function PlanUsageReadout({ view }: { view: NonNullable<ReturnType<typeof planUs
           className="fixed z-[100] w-56 rounded-xl border border-border bg-popover p-3 text-xs text-popover-foreground shadow-xl"
           style={{ right: anchor.right, bottom: anchor.bottom, maxWidth: anchor.maxWidth }}
         >
+          <ContinuousCorners />
           <p className="font-medium text-foreground">{t('composer.planUsage.heading')}</p>
           <p className="mt-1.5 tabular-nums text-foreground">{t('composer.planUsage.used', { percent: view.percent })}</p>
           <p className="mt-1 tabular-nums text-foreground">

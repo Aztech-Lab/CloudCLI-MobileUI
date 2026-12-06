@@ -3,6 +3,7 @@ import { AlertTriangle, Check, Download, RotateCcw, Trash2, Upload } from 'lucid
 import { useTranslation } from 'react-i18next';
 
 import type { ConfirmActionType, ConfirmationRequest } from '@/shared/types';
+import { ContinuousCorners } from '@/shared/ui/ContinuousCorners';
 
 const CONFIRMATION_TITLES: Record<ConfirmActionType, string> = {
   discard: 'git:confirm.title.discard',
@@ -128,6 +129,7 @@ export default function ConfirmActionModal({ action, onCancel, onConfirm }: Conf
         aria-modal="true"
         aria-labelledby={titleId}
       >
+        <ContinuousCorners />
         <div className="flex shrink-0 items-center px-6 pt-6">
           <div className={`mr-3 rounded-full p-2 ${CONFIRMATION_ICON_CONTAINER_CLASSES[action.type]}`}>
             {renderConfirmActionIcon(action.type)}

@@ -160,7 +160,9 @@ beforeEach(() => {
   vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
     matches: query === '(prefers-reduced-motion: reduce)' && reducedMotion,
     media: query,
-  }) as MediaQueryList);
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }) as unknown as MediaQueryList);
 });
 
 afterEach(() => {

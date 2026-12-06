@@ -2,6 +2,7 @@ import * as React from 'react';
 import { createPortal } from 'react-dom';
 
 import { cn } from '@/shared/utils';
+import { ContinuousCorners } from '@/shared/ui/ContinuousCorners';
 
 type DialogContextValue = {
   open: boolean;
@@ -205,6 +206,7 @@ export const DialogContent = React.forwardRef<HTMLDivElement, DialogContentProps
           )}
           {...props}
         >
+          <ContinuousCorners />
           {children}
         </div>
       </div>,

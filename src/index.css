@@ -1174,3 +1174,7 @@
   box-shadow: none;
   clip-path: none;
 }
+
+/* [local] The outline shared/ui/ContinuousCorners.tsx renders in every rounded surface: hidden
+   unless the theme draws its surfaces with it (the night family, docs/fork/THEMING.md). */
+[data-slot="corner-outline"] { display: none; }

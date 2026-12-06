@@ -3,6 +3,7 @@ import { Check } from 'lucide-react';
 
 import { cn } from '@/shared/utils';
 import type { ComposerMenuAnchor } from '@/shared/types';
+import { ContinuousCorners } from '@/shared/ui/ContinuousCorners';
 
 /**
  * Shared shell for the composer popovers (model/effort and permissions) so both
@@ -26,7 +27,7 @@ export function ComposerMenuSurface({
       ref={menuRef}
       role="menu"
       aria-label={ariaLabel}
-      className="fixed z-[100] min-w-48 overflow-y-auto overscroll-contain rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-xl"
+      className="fixed z-[100] flex min-w-48 flex-col rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-xl"
       style={{
         right: anchor.right,
         bottom: anchor.bottom,
@@ -34,7 +35,11 @@ export function ComposerMenuSurface({
         maxWidth: anchor.maxWidth,
       }}
     >
-      {children}
+      <ContinuousCorners />
+      {/* The list scrolls inside the surface, so the surface's outline never scrolls with it. */}
+      <div data-slot="composer-menu-scroll" className="min-h-0 overflow-y-auto overscroll-contain">
+        {children}
+      </div>
     </div>
   );
 }

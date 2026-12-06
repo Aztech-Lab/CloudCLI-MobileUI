@@ -8,6 +8,7 @@ import { useToolCardActions } from '@/modules/chat/context/ToolCardActionsContex
 import { describeRunningCount, listStripTasks } from '@/modules/chat/utils/backgroundTasksStrip';
 import { BackgroundTaskRow } from '@/modules/chat/transcript/BackgroundTaskRow';
 import { StopAllBackgroundButton } from '@/modules/chat/transcript/StopAllBackgroundButton';
+import { ContinuousCorners } from '@/shared/ui/ContinuousCorners';
 
 type BackgroundTasksStripProps = {
   /** Every loaded row of the session, not the visible window: a task launched pages ago is still running. */
@@ -122,12 +123,14 @@ export const BackgroundTasksStrip = memo(({ messages, tasks, sessionId, onReveal
   if (rest.length === 0) {
     return (
       <div {...status} className={cn('flex flex-wrap items-center gap-1.5', FRAME)}>
+        <ContinuousCorners />
         <BackgroundTaskRow entry={lead} touchSized={false} {...rowProps} />
       </div>
     );
   }
   return (
     <div {...status} data-state={expanded ? 'open' : 'closed'} className={cn('flex flex-col', FRAME)}>
+      <ContinuousCorners />
       <div className="flex min-w-0 items-center gap-1.5">
         <BackgroundTaskRow entry={lead} touchSized {...rowProps} />
         <BackgroundTasksToggle count={entries.length} expanded={expanded} controls={listId} onToggle={toggle} />

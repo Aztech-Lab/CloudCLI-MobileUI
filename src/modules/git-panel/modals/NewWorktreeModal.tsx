@@ -1,6 +1,7 @@
 import { GitFork, RefreshCw } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ContinuousCorners } from '@/shared/ui/ContinuousCorners';
 
 type NewWorktreeModalProps = {
   isOpen: boolean;
@@ -98,6 +99,7 @@ export default function NewWorktreeModal({
         aria-modal="true"
         aria-labelledby="new-worktree-title"
       >
+        <ContinuousCorners />
         <div className="p-6">
           <h3 id="new-worktree-title" className="mb-1 text-lg font-semibold text-foreground">
             {t('git:newWorktree.title')}

@@ -4,6 +4,7 @@ import { ChevronDown, Loader2, type LucideIcon } from 'lucide-react';
 
 import { cn } from '@/shared/utils';
 import { Button } from '@/shared/ui/Button';
+import { ContinuousCorners } from '@/shared/ui/ContinuousCorners';
 
 type ButtonVariant = 'default' | 'destructive' | 'outline' | 'secondary' | 'ghost' | 'link';
 type ButtonSize = 'default' | 'sm' | 'lg' | 'icon';
@@ -194,6 +195,7 @@ export function ActionMenu({
       )}
       style={portal && portalPosition ? portalPosition : undefined}
     >
+      <ContinuousCorners />
       {header}
       {items.map((item) => {
         const Icon = item.icon;
