@@ -348,6 +348,7 @@ applying in zh-CN (`registry.test.ts` checks every theme for it). A control a th
 | `composer-attach`, `composer-clear`, `composer-schedule` | composer icon buttons |
 | `composer-commands-count` | the count badge on the commands button |
 | `queued-message`, `queued-message-label` | the queued message card above the composer, its "Queued" label |
+| `steered-message` (`data-status`: `sending`, `accepted`, `withdrawing`, ...) | a message steered into the running turn, as a card above the composer until it is read |
 | `prompt-input-footer`, `prompt-input-tools`, `prompt-input-actions` | the composer's toolbar row, its start cluster, its end cluster (COMPOSER_LAYOUT.md) |
 | `composer-frame` | the box around the composer's form, the form's size (it carries the night family's running light) |
 | `composer-model-pill`, `composer-mode-pill`, `composer-plan-usage-pill` (with `data-level` `normal` or `high`) | composer status pills |
