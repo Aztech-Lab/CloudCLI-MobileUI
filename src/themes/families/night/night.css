@@ -25,6 +25,7 @@
  *                                            text, headings, secondary and caption text, the white washes mix from
  *   --n-accent-rgb, --n-accent-strong, --n-accent-tint, --n-accent-line, --n-accent-ink
  *   --n-name-rgb, --n-red-rgb               names (model pill, card labels), errors
+ *   --n-claude-rgb, --n-codex-rgb            a session's agent, told apart by colour on its tile
  *   --n-usage-light, --n-usage-deep          the plan-usage battery's fill, emptiest and fullest shade (opaque, white text on both)
  *   --n-background-work-rgb                 background work's status dot, a hue apart from the accent
  *   --n-mark                                 the app mark, as a url()
@@ -69,7 +70,15 @@ html.dark:where([data-skin-family="night"]) {
   --shimmer-duration: 2.6s;
   --n-hair: 1px;
   /* Radii: one value per level, never switching as a surface opens or is pressed */
-  --n-r-surface: 20px;                      /* bubble, composer */
+  --n-r-surface: 20px;                      /* bubble, the background-tasks strip */
+  /* The composer's corners follow iOS's concentric rule: a container's radius is the radius of
+     what sits in its corner plus the gap between them. The send key (a circle) sits in the
+     bottom-right corner, so the tray's radius is its radius plus its inset; the round tools
+     (attach, commands) take the inset that puts them on the same centre at the bottom-left. */
+  --n-composer-key: 40px;                   /* the send key */
+  --n-composer-tool: 32px;                  /* attach, commands */
+  --n-composer-gap: 8px;                    /* the send key's inset from the tray's edges */
+  --n-r-composer: calc(var(--n-composer-key) / 2 + var(--n-composer-gap));
   --n-r-card: 12px;                         /* card, code block, menu, dialog, sheet */
   --n-r-inner: 8px;                         /* box or row inside a card, menu or bar */
   --n-r-chip: 6px;                          /* inline code, badge, kbd, small tile, thumb */
@@ -419,8 +428,16 @@ html.dark:where([data-skin-family="night"]) [data-slot="app-mark"] > svg { displ
 
 /* The Claude mark anywhere else (Home recents, the new-session picker, settings): a white mark on
    a faint white tile instead of the brand orange. */
-html.dark:where([data-skin-family="night"]) svg[aria-label="Claude"] > path:first-child { fill: rgb(var(--n-white-rgb) / 0.08); }
-html.dark:where([data-skin-family="night"]) svg[aria-label="Claude"] > path:nth-child(2) { fill: var(--n-text); }
+/* A session's agent is told apart by colour, everywhere its mark shows: Claude in dark gold, Codex
+   in blue-violet, each mark on a faint tile of its own colour. The colour stays when the session
+   is the open one (the row's wash and title say that), so the agent always reads the same. */
+html.dark:where([data-skin-family="night"]) svg[aria-label="Claude"] > path:first-child { fill: rgb(var(--n-claude-rgb) / 0.14); }
+html.dark:where([data-skin-family="night"]) svg[aria-label="Claude"] > path:nth-child(2) { fill: rgb(var(--n-claude-rgb)); }
+html.dark:where([data-skin-family="night"]) [data-slot="provider-tile"][data-provider="claude"] { background: rgb(var(--n-claude-rgb) / 0.14) !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="provider-tile"][data-provider="claude"] svg[aria-label="Claude"] > path:first-child { fill: transparent; }
+html.dark:where([data-skin-family="night"]) [data-slot="provider-tile"][data-provider="codex"] {
+  background: rgb(var(--n-codex-rgb) / 0.14) !important; color: rgb(var(--n-codex-rgb)) !important;
+}
 /* The login card's mark: the app's factory in the accent on a canvas tile, like the sidebar tile,
    instead of the stock glyph on a solid primary tile */
 html.dark:where([data-skin-family="night"]) [data-slot="brand-tile"] {
@@ -439,14 +456,14 @@ html.dark:where([data-skin-family="night"]) [data-slot="auth-card"] {
 }
 
 /* A Claude session's icon in the project list, the session sheet and the header: a terminal
-   prompt instead of the Claude mark, on a faint white tile; the accent for the open session.
-   (The Conversations, search and archive lists keep the mark.) */
+   prompt instead of the Claude mark, in Claude's gold on its faint gold tile (the Conversations,
+   search and archive lists keep the mark, in the same gold). */
 html.dark:where([data-skin-family="night"]) [data-slot="project-list"] [data-slot="provider-tile"][data-provider="claude"],
 html.dark:where([data-skin-family="night"]) [data-slot="sheet-content"] [data-slot="provider-tile"][data-provider="claude"],
 html.dark:where([data-skin-family="night"]) header.pwa-header-safe [data-slot="provider-tile"][data-provider="claude"] {
   width: 20px !important; height: 20px !important; border-radius: var(--n-r-chip) !important;
-  background: rgb(var(--n-white-rgb) / 0.06) !important;
-  border: var(--n-round-hair) solid var(--n-round-line-2); box-shadow: none;
+  background: rgb(var(--n-claude-rgb) / 0.14) !important;
+  border: 0; box-shadow: none;
 }
 html.dark:where([data-skin-family="night"]) [data-slot="project-list"] [data-slot="provider-tile"][data-provider="claude"] > svg,
 html.dark:where([data-skin-family="night"]) [data-slot="sheet-content"] [data-slot="provider-tile"][data-provider="claude"] > svg,
@@ -456,15 +473,8 @@ html.dark:where([data-skin-family="night"]) [data-slot="sheet-content"] [data-sl
 html.dark:where([data-skin-family="night"]) header.pwa-header-safe [data-slot="provider-tile"][data-provider="claude"]::before {
   content: "›_";
   font-family: var(--n-mono); font-size: 10.5px; font-weight: 600; line-height: 1; letter-spacing: -0.04em;
-  color: var(--n-text-2);
+  color: rgb(var(--n-claude-rgb));
 }
-html.dark:where([data-skin-family="night"]) [data-slot="project-list"] [data-slot="provider-tile"][data-provider="claude"][data-state="selected"],
-html.dark:where([data-skin-family="night"]) header.pwa-header-safe [data-slot="provider-tile"][data-provider="claude"][data-state="selected"] {
-  background: var(--n-accent-tint) !important;
-  border: var(--n-round-hair) solid var(--n-round-accent-line); box-shadow: none;
-}
-html.dark:where([data-skin-family="night"]) [data-slot="project-list"] [data-slot="provider-tile"][data-provider="claude"][data-state="selected"]::before,
-html.dark:where([data-skin-family="night"]) header.pwa-header-safe [data-slot="provider-tile"][data-provider="claude"][data-state="selected"]::before { color: var(--n-accent); }
 
 /* The touch header's keys: quiet squares; new project an accent wash, the send key stays the only solid block */
 html.dark:where([data-skin-family="night"]) [data-slot="sidebar-actions"] > button {
@@ -709,6 +719,13 @@ html.dark:where([data-skin-family="night"]) .prose pre {
   font-size: 12.5px !important;
   line-height: 1.55 !important;
 }
+/* A code block's body sits under its header inside the block's frame, which clips it: no line or
+   corners of its own (they drew a frame in the frame, rounded under the header, where there is
+   no corner); the frame's clip gives its bottom the concentric inner curve. */
+html.dark:where([data-skin-family="night"]) [data-slot="code-block-body"] pre {
+  border: 0 !important;
+  border-radius: 0 !important;
+}
 html.dark:where([data-skin-family="night"]) .prose th,
 html.dark:where([data-skin-family="night"]) .prose td { border-color: var(--n-line) !important; }
 html.dark:where([data-skin-family="night"]) .prose thead { background: var(--n-1); }
@@ -778,7 +795,7 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell:focus-within { 
 html.dark:where([data-skin-family="night"]) .chat-composer-shell[data-activity="stoppable"] { --n-frame-line: rgb(var(--n-accent-rgb) / 0.225); }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form {
   position: relative;
-  border-radius: var(--n-r-surface) !important;
+  border-radius: var(--n-r-composer) !important;
   background: var(--n-1) !important;
   border: var(--n-frame-hair) solid var(--n-frame-line) !important;
   box-shadow: 0 10px 30px rgb(0 0 0 / 0.5) !important;
@@ -799,8 +816,8 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell:focus-within fo
   to { transform: translateX(calc(100% * 62 / 38)); opacity: 0; }
 }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell[data-activity="stoppable"] [data-slot="composer-frame"]::after {
-  content: ""; position: absolute; top: 0; left: var(--n-r-surface); pointer-events: none;
-  width: calc((100% - 2 * var(--n-r-surface)) * 0.38);
+  content: ""; position: absolute; top: 0; left: var(--n-r-composer); pointer-events: none;
+  width: calc((100% - 2 * var(--n-r-composer)) * 0.38);
   border-top: var(--n-frame-hair) solid transparent;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -818,7 +835,7 @@ html.dark:where([data-skin-family="night"]) .chat-input-placeholder::placeholder
 
 /* toolbar: one flat row, the start and end clusters as the layout places them; the end
    cluster gives way first when the row runs out of room (see the pills below) */
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] { flex-wrap: nowrap !important; align-items: center !important; gap: 6px !important; padding: 4px 8px 8px !important; border-top: 0 !important; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] { flex-wrap: nowrap !important; align-items: center !important; gap: 6px !important; padding: 4px var(--n-composer-gap) var(--n-composer-gap) calc(var(--n-r-composer) - var(--n-composer-tool) / 2) !important; border-top: 0 !important; }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] > [data-slot="prompt-input-tools"] { gap: 6px !important; flex-shrink: 0; }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] > [data-slot="prompt-input-actions"] { gap: 6px !important; flex-shrink: 1 !important; min-width: 0; }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-commands-count"] { display: none; }
@@ -827,7 +844,7 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-sl
 
 /* quiet round icon buttons (attach, commands, voice, clear input) */
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] .prompt-input-button {
-  width: 32px !important; height: 32px !important; min-width: 32px; padding: 0 !important;
+  width: var(--n-composer-tool) !important; height: var(--n-composer-tool) !important; min-width: var(--n-composer-tool); padding: 0 !important;
   border: 0 !important; border-radius: var(--n-r-pill) !important;
   background: transparent !important; box-shadow: none !important;
   color: var(--n-text-2) !important;
@@ -888,7 +905,7 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-sl
    near-black glyph, a deeper accent while pressed.
    "Send options" replaces Send when you type while Claude is still working. */
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form [data-slot="composer-send"] {
-  width: 40px !important; height: 40px !important; min-width: 40px !important; padding: 0 !important;
+  width: var(--n-composer-key) !important; height: var(--n-composer-key) !important; min-width: var(--n-composer-key) !important; padding: 0 !important;
   border-radius: var(--n-r-pill) !important; border: 0 !important;
 }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form [data-slot="composer-send"]:is([data-state="send"]:not(:disabled), [data-state="stop"], [data-state="options"]) {
@@ -916,7 +933,7 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell form [data-slot
 @media (prefers-reduced-motion: no-preference) {
   html.dark:where([data-skin-family="night"]) .chat-activity-enter { animation: n-sheet-in 0.3s var(--n-spring) both; }
 }
-html.dark:where([data-skin-family="night"]) .chat-activity-rail > .chat-content-width { padding-inline: var(--n-r-surface); }
+html.dark:where([data-skin-family="night"]) .chat-activity-rail > .chat-content-width { padding-inline: var(--n-r-composer); }
 html.dark:where([data-skin-family="night"]) .chat-activity-tab {
   background: var(--n-1) !important;
   border-width: var(--n-frame-hair) var(--n-frame-hair) 0 !important; border-color: var(--n-frame-line) !important;
@@ -978,6 +995,8 @@ html.dark:where([data-skin-family="night"]) [data-slot="task-checklist"] > div {
   background: var(--n-1) !important;
   border: var(--n-round-hair) solid var(--n-round-accent-line) !important;
   border-radius: var(--n-r-card) !important;
+  /* the header's press wash meets the panel's corners: clipped, it takes the concentric inner curve */
+  overflow: hidden;
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.55) !important;
 }
 html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-progress"] { font-family: var(--n-mono); color: var(--n-text-3) !important; }
@@ -1015,6 +1034,12 @@ html.dark:where([data-skin-family="night"]) [role="menu"] {
   border: var(--n-round-hair) solid var(--n-round-accent-line) !important;
   border-radius: var(--n-r-card) !important;
   box-shadow: 0 16px 48px rgb(0 0 0 / 0.65) !important;
+}
+/* A menu's rows sit in its corners, so they follow iOS's concentric rule: a row's radius is the
+   menu's, less its line and its padding (one padding for every menu). */
+html.dark:where([data-skin-family="night"]) [role="menu"] { --n-menu-pad: 4px; padding: var(--n-menu-pad) !important; }
+html.dark:where([data-skin-family="night"]) [role="menu"] :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]) {
+  border-radius: calc(var(--n-r-card) - var(--n-round-hair) - var(--n-menu-pad)) !important;
 }
 html.dark:where([data-skin-family="night"]) [data-slot="sheet-content"] {
   background: var(--n-1) !important;

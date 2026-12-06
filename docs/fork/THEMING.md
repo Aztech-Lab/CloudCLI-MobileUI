@@ -232,6 +232,7 @@ the composer frame's line by state, see [The composer frame](#the-composer-frame
 | `--n-white-rgb` | the white that washes and hairlines mix from | `255 255 255` | the text white |
 | `--n-accent-rgb`, `--n-accent-strong`, `--n-accent-tint`, `--n-accent-line`, `--n-accent-ink` | the accent, pressed, wash, hairline, ink on it | pink | lime |
 | `--n-name-rgb` | names: the model pill, agent card labels | blush | pale lime |
+| `--n-claude-rgb`, `--n-codex-rgb` | a session's agent on its tile: the mark and a 14% tile of its colour, also on the open session | `#c4a05a` dark gold, `#8e8cf2` blue-violet | the same |
 | `--n-red-rgb` | errors | `255 90 82` | `255 90 82` |
 | `--n-mark` | the app mark (a data URI cannot read a variable) | pink factory | lime factory |
 | `--n-scroll-thumb`, `--n-selection` | scrollbar thumb, text selection | accent at 55%, 45% | 45%, 35% |
@@ -616,9 +617,24 @@ file (the scrollbar thumb aside). A surface keeps its radius while it opens, clo
 the press wash in the transcript takes the element's own shape, and a card's `overflow: hidden`
 clips its square header and body.
 
+**Nested corners are concentric, as iOS draws them.** Where a rounded box sits in a rounded
+container's corner, its radius is the container's less the gap between them (the container's line
+and padding): `inner = outer - inset`. The radius is written as that sum, from the sizes it depends
+on, never as a second literal:
+
+- the composer: `--n-r-composer = --n-composer-key / 2 + --n-composer-gap` (28px: the send key's
+  radius plus its inset); the round tools at the bottom-left take the inset that puts them on the
+  same centre (`--n-r-composer - --n-composer-tool / 2`, 12px);
+- a menu's rows: `--n-r-card - --n-round-hair - --n-menu-pad` (one padding, 4px, for every menu);
+- the segmented controls: the thumb's 6px inside an 8px frame with 2px of padding;
+- a box flush in a container (a card's header and body, a code block's body, the checklist panel's
+  header) has no corners of its own: the container clips it, which gives it the concentric inner
+  curve.
+
 | Token | Value | Surface |
 |---|---|---|
-| `--n-r-surface` | 20px | user bubble, composer |
+| `--n-r-surface` | 20px | user bubble, background-tasks strip |
+| `--n-r-composer` | 28px | composer (concentric with the send key, see above) |
 | `--n-r-card` | 12px | transcript card, code block, menu, dialog, steps card, activity tab |
 | — | 0 | card header and body, clipped by the card |
 | `--n-r-inner` | 8px | box inside a card (task, result, nested command), list row, icon button, field |
