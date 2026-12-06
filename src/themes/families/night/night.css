@@ -597,8 +597,8 @@ html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot=
 html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="card"] .text-xs,
 html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="row"] .text-xs { font-size: 11.5px !important; color: var(--n-text-3) !important; }
 /* Session lists on touch read like iOS Mail (the phone and the unfolded Duo alike; a mouse keeps the
-   dense rows above). A row is a full-width cell, 62px for a conversation and 54px for a project's
-   session: the title in 15.5px semibold with the time at its top right in 13px grey, the project
+   dense rows above). A row is a full-width cell, 62px for a conversation and 56px for a project's
+   session (the drawer's card rows and the docked sidebar's rows of the unfolded Duo): the title in 15.5px semibold with the time at its top right in 13px grey, the project
    (or the message count) below in 13.5px grey, a 32px provider tile. Cells are divided by a hairline
    that starts at the text, not under the tile, and that hides beside the open and the pressed cell,
    as iOS does. The open session is a full-width accent wash with its title in the accent. The right
@@ -622,45 +622,56 @@ html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot=
   html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="conversation-row"] > [data-slot="provider-tile"] {
     width: 32px !important; height: 32px !important; border-radius: var(--n-r-inner) !important;
   }
-  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="card"] {
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"]:is([data-variant="card"], [data-variant="row"]) {
     position: relative;
-    min-height: 54px;
+    min-height: 56px;
     margin: 0 !important;
-    padding: 9px 12px !important;
+    padding-top: 9px !important; padding-bottom: 9px !important; padding-left: 12px !important;
+    border: 0 !important;
     border-radius: 0 !important;
     display: flex; flex-direction: column; justify-content: center;
   }
-  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="card"] > div { gap: 10px !important; }
-  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="card"] [data-slot="provider-tile"] {
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"]:is([data-variant="card"], [data-variant="row"]) > div { gap: 10px !important; }
+  /* the title stays on the first line, like a mail list's sender, so the pin and the options can
+     sit at the second line's right whether or not the row has a second line */
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"]:is([data-variant="card"], [data-variant="row"]) { padding-right: 12px !important; justify-content: flex-start !important; }
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"]:is([data-variant="card"], [data-variant="row"]) > div { align-items: flex-start !important; }
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"]:is([data-variant="card"], [data-variant="row"]) [data-slot="session-row-subtitle"] { padding-right: 64px; }
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"]:is([data-variant="card"], [data-variant="row"]) [data-slot="session-actions"],
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-item"] [data-slot="session-actions"] {
+    position: absolute !important; top: auto !important; bottom: 6px !important; right: 8px !important; transform: none !important;
+  }
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-item"] [data-slot="session-actions"] button { width: 26px !important; height: 22px !important; }
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"]:is([data-variant="card"], [data-variant="row"]) [data-slot="provider-tile"] {
     width: 28px !important; height: 28px !important; border-radius: var(--n-r-inner) !important;
   }
-  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] :is([data-slot="conversation-row"], [data-slot="session-row"][data-variant="card"]) [data-slot="session-row-title"] {
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] :is([data-slot="conversation-row"], [data-slot="session-row"]:is([data-variant="card"], [data-variant="row"])) [data-slot="session-row-title"] {
     font-size: 15.5px !important; line-height: 1.3 !important; font-weight: 600 !important; letter-spacing: -0.01em; color: var(--n-text) !important;
   }
-  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] :is([data-slot="conversation-row"], [data-slot="session-row"][data-variant="card"]) [data-slot="session-row-time"] {
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] :is([data-slot="conversation-row"], [data-slot="session-row"]:is([data-variant="card"], [data-variant="row"])) [data-slot="session-row-time"] {
     font-size: 13px !important; line-height: 1.3 !important; color: var(--n-text-3) !important;
   }
-  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] :is([data-slot="conversation-row"], [data-slot="session-row"][data-variant="card"]) [data-slot="session-row-subtitle"] {
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] :is([data-slot="conversation-row"], [data-slot="session-row"]:is([data-variant="card"], [data-variant="row"])) [data-slot="session-row-subtitle"] {
     margin-top: 2px !important; font-size: 13.5px !important; line-height: 1.35 !important; color: var(--n-text-2) !important;
   }
-  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="card"] [data-slot="session-row-subtitle"] svg { width: 13px; height: 13px; }
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"]:is([data-variant="card"], [data-variant="row"]) [data-slot="session-row-subtitle"] svg { width: 13px; height: 13px; }
   /* the cell divider: from the text (16 + 32 + 12 px in; 12 + 28 + 10 px in a project's list) to the right edge */
   html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="conversation-item"] + [data-slot="conversation-item"] > [data-slot="conversation-row"]::before,
-  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-node"] + [data-slot="session-node"] [data-slot="session-row"][data-variant="card"]::before {
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-node"] + [data-slot="session-node"] [data-slot="session-row"]:is([data-variant="card"], [data-variant="row"])::before {
     content: ""; position: absolute; top: 0; right: 0; height: var(--n-hair); background: var(--n-line); pointer-events: none;
   }
   html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="conversation-item"] + [data-slot="conversation-item"] > [data-slot="conversation-row"]::before { left: 60px; }
-  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-node"] + [data-slot="session-node"] [data-slot="session-row"][data-variant="card"]::before { left: 50px; }
-  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] :is([data-slot="conversation-row"], [data-slot="session-row"][data-variant="card"]):is([data-selected], :active)::before,
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-node"] + [data-slot="session-node"] [data-slot="session-row"]:is([data-variant="card"], [data-variant="row"])::before { left: 50px; }
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] :is([data-slot="conversation-row"], [data-slot="session-row"]:is([data-variant="card"], [data-variant="row"])):is([data-selected], :active)::before,
   html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="conversation-item"]:has(> [data-slot="conversation-row"]:is([data-selected], :active)) + [data-slot="conversation-item"] > [data-slot="conversation-row"]::before,
-  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-node"]:has([data-slot="session-row"][data-variant="card"]:is([data-selected], :active)) + [data-slot="session-node"] [data-slot="session-row"][data-variant="card"]::before {
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-node"]:has([data-slot="session-row"]:is([data-variant="card"], [data-variant="row"]):is([data-selected], :active)) + [data-slot="session-node"] [data-slot="session-row"]:is([data-variant="card"], [data-variant="row"])::before {
     opacity: 0;
   }
-  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] :is([data-slot="conversation-row"], [data-slot="session-row"][data-variant="card"])[data-selected] {
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] :is([data-slot="conversation-row"], [data-slot="session-row"]:is([data-variant="card"], [data-variant="row"]))[data-selected] {
     background: var(--n-accent-tint) !important; box-shadow: none !important;
   }
-  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] :is([data-slot="conversation-row"], [data-slot="session-row"][data-variant="card"])[data-selected] [data-slot="session-row-title"] { color: var(--n-accent) !important; }
-  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] :is([data-slot="conversation-row"], [data-slot="session-row"][data-variant="card"]):active { background: var(--n-row-press) !important; }
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] :is([data-slot="conversation-row"], [data-slot="session-row"]:is([data-variant="card"], [data-variant="row"]))[data-selected] [data-slot="session-row-title"] { color: var(--n-accent) !important; }
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] :is([data-slot="conversation-row"], [data-slot="session-row"]:is([data-variant="card"], [data-variant="row"])):active { background: var(--n-row-press) !important; }
 }
 
 /* ============ Chat ============ */
@@ -950,8 +961,8 @@ html.dark:where([data-skin-family="night"]) [data-slot="context-meter"] { color:
    canvas, so the text scrolling under them stays out of their way */
 html.dark:where([data-skin-family="night"]) [data-slot="transcript-top-bar"] [data-slot="context-meter"],
 html.dark:where([data-skin-family="night"]) [data-slot="transcript-top-bar"] [data-slot="transcript-export"] button {
-  background: color-mix(in srgb, var(--n-1) 72%, transparent) !important;
-  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  /* solid: a backdrop blur recomputes on every frame the text scrolls under it */
+  background: var(--n-1) !important;
 }
 html.dark:where([data-skin-family="night"]) [data-slot="context-meter"]:active { background: var(--n-3) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="context-meter-ring"] circle:first-child { stroke: rgb(var(--n-accent-rgb) / 0.18) !important; }
@@ -959,14 +970,14 @@ html.dark:where([data-skin-family="night"]) [data-slot="context-meter-arc"] { st
 html.dark:where([data-skin-family="night"]) [data-slot="context-meter"][data-level="high"] [data-slot="context-meter-arc"] { stroke: var(--n-accent) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="context-meter-percent"] { font-family: var(--n-mono) !important; font-size: 9.5px !important; font-weight: 600 !important; letter-spacing: 0; }
 /* the task checklist pinned at the transcript's bottom (docs/fork/TASK_CHECKLIST.md): the cards'
-   surface, slightly see-through so the run it floats over still shows; done steps recede, the step
-   in progress takes the accent, pending ones stay quiet */
+   surface, solid like every surface here (the family turns backdrop blur off, so a see-through
+   panel let the transcript's text show between its steps); done steps recede, the step in
+   progress takes the accent, pending ones stay quiet */
 html.dark:where([data-skin-family="night"]) [data-slot="task-checklist"] > div {
-  background: color-mix(in srgb, var(--n-1) 92%, transparent) !important;
+  background: var(--n-1) !important;
   border: var(--n-round-hair) solid var(--n-round-accent-line) !important;
   border-radius: var(--n-r-card) !important;
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.55) !important;
-  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
 }
 html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-progress"] { font-family: var(--n-mono); color: var(--n-text-3) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-item"][data-status="completed"] { color: var(--n-text-3) !important; }

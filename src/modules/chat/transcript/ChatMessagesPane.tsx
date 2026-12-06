@@ -215,11 +215,12 @@ function ChatMessagesPane({
         // the transcript scrolls. [local] They float: no band behind them, each control on its own
         // surface, and the bar's empty space lets taps through to the text under it
         // (useTranscriptTopBar keeps the pane's scroll padding and a pinned bottom in step with
-        // its height, so a message scrolled into view still lands below the controls).
+        // its height, so a message scrolled into view still lands below the controls). Above the
+        // open tool sections' sticky headers (z-10), which used to slide over the controls.
         <div
           ref={setTopBar}
           data-slot="transcript-top-bar"
-          className="pointer-events-none sticky top-0 z-10 mb-2 flex items-start justify-between gap-2 pb-1 pl-4 pt-2 sm:px-4 sm:pt-3"
+          className="pointer-events-none sticky top-0 z-20 mb-2 flex items-start justify-between gap-2 pb-1 pl-4 pt-2 sm:px-4 sm:pt-3"
         >
           <div className="pointer-events-auto min-w-0">
             <BackgroundTasksStrip

@@ -3,7 +3,7 @@ import type { KeyboardEvent } from 'react';
 import { Archive, Check, CheckSquare, Edit2, GitBranch, Loader2, MessageSquare, MoreHorizontal, Square, Trash2, X } from 'lucide-react';
 import type { TFunction } from 'i18next';
 
-import { Badge, Dialog, DialogContent, DialogTitle, ProviderTile, StatusDot, Tooltip, buttonVariants } from '@/shared/ui';
+import { Dialog, DialogContent, DialogTitle, ProviderTile, StatusDot, Tooltip, buttonVariants } from '@/shared/ui';
 import { cn } from '@/shared/utils';
 import type { LLMProvider, Project, SessionWithProvider } from '@/shared/types';
 import { useSessionForkingProviders } from '@/shared/hooks/useProviderCapabilities';
@@ -14,6 +14,20 @@ import SessionOptions from '@/modules/sidebar/SessionOptions';
 import SessionPinButton from '@/modules/sidebar/SessionPinButton';
 import { pinRowPadding } from '@/modules/sidebar/utils/sessionRowPadding';
 import { useSessionPins } from '@/modules/sidebar/hooks/useSessionPins';
+
+/**
+ * [local] A row's second line: how long the conversation is, as a mail list counts a thread, a
+ * bubble and the number, which needs no translation. Nothing for an empty session.
+ */
+function SessionMessageCount({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return (
+    <div data-slot="session-row-subtitle" className="mt-0.5 flex items-center gap-1 text-xs tabular-nums text-muted-foreground">
+      <MessageSquare className="h-3 w-3" aria-hidden="true" />
+      {count}
+    </div>
+  );
+}
 
 type SidebarSessionItemProps = {
   project: Project;
@@ -244,18 +258,11 @@ function SidebarSessionItem({
                   <span data-slot="session-row-time" className="ml-auto flex-shrink-0 text-[11px] text-muted-foreground">{compactSessionAge}</span>
                 )}
               </div>
-              {/* [local] How long the conversation is, as a mail list counts a thread: a bubble and
-                  the number, which needs no translation. */}
-              {sessionView.messageCount > 0 && (
-                <div data-slot="session-row-subtitle" className="mt-0.5 flex items-center gap-1 text-xs tabular-nums text-muted-foreground">
-                  <MessageSquare className="h-3 w-3" aria-hidden="true" />
-                  {sessionView.messageCount}
-                </div>
-              )}
+              <SessionMessageCount count={sessionView.messageCount} />
             </div>
 
             {!isSelecting && (
-              <>
+              <span data-slot="session-actions" className="flex flex-shrink-0 items-center">
               <SessionPinButton sessionId={session.id} sessionName={sessionView.sessionName} t={t} quietOnTouch={!isSelected} />
               <button
                 type="button"
@@ -273,7 +280,7 @@ function SidebarSessionItem({
               >
                 <MoreHorizontal className="h-4 w-4" />
               </button>
-              </>
+              </span>
             )}
           </div>
         </div>
@@ -494,6 +501,7 @@ function SidebarSessionItem({
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <div
+                  data-slot="session-row-title"
                   className="min-w-0 flex-1 truncate text-sm font-normal text-foreground"
                   title={sessionView.sessionName}
                   onDoubleClick={(event) => {
@@ -520,6 +528,7 @@ function SidebarSessionItem({
                   </span>
                 ) : compactSessionAge && (
                   <span
+                    data-slot="session-row-time"
                     className={cn(
                       'ml-auto flex-shrink-0 text-[11px] text-muted-foreground transition-opacity duration-200',
                       isEditing ? 'opacity-0' : !isSelecting && 'group-hover:opacity-0',
@@ -529,9 +538,7 @@ function SidebarSessionItem({
                   </span>
                 )}
               </div>
-              <div className="mt-0.5 flex items-center">
-                {sessionView.messageCount > 0 && <Badge variant="secondary" className="px-1 py-0 text-xs">{sessionView.messageCount}</Badge>}
-              </div>
+              <SessionMessageCount count={sessionView.messageCount} />
             </div>
           </div>
         </a>
