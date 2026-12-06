@@ -235,7 +235,7 @@ the composer frame's line by state, see [The composer frame](#the-composer-frame
 | `--n-red-rgb` | errors | `255 90 82` | `255 90 82` |
 | `--n-mark` | the app mark (a data URI cannot read a variable) | pink factory | lime factory |
 | `--n-scroll-thumb`, `--n-selection` | scrollbar thumb, text selection | accent at 55%, 45% | 45%, 35% |
-| `--n-send-glow`, `--n-bubble-edge`, `--n-composer-focus-line`, `--n-composer-focus-glow` | the glows | one soft pink glow each | the halo and the aura |
+| `--n-send-glow`, `--n-bubble-line`, `--n-bubble-glow`, `--n-composer-focus-line`, `--n-composer-focus-glow` | the glows | one soft pink glow each | the halo and the aura |
 
 plus the semantic tokens (`--background` … `--nav-*`, `--app-theme-color-dark`). Volt's own extra tokens are
 `--v-*` (`--v-core-rgb`, `--v-halo`, `--v-aura`, `--v-red-pale`), read only by its signature rules.
@@ -553,7 +553,7 @@ sat. Every rule needs both the attribute and dark mode, and a dark-only theme is
 
 Since Volt, the rules live in the night family (`src/themes/families/night/night.css`, scoped to
 `html.dark:where([data-skin-family="night"])`, the same weight) and `bp-night.css` holds BP Night's palette and its
-signature: the pink glows (as `--n-send-glow`, `--n-bubble-edge` and `--n-composer-focus-*`) and its drawing of the
+signature: the pink glows (as `--n-send-glow`, `--n-bubble-line`, `--n-bubble-glow` and `--n-composer-focus-*`) and its drawing of the
 composer sweep. The split was proved pixel- and computed-style-identical to the single stylesheet (see
 [Selector cost](#selector-cost) for the method).
 

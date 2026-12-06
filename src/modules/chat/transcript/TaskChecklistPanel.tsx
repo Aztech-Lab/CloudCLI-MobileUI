@@ -1,24 +1,16 @@
 import { memo, useId, useState } from 'react';
-import { ChevronDown, CircleCheck, CircleDashed, CircleDot } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { cn } from '@/shared/utils';
-import type { ChecklistStatus } from '@shared/checklist';
 import { useNarrowComposer } from '@/modules/chat/hooks/useNarrowComposer';
 import type { TaskChecklistView } from '@/modules/chat/utils/taskChecklist';
+import { TaskStatusMark } from '@/modules/chat/tools/Queue';
 
 type TaskChecklistPanelProps = {
   view: TaskChecklistView;
   /** The activity tab floats over the pane's bottom edge: the panel sticks above it. */
   aboveActivity: boolean;
-};
-
-/** The desktop app's marks: ticked when done, a filled ring while in progress, dashed while pending. */
-const MARKS: Record<ChecklistStatus, LucideIcon> = {
-  completed: CircleCheck,
-  in_progress: CircleDot,
-  pending: CircleDashed,
 };
 
 /**
@@ -66,7 +58,6 @@ export const TaskChecklistPanel = memo(({ view, aboveActivity }: TaskChecklistPa
         {open && (
           <ol id={listId} className="max-h-[40vh] space-y-1 overflow-y-auto overscroll-contain px-3 pb-2.5">
             {view.entries.map((entry) => {
-              const Mark = MARKS[entry.status];
               return (
                 <li
                   key={entry.id}
@@ -77,7 +68,7 @@ export const TaskChecklistPanel = memo(({ view, aboveActivity }: TaskChecklistPa
                     entry.status === 'pending' ? 'text-muted-foreground' : 'text-foreground',
                   )}
                 >
-                  <span data-slot="task-checklist-mark" className="mt-0.5 shrink-0"><Mark className="h-4 w-4" aria-hidden /></span>
+                  <span data-slot="task-checklist-mark" className="mt-0.5 shrink-0"><TaskStatusMark status={entry.status} /></span>
                   <span className="min-w-0">{entry.content}</span>
                   <span className="sr-only">{t(`taskChecklist.status.${entry.status}`)}</span>
                 </li>

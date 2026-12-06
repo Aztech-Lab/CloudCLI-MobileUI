@@ -1,7 +1,8 @@
 import * as React from 'react';
+import { CircleCheck, CircleDashed, CircleDot } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 
 import { cn } from '@/shared/utils';
-import { StatusDot } from '@/shared/ui';
 import type { QueueItemStatus } from '@/shared/types';
 
 /* ─── Context ────────────────────────────────────────────────────── */
@@ -63,6 +64,25 @@ export const QueueItem = React.forwardRef<HTMLDivElement, QueueItemProps>(
 );
 QueueItem.displayName = 'QueueItem';
 
+/* ─── TaskStatusMark ─────────────────────────────────────────────── */
+
+/** [local] The desktop app's marks: ticked when done, a filled ring while in progress, dashed while pending. */
+const STATUS_MARKS: Record<QueueItemStatus, LucideIcon> = {
+  completed: CircleCheck,
+  in_progress: CircleDot,
+  pending: CircleDashed,
+};
+
+/**
+ * [local] How a task's status is drawn wherever a task list shows: the transcript's steps card and
+ * the pinned task checklist share it, so one status never has two drawings. Themes colour it by
+ * the item's `data-status`.
+ */
+export function TaskStatusMark({ status, className }: { status: QueueItemStatus; className?: string }) {
+  const Mark = STATUS_MARKS[status];
+  return <Mark className={cn('h-4 w-4', className)} aria-hidden />;
+}
+
 /* ─── QueueItemIndicator ─────────────────────────────────────────── */
 
 /** Status dot of a QueueItem, used by TodoList. */
@@ -75,22 +95,10 @@ export const QueueItemIndicator = React.forwardRef<HTMLDivElement, React.HTMLAtt
         ref={ref}
         data-slot="queue-item-indicator"
         aria-hidden="true"
-        className={cn('mt-0.5 flex h-3.5 w-3.5 flex-shrink-0 items-center justify-center', className)}
+        className={cn('mt-0.5 flex h-4 w-4 flex-shrink-0 items-center justify-center', className)}
         {...props}
       >
-        {status === 'completed' && (
-          <svg className="h-3.5 w-3.5 text-green-500 dark:text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-        )}
-        {status === 'in_progress' && (
-          <StatusDot tone="active" className="h-2 w-2 bg-blue-500 dark:bg-blue-400" />
-        )}
-        {status === 'pending' && (
-          <svg className="h-3.5 w-3.5 text-muted-foreground/50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <circle cx="12" cy="12" r="9" strokeWidth={2} />
-          </svg>
-        )}
+        <TaskStatusMark status={status} />
       </div>
     );
   },
