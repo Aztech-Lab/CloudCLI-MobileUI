@@ -1,6 +1,6 @@
 import { memo, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { Archive, Check, CheckSquare, Edit2, GitBranch, Loader2, MoreHorizontal, Square, Trash2, X } from 'lucide-react';
+import { Archive, Check, CheckSquare, Edit2, GitBranch, Loader2, MessageSquare, MoreHorizontal, Square, Trash2, X } from 'lucide-react';
 import type { TFunction } from 'i18next';
 
 import { Badge, Dialog, DialogContent, DialogTitle, ProviderTile, StatusDot, Tooltip, buttonVariants } from '@/shared/ui';
@@ -171,7 +171,7 @@ function SidebarSessionItem({
   };
 
   return (
-    <div className="group relative">
+    <div data-slot="session-item" className="group relative">
       {(showAttentionIndicator || showBackgroundIndicator || showRecentIndicator) && (
         <div className="absolute left-0 top-1/2 -translate-x-1 -translate-y-1/2 transform">
           <Tooltip content={indicatorLabel} position="right">
@@ -226,6 +226,7 @@ function SidebarSessionItem({
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <div
+                  data-slot="session-row-title"
                   className="min-w-0 flex-1 truncate text-sm font-normal text-foreground"
                   title={sessionView.sessionName}
                 >
@@ -240,16 +241,17 @@ function SidebarSessionItem({
                     </Tooltip>
                   </span>
                 ) : !treeRow && compactSessionAge && (
-                  <span className="ml-auto flex-shrink-0 text-[11px] text-muted-foreground">{compactSessionAge}</span>
+                  <span data-slot="session-row-time" className="ml-auto flex-shrink-0 text-[11px] text-muted-foreground">{compactSessionAge}</span>
                 )}
               </div>
-              <div className="mt-0.5 flex items-center">
-                {sessionView.messageCount > 0 && (
-                  <Badge variant="secondary" className="px-1 py-0 text-xs">
-                    {sessionView.messageCount}
-                  </Badge>
-                )}
-              </div>
+              {/* [local] How long the conversation is, as a mail list counts a thread: a bubble and
+                  the number, which needs no translation. */}
+              {sessionView.messageCount > 0 && (
+                <div data-slot="session-row-subtitle" className="mt-0.5 flex items-center gap-1 text-xs tabular-nums text-muted-foreground">
+                  <MessageSquare className="h-3 w-3" aria-hidden="true" />
+                  {sessionView.messageCount}
+                </div>
+              )}
             </div>
 
             {!isSelecting && (
@@ -261,8 +263,8 @@ function SidebarSessionItem({
                 aria-haspopup="dialog"
                 aria-expanded={isMobileOptionsOpen}
                 className={cn(
-                  'ml-1 flex flex-shrink-0 items-center justify-center text-muted-foreground transition-colors hover:bg-muted active:scale-95',
-                  treeRow ? '-mr-0.5 h-7 w-7 rounded-md' : 'h-8 w-8 rounded-lg',
+                  'touch-target ml-1 flex flex-shrink-0 items-center justify-center text-muted-foreground transition-colors hover:bg-muted active:scale-95',
+                  treeRow ? '-mr-0.5 h-7 w-7 rounded-md' : 'h-6 w-6 rounded-md',
                 )}
                 onClick={(event) => {
                   event.stopPropagation();

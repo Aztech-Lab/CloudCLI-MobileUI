@@ -94,6 +94,18 @@ html.dark:where([data-skin-family="night"]) {
    at real device scales). Its colours are half the family's line colours, so the thicker line weighs
    the same (measured). */
 html.dark:where([data-skin-family="night"]) { --n-frame-hair: calc(2px / var(--dpr, 2)); }
+/* Every rounded surface's line (cards, code blocks and chips, pills, tiles, menus, dialogs, the
+   strip, selected rows) is three device pixels at a third of the straight hairline's colour, so it
+   weighs what a one-pixel line does. At one device pixel the corners' antialiasing broke the curve
+   up: on a transcript card at a real scale of 3 the corners measured 0.57 of the edges and the
+   faintest 0.37 of the brightest. Two device pixels at half the colour reached 0.98 and 0.81, three
+   at a third reached 1.0 and 1.0 (0.96 and 0.91 at 2.625). Straight dividers keep --n-hair. */
+html.dark:where([data-skin-family="night"]) {
+  --n-round-hair: calc(3px / var(--dpr, 2));
+  --n-round-line: color-mix(in srgb, var(--n-line) 33.3%, transparent);
+  --n-round-line-2: color-mix(in srgb, var(--n-line-2) 33.3%, transparent);
+  --n-round-accent-line: color-mix(in srgb, var(--n-accent-line) 33.3%, transparent);
+}
 html.dark:where([data-skin-family="night"]) body { background: var(--n-0); color: var(--n-text); }
 
 /* ============ No backdrop blur ============
@@ -116,7 +128,7 @@ html.dark:where([data-skin-family="night"]) .backdrop-blur-xl { -webkit-backdrop
 html.dark:where([data-skin-family="night"]) .chat-messages-pane > .chat-content-width > .sticky.top-2.z-20 { height: 0; margin: 0 !important; overflow: visible; }
 /* the pill itself: the strip's look (raised surface, accent hairline, mono caption), no blue or green */
 html.dark:where([data-skin-family="night"]) [data-slot="load-all-pill"] {
-  background: var(--n-1) !important; border: var(--n-hair) solid var(--n-accent-line) !important;
+  background: var(--n-1) !important; border: var(--n-round-hair) solid var(--n-round-accent-line) !important;
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.6) !important;
   font-family: var(--n-mono) !important; font-size: 11px !important; letter-spacing: 0.04em; color: var(--n-text-2) !important;
 }
@@ -304,12 +316,12 @@ html.dark:where([data-skin-family="night"]) .rounded-full.bg-emerald-600 { box-s
 /* A disabled accent fill is a wash with accent text, not a dimmed fill: muddy accent with faint ink is unreadable */
 html.dark:where([data-skin-family="night"]) button:disabled:is(.bg-primary, .bg-blue-600, .bg-blue-500, .bg-foreground) {
   background: var(--n-accent-tint) !important; color: var(--n-accent) !important; opacity: 1 !important;
-  box-shadow: inset 0 0 0 var(--n-hair) var(--n-accent-line) !important;
+  box-shadow: inset 0 0 0 var(--n-round-hair) var(--n-round-accent-line) !important;
 }
 /* A destructive button is a red outline, as on iOS, not a red slab with white text (3.1:1 on --n-red) */
 html.dark:where([data-skin-family="night"]) button:is(.bg-red-600, .bg-red-500, .bg-destructive) {
   background: transparent !important; color: var(--n-red) !important;
-  box-shadow: inset 0 0 0 var(--n-hair) rgb(var(--n-red-rgb) / 0.55) !important;
+  box-shadow: inset 0 0 0 var(--n-round-hair) rgb(var(--n-red-rgb) / 0.183) !important;
 }
 html.dark:where([data-skin-family="night"]) button:is(.bg-red-600, .bg-red-500, .bg-destructive):not(:disabled):active { background: rgb(var(--n-red-rgb) / 0.12) !important; }
 /* A white fill (the plugin Install buttons) is the primary fill: accent with near-black ink */
@@ -331,7 +343,7 @@ html.dark:where([data-skin-family="night"]) header .ml-auto.w-fit > div { paddin
 html.dark:where([data-skin-family="night"]) header [data-slot="header-tabs"] {
   gap: 2px !important;
   padding: 2px !important;
-  border: var(--n-hair) solid var(--n-line) !important;
+  border: var(--n-round-hair) solid var(--n-round-line) !important;
   border-radius: var(--n-r-inner) !important;
   background: rgb(var(--n-white-rgb) / 0.04) !important;
   box-shadow: none !important;
@@ -347,11 +359,13 @@ html.dark:where([data-skin-family="night"]) header [data-slot="header-tabs"] but
   background: transparent !important;
   --tw-ring-shadow: 0 0 #0000 !important;
 }
+/* A segmented control's thumb (here and the sidebar's Projects / Conversations switch) is edged evenly
+   all round, as iOS draws it: a top-only highlight made its top edge read thicker than its sides. */
 html.dark:where([data-skin-family="night"]) header [data-slot="header-tabs"] button[aria-selected="true"] {
   background: var(--n-4) !important;
   background-image: linear-gradient(180deg, rgb(var(--n-white-rgb) / 0.05), transparent) !important;
   color: var(--n-text) !important;
-  box-shadow: inset 0 1px 0 rgb(var(--n-white-rgb) / 0.08), 0 1px 2px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.35) !important;
+  box-shadow: inset 0 0 0 var(--n-round-hair) rgb(var(--n-white-rgb) / 0.05), 0 1px 2px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.35) !important;
 }
 html.dark:where([data-skin-family="night"]) header [data-slot="header-tabs"] button svg { width: 14px; height: 14px; }
 
@@ -362,7 +376,7 @@ html.dark:where([data-skin-family="night"]) [data-slot="quick-settings-handle"][
   width: 18px !important; height: 44px !important; padding: 0 !important;
   display: flex !important; align-items: center; justify-content: center;
   background: var(--n-0) !important;
-  border: var(--n-hair) solid var(--n-line) !important; border-right: 0 !important;
+  border: var(--n-round-hair) solid var(--n-round-line) !important; border-right: 0 !important;
   border-radius: var(--n-r-inner) 0 0 var(--n-r-inner) !important;
   box-shadow: none !important;
   color: var(--n-text-3) !important;
@@ -398,7 +412,7 @@ html.dark:where([data-skin-family="night"]) [data-slot="app-mark"] {
   background:
     var(--n-mark) center 42% / 14px 14px no-repeat,
     var(--n-0) !important;
-  box-shadow: inset 0 0 0 var(--n-hair) var(--n-accent-line) !important;
+  box-shadow: inset 0 0 0 var(--n-round-hair) var(--n-round-accent-line) !important;
 }
 html.dark:where([data-skin-family="night"]) [data-slot="app-mark"] > svg { display: none; }
 
@@ -410,7 +424,7 @@ html.dark:where([data-skin-family="night"]) svg[aria-label="Claude"] > path:nth-
    instead of the stock glyph on a solid primary tile */
 html.dark:where([data-skin-family="night"]) [data-slot="brand-tile"] {
   background: var(--n-0) !important;
-  box-shadow: inset 0 0 0 var(--n-hair) var(--n-accent-line) !important;
+  box-shadow: inset 0 0 0 var(--n-round-hair) var(--n-round-accent-line) !important;
 }
 html.dark:where([data-skin-family="night"]) img[data-slot="brand-mark"] {
   content: var(--n-mark);
@@ -431,7 +445,7 @@ html.dark:where([data-skin-family="night"]) [data-slot="sheet-content"] [data-sl
 html.dark:where([data-skin-family="night"]) header.pwa-header-safe [data-slot="provider-tile"][data-provider="claude"] {
   width: 20px !important; height: 20px !important; border-radius: var(--n-r-chip) !important;
   background: rgb(var(--n-white-rgb) / 0.06) !important;
-  box-shadow: inset 0 0 0 var(--n-hair) var(--n-line-2);
+  box-shadow: inset 0 0 0 var(--n-round-hair) var(--n-round-line-2);
 }
 html.dark:where([data-skin-family="night"]) [data-slot="project-list"] [data-slot="provider-tile"][data-provider="claude"] > svg,
 html.dark:where([data-skin-family="night"]) [data-slot="sheet-content"] [data-slot="provider-tile"][data-provider="claude"] > svg,
@@ -446,7 +460,7 @@ html.dark:where([data-skin-family="night"]) header.pwa-header-safe [data-slot="p
 html.dark:where([data-skin-family="night"]) [data-slot="project-list"] [data-slot="provider-tile"][data-provider="claude"][data-state="selected"],
 html.dark:where([data-skin-family="night"]) header.pwa-header-safe [data-slot="provider-tile"][data-provider="claude"][data-state="selected"] {
   background: var(--n-accent-tint) !important;
-  box-shadow: inset 0 0 0 var(--n-hair) var(--n-accent-line);
+  box-shadow: inset 0 0 0 var(--n-round-hair) var(--n-round-accent-line);
 }
 html.dark:where([data-skin-family="night"]) [data-slot="project-list"] [data-slot="provider-tile"][data-provider="claude"][data-state="selected"]::before,
 html.dark:where([data-skin-family="night"]) header.pwa-header-safe [data-slot="provider-tile"][data-provider="claude"][data-state="selected"]::before { color: var(--n-accent); }
@@ -462,7 +476,7 @@ html.dark:where([data-skin-family="night"]) [data-slot="sidebar-actions"] > butt
 html.dark:where([data-skin-family="night"]) [data-slot="sidebar-actions"] > [data-slot="sidebar-new-project"] {
   background: var(--n-accent-tint) !important;
   color: var(--n-accent) !important;
-  box-shadow: inset 0 0 0 var(--n-hair) var(--n-accent-line) !important;
+  box-shadow: inset 0 0 0 var(--n-round-hair) var(--n-round-accent-line) !important;
 }
 html.dark:where([data-skin-family="night"]) [data-slot="sidebar-footer"] a,
 html.dark:where([data-skin-family="night"]) [data-slot="sidebar-footer"] button { border-radius: var(--n-r-inner) !important; background: transparent !important; border: 0 !important; }
@@ -472,18 +486,18 @@ html.dark:where([data-skin-family="night"]) [data-slot="sidebar-footer"] a:activ
 html.dark:where([data-skin-family="night"]) [data-slot="sidebar-footer"] button:active { background: var(--n-3) !important; }
 
 /* Projects / Conversations switch */
-html.dark:where([data-skin-family="night"]) [data-slot="sidebar-mode-tabs"] { background: rgb(var(--n-white-rgb) / 0.04) !important; border: var(--n-hair) solid var(--n-line); border-radius: var(--n-r-inner) !important; padding: 2px !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-mode-tabs"] { background: rgb(var(--n-white-rgb) / 0.04) !important; border: var(--n-round-hair) solid var(--n-round-line); border-radius: var(--n-r-inner) !important; padding: 2px !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="sidebar-mode-tabs"] button { font-size: 12.5px !important; border-radius: var(--n-r-chip) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="sidebar-mode-tabs"] button[aria-pressed="true"] {
   background: var(--n-4) !important;
   background-image: linear-gradient(180deg, rgb(var(--n-white-rgb) / 0.05), transparent) !important;
-  box-shadow: inset 0 1px 0 rgb(var(--n-white-rgb) / 0.08), 0 1px 2px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.35) !important;
+  box-shadow: inset 0 0 0 var(--n-round-hair) rgb(var(--n-white-rgb) / 0.05), 0 1px 2px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.35) !important;
 }
 
 /* Search */
 html.dark:where([data-skin-family="night"]) input[data-slot="sidebar-search"] {
   height: 32px !important;
-  border: var(--n-hair) solid var(--n-line) !important;
+  border: var(--n-round-hair) solid var(--n-round-line) !important;
   border-radius: var(--n-r-inner) !important;
   background: rgb(var(--n-white-rgb) / 0.04) !important;
   box-shadow: none !important;
@@ -507,7 +521,7 @@ html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot=
 }
 html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="project-row"][data-selected] {
   background: var(--n-0) !important;
-  box-shadow: inset 0 0 0 var(--n-hair) var(--n-line) !important;
+  box-shadow: inset 0 0 0 var(--n-round-hair) var(--n-round-line) !important;
 }
 /* one :is() on purpose: its weight (the second argument's) keeps every h3 under .pb-safe-area-inset-bottom
    (Settings' section titles too) at 500 against the poster-label rule */
@@ -563,7 +577,7 @@ html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot=
   background: transparent !important;
 }
 html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="card"][data-selected],
-html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="row"][data-selected] { background: var(--n-accent-tint) !important; box-shadow: inset 0 0 0 var(--n-hair) var(--n-accent-line) !important; }
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="row"][data-selected] { background: var(--n-accent-tint) !important; box-shadow: inset 0 0 0 var(--n-round-hair) var(--n-round-accent-line) !important; }
 /* The press on every list row (projects, sessions in every variant, conversations): the wash
    is there the moment the finger lands and fades out over 250 ms once it lifts, as an iOS
    list cell's highlight does. After the selected rules, so a press shows on the open row too. */
@@ -582,6 +596,72 @@ html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot=
 html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="row"] .text-sm { font-size: 13px !important; }
 html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="card"] .text-xs,
 html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="row"] .text-xs { font-size: 11.5px !important; color: var(--n-text-3) !important; }
+/* Session lists on touch read like iOS Mail (the phone and the unfolded Duo alike; a mouse keeps the
+   dense rows above). A row is a full-width cell, 62px for a conversation and 54px for a project's
+   session: the title in 15.5px semibold with the time at its top right in 13px grey, the project
+   (or the message count) below in 13.5px grey, a 32px provider tile. Cells are divided by a hairline
+   that starts at the text, not under the tile, and that hides beside the open and the pressed cell,
+   as iOS does. The open session is a full-width accent wash with its title in the accent. The right
+   padding stays the rows' own: it keeps the pin and the options button clear of the time. */
+@media (pointer: coarse) {
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="conversation-item"] { margin-top: 0 !important; }
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="conversation-row"] {
+    position: relative;
+    gap: 12px !important;
+    min-height: 62px;
+    margin: 0 !important;
+    padding-top: 11px !important; padding-bottom: 11px !important; padding-left: 16px !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+  }
+  /* the pin and the options sit on the second line, at its right, so the title runs to the time */
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="conversation-row"] { padding-right: 14px !important; }
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="conversation-row"] [data-slot="session-row-subtitle"] { padding-right: 64px; }
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="conversation-item"] > [data-slot="session-actions"] { top: auto !important; bottom: 7px !important; right: 8px !important; }
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="conversation-item"] > [data-slot="session-actions"] button { width: 26px !important; height: 24px !important; }
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="conversation-row"] > [data-slot="provider-tile"] {
+    width: 32px !important; height: 32px !important; border-radius: var(--n-r-inner) !important;
+  }
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="card"] {
+    position: relative;
+    min-height: 54px;
+    margin: 0 !important;
+    padding: 9px 12px !important;
+    border-radius: 0 !important;
+    display: flex; flex-direction: column; justify-content: center;
+  }
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="card"] > div { gap: 10px !important; }
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="card"] [data-slot="provider-tile"] {
+    width: 28px !important; height: 28px !important; border-radius: var(--n-r-inner) !important;
+  }
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] :is([data-slot="conversation-row"], [data-slot="session-row"][data-variant="card"]) [data-slot="session-row-title"] {
+    font-size: 15.5px !important; line-height: 1.3 !important; font-weight: 600 !important; letter-spacing: -0.01em; color: var(--n-text) !important;
+  }
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] :is([data-slot="conversation-row"], [data-slot="session-row"][data-variant="card"]) [data-slot="session-row-time"] {
+    font-size: 13px !important; line-height: 1.3 !important; color: var(--n-text-3) !important;
+  }
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] :is([data-slot="conversation-row"], [data-slot="session-row"][data-variant="card"]) [data-slot="session-row-subtitle"] {
+    margin-top: 2px !important; font-size: 13.5px !important; line-height: 1.35 !important; color: var(--n-text-2) !important;
+  }
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="card"] [data-slot="session-row-subtitle"] svg { width: 13px; height: 13px; }
+  /* the cell divider: from the text (16 + 32 + 12 px in; 12 + 28 + 10 px in a project's list) to the right edge */
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="conversation-item"] + [data-slot="conversation-item"] > [data-slot="conversation-row"]::before,
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-node"] + [data-slot="session-node"] [data-slot="session-row"][data-variant="card"]::before {
+    content: ""; position: absolute; top: 0; right: 0; height: var(--n-hair); background: var(--n-line); pointer-events: none;
+  }
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="conversation-item"] + [data-slot="conversation-item"] > [data-slot="conversation-row"]::before { left: 60px; }
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-node"] + [data-slot="session-node"] [data-slot="session-row"][data-variant="card"]::before { left: 50px; }
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] :is([data-slot="conversation-row"], [data-slot="session-row"][data-variant="card"]):is([data-selected], :active)::before,
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="conversation-item"]:has(> [data-slot="conversation-row"]:is([data-selected], :active)) + [data-slot="conversation-item"] > [data-slot="conversation-row"]::before,
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-node"]:has([data-slot="session-row"][data-variant="card"]:is([data-selected], :active)) + [data-slot="session-node"] [data-slot="session-row"][data-variant="card"]::before {
+    opacity: 0;
+  }
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] :is([data-slot="conversation-row"], [data-slot="session-row"][data-variant="card"])[data-selected] {
+    background: var(--n-accent-tint) !important; box-shadow: none !important;
+  }
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] :is([data-slot="conversation-row"], [data-slot="session-row"][data-variant="card"])[data-selected] [data-slot="session-row-title"] { color: var(--n-accent) !important; }
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] :is([data-slot="conversation-row"], [data-slot="session-row"][data-variant="card"]):active { background: var(--n-row-press) !important; }
+}
 
 /* ============ Chat ============ */
 html.dark:where([data-skin-family="night"]) .chat-messages-pane { background: var(--n-0); }
@@ -602,7 +682,7 @@ html.dark:where([data-skin-family="night"]) .chat-message.assistant .prose li::m
 html.dark:where([data-skin-family="night"]) .prose a { color: var(--n-accent) !important; text-decoration: none !important; border-bottom: var(--n-hair) solid rgb(var(--n-accent-rgb) / 0.45); }
 html.dark:where([data-skin-family="night"]) .prose code:not(pre code) {
   background: rgb(var(--n-accent-rgb) / 0.08);
-  border: var(--n-hair) solid var(--n-accent-line);
+  border: var(--n-round-hair) solid var(--n-round-accent-line);
   border-radius: var(--n-r-chip);
   padding: 0.08em 0.36em;
   font-size: 0.86em;
@@ -612,7 +692,7 @@ html.dark:where([data-skin-family="night"]) .prose code:not(pre code)::before,
 html.dark:where([data-skin-family="night"]) .prose code:not(pre code)::after { content: none; }
 html.dark:where([data-skin-family="night"]) .prose pre {
   background: var(--n-1) !important;
-  border: var(--n-hair) solid var(--n-line) !important;
+  border: var(--n-round-hair) solid var(--n-round-line) !important;
   border-radius: var(--n-r-card) !important;
   font-size: 12.5px !important;
   line-height: 1.55 !important;
@@ -629,19 +709,19 @@ html.dark:where([data-skin-family="night"]) .prose blockquote { border-left: 2px
    frame. Body text is 13px, labels SF Mono. */
 html.dark:where([data-skin-family="night"]) [data-slot="transcript-card"][data-placement="card"] {
   background: var(--n-1) !important;
-  border: var(--n-hair) solid var(--n-accent-line) !important;
+  border: var(--n-round-hair) solid var(--n-round-accent-line) !important;
   border-radius: var(--n-r-card) !important;
   box-shadow: none !important;
 }
 html.dark:where([data-skin-family="night"]) [data-slot="transcript-card"][data-placement="inset"],
 html.dark:where([data-skin-family="night"]) [data-slot="transcript-card-inset"] {
   background: rgb(var(--n-white-rgb) / 0.03) !important;
-  border: var(--n-hair) solid var(--n-line) !important;
+  border: var(--n-round-hair) solid var(--n-round-line) !important;
   border-radius: var(--n-r-inner) !important;
   box-shadow: none !important;
 }
 html.dark:where([data-skin-family="night"]) [data-slot="transcript-card"][data-placement="row"] { background: transparent !important; box-shadow: none !important; }
-html.dark:where([data-skin-family="night"]) [data-slot="transcript-card"][data-tone="error"]:not([data-placement="row"]) { border-color: rgb(var(--n-red-rgb) / 0.4) !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="transcript-card"][data-tone="error"]:not([data-placement="row"]) { border-color: rgb(var(--n-red-rgb) / 0.133) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="transcript-card-body"],
 html.dark:where([data-skin-family="night"]) [data-slot="transcript-card-rows"] > div { border-color: var(--n-line) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="transcript-card-label"] { font-family: var(--n-mono) !important; font-size: 12.5px; color: var(--n-name) !important; }
@@ -754,7 +834,7 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-sl
   padding: 0 8px !important; gap: 0 !important;
   border: 0 !important; border-radius: var(--n-r-pill) !important;
   background: rgb(var(--pill) / 0.13) !important;
-  box-shadow: inset 0 0 0 var(--n-hair) rgb(var(--pill) / 0.32) !important;
+  box-shadow: inset 0 0 0 var(--n-round-hair) rgb(var(--pill) / 0.107) !important;
   font-family: var(--n-mono) !important; font-size: 11.5px !important; font-weight: 500 !important; letter-spacing: 0.01em;
   color: rgb(var(--pill)) !important;
 }
@@ -783,7 +863,7 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-sl
   background: linear-gradient(90deg, var(--usage-fill) var(--plan-usage-fill), rgb(var(--pill) / 0.10) var(--plan-usage-fill)) !important;
 }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"][data-level="high"] {
-  box-shadow: inset 0 0 0 var(--n-hair) rgb(var(--n-accent-rgb) / 0.7) !important;
+  box-shadow: inset 0 0 0 var(--n-round-hair) rgb(var(--n-accent-rgb) / 0.233) !important;
 }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"]::after {
   content: ""; position: absolute; right: -3px; top: 50%; width: 2px; height: 8px; transform: translateY(-50%);
@@ -812,7 +892,7 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell form [data-slot
 /* nothing to send yet: the same accent as a wash, so it still reads as the send key */
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form [data-slot="composer-send"][data-state="send"]:disabled {
   background: var(--n-accent-tint) !important;
-  box-shadow: inset 0 0 0 var(--n-hair) rgb(var(--n-accent-rgb) / 0.4) !important;
+  box-shadow: inset 0 0 0 var(--n-round-hair) rgb(var(--n-accent-rgb) / 0.133) !important;
   opacity: 1 !important;
 }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form [data-slot="composer-send"][data-state="send"]:disabled svg { color: var(--n-accent) !important; opacity: 0.75; }
@@ -842,7 +922,7 @@ html.dark:where([data-skin-family="night"]) .chat-activity-tab [data-slot="activ
 /* background tasks strip, pinned at the top of the transcript: one chip per
    running task (tap = jump to its card, ✕ = stop that task only) */
 html.dark:where([data-skin-family="night"]) .chat-messages-pane [data-slot="bg-tasks"] {
-  background: var(--n-1) !important; border: var(--n-hair) solid var(--n-accent-line) !important;
+  background: var(--n-1) !important; border: var(--n-round-hair) solid var(--n-round-accent-line) !important;
   border-radius: var(--n-r-surface) !important; box-shadow: 0 4px 16px rgb(0 0 0 / 0.6) !important;
   padding: 2px 8px !important; gap: 2px !important;
   font-family: var(--n-mono) !important; font-size: 11px !important; color: var(--n-text-2) !important;
@@ -883,7 +963,7 @@ html.dark:where([data-skin-family="night"]) [data-slot="context-meter-percent"] 
    in progress takes the accent, pending ones stay quiet */
 html.dark:where([data-skin-family="night"]) [data-slot="task-checklist"] > div {
   background: color-mix(in srgb, var(--n-1) 92%, transparent) !important;
-  border: var(--n-hair) solid var(--n-accent-line) !important;
+  border: var(--n-round-hair) solid var(--n-round-accent-line) !important;
   border-radius: var(--n-r-card) !important;
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.55) !important;
   -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
@@ -922,20 +1002,20 @@ html.dark:where([data-skin-family="night"]) [data-slot="dialog-content"],
 html.dark:where([data-skin-family="night"]) [data-surface="readout-panel"],
 html.dark:where([data-skin-family="night"]) [role="menu"] {
   background: var(--n-1) !important;
-  border: var(--n-hair) solid var(--n-accent-line) !important;
+  border: var(--n-round-hair) solid var(--n-round-accent-line) !important;
   border-radius: var(--n-r-card) !important;
   box-shadow: 0 16px 48px rgb(0 0 0 / 0.65) !important;
 }
 html.dark:where([data-skin-family="night"]) [data-slot="sheet-content"] {
   background: var(--n-1) !important;
-  border: 0 !important; border-top: var(--n-hair) solid var(--n-accent-line) !important;
+  border: 0 !important; border-top: var(--n-round-hair) solid var(--n-round-accent-line) !important;
   border-radius: var(--n-r-card) var(--n-r-card) 0 0 !important;
   box-shadow: 0 -16px 48px rgb(0 0 0 / 0.65) !important;
 }
 html.dark:where([data-skin-family="night"]) .modal-backdrop > [role="dialog"] { background: var(--n-0) !important; border: 0 !important; }
 @media (min-width: 768px) {
   html.dark:where([data-skin-family="night"]) .modal-backdrop > [role="dialog"] {
-    border: var(--n-hair) solid var(--n-accent-line) !important;
+    border: var(--n-round-hair) solid var(--n-round-accent-line) !important;
     border-radius: var(--n-r-card) !important;
     box-shadow: 0 16px 48px rgb(0 0 0 / 0.65) !important;
   }
@@ -1120,7 +1200,7 @@ html.dark:where([data-skin-family="night"]) [data-slot="quick-settings-handle"][
 html.dark:where([data-skin-family="night"]) [data-slot="queue"] {
   margin-top: 2px;
   padding: 8px 10px;
-  border: var(--n-hair) solid var(--n-accent-line);
+  border: var(--n-round-hair) solid var(--n-round-accent-line);
   border-radius: var(--n-r-card);
   background: var(--n-1);
 }
@@ -1182,8 +1262,8 @@ html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="messa
 html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] a,
 html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose a { color: var(--n-accent) !important; }
 html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] code:not(pre code),
-html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose code:not(pre code) { color: var(--n-accent) !important; background: rgb(0 0 0 / 0.3); border: var(--n-hair) solid var(--n-accent-line); }
-html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose pre { background: rgb(0 0 0 / 0.4) !important; border: var(--n-hair) solid rgb(var(--n-accent-rgb) / 0.2) !important; }
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose code:not(pre code) { color: var(--n-accent) !important; background: rgb(0 0 0 / 0.3); border: var(--n-round-hair) solid var(--n-round-accent-line); }
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose pre { background: rgb(0 0 0 / 0.4) !important; border: var(--n-round-hair) solid rgb(var(--n-accent-rgb) / 0.067) !important; }
 html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose pre * { color: var(--n-text) !important; }
 html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose li::marker { color: var(--n-accent); }
 /* meta line: time + copy, no "TXT" badge */

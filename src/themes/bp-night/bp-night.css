@@ -52,7 +52,9 @@ html.dark:where([data-skin="bp-night"]) {
      pink line and a soft halo), and the focused composer's line lighting up pink with a faint glow
      (no ring: a spread ring beside the line read as a thicker border, not a highlight) */
   --n-send-glow: 0 2px 14px rgb(var(--n-accent-rgb) / 0.3);
-  --n-bubble-edge: inset 0 0 0 1px rgb(var(--n-accent-rgb) / 0.75), 0 0 10px rgb(var(--n-accent-rgb) / 0.18);
+  /* the bubble's line is three device pixels at every scale (1px only at 3x): a fractional width
+     antialiases each side differently */
+  --n-bubble-edge: inset 0 0 0 calc(3px / var(--dpr, 3)) rgb(var(--n-accent-rgb) / 0.75), 0 0 10px rgb(var(--n-accent-rgb) / 0.18);
   --n-composer-focus-line: rgb(var(--n-accent-rgb) / 0.8);
   --n-composer-focus-glow: 0 0 16px rgb(var(--n-accent-rgb) / 0.12);
 

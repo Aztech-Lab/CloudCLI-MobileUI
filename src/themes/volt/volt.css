@@ -65,7 +65,7 @@ html.dark:where([data-skin="volt"]) {
      edge a 1px lime line, a breath of light just inside it, and the aura; the focused
      composer its line lit in lime with the aura (no ring: it read as a thicker border) */
   --n-send-glow: inset 0 1px 0 rgb(var(--v-core-rgb) / 0.7), 0 0 12px var(--v-halo), 0 0 30px var(--v-aura);
-  --n-bubble-edge: inset 0 0 0 1px rgb(var(--n-accent-rgb) / 0.7), inset 0 0 12px rgb(var(--n-accent-rgb) / 0.07), 0 0 12px var(--v-aura);
+  --n-bubble-edge: inset 0 0 0 calc(3px / var(--dpr, 3)) rgb(var(--n-accent-rgb) / 0.7), inset 0 0 12px rgb(var(--n-accent-rgb) / 0.07), 0 0 12px var(--v-aura);
   --n-composer-focus-line: rgb(var(--n-accent-rgb) / 0.75);
   --n-composer-focus-glow: 0 0 16px var(--v-aura);
 
@@ -146,7 +146,7 @@ html.dark:where([data-skin="volt"]) div.fixed.bottom-4.right-4.bg-red-600 {
   background: var(--n-1) !important; color: var(--n-text) !important;
   border-radius: var(--n-r-card) !important;
 }
-html.dark:where([data-skin="volt"]) div.fixed.bottom-4.right-4.bg-green-600 { box-shadow: inset 0 0 0 var(--n-hair) rgb(var(--n-accent-rgb) / 0.5), 0 0 18px var(--v-aura), 0 8px 24px rgb(0 0 0 / 0.6) !important; }
+html.dark:where([data-skin="volt"]) div.fixed.bottom-4.right-4.bg-green-600 { box-shadow: inset 0 0 0 var(--n-round-hair) rgb(var(--n-accent-rgb) / 0.167), 0 0 18px var(--v-aura), 0 8px 24px rgb(0 0 0 / 0.6) !important; }
 html.dark:where([data-skin="volt"]) div.fixed.bottom-4.right-4.bg-green-600 svg { color: var(--n-accent); }
-html.dark:where([data-skin="volt"]) div.fixed.bottom-4.right-4.bg-red-600 { box-shadow: inset 0 0 0 var(--n-hair) rgb(var(--n-red-rgb) / 0.55), 0 8px 24px rgb(0 0 0 / 0.6) !important; }
+html.dark:where([data-skin="volt"]) div.fixed.bottom-4.right-4.bg-red-600 { box-shadow: inset 0 0 0 var(--n-round-hair) rgb(var(--n-red-rgb) / 0.183), 0 8px 24px rgb(0 0 0 / 0.6) !important; }
 html.dark:where([data-skin="volt"]) div.fixed.bottom-4.right-4.bg-red-600 svg { color: var(--n-red); }

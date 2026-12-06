@@ -202,7 +202,7 @@ export default function SidebarRecentConversations({
           };
 
           return (
-            <div key={conversation.sessionId} className="group relative">
+            <div key={conversation.sessionId} data-slot="conversation-item" className="group relative">
               {/*
                 * Only the amber "needs attention" dot, and the spinner below. The
                 * Projects row also has a green dot for a session touched recently,
@@ -245,40 +245,36 @@ export default function SidebarRecentConversations({
                 />
 
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] font-normal leading-4">
-                    {conversation.sessionTitle}
-                  </span>
-                  <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[10px] leading-3 text-muted-foreground">
-                    <span className="truncate">{conversation.projectDisplayName}</span>
+                  {/* [local] The title and, at its right, when the session was last active, as a
+                      mail list reads; a running session shows its live state there instead (its
+                      age would only say "now"). The project below. */}
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span data-slot="session-row-title" className="block min-w-0 flex-1 truncate text-[13px] font-normal leading-4">
+                      {conversation.sessionTitle}
+                    </span>
                     {isProcessing ? (
-                      <>
-                        <span className="flex-shrink-0 text-muted-foreground/40">·</span>
-                        <Tooltip content={t('tooltips.processingSessionIndicator', 'Processing session')} position="top">
-                          <Loader2 className="h-3 w-3 flex-shrink-0 animate-spin" />
-                        </Tooltip>
-                      </>
+                      <Tooltip content={t('tooltips.processingSessionIndicator', 'Processing session')} position="top">
+                        <Loader2 className="h-3 w-3 flex-shrink-0 animate-spin text-muted-foreground" />
+                      </Tooltip>
                     ) : hasBackgroundWork ? (
                       // No spinner: nothing is responding. The purple of the
                       // workflow and agent cards says what is still running.
-                      <>
-                        <span className="flex-shrink-0 text-muted-foreground/40">·</span>
-                        <Tooltip content={t('tooltips.backgroundWorkIndicator', 'Background work running')} position="top">
-                          <StatusDot
-                            tone="background"
-                            role="status"
-                            aria-label={t('tooltips.backgroundWorkIndicator', 'Background work running')}
-                            className="h-2 w-2 flex-shrink-0 bg-purple-500 dark:bg-purple-400"
-                          />
-                        </Tooltip>
-                      </>
+                      <Tooltip content={t('tooltips.backgroundWorkIndicator', 'Background work running')} position="top">
+                        <StatusDot
+                          tone="background"
+                          role="status"
+                          aria-label={t('tooltips.backgroundWorkIndicator', 'Background work running')}
+                          className="h-2 w-2 flex-shrink-0 bg-purple-500 dark:bg-purple-400"
+                        />
+                      </Tooltip>
                     ) : age && (
-                      <>
-                        <span className="flex-shrink-0 text-muted-foreground/40">·</span>
-                        <time className="flex-shrink-0 tabular-nums" dateTime={conversation.lastActivity ?? undefined}>
-                          {age}
-                        </time>
-                      </>
+                      <time data-slot="session-row-time" className="flex-shrink-0 text-[10px] tabular-nums leading-3 text-muted-foreground" dateTime={conversation.lastActivity ?? undefined}>
+                        {age}
+                      </time>
                     )}
+                  </span>
+                  <span data-slot="session-row-subtitle" className="mt-0.5 block truncate text-[10px] leading-3 text-muted-foreground">
+                    {conversation.projectDisplayName}
                   </span>
                 </span>
               </a>

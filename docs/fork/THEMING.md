@@ -368,6 +368,9 @@ applying in zh-CN (`registry.test.ts` checks every theme for it). A control a th
 | `project-sessions` | the list of a project's sessions, with New Session first |
 | `session-row` (`data-variant` `card`, `row` or `tree`; `data-selected`, `data-processing`, `data-active`) | a session's row: the touch card, the desktop row, or a row of a project's fork tree in either layout. `data-active`: touched in the last ten minutes |
 | `conversation-row` (`data-selected`) | a row of the sidebar's Conversations list (recent sessions across projects) |
+| `conversation-item`, `session-node` | the cell around a Conversations row; a project's session in its fork tree (adjacent cells are what the touch list's dividers key on) |
+| `session-row-title`, `session-row-time`, `session-row-subtitle` | a session row's title, its time at the top right, and its second line (the project, or the message count) |
+| `session-actions` | a row's pin and options menu (the Conversations list places it on the second line on touch) |
 | `provider-tile` (`data-provider` `claude`, `codex`, `cursor`, `opencode`; `data-state="selected"` for the open session) | a session's icon: its agent's logo on a tile (`ProviderTile`), in the session lists, the session sheet and the workspace header |
 | `favorite-toggle` (`data-state` `on`, `off`), `project-action`, `session-pin` | project and session row controls |
 | `dialog-content`, `sheet-content` | a centred dialog, the bottom sheet |

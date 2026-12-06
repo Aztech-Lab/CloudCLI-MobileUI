@@ -299,6 +299,7 @@ export default function SidebarProjectSessions({
             {visibleRows.map(({ session, parentId, depth, hasChildren, isLastSibling, continuationDepths }) => (
               <div
                 key={session.id}
+                data-slot="session-node"
                 data-session-id={session.id}
                 data-parent-session-id={parentId ?? undefined}
                 data-fork-depth={depth}
