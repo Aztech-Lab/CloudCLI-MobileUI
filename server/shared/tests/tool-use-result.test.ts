@@ -10,6 +10,7 @@ import {
 import type { NormalizedMessage } from '@/shared/types.js';
 
 import { pickToolUseResult, TOOL_USE_RESULT_FIELDS } from '../../../shared/toolUseResult.js';
+import { TASK_TOOLS } from '../../../shared/checklist.js';
 
 /**
  * One call per tool type, with the structured result Claude Code records for it (the shapes of
@@ -131,7 +132,9 @@ test('the live projector leaves a result without a structured part as it was', (
 });
 
 test('the transcript pass sends each call\'s result trimmed, with its text intact', () => {
-  const calls = FIXTURES.map((fixture, index) => row({
+  // The task tracker's calls become checklist snapshots there (the next test), not trimmed rows.
+  const plain = FIXTURES.filter((fixture) => !TASK_TOOLS.has(fixture.toolName));
+  const calls = plain.map((fixture, index) => row({
     kind: 'tool_use',
     toolName: fixture.toolName,
     toolId: `toolu_${index}`,
@@ -139,7 +142,7 @@ test('the transcript pass sends each call\'s result trimmed, with its text intac
     toolResult: { content: fixture.content, isError: false, toolUseResult: structuredClone(fixture.toolUseResult) },
   }));
   const transcript = prepareTranscriptMessages(calls);
-  FIXTURES.forEach((fixture, index) => {
+  plain.forEach((fixture, index) => {
     assert.deepEqual(transcript[index].toolResult?.toolUseResult, fixture.expected ?? undefined, fixture.name);
     assert.equal(transcript[index].toolResult?.content, fixture.content, fixture.name);
   });

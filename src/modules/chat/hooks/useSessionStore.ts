@@ -16,6 +16,8 @@ import {
   reconcileLiveCardsWithHistory,
   removeOptimisticUserEchoes,
 } from '@/modules/chat/utils/sessionMessageReconciliation';
+import { readChecklistTodos } from '@shared/checklist';
+import type { ChecklistEntry } from '@shared/checklist';
 import { takeLaunchHistoryPage } from '@/modules/chat/utils/launchHistoryPage';
 import { readMessageTime } from '@/modules/chat/utils/messageTime';
 import {
@@ -52,6 +54,11 @@ export type SessionSlot = {
    * (`prefetchOlder`) and taken by the `fetchMore` that asks for the same offset.
    */
   _olderPrefetch: OlderPagePrefetch | null;
+  /**
+   * [local] The newest checklist snapshot in the whole transcript, as the latest page reported it
+   * (docs/fork/TASK_CHECKLIST.md): on a long run its row is often older than the loaded pages.
+   */
+  checklist: ChecklistSnapshot | null;
   status: SessionStatus;
   fetchedAt: number;
   total: number;
@@ -71,6 +78,7 @@ function createEmptySlot(): SessionSlot {
     _lastServerRef: EMPTY,
     _lastRealtimeRef: EMPTY,
     _olderPrefetch: null,
+    checklist: null,
     status: 'idle',
     fetchedAt: 0,
     total: 0,
@@ -94,6 +102,16 @@ type SessionHistoryPage = {
   tokenUsage?: unknown;
   /** When the request went out: the page shows the session as of then. */
   requestedAt: number;
+  checklist: ChecklistSnapshot | null;
+};
+
+export type ChecklistSnapshot = { rowId: string; todos: ChecklistEntry[] };
+
+/** The server's checklist snapshot, checked: it is the provider's data, relayed. */
+const readChecklistSnapshot = (value: unknown): ChecklistSnapshot | null => {
+  if (!value || typeof value !== 'object') return null;
+  const { rowId, todos } = value as { rowId?: unknown; todos?: unknown };
+  return typeof rowId === 'string' ? { rowId, todos: readChecklistTodos({ todos }) } : null;
 };
 
 type OlderPagePrefetch = {
@@ -145,6 +163,7 @@ async function requestSessionHistoryPage(
     total: typeof data.total === 'number' ? data.total : messages.length,
     hasMore: Boolean(data.hasMore),
     requestedAt,
+    checklist: readChecklistSnapshot(data.checklist),
     ...(
       data && typeof data === 'object' && 'tokenUsage' in data
         ? { tokenUsage: data.tokenUsage }
@@ -579,6 +598,7 @@ async function refreshLatestSlotFromServer(
   slot.offset = nextServerMessages.length;
   slot.hasMore = nextHasMore;
   slot._olderPrefetch = null;
+  slot.checklist = latestPage.checklist;
   slot.fetchedAt = Date.now();
   slot.realtimeMessages = pruneRealtimeSupersededByServer(
     slot.serverMessages,
@@ -656,6 +676,7 @@ export function useSessionStore() {
         slot.hasMore = data.hasMore;
         slot.offset = (requestOptions.offset ?? 0) + data.messages.length;
         slot._olderPrefetch = null;
+        slot.checklist = data.checklist;
         slot.fetchedAt = data.requestedAt;
         slot.status = 'idle';
         slot.realtimeMessages = pruneRealtimeSupersededByServer(

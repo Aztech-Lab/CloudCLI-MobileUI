@@ -634,5 +634,103 @@
       ]
     },
     "expected": null
+  },
+  {
+    "name": "TaskCreate",
+    "toolName": "TaskCreate",
+    "toolInput": {
+      "subject": "Write the design into ops/SUPERVISOR.md",
+      "description": "What the supervisor does and why",
+      "activeForm": "Writing the design"
+    },
+    "content": "Task #2 created successfully: Write the design into ops/SUPERVISOR.md",
+    "toolUseResult": {
+      "task": {
+        "id": "2",
+        "subject": "Write the design into ops/SUPERVISOR.md"
+      }
+    },
+    "expected": {
+      "task": {
+        "id": "2",
+        "subject": "Write the design into ops/SUPERVISOR.md"
+      }
+    }
+  },
+  {
+    "name": "TaskGet",
+    "toolName": "TaskGet",
+    "toolInput": {
+      "taskId": "2"
+    },
+    "content": "Task #2: Write the design into ops/SUPERVISOR.md",
+    "toolUseResult": {
+      "task": {
+        "id": "2",
+        "subject": "Write the design into ops/SUPERVISOR.md",
+        "description": "What the supervisor does and why",
+        "activeForm": "Writing the design",
+        "status": "in_progress",
+        "blocks": [],
+        "blockedBy": [
+          "1"
+        ]
+      }
+    },
+    "expected": {
+      "task": {
+        "id": "2",
+        "subject": "Write the design into ops/SUPERVISOR.md",
+        "description": "What the supervisor does and why",
+        "activeForm": "Writing the design",
+        "status": "in_progress",
+        "blocks": [],
+        "blockedBy": [
+          "1"
+        ]
+      }
+    }
+  },
+  {
+    "name": "TaskList",
+    "toolName": "TaskList",
+    "toolInput": {},
+    "content": "#1 [completed] Read build/start/boot and server health hooks\n#2 [in_progress] Write the design into ops/SUPERVISOR.md",
+    "toolUseResult": {
+      "tasks": [
+        {
+          "id": "1",
+          "subject": "Read build/start/boot and server health hooks",
+          "status": "completed",
+          "blockedBy": []
+        },
+        {
+          "id": "2",
+          "subject": "Write the design into ops/SUPERVISOR.md",
+          "status": "in_progress",
+          "blockedBy": [
+            "1"
+          ]
+        }
+      ]
+    },
+    "expected": {
+      "tasks": [
+        {
+          "id": "1",
+          "subject": "Read build/start/boot and server health hooks",
+          "status": "completed",
+          "blockedBy": []
+        },
+        {
+          "id": "2",
+          "subject": "Write the design into ops/SUPERVISOR.md",
+          "status": "in_progress",
+          "blockedBy": [
+            "1"
+          ]
+        }
+      ]
+    }
   }
 ]

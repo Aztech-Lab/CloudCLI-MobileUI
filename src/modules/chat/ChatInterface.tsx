@@ -38,6 +38,7 @@ import ChatMessagesPane from '@/modules/chat/transcript/ChatMessagesPane';
 import ThreadHeldElsewhereStatus from '@/modules/chat/transcript/ThreadHeldElsewhereStatus';
 import ChatComposer from '@/modules/chat/composer/ChatComposer';
 import CommandResultModal from '@/modules/chat/modals/CommandResultModal';
+import { activeStepLabel } from '@/modules/chat/utils/taskChecklist';
 
 /** One empty list, so typing a command query does not hand the composer a new array each render. */
 const NO_COMMANDS: never[] = [];
@@ -135,6 +136,7 @@ function ChatInterface({
     setTokenBudget,
     visibleMessages,
     historyReadFor,
+    taskChecklist,
     revealMessage,
     loadAllMessages,
     loadFullTranscript,
@@ -654,6 +656,7 @@ function ChatInterface({
               onForkFromMessage={supportsSessionForking ? handleForkFromMessage : undefined}
               onLoadFullTranscript={loadFullTranscript}
               tokenBudget={tokenBudget}
+              taskChecklist={taskChecklist}
             />
             </ToolCardActionsContext.Provider>
           </TranscriptLayoutContext.Provider>
@@ -689,6 +692,7 @@ function ChatInterface({
           handleGrantToolPermission={handleGrantToolPermission}
           activity={sessionActivity}
           activitySessionId={selectedSession?.id || currentSessionId || null}
+          activityStepLabel={activeStepLabel(taskChecklist)}
           isLoading={isProcessing}
           onAbortSession={handleAbortSession}
           canAbortSession={canAbortSession}

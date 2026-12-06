@@ -70,6 +70,8 @@ type ChatComposerProps = {
   activity: SessionActivity | null;
   /** [local] The session the activity belongs to, whose turn's live output tokens the activity tab shows. */
   activitySessionId?: string | null;
+  /** [local] The checklist step in progress, named by the activity tab (docs/fork/TASK_CHECKLIST.md). */
+  activityStepLabel?: string | null;
   isLoading: boolean;
   onAbortSession: () => void;
   /** Whether the viewed session can currently be interrupted; threaded to the send menu's Stop row, which otherwise looks actionable while `onAbortSession` already no-ops. Defaults to true so existing callers and tests, which never had a non-interruptible turn, keep working. */
@@ -183,6 +185,7 @@ function ChatComposer({
   handleGrantToolPermission,
   activity,
   activitySessionId = null,
+  activityStepLabel = null,
   isLoading,
   onAbortSession,
   canAbortSession = true,
@@ -473,7 +476,7 @@ function ChatComposer({
         // seats the rail on the shell's content edge (.chat-activity-rail).
         <div className="chat-activity-rail pointer-events-none absolute inset-x-0 z-10 bg-transparent">
           <div className="chat-content-width mx-auto">
-            <ActivityIndicator activity={activity} sessionId={activitySessionId} onAbort={onAbortSession} isInputFocused={isInputFocused} />
+            <ActivityIndicator activity={activity} sessionId={activitySessionId} stepLabel={activityStepLabel} onAbort={onAbortSession} isInputFocused={isInputFocused} />
           </div>
         </div>
       )}

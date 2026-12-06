@@ -35,6 +35,13 @@ export type ToolUseResultSummary = {
    * JSON: BashEditDiff checks every part of it before drawing.
    */
   bashEditDiff?: Record<string, unknown>;
+  /**
+   * The task a TaskCreate made or a TaskGet read: its `id` (which later TaskUpdate calls name),
+   * `subject` and `status`. Still the provider's JSON inside: shared/checklist.ts checks each part.
+   */
+  task?: Record<string, unknown>;
+  /** The whole tracker a TaskList read, each entry like `task`. */
+  tasks?: Record<string, unknown>[];
 };
 
 /** One field of ToolUseResultSummary. */
@@ -46,6 +53,7 @@ const isFiniteNumber = (value: unknown): value is number => typeof value === 'nu
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const isStringArray = (value: unknown): value is string[] => Array.isArray(value) && value.every(isString);
+const isRecordArray = (value: unknown): value is Record<string, unknown>[] => Array.isArray(value) && value.every(isRecord);
 
 // The provider's value is untrusted JSON: a field is kept only when it has its declared type.
 const FIELD_TYPES: { [Field in ToolUseResultField]-?: (value: unknown) => value is NonNullable<ToolUseResultSummary[Field]> } = {
@@ -57,6 +65,8 @@ const FIELD_TYPES: { [Field in ToolUseResultField]-?: (value: unknown) => value 
   numFiles: isFiniteNumber,
   filenames: isStringArray,
   bashEditDiff: isRecord,
+  task: isRecord,
+  tasks: isRecordArray,
 };
 
 //----------------- PER TOOL ------------
@@ -77,6 +87,8 @@ const SEARCH_FIELDS: readonly ToolUseResultField[] = ['numFiles', 'filenames'];
  * - Agent `isAsync`: tools/SubagentPanel.tsx, so a launch acknowledgement does not read as done.
  * - Workflow `runId`: tools/WorkflowPanel.tsx.
  * - Grep and Glob `numFiles`/`filenames`: tools/configs/toolConfigs.ts, the result card.
+ * - TaskCreate and TaskGet `task`, TaskList `tasks`: shared/checklist.ts, which replays the live
+ *   stream's task calls into the checklist panel (a TaskUpdate names the id a TaskCreate got).
  *
  * src/modules/chat/tests/toolUseResultAllowList.test.ts fails when the client reads a field
  * no tool keeps here, or stops reading one that is kept.
@@ -89,6 +101,9 @@ export const TOOL_USE_RESULT_FIELDS: Readonly<Record<string, readonly ToolUseRes
   Monitor: ['taskId'],
   Grep: SEARCH_FIELDS,
   Glob: SEARCH_FIELDS,
+  TaskCreate: ['task'],
+  TaskGet: ['task'],
+  TaskList: ['tasks'],
 };
 
 // A Map, so a tool named like an Object.prototype member finds nothing.

@@ -878,6 +878,24 @@ html.dark:where([data-skin-family="night"]) [data-slot="context-meter-ring"] cir
 html.dark:where([data-skin-family="night"]) [data-slot="context-meter-arc"] { stroke: rgb(var(--n-white-rgb) / 0.85) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="context-meter"][data-level="high"] [data-slot="context-meter-arc"] { stroke: var(--n-accent) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="context-meter-percent"] { font-family: var(--n-mono) !important; font-size: 9.5px !important; font-weight: 600 !important; letter-spacing: 0; }
+/* the task checklist pinned at the transcript's bottom (docs/fork/TASK_CHECKLIST.md): the cards'
+   surface, slightly see-through so the run it floats over still shows; done steps recede, the step
+   in progress takes the accent, pending ones stay quiet */
+html.dark:where([data-skin-family="night"]) [data-slot="task-checklist"] > div {
+  background: color-mix(in srgb, var(--n-1) 92%, transparent) !important;
+  border: var(--n-hair) solid var(--n-accent-line) !important;
+  border-radius: var(--n-r-card) !important;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.55) !important;
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-progress"] { font-family: var(--n-mono); color: var(--n-text-3) !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-item"][data-status="completed"] { color: var(--n-text-3) !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-item"][data-status="in_progress"] { color: var(--n-text) !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-item"][data-status="pending"] { color: var(--n-text-2) !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-item"][data-status="in_progress"] [data-slot="task-checklist-mark"] { color: var(--n-accent) !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-item"]:not([data-status="in_progress"]) [data-slot="task-checklist-mark"] { color: var(--n-text-3) !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-header"]:active { background: rgb(var(--n-white-rgb) / 0.04); }
+
 /* the readout panels: the context meter's and the plan-usage battery's details */
 html.dark:where([data-skin-family="night"]) [data-surface="readout-panel"] { font-family: var(--n-mono); color: var(--n-text-2) !important; }
 html.dark:where([data-skin-family="night"]) [data-surface="readout-panel"] :is(dd, p) { color: var(--n-text) !important; }
