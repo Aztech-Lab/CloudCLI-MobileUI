@@ -25,6 +25,12 @@ failure or Ctrl-C:
   random free `127.0.0.1` port. It never sees `~/.cloudcli`, `~/.claude`, port 3001 or the
   production unit. Its `PATH` holds only Node and `/usr/bin:/bin`, so it finds no Claude CLI and
   no credentials: a sent message ends at once in an error row.
+- The server counts as up only when its own process answers: the listener on the port must be
+  the unit's main process (`ss`, `systemctl show -p MainPID`). The port is found free a moment
+  before the server binds it, so a run going on at the same time (another session testing) can
+  take it first; the server then exits on `EADDRINUSE` while the other run's server answers in
+  its place, and the run would talk to a server that disappears with the other run (seen as a
+  page that never came up in 30 s). A lost port is retried with a new one, three times.
 - Chrome runs headless on its own profile and HOME, with `--password-store=basic` and no session
   bus, and picks its own DevTools port.
 - Both run as transient `systemd-run --user` units named `cloudcli-smoke-<id>-server|chrome`, each

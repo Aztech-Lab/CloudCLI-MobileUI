@@ -13,6 +13,9 @@ const UNIT_LIMITS = ['MemoryMax=2G', 'MemorySwapMax=0', 'CPUQuota=100%'];
 const CHROME = '/usr/bin/google-chrome';
 const START_TIMEOUT_MS = 30_000;
 
+/** How many ports startServer tries before it gives up (see startServer). */
+const SERVER_PORT_ATTEMPTS = 3;
+
 const freePort = () => new Promise((resolve, reject) => {
   const probe = createServer();
   probe.once('error', reject);
@@ -72,6 +75,16 @@ class Unit {
     return spawnSync('systemctl', ['--user', 'is-active', '--quiet', this.name]).status === 0;
   }
 
+  /**
+   * Whether this unit's own process listens on `port`. A port that answers proves nothing alone:
+   * another run may hold it, and then this unit's process fails to bind and exits.
+   */
+  listensOn(port) {
+    const mainPid = spawnSync('systemctl', ['--user', 'show', '-p', 'MainPID', '--value', this.name], { encoding: 'utf8' }).stdout.trim();
+    const listeners = spawnSync('ss', ['-Hltnp', `sport = :${port}`], { encoding: 'utf8' }).stdout;
+    return mainPid !== '' && mainPid !== '0' && [...listeners.matchAll(/pid=(\d+)/g)].some(([, pid]) => pid === mainPid);
+  }
+
   /** Stops the unit; a unit that already exited (and was collected) makes this a no-op. */
   stop() {
     spawnSync('systemctl', ['--user', 'stop', this.name]);
@@ -106,9 +119,26 @@ export class Sandbox {
     this.browser = new Unit(`cloudcli-smoke-${id}-chrome`, path.join(this.root, 'chrome.log'));
   }
 
-  /** Starts the built server (dist + dist-server of `appRoot`) and resolves its origin once it answers. */
+  /**
+   * Starts the built server (dist + dist-server of `appRoot`) and resolves its origin once its own
+   * process answers there. The port comes from freePort, which only finds one free a moment
+   * before the server binds it; another run (two sessions testing at once) can take it in
+   * between. The server then exits on EADDRINUSE while the other run's server answers in its
+   * place, and the whole run would talk to a server that goes away with that run. So the answer
+   * counts only from this unit's own listener, and a lost port is tried again with a new one.
+   */
   async startServer() {
-    const port = await freePort();
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await this.#startServerOn(await freePort());
+      } catch (error) {
+        this.server.stop();
+        if (attempt === SERVER_PORT_ATTEMPTS) throw error;
+      }
+    }
+  }
+
+  async #startServerOn(port) {
     const origin = `http://127.0.0.1:${port}`;
     const env = {
       ...makeHome(this.home),
@@ -122,7 +152,8 @@ export class Sandbox {
     };
     mkdirSync(path.dirname(env.DATABASE_PATH), { recursive: true });
     this.server.start({ cwd: this.home, env, argv: [process.execPath, path.join(this.appRoot, 'dist-server/server/index.js')] });
-    await this.server.until('an HTTP answer', () => fetch(`${origin}/api/auth/status`).then((r) => r.ok, () => false));
+    const answers = () => fetch(`${origin}/api/auth/status`).then((r) => r.ok, () => false);
+    await this.server.until('an HTTP answer from its own process', async () => (await answers()) && this.server.listensOn(port));
     return origin;
   }
 
