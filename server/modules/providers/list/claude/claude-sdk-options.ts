@@ -130,12 +130,19 @@ export function toEffortFlagSettings(resolvedEffort: string | undefined): AnyRec
  * CLAUDE_CODE_ARTIFACT is set, so a session continued from this UI would lose them.
  * Default it on; a host value (e.g. CLAUDE_CODE_ARTIFACT=0) still wins.
  *
+ * [local] Likewise the CLI's own checklist tools (TaskCreate, TaskUpdate, TaskList, TaskGet):
+ * off by default in a non-interactive run, so an agent driven from here never kept a list and
+ * the checklist panel stayed empty, while the desktop app gives its agents a plan tool of its
+ * own (docs/fork/TASK_CHECKLIST.md). CLAUDE_CODE_ENABLE_TODO_TOOLS turns them on; a host value
+ * still wins.
+ *
  * @param {NodeJS.ProcessEnv} [hostEnv] - Environment to forward, `process.env` by default
  * @returns {NodeJS.ProcessEnv} Environment for the spawned CLI
  */
 export function buildClaudeSdkEnv(hostEnv: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   return {
     CLAUDE_CODE_ARTIFACT: '1',
+    CLAUDE_CODE_ENABLE_TODO_TOOLS: 'true',
     CLAUDE_CODE_ENTRYPOINT: 'claudecodeui',
     ...hostEnv,
     // [local] The long bound, not the idle ceiling: see resolveBackgroundMaxHoldMs.

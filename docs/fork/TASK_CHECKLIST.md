@@ -20,6 +20,12 @@ the call (`asChecklistCall` in `shared/checklist.ts`, a table of such aliases), 
 does with `update_plan`. Live stream and history take that one path, so a live card is the checklist
 card from the first call, and nothing past the reader knows the alias.
 
+Claude Code gives a non-interactive run no checklist tools unless `CLAUDE_CODE_ENABLE_TODO_TOOLS`
+is set, so an agent driven from here never kept a list and the panel had nothing to show (the
+desktop app gives its agents its own plan tool instead). `buildClaudeSdkEnv` turns them on for
+every Claude run; a host value still wins. Verified against a real CLI run: with the variable its
+tools include `TaskCreate` and friends, and the agent tracks a multi-step task with them.
+
 `shared/checklist.ts` replays those calls into the list they describe, and both sides use it:
 
 - **History.** The server rewrites each task-tracker call onto a `TodoWrite` snapshot of the list

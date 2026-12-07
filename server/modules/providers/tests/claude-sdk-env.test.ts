@@ -39,3 +39,10 @@ test('CLOUDCLI_BG_MAX_HOLD_MS falls back to the default unless it is a whole num
   assert.equal(resolveBackgroundMaxHoldMs({ CLOUDCLI_BG_MAX_HOLD_MS: '' }), twelveHours);
   assert.equal(resolveBackgroundMaxHoldMs({ CLOUDCLI_BG_MAX_HOLD_MS: '99999999999' }), 2 ** 31 - 1, 'capped at the timer limit');
 });
+
+// [local] Without it the CLI gives an agent run from here no checklist tools, and the
+// checklist panel never has a list to show.
+test('the CLI checklist tools are on by default, and a host value wins', () => {
+  assert.equal(buildClaudeSdkEnv({}).CLAUDE_CODE_ENABLE_TODO_TOOLS, 'true');
+  assert.equal(buildClaudeSdkEnv({ CLAUDE_CODE_ENABLE_TODO_TOOLS: 'false' }).CLAUDE_CODE_ENABLE_TODO_TOOLS, 'false');
+});
