@@ -47,8 +47,6 @@ html.dark:where([data-skin="volt"]) {
   --n-accent-line: rgb(var(--n-accent-rgb) / 0.24);   /* the faint hairline around raised surfaces */
   --n-accent-ink: #0e1503;                  /* near-black olive ink on a lime fill: 15:1 */
   --v-core-rgb: 242 255 208;                /* #f2ffd0 */
-  --n-usage-light: #647226;                 /* the plan-usage battery's fill, emptiest shade: olive lime, white on it 5.3:1 */
-  --n-usage-deep: #3e4d08;                  /* its fullest shade: deep olive, white on it 9.5:1 */
   --n-name-rgb: 232 245 191;                /* #e8f5bf, a pale lime for names: the model pill, agent card labels; 17:1 */
   --n-claude-rgb: 196 160 90;               /* #c4a05a, dark gold: a Claude session's mark, 8.5:1 on black */
   --n-codex-rgb: 142 140 242;               /* #8e8cf2, blue-violet: a Codex session's mark, 7.2:1 on black */

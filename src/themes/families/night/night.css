@@ -26,7 +26,6 @@
  *   --n-accent-rgb, --n-accent-strong, --n-accent-tint, --n-accent-line, --n-accent-ink
  *   --n-name-rgb, --n-red-rgb               names (model pill, card labels), errors
  *   --n-claude-rgb, --n-codex-rgb            a session's agent, told apart by colour on its tile
- *   --n-usage-light, --n-usage-deep          the plan-usage battery's fill, emptiest and fullest shade (opaque, white text on both)
  *   --n-background-work-rgb                 background work's status dot, a hue apart from the accent
  *   --n-mark                                 the app mark, as a url()
  *   --n-scroll-thumb, --n-selection          scrollbar thumb, text selection
@@ -891,7 +890,7 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-sl
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] .prompt-input-button svg { width: 17px; height: 17px; }
 
 /* status-line pills, told apart by intensity, not by hue: text on a 13% wash of its own colour
-   with a hairline. Model in the name colour, mode in the accent, plan usage white text over an accent battery fill.
+   with a hairline. Model in the name colour, mode in the accent, plan usage in white (accent above 80%).
    Text only: no leading glyphs, so the row fits the 5.4" outer screen with "Opus 5.5 · High". */
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"],
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"],
@@ -917,25 +916,12 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-sl
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] :is([data-slot="composer-model-pill"], [data-slot="composer-mode-pill"]) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"],
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-send"] { flex-shrink: 0 !important; }
-/* plan usage is a battery (docs/fork/CONTEXT_METER.md): the used share filled from the left over
-   the pill's neutral 10% wash, a battery's 7px corners and a 2x8px accent terminal on the right.
-   The fill deepens in five shades as the window fills (--plan-usage-shade, 0 to 1, one step per
-   20%): mixed in oklab from the theme's light usage tone to its deep one, both opaque, so every
-   step stays in the accent's hue and only gets deeper. White text stays at least 5.3:1 over
-   every shade in both members. Above 80% an accent ring closes it. One shape at every level. */
+/* plan usage is the same capsule as its neighbours: its used share is the wash brightened from
+   13% to 24% of its own colour, from the left. White up to 80%, the mode pill's accent above. */
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"] {
-  --usage-fill: color-mix(in oklab, var(--n-usage-deep) calc(var(--plan-usage-shade, 0) * 100%), var(--n-usage-light));
-  position: relative; margin-right: 3px;
-  border-radius: 7px !important;
-  background: linear-gradient(90deg, var(--usage-fill) var(--plan-usage-fill), rgb(var(--pill) / 0.10) var(--plan-usage-fill)) !important;
+  background: linear-gradient(90deg, rgb(var(--pill) / 0.24) var(--plan-usage-fill), rgb(var(--pill) / 0.13) var(--plan-usage-fill)) !important;
 }
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"][data-level="high"] {
-  border: var(--n-round-hair) solid rgb(var(--n-accent-rgb) / 0.233) !important; box-shadow: none !important;
-}
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"]::after {
-  content: ""; position: absolute; right: -3px; top: 50%; width: 2px; height: 8px; transform: translateY(-50%);
-  border-radius: 0 1px 1px 0; background: rgb(var(--n-accent-rgb) / 0.55);
-}
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"][data-level="high"] { --pill: var(--n-accent-rgb); }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"]:active,
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"]:active { background: rgb(var(--pill) / 0.22) !important; }
 
@@ -1043,7 +1029,7 @@ html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-item"][da
 html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-item"][data-status="pending"] { color: var(--n-text-2) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-header"]:active { background: rgb(var(--n-white-rgb) / 0.04); }
 
-/* the readout panels: the context meter's and the plan-usage battery's details */
+/* the readout panels: the context meter's and the plan-usage pill's details */
 html.dark:where([data-skin-family="night"]) [data-surface="readout-panel"] { font-family: var(--n-mono); color: var(--n-text-2) !important; }
 html.dark:where([data-skin-family="night"]) [data-surface="readout-panel"] :is(dd, p) { color: var(--n-text) !important; }
 html.dark:where([data-skin-family="night"]) [data-surface="readout-panel"] :is(dt, span) { color: var(--n-text-3) !important; }

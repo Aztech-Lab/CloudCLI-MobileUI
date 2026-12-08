@@ -8,8 +8,6 @@ import {
   planUsagePill,
   planUsageProviderOf,
   usageLevel,
-  usageShade,
-  USAGE_SHADES,
 } from '@/modules/chat/utils/planUsage';
 import type { PlanUsageSnapshot } from '@/shared/types';
 
@@ -61,28 +59,16 @@ describe('levels', () => {
   });
 });
 
-describe('shades', () => {
-  test('five shades, one per 20% used, the full window in the deepest', () => {
-    expect(USAGE_SHADES).toBe(5);
-    expect([0, 19, 20, 39, 40, 59, 60, 79, 80, 99, 100].map(usageShade)).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 4]);
-  });
-
-  test('the pill carries its shade', () => {
-    expect(planUsagePill(snapshot(38, HOUR), NOW)?.shade).toBe(1);
-    expect(planUsagePill(snapshot(91, HOUR), NOW)?.shade).toBe(4);
-  });
-});
-
 describe('planUsagePill', () => {
   test('reads the whole percent, the level and the countdown', () => {
-    expect(planUsagePill(snapshot(38.4, 2 * HOUR + 14 * MIN), NOW)).toEqual({ level: 'normal', percent: 38, shade: 1, countdown: '2h14m', text: '38% · 2h14m', resetsAt: expect.any(Number) });
-    expect(planUsagePill(snapshot(85, 42 * MIN), NOW)).toEqual({ level: 'high', percent: 85, shade: 4, countdown: '42m', text: '85% · 42m', resetsAt: expect.any(Number) });
-    expect(planUsagePill(snapshot(100, HOUR + 5 * MIN), NOW)).toEqual({ level: 'high', percent: 100, shade: 4, countdown: '1h05m', text: '100% · 1h05m', resetsAt: expect.any(Number) });
+    expect(planUsagePill(snapshot(38.4, 2 * HOUR + 14 * MIN), NOW)).toEqual({ level: 'normal', percent: 38, countdown: '2h14m', text: '38% · 2h14m', resetsAt: expect.any(Number) });
+    expect(planUsagePill(snapshot(85, 42 * MIN), NOW)).toEqual({ level: 'high', percent: 85, countdown: '42m', text: '85% · 42m', resetsAt: expect.any(Number) });
+    expect(planUsagePill(snapshot(100, HOUR + 5 * MIN), NOW)).toEqual({ level: 'high', percent: 100, countdown: '1h05m', text: '100% · 1h05m', resetsAt: expect.any(Number) });
   });
 
   test('at or past the limit it reads 100%, with no other wording', () => {
     expect(planUsagePill(snapshot(99.6, 42 * MIN), NOW)?.text).toBe('100% · 42m');
-    expect(planUsagePill(snapshot(112, HOUR + 5 * MIN), NOW)).toEqual({ level: 'high', percent: 100, shade: 4, countdown: '1h05m', text: '100% · 1h05m', resetsAt: expect.any(Number) });
+    expect(planUsagePill(snapshot(112, HOUR + 5 * MIN), NOW)).toEqual({ level: 'high', percent: 100, countdown: '1h05m', text: '100% · 1h05m', resetsAt: expect.any(Number) });
   });
 
   test('a stream fraction scaled to percent reads whole', () => {

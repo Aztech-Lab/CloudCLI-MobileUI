@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* [local] The plan-usage battery's fill (PlanUsagePill), a percentage so it can transition. */
+/* [local] The plan-usage pill's fill (PlanUsagePill), a percentage so it can transition. */
 @property --plan-usage-fill {
   syntax: '<percentage>';
   inherits: false;
@@ -668,7 +668,7 @@
     50% { opacity: 1; }
   }
 
-  /* [local] The plan-usage pill is a battery (docs/fork/CONTEXT_METER.md): PlanUsagePill sets
+  /* [local] The plan-usage pill fills its used share (docs/fork/CONTEXT_METER.md): PlanUsagePill sets
      --plan-usage-fill to the used share, drawn here as a wash of the text colour from the left.
      It is registered (top of this file), so a new reading slides instead of jumping. A theme that
      sets its own background redraws the fill with it. */

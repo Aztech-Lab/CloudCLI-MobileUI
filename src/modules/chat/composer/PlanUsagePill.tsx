@@ -6,7 +6,7 @@ import { cn } from '@/shared/utils';
 import { useComposerMenuAnchor } from '@/modules/chat/hooks/useComposerMenuAnchor';
 import { useNarrowComposer } from '@/modules/chat/hooks/useNarrowComposer';
 import { usePlanUsage } from '@/modules/chat/hooks/usePlanUsage';
-import { msUntilPillChanges, planUsagePill, USAGE_SHADES, type PlanUsageLevel, type PlanUsageProvider } from '@/modules/chat/utils/planUsage';
+import { msUntilPillChanges, planUsagePill, type PlanUsageLevel, type PlanUsageProvider } from '@/modules/chat/utils/planUsage';
 import { ContinuousCorners } from '@/shared/ui/ContinuousCorners';
 
 const LEVEL_CLASS: Record<PlanUsageLevel, string> = {
@@ -22,13 +22,13 @@ type PlanUsagePillProps = {
 /**
  * Rendered by chat's ChatComposer for Claude and Codex, beside the model and
  * mode pills: how much of the session provider's 5-hour plan window is used
- * and when it resets (`38% · 2h14m`), in the accent above 80%, over a battery-style fill of
- * the used share. Nothing while
+ * and when it resets (`38% · 2h14m`), in the accent above 80%, over a fill of the used
+ * share. Nothing while
  * the value is unknown or stale. It re-renders when its text next changes,
  * never on a polling beat.
  *
  * [local] On a phone-narrow composer it reads the percent alone (`38%`): the
- * battery's fill already shows how full the window is, and the countdown was
+ * fill already shows how full the window is, and the countdown was
  * what crowded the model and mode names into ellipses on a 466px screen. A tap
  * opens a small panel with the percent, the countdown and the reset's clock
  * time, at every width (docs/fork/PLAN_USAGE.md).
@@ -74,7 +74,6 @@ function PlanUsageReadout({ view }: { view: NonNullable<ReturnType<typeof planUs
         type="button"
         data-slot="composer-plan-usage-pill"
         data-level={view.level}
-        data-shade={view.shade}
         aria-label={label}
         aria-expanded={open}
         aria-controls={panelId}
@@ -83,12 +82,8 @@ function PlanUsageReadout({ view }: { view: NonNullable<ReturnType<typeof planUs
           updateAnchor();
           setOpen((wasOpen) => !wasOpen);
         }}
-        // [local] A battery: the theme fills the used share from the left, in a shade that
-        // deepens as it fills, 0 (light) to 1 (deep) (docs/fork/CONTEXT_METER.md).
-        style={{
-          '--plan-usage-fill': `${view.percent}%`,
-          '--plan-usage-shade': view.shade / (USAGE_SHADES - 1),
-        } as CSSProperties}
+        // [local] The theme fills the used share from the left (docs/fork/CONTEXT_METER.md).
+        style={{ '--plan-usage-fill': `${view.percent}%` } as CSSProperties}
         className={cn(
           'flex h-8 shrink-0 items-center whitespace-nowrap rounded-lg border border-border/60 bg-muted/40 px-2 text-xs font-medium tabular-nums',
           LEVEL_CLASS[view.level],

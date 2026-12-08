@@ -1,4 +1,4 @@
-# Context meter and the plan-usage battery
+# Context meter and the plan-usage fill
 
 Two readouts of how much room is left. They answer different questions, so they sit in different
 places:
@@ -6,7 +6,7 @@ places:
 | Readout | Question | Where |
 |---|---|---|
 | Context meter | How full is this session's context window? | Top right of the transcript, opposite the background-tasks strip at top left |
-| Plan-usage battery | How much of the provider's 5-hour plan window is used? | The composer's status row (docs/fork/PLAN_USAGE.md) |
+| Plan-usage fill | How much of the provider's 5-hour plan window is used? | The composer's status row (docs/fork/PLAN_USAGE.md) |
 
 ## Context meter
 
@@ -54,23 +54,20 @@ for Codex). It carries:
 SVG, `[data-slot="context-meter-panel"]` on the panel. The night family gives the button the
 status pills' type (mono) and the panel the menus' surface.
 
-## Plan-usage battery
+## Plan-usage fill
 
-The plan-usage pill becomes a battery: the same text (`38% · 2h14m`), over a fill that covers the
-used share of the pill from the left, plus a small terminal nub on the right end.
+The plan-usage pill keeps its text (`38% · 2h14m`) over a fill that covers the used share of the
+pill from the left.
 
-- The pill sets two custom properties: `--plan-usage-fill: <percent>%` and `--plan-usage-shade`,
-  0 to 1 in five steps (one per 20% used, `usageShade` in utils/planUsage.ts; also
-  `data-shade="0…4"`). The theme draws the fill; the markup gains no element for it.
-- **Night family:** the fill deepens through five shades as the window fills, light to deep,
-  each step in the accent's hue: mixed in oklab from `--n-usage-light` to `--n-usage-deep`, both
-  opaque (BP Night `#8c586c` dusty pink to `#6e1a40` deep wine rose; Volt `#647226` to `#3e4d08`),
-  over the pill's neutral 10% wash. White text stays at least 5.3:1 over every shade (BP Night 5.6
-  to 11.1, Volt 5.3 to 9.3). Above 80% (`data-level="high"`) an accent ring closes the pill. The nub
-  is a 2×8px tab in the accent. A grey fill read as dead and was replaced; a pale-to-deep mix at
-  partial strength read grey at its light end; one accent strength did not tell 10% from 70%.
-  `--plan-usage-fill` is a registered `<percentage>`, so a change slides over 0.6s instead of
-  jumping.
+- The pill sets one custom property, `--plan-usage-fill: <percent>%`. The theme draws the fill; the
+  markup gains no element for it. `--plan-usage-fill` is a registered `<percentage>`, so a change
+  slides over 0.6s instead of jumping.
+- **Night family:** the same capsule as the model and mode pills (radius, height, hairline, mono
+  type). The used share is the pill's own wash brightened from 13% to 24%; the text is white up to
+  80% and the mode pill's accent above (`data-level="high"`).
+- History: a battery (7px corners, a terminal nub, a fill deepening from dusty pink to wine) was
+  dropped on 2026-12-08: the wine fill clashed with the black-and-pink palette and the shape broke
+  the row of capsules. Before it, a grey fill on a grey pill read as dead.
 - **Narrow and tap:** below `sm` the pill reads the percent alone; a tap opens the details
   (percent, countdown, reset time) in the same kind of panel as the context meter's
   (docs/fork/PLAN_USAGE.md).
