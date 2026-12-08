@@ -26,6 +26,16 @@ desktop app gives its agents its own plan tool instead). `buildClaudeSdkEnv` tur
 every Claude run; a host value still wins. Verified against a real CLI run: with the variable its
 tools include `TaskCreate` and friends, and the agent tracks a multi-step task with them.
 
+Having the tools was not enough: they are deferred (loaded through ToolSearch) and the CLI only
+nudges, so in a long real session the agent never once loaded them. Every Claude run from here
+therefore appends a short instruction to Claude Code's own system prompt (`TASK_LIST_PROMPT` in
+`claude-sdk-options.ts`): keep a task list for any request with two or more parts, load the tools
+first, tick each task off as it finishes, close the list out before the final reply, and skip it
+for plain questions and one-line edits. Measured against the real CLI (three small multi-step
+tasks, three plain questions, several rounds): without it, no lists at all; with it, a list on
+every multi-step task and none on the questions. The close-out sentence was added after the agent
+left finished tasks open; with it, a task stays open only when its work really did not finish.
+
 `shared/checklist.ts` replays those calls into the list they describe, and both sides use it:
 
 - **History.** The server rewrites each task-tracker call onto a `TodoWrite` snapshot of the list

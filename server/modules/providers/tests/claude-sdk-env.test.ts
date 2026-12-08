@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { buildClaudeSdkEnv, resolveBackgroundMaxHoldMs } from '@/modules/providers/list/claude/claude-sdk-options.js';
+import { buildClaudeSdkEnv, mapCliOptionsToSDK, resolveBackgroundMaxHoldMs, TASK_LIST_PROMPT } from '@/modules/providers/list/claude/claude-sdk-options.js';
 
 // Claude Code turns the Artifact tools off for SDK-driven sessions unless
 // CLAUDE_CODE_ARTIFACT is set, so a UI session would lose them mid-conversation.
@@ -45,4 +45,11 @@ test('CLOUDCLI_BG_MAX_HOLD_MS falls back to the default unless it is a whole num
 test('the CLI checklist tools are on by default, and a host value wins', () => {
   assert.equal(buildClaudeSdkEnv({}).CLAUDE_CODE_ENABLE_TODO_TOOLS, 'true');
   assert.equal(buildClaudeSdkEnv({ CLAUDE_CODE_ENABLE_TODO_TOOLS: 'false' }).CLAUDE_CODE_ENABLE_TODO_TOOLS, 'false');
+});
+
+// [local] The agent keeps the task list the checklist panel draws only when asked to.
+test('every run appends the task-list instruction to Claude Code\'s own prompt', () => {
+  const { systemPrompt } = mapCliOptionsToSDK({});
+  assert.deepEqual(systemPrompt, { type: 'preset', preset: 'claude_code', append: TASK_LIST_PROMPT });
+  assert.match(TASK_LIST_PROMPT, /TaskCreate/);
 });
