@@ -246,7 +246,7 @@ html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="
 html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="message-meta"] span,
 html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="message-meta"] button {
   font-family: var(--n-mono) !important;
-  font-size: 10.5px !important; letter-spacing: 0.06em;
+  font-size: 10.5px !important; font-weight: 500 !important; letter-spacing: 0.06em;  /* quiet machine text: the stock's semibold made the footer outweigh the reply's last line */
   color: var(--n-text-3) !important; opacity: 1 !important;
 }
 /* The group's time sits on the author's line, as quiet machine text after the poster label */
