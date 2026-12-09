@@ -21,6 +21,8 @@ vi.mock('@/modules/command-palette', () => ({
 }));
 
 const { Markdown, MarkdownBody } = await import('@/modules/chat/transcript/Markdown');
+// KaTeX and Prism are lazy chunks; loaded, they render synchronously, as these tests expect.
+await (await import('@/modules/chat/transcript/markdownChunks')).loadMarkdownChunks();
 
 const REPORTER_SAMPLE = String.raw`Inline: \(\boldsymbol{x}=[\beta_c,\beta_t,P_{\mathrm{gg}}]^{\mathrm{T}}\)
 

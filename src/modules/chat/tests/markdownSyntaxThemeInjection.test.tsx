@@ -4,6 +4,11 @@ import { test, vi } from 'vitest';
 import { render } from '@testing-library/react';
 
 import { Markdown } from '@/modules/chat/transcript/Markdown';
+import { loadMarkdownChunks } from '@/modules/chat/transcript/markdownChunks';
+
+// The highlighter is a lazy chunk that injects the stylesheet when it loads; loaded, it renders
+// synchronously, as these tests expect.
+await loadMarkdownChunks();
 
 /**
  * Regression coverage for the `<style id="cc-syntax-theme">` element that
@@ -95,7 +100,7 @@ test('rendering many times does not inject the stylesheet again', () => {
 
 test('re-evaluating the module reuses the stylesheet already in the document', async () => {
   vi.resetModules();
-  await import('@/modules/chat/transcript/Markdown');
+  await import('@/modules/chat/transcript/HighlightedCode');
 
   assert.equal(document.querySelectorAll(STYLE_ELEMENT_SELECTOR).length, 1);
 });

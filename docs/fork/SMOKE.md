@@ -73,6 +73,16 @@ answer 401.
 | `scripts/smoke/sandbox.mjs` | The temp root, the two systemd units, the free port. |
 | `scripts/smoke/seed.mjs` | The synthetic transcripts, a turn appended to one, and the test user. |
 | `scripts/smoke/cdp.mjs` | A minimal CDP client (page, tap, type, poll) and the browser error log. |
+| `scripts/smoke/perf.mjs` | The launch bench (below). |
+
+## Perf
+
+`node scripts/smoke/perf.mjs [--app <dir>] [--runs 5] [--cpu 4]` reuses the sandbox to time a cold
+load of the first synthetic session on the folded Duo: no HTTP cache, the CPU slowed `--cpu` times,
+one warm-up load, then the median of `--runs` loads. It prints one JSON line: when the transcript
+showed (`transcriptMs`), first contentful paint, the JavaScript fetched (raw KB and files) and
+Chrome's script and task time. To compare two builds, give each its own `--app` root (`dist/`,
+`dist-server/`, `package.json` and a `node_modules` link) and interleave the runs.
 
 ## In the deploy
 

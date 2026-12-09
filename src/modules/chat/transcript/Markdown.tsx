@@ -3,9 +3,6 @@ import ReactMarkdown from 'react-markdown';
 import type { Nodes, Root } from 'mdast';
 import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
-import remarkMath from 'remark-math';
-import rehypeKatex from 'rehype-katex';
-import { oneDark, oneLight } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown } from 'lucide-react';
 
@@ -17,12 +14,10 @@ import { normalizeInlineCodeFences } from '@/modules/chat/utils/chatFormatting';
 import { codeDisclosureKey, collapsedPreview } from '@/modules/chat/utils/codeBlockCollapse';
 import { normalizeLatexDelimiters } from '@/modules/chat/utils/latexDelimiters';
 import { copyTextToClipboard } from '@/shared/utils';
-import { SyntaxHighlighter } from '@/shared/syntaxHighlighter';
-import { renderHighlightedRows } from '@/modules/chat/utils/syntaxHighlightRenderer';
 import { usePaletteOps } from '@/modules/command-palette';
-import { buildSyntaxTheme } from '@/modules/chat/utils/syntaxHighlightTheme';
-import type { PrismStyleSheet } from '@/modules/chat/utils/syntaxHighlightTheme';
 import { ContinuousCorners } from '@/shared/ui/ContinuousCorners';
+import { HighlightedCode } from '@/modules/chat/transcript/markdownChunks';
+import { useMathPlugins } from '@/modules/chat/transcript/lazyMath';
 
 type MarkdownProps = {
   children: React.ReactNode;
@@ -233,62 +228,10 @@ const CodeBlock = ({ node: _node, className, children, forceBlock, ...props }: C
   );
 };
 
-const CODE_BLOCK_STYLE: React.CSSProperties = {
-  margin: 0,
-  borderRadius: 0,
-  fontSize: '0.8125rem',
-  lineHeight: 1.6,
-  padding: '0.5rem 1rem 1rem',
-  // The container owns the background so the label row and code read as one panel.
-  background: 'transparent',
-};
-
-const CODE_FONT_FAMILY = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace';
-
-/**
- * The highlighted lines of a code block. Memoized on the text, so a block
- * re-renders only when its code changes: a streamed reply re-renders its
- * blocks on every flush, and react-markdown hands each one fresh props.
- */
-const HighlightedCode = memo(function HighlightedCode({ language, code }: { language: string; code: string }) {
-  return (
-    <SyntaxHighlighter
-      language={language}
-      style={syntaxTheme.style}
-      customStyle={CODE_BLOCK_STYLE}
-      // A fresh object: the highlighter writes `whiteSpace` into the one it is given.
-      codeTagProps={{ style: { fontFamily: CODE_FONT_FAMILY, background: 'transparent' } }}
-      wrapLines={false}
-      renderer={renderHighlightedRows}
-    >
-      {code}
-    </SyntaxHighlighter>
-  );
-});
-
 const COLLAPSED_FADE: React.CSSProperties = {
   maskImage: 'linear-gradient(to bottom, black calc(100% - 5rem), transparent)',
   WebkitMaskImage: 'linear-gradient(to bottom, black calc(100% - 5rem), transparent)',
 };
-
-/**
- * One style object for both themes: switching between the two Prism objects
- * re-tokenized every mounted code block, so the theme-dependent values are CSS
- * variables and the toggle is a style recalculation instead.
- */
-const syntaxTheme = buildSyntaxTheme(oneLight as PrismStyleSheet, oneDark as PrismStyleSheet);
-
-// The `:root`/`.dark` declarations backing syntaxTheme.style. Injected once
-// because the values are derived from the Prism theme objects at runtime and so
-// cannot live in index.css. ThemeContext toggles `.dark` on <html>, which is
-// what repaints the tokens.
-const SYNTAX_THEME_STYLE_ELEMENT_ID = 'cc-syntax-theme';
-if (!document.getElementById(SYNTAX_THEME_STYLE_ELEMENT_ID)) {
-  const styleElement = document.createElement('style');
-  styleElement.id = SYNTAX_THEME_STYLE_ELEMENT_ID;
-  styleElement.textContent = syntaxTheme.css;
-  document.head.appendChild(styleElement);
-}
 
 type MarkdownTableCellProps = {
   children?: React.ReactNode;
@@ -359,21 +302,23 @@ function MarkdownBodyRenderer({ children, breaks = false }: Omit<MarkdownProps, 
   // Math support costs a remark tree pass plus a full KaTeX walk on every
   // render, and almost no assistant message contains math. Only wire the two
   // plugins up when the text has a delimiter they could act on.
-  const hasMath = useMemo(() => MATH_DELIMITER.test(content), [content]);
+  // KaTeX is a chunk of its own, fetched the first time a message has math; until it arrives
+  // the message renders its delimiters as text.
+  const math = useMathPlugins(useMemo(() => MATH_DELIMITER.test(content), [content]));
   const remarkPlugins = useMemo(
     () => {
       const plugins: unknown[] = [remarkGfm, remarkTableBreaks];
-      if (hasMath) {
-        plugins.push([remarkMath, { singleDollarTextMath: false }]);
+      if (math) {
+        plugins.push(math.remarkMath);
       }
       if (breaks) {
         plugins.push(remarkBreaks);
       }
       return plugins as any;
     },
-    [breaks, hasMath],
+    [breaks, math],
   );
-  const rehypePlugins = useMemo(() => (hasMath ? [rehypeKatex] : EMPTY_PLUGINS), [hasMath]);
+  const rehypePlugins = useMemo(() => (math ? math.rehypePlugins : EMPTY_PLUGINS), [math]);
   const { openFileInEditor, openDirectory } = usePaletteOps();
 
   const components = useMemo(

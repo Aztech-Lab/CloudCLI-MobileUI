@@ -27,6 +27,20 @@ At 6× the same changes take first paint from 3,088 to 2,188 ms and the transcri
 transcript, style recalculation (about 650 ms at 4×, spread over many selectors) and the main
 chunk itself: the chat module, KaTeX, the Prism grammars and the markdown pipeline.
 
+**2026-12-09: KaTeX and Prism out of the main chunk.** Measured with `scripts/smoke/perf.mjs`
+(cold load of a session, no HTTP cache, 4× CPU, medians of 5, two interleaved rounds):
+
+| 4× CPU, cold | before | after |
+| --- | --- | --- |
+| JavaScript on the first screen (raw) | 1,883 KB | 1,427 KB |
+| Main chunk (raw / gzip) | 1,718 / 512 KB | 1,261 / 373 KB |
+| First contentful paint | 696–720 ms | 500–524 ms |
+| Script time to the transcript | 1,040–1,187 ms | 955–1,013 ms |
+| Transcript shown | 2,058–2,229 ms | 1,971–1,987 ms |
+
+What is left in the main chunk is app code the first screen renders (the chat module 444 KB:
+transcript, tool renderers, hooks, composer) and the markdown pipeline.
+
 ## Languages
 
 English is bundled, because it is the fallback for every missing key. Every other language is one
@@ -50,6 +64,14 @@ module's own code decides how it loads and its callers do not change:
 | `Settings` (`modules/settings`) | the MCP, skills and provider-login pages |
 | `FileTree`, `GitPanel`, `BrowserUsePanel`, `ProjectCreationWizard`, `VersionUpgradeModal` | their own code (JSZip with the file tree) |
 | `Onboarding` | shown once, before the app; fetched only then |
+| `MarkdownPreview` (`modules/code-editor`) | KaTeX and Prism for the editor's preview |
+| `HighlightedCode` (`chat/transcript/markdownChunks.ts`) | Prism and its grammars; until it is in, a code block shows its text plain in the same box (`PlainCode`) |
+
+KaTeX's plugins and stylesheet (`chat/transcript/mathPlugins.ts`) are not a component: Markdown
+asks `useMathPlugins` for them the first time a message has a `$$`, and renders the delimiters as
+text until they arrive. The transcript export renders to static markup, which cannot wait for a
+chunk, so it awaits `loadMarkdownChunks()` first; a lazy component whose chunk is in renders the
+component itself in an instance mounted after that (React.lazy would suspend once even then).
 
 A lazy component renders nothing until its chunk is in, behind its own `Suspense`. Each one is
 either an overlay (Settings, the modals, the floating editor) or fills a box its parent sizes (a

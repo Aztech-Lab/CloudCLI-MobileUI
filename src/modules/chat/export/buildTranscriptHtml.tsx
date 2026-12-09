@@ -2,6 +2,7 @@ import { createElement } from 'react';
 
 import type { ChatMessage, DiffLine, LLMProvider, Project } from '@/shared/types';
 import { TranscriptExportDocument } from '@/modules/chat/export/TranscriptExportDocument';
+import { loadMarkdownChunks } from '@/modules/chat/transcript/markdownChunks';
 
 type BuildTranscriptHtmlInput = {
   messages: ChatMessage[];
@@ -61,7 +62,8 @@ function escapeHtml(value: string): string {
  */
 export async function buildTranscriptHtml(input: BuildTranscriptHtmlInput): Promise<string> {
   // Loaded on demand so react-dom/server stays out of the app's main chunk.
-  const { renderToStaticMarkup } = await import('react-dom/server');
+  // Static markup renders no Suspense fallback's successor: the lazy chunks load first.
+  const [{ renderToStaticMarkup }] = await Promise.all([import('react-dom/server'), loadMarkdownChunks()]);
 
   const body = renderToStaticMarkup(
     createElement(TranscriptExportDocument, {
