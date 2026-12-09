@@ -1,9 +1,9 @@
 /*
  * BP Night — black & pink theme for CloudCLI UI.
- * Two colours: a true-black OLED canvas and one saturated, slightly cool hot pink,
- * with white and a few greys between them. Bold and confident, never candy: large
- * surfaces stay black, cards, the composer, menus and dialogs are black with a faint
- * pink hairline, and pink is spent only where it means something (the send key, the
+ * Two colours: a layered near-black (an almost-off OLED canvas, raised surfaces one step up)
+ * and one saturated, slightly cool hot pink, with white and a few greys between them. Bold and
+ * confident, never candy: large surfaces stay near black, cards, the composer, menus and dialogs
+ * sit one step up with a faint pink hairline, and pink is spent only where it means something (the send key, the
  * selected session, links, the caret and selection, focus, key accents). States differ
  * by pink intensity and white, not by hue; only errors keep a red.
  *
@@ -18,31 +18,32 @@
 
 /* ============ Palette ============ */
 html.dark:where([data-skin="bp-night"]) {
-  /* Black: the canvas and every surface on it (bars, sidebar, cards, composer, menus,
-     dialogs, fields). Surfaces are drawn by hairlines, not by grey fills. */
-  --n-0-rgb: 0 0 0;                         /* pixels off */
-  --n-1: var(--n-0);                        /* the raised surface is the canvas too */
-  --n-3: #1e1e21;                           /* press wash (neutral) */
-  --n-4: #2a2a2e;                           /* segmented-control thumb */
-  --n-row-press: #2c2c2e;                   /* a list row under the finger: iOS's dark cell highlight */
+  /* Layered near-black: an almost-off canvas (OLED pixels barely lit, so the battery cost of
+     pure black is nearly kept) with cards, the composer, menus and dialogs one step up, so the
+     eye has surfaces to rest on instead of one flat black field. Hairlines still draw the edges. */
+  --n-0-rgb: 11 11 13;                      /* #0b0b0d, the canvas */
+  --n-1: #1c1c1f;                           /* the raised surface */
+  --n-3: #2a2a2e;                           /* press wash (neutral), a step above the raised surface */
+  --n-4: #36363b;                           /* segmented-control thumb */
+  --n-row-press: #303034;                   /* a list row under the finger: iOS's dark cell highlight */
   /* White and greys */
-  --n-text-rgb: 242 242 243;                /* #f2f2f3: 18.8:1 on black */
+  --n-text-rgb: 242 242 243;                /* #f2f2f3: 17.6:1 on the canvas, 15.2:1 on a card */
   --n-text-hi: #fff;                        /* headings, strong, the switch knob */
-  --n-text-2: #b4b4b9;                      /* 10.2:1 */
-  --n-text-3: #8b8b91;                      /* 6.2:1, smallest text only */
+  --n-text-2: #b4b4b9;                      /* 9.5:1 on the canvas, 8.2:1 on a card */
+  --n-text-3: #8b8b91;                      /* 5.8:1 on the canvas, 5.0:1 on a card; smallest text only */
   --n-white-rgb: 255 255 255;               /* washes and hairlines */
   /* Pink: the one accent. #edaac1, the soft neon-sign pink of a black-and-pink stage look
-     (taken from the user's reference): light, a little dusty, glowing on black; 11:1 as text */
+     (taken from the user's reference): light, a little dusty, glowing on the dark; 10.4:1 as text (9:1 on a card) */
   --n-accent-rgb: 237 170 193;
   --n-accent-strong: #d690a9;               /* pressed pink fill */
   --n-accent-tint: rgb(var(--n-accent-rgb) / 0.12);   /* washes: selected row, disabled key, inline code */
-  --n-accent-line: rgb(var(--n-accent-rgb) / 0.3);    /* the faint hairline around black surfaces */
+  --n-accent-line: rgb(var(--n-accent-rgb) / 0.3);    /* the faint hairline around raised surfaces */
   --n-accent-ink: #1a0b11;                  /* near-black ink on a pink fill: 10:1 */
   --n-name-rgb: 246 213 224;                /* #f6d5e0, a pale blush for names: the model pill, agent card labels; 15:1 */
-  --n-claude-rgb: 196 160 90;               /* #c4a05a, dark gold: a Claude session's mark, 8.5:1 on black */
-  --n-codex-rgb: 142 140 242;               /* #8e8cf2, blue-violet: a Codex session's mark, 7.2:1 on black */
+  --n-claude-rgb: 196 160 90;               /* #c4a05a, dark gold: a Claude session's mark, 8:1 on the canvas */
+  --n-codex-rgb: 142 140 242;               /* #8e8cf2, blue-violet: a Codex session's mark, 6.7:1 on the canvas */
   --n-background-work-rgb: 190 176 240;     /* #beb0f0, a soft lavender: background work's status dot, apart from the pink reply */
-  /* Red, for errors only: warmer than the pink (hue 3), same weight; 6.8:1 on black */
+  /* Red, for errors only: warmer than the pink (hue 3), same weight; 6.4:1 on the canvas */
   --n-red-rgb: 255 90 82;
   /* the app mark in pink (the fill is --n-accent, written out: a data URI cannot read a variable) */
   --n-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23edaac1' d='M2.5 21.5v-9.7l4.7 3v-3l4.7 3v-3l4.6 3V5h4v16.5z'/%3E%3C/svg%3E");
@@ -57,33 +58,33 @@ html.dark:where([data-skin="bp-night"]) {
   --n-composer-focus-line: rgb(var(--n-accent-rgb) / 0.8);
   --n-composer-focus-glow: 0 0 16px rgb(var(--n-accent-rgb) / 0.12);
 
-  --background: 0 0% 0%;
+  --background: 240 8% 5%;
   --foreground: 240 2% 95%;
-  --card: 0 0% 0%;
+  --card: 240 5% 12%;
   --card-foreground: 240 2% 95%;
-  --popover: 0 0% 0%;
+  --popover: 240 5% 12%;
   --popover-foreground: 240 2% 95%;
   --primary: 339 65% 80%;            /* the accent #edaac1, as Volt's primary is its accent */
   --primary-foreground: 330 67% 5%;
-  --secondary: 240 5% 12%;
+  --secondary: 240 4% 17%;
   --secondary-foreground: 240 2% 95%;
-  --muted: 240 4% 8%;
+  --muted: 240 4% 9%;
   --muted-foreground: 240 3.4483% 71.5686%;   /* --n-text-2, #b4b4b9 */
-  --accent: 240 5% 12%;
+  --accent: 240 4% 17%;
   --accent-foreground: 240 2% 95%;
   --destructive: 3 100% 66%;
   --destructive-foreground: 330 67% 5%;
-  --border: 240 4% 16%;
-  --input: 240 4% 20%;
+  --border: 240 4% 22%;
+  --input: 240 4% 26%;
   --ring: 339 65% 80%;
-  --nav-glass-bg: 0 0% 0% / 0.72;
+  --nav-glass-bg: 240 8% 5% / 0.78;
   --nav-tab-glow: 339 65% 80% / 0.14;
   --nav-tab-ring: 339 65% 80% / 0.1;
   --nav-float-ring: 0 0% 100% / 0.1;
   --nav-divider-color: 0 0% 100% / 0.1;
-  --nav-input-bg: 0 0% 0% / 1;
+  --nav-input-bg: 240 5% 12% / 1;
   --nav-input-focus-ring: 339 65% 80% / 0.3;
-  --app-theme-color-dark: #000000;          /* <meta name="theme-color">: the canvas, under the status bar */
+  --app-theme-color-dark: #0b0b0d;          /* <meta name="theme-color">: the canvas, under the status bar */
 }
 
 /* ============ Signature: the composer's sweep ============

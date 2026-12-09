@@ -535,7 +535,7 @@ the key. Translate at least `en`, `zh-CN` and `zh-TW`.
 
 | id | name | look | source | design package |
 |---|---|---|---|---|
-| `bp-night` (default) | BP Night | two colours: a true-black OLED canvas and one hot pink, with white and greys; black surfaces drawn by pink hairlines, poster-type labels, SF Pro / SF Mono, no avatars or reply bubble; dark only | designed for this app on an iPhone Duo (outer and unfolded) | none: the stylesheet is the source, see below |
+| `bp-night` (default) | BP Night | two colours: a layered near-black (almost-off OLED canvas, raised surfaces one step up) and one hot pink, with white and greys; surfaces drawn by pink hairlines, poster-type labels, SF Pro / SF Mono, no avatars or reply bubble; dark only | designed for this app on an iPhone Duo (outer and unfolded) | none: the stylesheet is the source, see below |
 | `volt` | Volt | BP Night's structure in electric lime: an olive-black canvas, raised olive-grey surfaces drawn by lime hairlines, one chartreuse accent with a two-ring glow on the key accents, pale lime for names; dark only | designed for this app from an energy-slash reference (lime on black) | none: the stylesheet is the source, see [Volt](#volt) |
 | `default` (stock) | Original | the unthemed stylesheet | upstream CloudCLI | none |
 | `otsr` | OTSR | lab white and near-black, copper, square corners | the [OTSR](https://github.com/Aztech-Lab/OTSR) application (`src/tokens.css`) | [`themes/otsr`](../../themes/otsr/README.md) |
@@ -574,18 +574,23 @@ brand orange.
 
 ### BP Night colour and type
 
-Two colours, used with restraint: black and one saturated, slightly cool hot pink, with white
-and a few greys between them. Bold and confident, never candy. The values are the tokens at the
-top of `bp-night.css`; the ratios are WCAG contrast on black.
+Two colours, used with restraint: a layered near-black and one saturated, slightly cool hot pink,
+with white and a few greys between them. Bold and confident, never candy. The canvas was pure black
+until 2026-12; one flat black field tired the eye, so it is now an almost-off `#0b0b0d` (OLED
+pixels barely lit, so nearly all of the battery saving stays) with cards, the composer, menus and
+dialogs one step up at `#1c1c1f`. The values are the tokens at the top of `bp-night.css`; the
+ratios are WCAG contrast on the canvas, then on a card.
 
 | Token | Value | Role |
 |---|---|---|
-| `--n-0` (`--n-0-rgb`), `--n-1` | `#000000` | the canvas and every surface on it: bars, sidebar, cards, composer, menus, dialogs, fields (the raised surface is the canvas too) |
-| `--n-text` (`--n-text-rgb`), `--n-text-2`, `--n-text-3` | `#f2f2f3` 18.8:1, `#b4b4b9` 10.2:1, `#8b8b91` 6.2:1 | text, secondary text, the smallest captions |
-| `--n-accent` (`--n-accent-rgb`) | `#edaac1` 11:1 | the accent, a soft neon-sign pink: pink text, the send key, switches, the caret, focus |
+| `--n-0` (`--n-0-rgb`) | `#0b0b0d` | the canvas: bars, sidebar, the transcript |
+| `--n-1` | `#1c1c1f` | the raised surface: cards, composer, menus, dialogs, fields |
+| `--n-3`, `--n-4`, `--n-row-press` | `#2a2a2e`, `#36363b`, `#303034` | press wash, segmented thumb, a pressed list row: each a step above the raised surface |
+| `--n-text` (`--n-text-rgb`), `--n-text-2`, `--n-text-3` | `#f2f2f3` 17.6 / 15.2:1, `#b4b4b9` 9.5 / 8.2:1, `#8b8b91` 5.8 / 5.0:1 | text, secondary text, the smallest captions |
+| `--n-accent` (`--n-accent-rgb`) | `#edaac1` 10.4 / 9:1 | the accent, a soft neon-sign pink: pink text, the send key, switches, the caret, focus |
 | `--n-accent-strong` | `#d690a9` | a pressed pink fill |
 | `--n-accent-tint` | pink at 12% | washes: the open session, a disabled send key |
-| `--n-accent-line` | pink at 30% | the faint hairline around black surfaces |
+| `--n-accent-line` | pink at 30% | the faint hairline around raised surfaces |
 | `--n-accent-ink` | `#1a0b11`, 10:1 on pink | ink on a pink fill |
 | `--n-name` (`--n-name-rgb`) | `#f6d5e0` 15:1 | a pale blush for names: the model pill, agent card labels |
 | `--n-red` (`--n-red-rgb`) | `#ff5a52` 6.8:1 | errors only: warmer than the pink (hue 3 against 335), the same weight |
@@ -703,7 +708,7 @@ than a device pixel, and a capsule is a circle at its ends in both.
 
 `src/shared/tests/branding.test.ts` checks that `index.html`, the manifest and `APP_NAME` agree and that every icon
 they name exists. The `theme-color` meta starts at `#000000`; once React runs, `ThemeContext` writes the dark
-default `#141414` or the theme's `--app-theme-color-dark`. BP Night sets it to `#000000`, the canvas, so the status
+default `#141414` or the theme's `--app-theme-color-dark`. BP Night sets it to `#0b0b0d`, the canvas, so the status
 bar and the page meet without a seam; OTSR and Aztecan keep their own.
 
 ## Volt
