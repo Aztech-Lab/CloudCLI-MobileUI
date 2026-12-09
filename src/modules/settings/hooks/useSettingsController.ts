@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Dispatch, SetStateAction } from 'react';
 
 import { useTheme } from '@/shared/context/ThemeContext';
 import { api } from '@/shared/api';
@@ -307,14 +308,29 @@ export function useSettingsController({ isOpen, initialTab }: UseSettingsControl
     setNotificationSoundEnabled(notificationPreferences.channels.sound);
   }, [notificationPreferences.channels.sound]);
 
-  // Auto-save permissions and sort order with debounce
+  // Auto-save permissions, sort order and notifications with debounce, after the user's edit only.
+  // [local] The effect re-runs whenever saveSettings changes, and loading the stored values on
+  // open changes it too; a skip-the-first-run flag let the load's change through, so merely
+  // opening the dialog rewrote every key and flashed "Settings saved successfully!". The setters
+  // handed to the tabs mark an edit; a change that is not one (the load) saves nothing.
   const autoSaveTimerRef = useRef<number | null>(null);
-  const isInitialLoadRef = useRef(true);
+  const editedRef = useRef(false);
+  const edits = useMemo(() => {
+    const markEdit = <T,>(set: Dispatch<SetStateAction<T>>): Dispatch<SetStateAction<T>> => (value) => {
+      editedRef.current = true;
+      set(value);
+    };
+    return {
+      setProjectSortOrder: markEdit(setProjectSortOrder),
+      setClaudePermissions: markEdit(setClaudePermissions),
+      setCursorPermissions: markEdit(setCursorPermissions),
+      setNotificationPreferences: markEdit(setNotificationPreferences),
+      setCodexPermissionMode: markEdit(setCodexPermissionMode),
+    };
+  }, []);
 
   useEffect(() => {
-    // Skip auto-save on initial load (settings are being loaded from the store)
-    if (isInitialLoadRef.current) {
-      isInitialLoadRef.current = false;
+    if (!editedRef.current) {
       return;
     }
 
@@ -323,6 +339,7 @@ export function useSettingsController({ isOpen, initialTab }: UseSettingsControl
     }
 
     autoSaveTimerRef.current = window.setTimeout(() => {
+      editedRef.current = false;
       saveSettings();
     }, 500);
 
@@ -343,13 +360,6 @@ export function useSettingsController({ isOpen, initialTab }: UseSettingsControl
     return () => window.clearTimeout(timer);
   }, [saveStatus]);
 
-  // Reset initial load flag when settings dialog opens
-  useEffect(() => {
-    if (isOpen) {
-      isInitialLoadRef.current = true;
-    }
-  }, [isOpen]);
-
   useEffect(() => () => {
     if (closeTimerRef.current !== null) {
       window.clearTimeout(closeTimerRef.current);
@@ -368,17 +378,17 @@ export function useSettingsController({ isOpen, initialTab }: UseSettingsControl
     toggleDarkMode,
     saveStatus,
     projectSortOrder,
-    setProjectSortOrder,
+    setProjectSortOrder: edits.setProjectSortOrder,
     codeEditorSettings,
     updateCodeEditorSetting,
     claudePermissions,
-    setClaudePermissions,
+    setClaudePermissions: edits.setClaudePermissions,
     cursorPermissions,
-    setCursorPermissions,
+    setCursorPermissions: edits.setCursorPermissions,
     notificationPreferences,
-    setNotificationPreferences,
+    setNotificationPreferences: edits.setNotificationPreferences,
     codexPermissionMode,
-    setCodexPermissionMode,
+    setCodexPermissionMode: edits.setCodexPermissionMode,
     providerAuthStatus,
     openLoginForProvider,
     showLoginModal,

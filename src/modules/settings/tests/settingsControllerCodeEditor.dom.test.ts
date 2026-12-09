@@ -26,7 +26,9 @@ vi.mock('@/shared/api', () => {
   return {
     api: {
       settings: {
-        notificationPreferences: () => Promise.resolve({ ok: false }),
+        // A network round trip, as in the app: the load lands in two renders (the stored values,
+        // then the server's notification preferences), which is what let the open trigger a save.
+        notificationPreferences: () => new Promise((resolve) => setTimeout(() => resolve({ ok: false }), 50)),
         saveNotificationPreferences: () => Promise.resolve({ ok: true, json: async () => ({}) }),
       },
       user: {
@@ -215,3 +217,62 @@ for (const tab of ['mobileui', 'server'] as const) {
     });
   });
 }
+
+// [local] The auto-save effect is keyed on saveSettings, which the load on open changes too; a
+// skip-the-first-run flag let that change through, so opening the dialog rewrote every key and
+// flashed "Settings saved successfully!". Only an edit through the returned setters saves.
+const storedPreference = (key: string): unknown => {
+  const raw = localStorage.getItem(MIRROR_STORAGE_KEY);
+  return raw === null ? undefined : (JSON.parse(raw) as Record<string, unknown>)[key];
+};
+
+test('opening settings saves nothing and shows no saved status', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    // Mounted closed and then opened, as the app keeps the dialog mounted.
+    const { useSettingsController } = await import('@/modules/settings/hooks/useSettingsController');
+    const { result, rerender } = renderHook(
+      ({ isOpen }) => useSettingsController({ isOpen, initialTab: 'agents' }),
+      { initialProps: { isOpen: false } },
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    rerender({ isOpen: true });
+    // Two steps: the load's second half lands in the first, a save it scheduled would fire in the second.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600);
+    });
+
+    assert.equal(result.current.saveStatus, null);
+    assert.equal(storedPreference('projectSortOrder'), undefined);
+    assert.equal(storedPreference('claudePermissions'), undefined);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('an edit is saved after the debounce and reports success', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const { result } = await renderSettings();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    act(() => {
+      result.current.setProjectSortOrder('date');
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600);
+    });
+
+    assert.equal(storedPreference('projectSortOrder'), 'date');
+    assert.equal(result.current.saveStatus, 'success');
+  } finally {
+    vi.useRealTimers();
+  }
+});
