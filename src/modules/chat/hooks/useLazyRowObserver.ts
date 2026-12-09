@@ -8,7 +8,7 @@ export type LazyRowObserver = {
   /** Starts watching an element; returns the matching cleanup. */
   observe: (
     element: Element,
-    onNearViewportChange: (isNearViewport: boolean) => void,
+    onNearViewportChange: (isNearViewport: boolean, bounds: DOMRectReadOnly) => void,
   ) => () => void;
 };
 
@@ -22,7 +22,7 @@ export function useLazyRowObserver(
   scrollContainerRef: RefObject<HTMLDivElement>,
 ): LazyRowObserver | null {
   const observerRef = useRef<IntersectionObserver | null>(null);
-  const callbacksRef = useRef(new Map<Element, (isNearViewport: boolean) => void>());
+  const callbacksRef = useRef(new Map<Element, (isNearViewport: boolean, bounds: DOMRectReadOnly) => void>());
   const isSupported = typeof IntersectionObserver !== 'undefined';
 
   useEffect(() => () => {
@@ -44,7 +44,9 @@ export function useLazyRowObserver(
           ) {
             continue;
           }
-          callbacksRef.current.get(entry.target)?.(entry.isIntersecting);
+          // The entry's own box, laid out for this very check: reading the element's
+          // getBoundingClientRect here instead forced a layout per row leaving the band.
+          callbacksRef.current.get(entry.target)?.(entry.isIntersecting, entry.boundingClientRect);
         }
       }, {
         root: scrollContainerRef.current,

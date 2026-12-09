@@ -120,8 +120,7 @@ describe('LazyMessageRow', () => {
     // Leaving with no box (a hidden tab) gives no measurement: the content stays.
     const observer = StubIntersectionObserver.instances[0];
     const wrapper = container.querySelector('[data-message-timestamp="2026-01-01T00:00:00.000Z"]') as HTMLElement;
-    wrapper.getBoundingClientRect = () => ({ width: 0, height: 0 }) as DOMRect;
-    fireIntersection(observer, wrapper, false, { width: 800, height: 40 });
+    fireIntersection(observer, wrapper, false, { width: 0, height: 0 });
     expect(queryByTestId('row-content')).not.toBeNull();
     expect(wrapper.style.height).toBe('');
   });
@@ -136,7 +135,7 @@ describe('LazyMessageRow', () => {
     const wrapper = observer.observed[0] as HTMLElement;
     modelRowLayout(wrapper, 123.5);
 
-    fireIntersection(observer, wrapper, false);
+    fireIntersection(observer, wrapper, false, { width: 800, height: 123.5 });
     expect(queryByTestId('row-content')).toBeNull();
     // The exact height, not offsetHeight's rounded 124.
     expect(wrapper.style.height).toBe('123.5px');
@@ -203,21 +202,22 @@ describe('LazyMessageRow', () => {
     expect(queryByTestId('row-content')).not.toBeNull();
   });
 
-  it('keeps the last measured height when the row has no box as it leaves', () => {
+  it('ignores an exit with no box (a hidden tab): the row keeps its content and its measurement', () => {
     vi.stubGlobal('IntersectionObserver', StubIntersectionObserver);
 
-    render(<Harness />);
+    const { queryByTestId } = render(<Harness />);
     const observer = StubIntersectionObserver.instances[0];
     const wrapper = observer.observed[0] as HTMLElement;
     modelRowLayout(wrapper, 123.5);
 
-    fireIntersection(observer, wrapper, false);
+    fireIntersection(observer, wrapper, false, { width: 800, height: 123.5 });
     fireIntersection(observer, wrapper, true);
-    // The wrapper itself is not laid out (0x0) by the time the exit arrives.
-    wrapper.getBoundingClientRect = () => ({ width: 0, height: 0 }) as DOMRect;
-    fireIntersection(observer, wrapper, false);
+    // The tab is hidden: the observer reports the row leaving with a 0x0 box.
+    fireIntersection(observer, wrapper, false, { width: 0, height: 0 });
+    expect(queryByTestId('row-content')).not.toBeNull();
 
-    // A 0x0 box says nothing about the row's height; 0px would collapse it.
+    // Back on screen and then away for real, it still has its 123.5px, not 0px.
+    fireIntersection(observer, wrapper, false, { width: 800, height: 123.5 });
     expect(wrapper.style.height).toBe('123.5px');
   });
 

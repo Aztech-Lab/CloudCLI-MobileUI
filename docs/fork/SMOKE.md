@@ -77,12 +77,25 @@ answer 401.
 
 ## Perf
 
-`node scripts/smoke/perf.mjs [--app <dir>] [--runs 5] [--cpu 4]` reuses the sandbox to time a cold
-load of the first synthetic session on the folded Duo: no HTTP cache, the CPU slowed `--cpu` times,
-one warm-up load, then the median of `--runs` loads. It prints one JSON line: when the transcript
-showed (`transcriptMs`), first contentful paint, the JavaScript fetched (raw KB and files) and
-Chrome's script and task time. To compare two builds, give each its own `--app` root (`dist/`,
-`dist-server/`, `package.json` and a `node_modules` link) and interleave the runs.
+`node scripts/smoke/perf.mjs [--bench launch|long] [--app <dir>] [--runs 5] [--cpu 4] [--profile]`
+reuses the sandbox on the folded Duo with the CPU slowed `--cpu` times and the HTTP cache off, and
+prints one JSON line.
+
+- `launch` (default): a cold load of the first synthetic session, one warm-up load, then the median
+  of `--runs`: when the transcript showed (`transcriptMs`), first contentful paint, the JavaScript
+  fetched (raw KB and files) and Chrome's script, style, layout and task time.
+- `long`: a 1,000-row synthetic session (`longSession` in seed.mjs: requests, thoughts, tool calls,
+  markdown answers with code blocks and tables). It opens it, pages in older rows to 300 by
+  scrolling to the top, flings through them, types 40 characters into the composer and takes five
+  new turns written to the transcript. Each phase reports its long tasks, frames that missed a
+  vsync (`jankFrames`), the 95th-percentile frame and where the main thread's time went (script,
+  style, layout); typing also reports key-to-frame latency.
+- `--profile` adds, per phase of `long`, the functions with the most CPU time; a native call (a
+  forced layout behind `getBoundingClientRect`) counts toward the script that made it. Positions
+  are of the built files: build with `--sourcemap` into the `--app` root to map them back.
+
+To compare two builds, give each its own `--app` root (`dist/`, `dist-server/`, `package.json` and a
+`node_modules` link) and interleave the runs.
 
 ## In the deploy
 

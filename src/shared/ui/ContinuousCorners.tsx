@@ -10,7 +10,8 @@
  *
  * The geometry is rewritten straight into the DOM, never through React state: on every resize
  * of the host, and for every outline at once when what the CSS geometry depends on changes
- * without a resize (a theme switch, a new device pixel ratio). The host also gets
+ * without a resize (a theme switch, a new device pixel ratio). All outlines share one
+ * ResizeObserver and batch their reads before their writes (`outlines`). The host also gets
  * `--corner-clip`, the same shape as a clip-path, for a surface whose children reach into
  * its corners.
  */
@@ -42,10 +43,26 @@ function placeLayer(layer: SVGSVGElement, sides: SideWidths, width: number, heig
   Object.assign(layer.style, { top: `${-sides[0]}px`, left: `${-sides[3]}px`, width: `${width}px`, height: `${height}px` });
 }
 
-function drawOutline(fillLayer: SVGSVGElement, lineLayer: SVGSVGElement, host: HTMLElement, width: number, height: number) {
-  const style = getComputedStyle(host);
-  const sides = sidesOf(style);
-  const { fill, line, clip } = cornerOutline(width, height, radiiOf(style), sides);
+/** One mounted outline: its host, its two layers, its border-box size and the CSS geometry read with it. */
+type Outline = {
+  host: HTMLElement;
+  fillLayer: SVGSVGElement;
+  lineLayer: SVGSVGElement;
+  width: number;
+  height: number;
+  radii: CornerRadii;
+  sides: SideWidths;
+};
+
+/** Reads the host's CSS geometry (radii, side widths), which can change with its size (a capsule that opens into a card). */
+function readGeometry(outline: Outline) {
+  const style = getComputedStyle(outline.host);
+  outline.radii = radiiOf(style);
+  outline.sides = sidesOf(style);
+}
+
+function draw({ host, fillLayer, lineLayer, width, height, radii, sides }: Outline) {
+  const { fill, line, clip } = cornerOutline(width, height, radii, sides);
   fillLayer.firstElementChild!.setAttribute('d', fill);
   lineLayer.firstElementChild!.setAttribute('d', line);
   placeLayer(fillLayer, sides, width, height);
@@ -54,21 +71,51 @@ function drawOutline(fillLayer: SVGSVGElement, lineLayer: SVGSVGElement, host: H
 }
 
 /**
- * Every mounted outline, redrawn together when the root's theme or the device pixel ratio
- * changes. Watched only while an outline is mounted.
+ * Every mounted outline, behind one ResizeObserver. A batch of outlines (a page of transcript
+ * rows mounting, a theme switch) reads every host's CSS first and then writes every outline:
+ * reads and writes interleaved host by host made the browser recalculate the page's styles once
+ * per host, which grew with the square of the rows on screen.
  */
 const outlines = {
-  redraws: new Set<() => void>(),
-  stop: () => {},
+  byHost: new Map<Element, Outline>(),
+  resizes: null as ResizeObserver | null,
+  stopWatchingRoot: () => {},
 
-  add(redraw: () => void) {
-    if (this.redraws.size === 0) this.stop = watchRoot(() => this.redraws.forEach((each) => each()));
-    this.redraws.add(redraw);
+  add(outline: Outline) {
+    if (this.byHost.size === 0) {
+      this.resizes = new ResizeObserver((entries) => this.resized(entries));
+      this.stopWatchingRoot = watchRoot(() => this.redrawAll());
+    }
+    this.byHost.set(outline.host, outline);
+    this.resizes!.observe(outline.host, { box: 'border-box' });
   },
 
-  delete(redraw: () => void) {
-    this.redraws.delete(redraw);
-    if (this.redraws.size === 0) this.stop();
+  delete(outline: Outline) {
+    this.byHost.delete(outline.host);
+    this.resizes!.unobserve(outline.host);
+    if (this.byHost.size === 0) {
+      this.resizes!.disconnect();
+      this.stopWatchingRoot();
+    }
+  },
+
+  resized(entries: ResizeObserverEntry[]) {
+    const changed = entries.flatMap((entry) => {
+      const outline = this.byHost.get(entry.target);
+      if (!outline) return [];
+      const [{ inlineSize, blockSize }] = entry.borderBoxSize;
+      outline.width = inlineSize;
+      outline.height = blockSize;
+      return [outline];
+    });
+    changed.forEach(readGeometry);
+    changed.forEach(draw);
+  },
+
+  redrawAll() {
+    const all = [...this.byHost.values()];
+    all.forEach(readGeometry);
+    all.forEach(draw);
   },
 };
 
@@ -100,21 +147,12 @@ export function ContinuousCorners() {
 
   useLayoutEffect(() => {
     const fillLayer = fillRef.current!;
-    const lineLayer = lineRef.current!;
     const host = fillLayer.parentElement!;
     host.dataset.corners = 'continuous';
-    let size = { width: 0, height: 0 };
-    const redraw = () => drawOutline(fillLayer, lineLayer, host, size.width, size.height);
-    const observer = new ResizeObserver(([entry]) => {
-      const [{ inlineSize, blockSize }] = entry.borderBoxSize;
-      size = { width: inlineSize, height: blockSize };
-      redraw();
-    });
-    observer.observe(host, { box: 'border-box' });
-    outlines.add(redraw);
+    const outline: Outline = { host, fillLayer, lineLayer: lineRef.current!, width: 0, height: 0, radii: [0, 0, 0, 0], sides: [0, 0, 0, 0] };
+    outlines.add(outline);
     return () => {
-      outlines.delete(redraw);
-      observer.disconnect();
+      outlines.delete(outline);
       delete host.dataset.corners;
       host.style.removeProperty('--corner-clip');
     };

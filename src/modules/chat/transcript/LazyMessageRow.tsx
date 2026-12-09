@@ -43,7 +43,7 @@ export default function LazyMessageRow({
   const [measuredHeight, setMeasuredHeight] = useState<number | null>(null);
   const elementRef = useRef<HTMLDivElement | null>(null);
 
-  const handleNearViewportChange = useCallback((nextIsNearViewport: boolean) => {
+  const handleNearViewportChange = useCallback((nextIsNearViewport: boolean, bounds: DOMRectReadOnly) => {
     if (!nextIsNearViewport) {
       // Measured now, while the content is still in the DOM, so the
       // placeholder that replaces it occupies exactly the same space. That
@@ -52,11 +52,11 @@ export default function LazyMessageRow({
       // content, on a row just past the band's top edge, reaches back into the
       // band, remounts the content, drops out again, and repeats forever where
       // no scroll anchoring absorbs the shift (Safari).
-      const rect = elementRef.current?.getBoundingClientRect();
-      // A 0x0 box means the row is not rendered at all (hidden tab), which
-      // says nothing about its height, so the last measurement is kept.
-      if (rect && (rect.width > 0 || rect.height > 0)) {
-        setMeasuredHeight(rect.height);
+      // The observer's box for this check (useLazyRowObserver). A 0x0 box means
+      // the row is not rendered at all (hidden tab), which says nothing about its
+      // height, so the last measurement is kept.
+      if (bounds.width > 0 || bounds.height > 0) {
+        setMeasuredHeight(bounds.height);
       }
     }
     setIsNearViewport(nextIsNearViewport);

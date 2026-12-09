@@ -62,6 +62,7 @@ function buildHistory(): ChatMessage[] {
 // The transcript's top bar observes its own height; nothing here resizes.
 class SilentResizeObserver {
   observe() {}
+  unobserve() {}
   disconnect() {}
 }
 beforeEach(() => { vi.stubGlobal('ResizeObserver', SilentResizeObserver); });

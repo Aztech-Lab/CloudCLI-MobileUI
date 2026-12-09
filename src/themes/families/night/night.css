@@ -125,7 +125,13 @@ html.dark:where([data-skin-family="night"]) body { background: var(--n-0); color
  * --corner-shadow, a drop-shadow filter that follows the curve) and keeps a transparent border
  * of the line's width, so its layout is unchanged. A surface whose children reach into its
  * corners clips them to the same curve (--corner-clip) instead of to a circular overflow; such a
- * clip would cut a shadow of its own, so those surfaces cast none (or their wrapper casts it). */
+ * clip would cut a shadow of its own, so those surfaces cast none (or their wrapper casts it).
+ * --corner-clip is the host's own (a long path() string per surface): registered as not
+ * inherited, or every descendant of every rounded surface would carry it and restyle with it. */
+@property --corner-clip {
+  syntax: '*';
+  inherits: false;
+}
 :where(html.dark[data-skin-family="night"] [data-corners="continuous"]) { position: relative; }
 html.dark:where([data-skin-family="night"]) [data-corners="continuous"] {
   isolation: isolate;
@@ -139,7 +145,10 @@ html.dark:where([data-skin-family="night"]) [data-corners="continuous"] > [data-
 html.dark:where([data-skin-family="night"]) [data-slot="corner-outline"][data-part="fill"] { z-index: -1; filter: var(--corner-shadow, none); }
 html.dark:where([data-skin-family="night"]) [data-slot="corner-outline"][data-part="fill"] > path { fill: var(--corner-fill, transparent); transition: fill 0.25s var(--n-ease); }
 html.dark:where([data-skin-family="night"]) [data-slot="corner-outline"][data-part="line"] > path { fill: var(--corner-line, transparent); transition: fill 0.25s var(--n-ease); }
-html.dark:where([data-skin-family="night"]) :is([data-slot="transcript-card"], [data-slot="code-block"], [data-slot="task-checklist"] > div, [data-slot="dialog-content"]) {
+html.dark:where([data-skin-family="night"]) [data-slot="transcript-card"],
+html.dark:where([data-skin-family="night"]) [data-slot="code-block"],
+html.dark:where([data-skin-family="night"]) [data-slot="task-checklist"] > div,
+html.dark:where([data-skin-family="night"]) [data-slot="dialog-content"] {
   overflow: visible !important;
   clip-path: var(--corner-clip);
   box-shadow: none !important;

@@ -664,6 +664,13 @@ outline itself:
   a theme switch or a new device pixel ratio; never through React state. Two layers, as CSS paints
   a box: the fill under the content (it casts the shadow), the line over it. It also sets
   `--corner-clip`, the same shape half a pixel larger, as a clip-path.
+- Cost (measured with `scripts/smoke/perf.mjs --bench long`, 2026-12-09): every outline shares one
+  ResizeObserver, and a batch (a page of transcript rows mounting) reads every surface's CSS before
+  it writes any path; host-by-host read-then-write recalculated the page's styles once per surface.
+  `--corner-clip` is registered `inherits: false` (`@property` in night.css): inherited, every
+  descendant of every rounded surface carried the long `path()` string and restyled with it.
+  Together they cut style recalculation while paging older rows from 7.9 to 5.9 s and while
+  scrolling 300 rows from 4.9 to 3.2 s (4× CPU), close to the 5.2 / 2.7 s with no outlines at all.
 - The theme opts in (base CSS hides the outline). In the night family a surface names its paint
   (`--corner-fill`, `--corner-line`, and `--corner-shadow`, a `drop-shadow()` filter, which follows
   the curve where a `box-shadow` would follow the circle) and keeps a transparent border of the

@@ -37,6 +37,32 @@ export const SESSIONS = [
   },
 ];
 
+/**
+ * A long session for the perf bench (perf.mjs): `turns` rounds of a user request, a thought, a
+ * tool call and its result, and a markdown answer with a list, a code block and every few turns
+ * a table, the mix a real coding session has. Deterministic, so two builds see the same rows.
+ */
+export const longSession = (turns) => ({
+  id: '5a0c0000-0000-4000-8000-0000000000aa',
+  title: 'Refactor the ingestion pipeline',
+  start: '2026-11-20T08:00:00Z',
+  rows: ({ user, assistant, thinking, toolUse, toolResult }) => Array.from({ length: turns }, (_, i) => {
+    const file = `src/pipeline/stage${i % 17}.ts`;
+    const code = Array.from({ length: 6 + (i % 9) }, (_, line) => `  const value${line} = await stage${i % 17}.step(${line}, { retries: ${line % 3} });`).join('\n');
+    const table = i % 4 === 0
+      ? `\n\n| stage | rows | ms |\n|---|---|---|\n${Array.from({ length: 5 }, (_, r) => `| s${r} | ${(r + 1) * 1200} | ${(r + 3) * 17} |`).join('\n')}`
+      : '';
+    return [
+      user(`Turn ${i + 1}: make ${file} stream its batches instead of buffering them, and keep the retry count per step.`),
+      thinking(`The stage buffers every batch in memory before it writes; turn ${i + 1} needs a generator that yields per batch.`),
+      toolUse(`toolu_long_${i}`, i % 3 === 0 ? 'Read' : 'Bash', i % 3 === 0 ? { file_path: file } : { command: `rg -n "buffer" ${file}`, description: 'Find the buffering' }),
+      toolResult(`toolu_long_${i}`, Array.from({ length: 8 }, (_, line) => `${line + 10}:    buffer.push(batch${line}); // stage ${i % 17}`).join('\n')),
+      assistant(`Done with **turn ${i + 1}**. ${file} now streams:\n\n- each batch is yielded as soon as it is read\n- retries stay per step\n- memory stays flat on large inputs\n\n\`\`\`ts\nexport async function* run() {\n${code}\n}\n\`\`\`${table}\n\nAll ${40 + i} tests pass.`),
+    ];
+  }).flat(),
+  expect: [],
+});
+
 /** Claude Code's project folder name: the cwd with every non-alphanumeric character as '-'. */
 const encodeProject = (cwd) => cwd.replace(/[^a-zA-Z0-9]/g, '-');
 
@@ -83,12 +109,12 @@ const projectPaths = ({ claudeDir, workspaces }) => {
   return { cwd, projectDir: path.join(claudeDir, 'projects', encodeProject(cwd)) };
 };
 
-/** Writes the project folder and both transcripts; each file's mtime is its last row's time. */
-export const writeTranscripts = (dirs) => {
+/** Writes the project folder and the transcripts (both smoke sessions by default); each file's mtime is its last row's time. */
+export const writeTranscripts = (dirs, sessions = SESSIONS) => {
   const { cwd, projectDir } = projectPaths(dirs);
   mkdirSync(cwd, { recursive: true });
   mkdirSync(projectDir, { recursive: true });
-  SESSIONS.forEach((session) => {
+  sessions.forEach((session) => {
     const { lines, endMs } = transcriptLines(session, cwd);
     const file = path.join(projectDir, `${session.id}.jsonl`);
     writeFileSync(file, `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`);
