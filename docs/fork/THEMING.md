@@ -378,8 +378,8 @@ applying in zh-CN (`registry.test.ts` checks every theme for it). A control a th
 | `dialog-content`, `sheet-content` | a centred dialog, the bottom sheet |
 | `transcript-card` and its parts | transcript cards (TRANSCRIPT.md, "Cards") |
 | `history-status` (`data-state` `loading`, `more` or `window`) | the line at the top of the transcript: loading older messages, "Showing 20 of 40", or the windowed view's "Showing the last N" |
-| `message-header` | a reply's header row: the avatar (where drawn) and the author |
-| `message-author`, `message-meta` | a message's author label (CLAUDE) and its meta line (copy, model, time); your message has a meta line too |
+| `message-header` | a reply's header row: the avatar (where drawn), the author and the group's time |
+| `message-author`, `message-time`, `message-meta` | a reply's author label (CLAUDE), its time beside the author, and its meta line (copy, model); your message has a meta line too, with its time |
 | `message-bubble` | your message's bubble |
 | `queue`, `queue-item` (`data-status`), `queue-title`, `queue-progress`, `queue-progress-fill` | the steps card (the todo list), its "Todo List" title and its progress bar |
 | `bg-tasks` (`data-state` `open`, `closed` with two or more tasks), `bg-task-kind`, `bg-task-tokens` | the background-tasks strip, a task's kind label, an agent's token count |

@@ -249,6 +249,11 @@ html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="
   font-size: 10.5px !important; letter-spacing: 0.06em;
   color: var(--n-text-3) !important; opacity: 1 !important;
 }
+/* The group's time sits on the author's line, as quiet machine text after the poster label */
+html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="message-time"] {
+  font-family: var(--n-mono); font-size: 10.5px; letter-spacing: 0.04em; font-variant-numeric: tabular-nums;
+  color: var(--n-text-3) !important;
+}
 html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="message-meta"] { margin-top: 4px !important; }
 html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="message-meta"] svg { width: 12px; height: 12px; }
 /* Thinking row, CLI-style: "THOUGHT 14s  first line of the summary  ›"; a tap opens the whole summary */
