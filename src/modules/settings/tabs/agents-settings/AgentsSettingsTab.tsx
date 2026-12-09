@@ -75,8 +75,11 @@ export default function AgentsSettingsTab({
     setSelectedCategory(fallbackCategory);
   }
 
+  // The tab bleeds to the content pane's padded edges. [local] Not to its bottom edge on a phone:
+  // there the pane's bottom padding is the safe-area inset (often 0), not p-4, so -mb-4 pushed the
+  // tab 16px past the pane, which clipped it (the account card lost its bottom edge).
   return (
-    <div className="-mx-4 -mb-4 -mt-2 flex min-h-[300px] min-w-0 flex-col overflow-hidden md:-mx-6 md:-mb-6 md:-mt-2 md:min-h-[500px]">
+    <div className="-mx-4 -mt-2 flex min-h-[300px] min-w-0 flex-col overflow-hidden md:-mx-6 md:-mb-6 md:-mt-2 md:min-h-[500px]">
       <AgentSelectorSection
         agents={visibleAgents}
         selectedAgent={selectedAgent}

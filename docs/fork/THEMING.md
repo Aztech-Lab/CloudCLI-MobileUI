@@ -358,6 +358,7 @@ applying in zh-CN (`registry.test.ts` checks every theme for it). A control a th
 | `copy-message`, `copy-format` | a message's copy control |
 | `copy-format-tag` | the copy control's format tag (MD, TXT) |
 | `header-tabs` | the workspace tabs (Chat, Files, …) |
+| `account-card` (`data-provider`), `account-row-title`, `account-row-detail` | Settings › Agents › Account: an agent's sign-in card and the title and detail of each of its rows (status, CLI, login) |
 | `new-session-empty`, `new-session-ready`, `continue-session-empty` | the empty transcript's states: a new session (its ready line under the model card), or a session with nothing loaded yet |
 | `sidebar-header`, `sidebar-footer` | the sidebar's header (logo, keys, mode tabs, search) and its footer (Settings, the project links) |
 | `app-mark` | the app's logo tile in the sidebar header |

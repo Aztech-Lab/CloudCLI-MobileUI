@@ -114,14 +114,14 @@ export default function AccountContent({ agent, authStatus, onLogin }: AccountCo
         </div>
       </div>
 
-      <div className={`${config.bgClass} border ${config.borderClass} rounded-lg p-4`}>
+      <div data-slot="account-card" data-provider={agent} className={`${config.bgClass} border ${config.borderClass} rounded-lg p-4`}>
         <div className="space-y-4">
           <div className="flex items-center gap-3">
             <div className="flex-1">
-              <div className={`font-medium ${config.textClass}`}>
+              <div data-slot="account-row-title" className={`font-medium ${config.textClass}`}>
                 {t('agents.connectionStatus')}
               </div>
-              <div className={`text-sm ${config.subtextClass}`}>
+              <div data-slot="account-row-detail" className={`text-sm ${config.subtextClass}`}>
                 {authStatus.loading ? (
                   t('agents.authStatus.checkingAuth')
                 ) : authStatus.authenticated ? (
@@ -165,10 +165,10 @@ export default function AccountContent({ agent, authStatus, onLogin }: AccountCo
             <div className="border-t border-border/50 pt-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <div className={`font-medium ${config.textClass}`}>
+                  <div data-slot="account-row-title" className={`font-medium ${config.textClass}`}>
                     {authStatus.authenticated ? t('agents.login.reAuthenticate') : t('agents.login.title')}
                   </div>
-                  <div className={`text-sm ${config.subtextClass}`}>
+                  <div data-slot="account-row-detail" className={`text-sm ${config.subtextClass}`}>
                     {authStatus.authenticated
                       ? t('agents.login.reAuthDescription')
                       : t('agents.login.description', { agent: config.name })}

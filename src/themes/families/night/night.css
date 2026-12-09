@@ -1275,6 +1275,18 @@ html.dark:where([data-skin-family="night"]) header .pwa-menu-button::after { con
 /* the settings handle on the right edge: reach further into the page */
 html.dark:where([data-skin-family="night"]) [data-slot="quick-settings-handle"][data-state="closed"]::after { content: ""; position: absolute; inset: 0 0 0 -14px; }
 
+/* ============ Settings: an agent's account card ============
+ * The stock tints each agent's card in its brand hue (blue for Claude, purple for Cursor) with
+ * text to match; under the night family that came out as a pink-washed card with pale-blue titles
+ * and pink details. Here it is a raised card like every other: white titles, grey details. */
+html.dark:where([data-skin-family="night"]) [data-slot="account-card"] {
+  background: var(--n-1) !important;
+  border: var(--n-round-hair) solid var(--n-round-line-2) !important;
+  border-radius: var(--n-r-card) !important;
+}
+html.dark:where([data-skin-family="night"]) [data-slot="account-row-title"] { color: var(--n-text) !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="account-row-detail"] { color: var(--n-text-2) !important; }
+
 /* ============ Steps card (Claude's todo list) ============ */
 html.dark:where([data-skin-family="night"]) [data-slot="queue"] {
   margin-top: 2px;

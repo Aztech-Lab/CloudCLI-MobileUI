@@ -125,8 +125,8 @@ export default function ProviderCliVersion({ agent, installedVersion, textClass,
       {/* The minimum width wraps the button under the version on phones instead of squeezing it. */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-48 flex-1">
-          <div className={`font-medium ${textClass}`}>{t('agents.cli.title')}</div>
-          <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-sm ${subtextClass}`}>
+          <div data-slot="account-row-title" className={`font-medium ${textClass}`}>{t('agents.cli.title')}</div>
+          <div data-slot="account-row-detail" className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-sm ${subtextClass}`}>
             <span className="break-all">{versionText}</span>
             {detail && status?.updateAvailable ? (
               <Badge
