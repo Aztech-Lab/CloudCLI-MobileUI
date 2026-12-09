@@ -251,8 +251,12 @@ function ChatMessagesPane({
           </div>
         </div>
       )}
-      {/* The rows: a send's glide (utils/sendFlight.ts) finds the rows above the new one here. */}
-      <div ref={rowsRef} data-slot="transcript-rows" className="chat-content-width mx-auto w-full space-y-3 px-2 sm:space-y-4 sm:px-4">
+      {/* The rows: a send's glide (utils/sendFlight.ts) finds the rows above the new one here.
+          [local] Empty, they fill the pane as a column, so the new-session and continue states
+          can centre in it (their h-full had no height to resolve against). */}
+      <div ref={rowsRef} data-slot="transcript-rows" className={`chat-content-width mx-auto w-full space-y-3 px-2 sm:space-y-4 sm:px-4 ${
+        chatMessages.length > 0 ? '' : 'flex min-h-full flex-col'
+      }`}>
       {(isLoadingSessionMessages || isProcessing) && chatMessages.length === 0 ? (
         <div data-slot="session-loading" className="mt-8 text-center text-gray-500 dark:text-gray-400">
           <div className="flex items-center justify-center space-x-2">

@@ -184,7 +184,8 @@ export default function ProviderSelectionEmptyState({
 
   if (!selectedSession && !currentSessionId) {
     return (
-      <div className="flex h-full items-center justify-center px-4">
+      // [local] Centred in the pane a little above the middle, where the eye rests (iOS's empty states).
+      <div data-slot="new-session-empty" className="flex flex-1 items-center justify-center px-4 pb-[8svh]">
         <div className="w-full max-w-[34.25rem]">
           <div className="mb-8 text-center">
             <h2 className="text-lg font-semibold tracking-tight text-foreground sm:text-xl">
@@ -313,7 +314,7 @@ export default function ProviderSelectionEmptyState({
             </DialogContent>
           </Dialog>
 
-          <p className="mt-4 text-center text-sm text-muted-foreground/70">
+          <p data-slot="new-session-ready" className="mt-4 text-center text-sm text-muted-foreground/70">
             {
               {
                 claude: t("providerSelection.readyPrompt.claude", {
@@ -333,7 +334,8 @@ export default function ProviderSelectionEmptyState({
             }
           </p>
 
-          <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-xs text-muted-foreground/60">
+          {/* [local] A keyboard shortcut: shown only where there is a hover pointer (a keyboard is likely). */}
+          <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-xs text-muted-foreground/60 [@media(hover:none)]:hidden">
             <Trans
               ns="chat"
               i18nKey="providerSelection.pressToSearch"
@@ -361,7 +363,7 @@ export default function ProviderSelectionEmptyState({
 
   if (selectedSession) {
     return (
-      <div className="flex h-full items-center justify-center">
+      <div data-slot="continue-session-empty" className="flex flex-1 items-center justify-center pb-[8svh]">
         <div className="max-w-[34.25rem] px-6 text-center">
           <p className="mb-1.5 text-lg font-semibold text-foreground">
             {t("session.continue.title")}

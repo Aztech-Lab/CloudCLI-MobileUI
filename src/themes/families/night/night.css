@@ -729,6 +729,14 @@ html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot=
 html.dark:where([data-skin-family="night"]) .chat-messages-pane { background: var(--n-0); }
 html.dark:where([data-skin-family="night"]) .chat-content-width { max-width: min(100%, 760px) !important; }
 
+/* The new-session state: one clear step from the title down. The title is the screen's heading
+   (SF Pro's display weight, tightened), its description secondary text, the ready line a caption. */
+html.dark:where([data-skin-family="night"]) [data-slot="new-session-empty"] h2 {
+  font-size: 22px; line-height: 1.2; font-weight: 700; letter-spacing: -0.02em; color: var(--n-text-hi);
+}
+html.dark:where([data-skin-family="night"]) [data-slot="new-session-empty"] h2 + p { margin-top: 6px; font-size: 15px; color: var(--n-text-2); }
+html.dark:where([data-skin-family="night"]) [data-slot="new-session-ready"] { margin-top: 20px; font-size: 13px; line-height: 1.45; color: var(--n-text-3); text-wrap: balance; }
+
 /* Assistant */
 html.dark:where([data-skin-family="night"]) .chat-message.assistant .prose:not([data-slot="transcript-card"] .prose) { font-size: 15px !important; line-height: 1.62 !important; color: var(--n-text) !important; }
 html.dark:where([data-skin-family="night"]) .chat-message.assistant .prose h1,
