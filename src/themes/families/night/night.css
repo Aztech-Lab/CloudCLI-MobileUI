@@ -1287,6 +1287,22 @@ html.dark:where([data-skin-family="night"]) [data-slot="account-card"] {
 html.dark:where([data-skin-family="night"]) [data-slot="account-row-title"] { color: var(--n-text) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="account-row-detail"] { color: var(--n-text-2) !important; }
 
+/* A setup notice (Settings › Tasks while TaskMaster is missing): an instruction, not an error, so
+   a raised card with neutral text instead of the stock's orange wash; the command sits in a canvas well. */
+html.dark:where([data-skin-family="night"]) [data-slot="setup-notice"] {
+  background: var(--n-1) !important;
+  border: var(--n-round-hair) solid var(--n-round-line-2) !important;
+  border-radius: var(--n-r-card) !important;
+}
+html.dark:where([data-skin-family="night"]) [data-slot="setup-notice-icon"] { background: var(--n-3) !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="setup-notice-icon"] svg { color: var(--n-text-2) !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="setup-notice-title"] { color: var(--n-text) !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="setup-notice-body"] { color: var(--n-text-2) !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="setup-notice-command"] {
+  background: var(--n-0) !important; color: var(--n-text) !important;
+  border: var(--n-round-hair) solid var(--n-round-line-2); border-radius: var(--n-r-inner) !important;
+}
+
 /* ============ Steps card (Claude's todo list) ============ */
 html.dark:where([data-skin-family="night"]) [data-slot="queue"] {
   margin-top: 2px;
