@@ -685,7 +685,7 @@ html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot=
     padding-top: 9px !important; padding-bottom: 9px !important; padding-left: 12px !important;
     border: 0 !important;
     border-radius: 0 !important;
-    display: flex; flex-direction: column; justify-content: center;
+    display: flex; flex-direction: column;
   }
   html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"]:is([data-variant="card"], [data-variant="row"]) > div { gap: 10px !important; }
   /* the title stays on the first line, like a mail list's sender, so the pin and the options can
