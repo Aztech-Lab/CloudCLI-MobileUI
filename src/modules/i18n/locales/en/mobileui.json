@@ -13,18 +13,26 @@
   },
   "autoExpandThinking": "Auto-expand thinking",
   "autoExpandThinkingDescription": "Open thinking blocks by default, also while they stream. You can still collapse a block yourself.",
+  "sendAnimation": {
+    "label": "Send animation",
+    "description": "A message you send flies up from the message box into the conversation. Never plays when your device asks for reduced motion."
+  },
   "skin": {
     "label": "Skin",
     "description": "The visual style of the interface; light and dark work with every skin",
     "names": {
       "default": "Default",
       "otsr": "OTSR",
-      "aztecan": "Aztecan"
+      "aztecan": "Aztecan",
+      "bp-night": "BP Night",
+      "volt": "Volt"
     },
     "descriptions": {
       "otsr": "Lab white, copper, square corners",
       "aztecan": "Near-black, cyan, glass",
-      "default": "The original CloudCLI look"
+      "default": "The original CloudCLI look",
+      "bp-night": "Dark only: true black, one soft pink, hairlines",
+      "volt": "Dark only: olive black, electric lime, a soft glow"
     }
   },
   "skinOptions": {
@@ -146,8 +154,13 @@
     "swipeNavigationDescription": "On a phone, swipe left or right to switch workspace tabs; swiping back from the first tab opens the menu.",
     "homeRecents": "Recent conversations on the home screen",
     "homeRecentsDescription": "With no project open, list the latest conversations and their projects. Off: the original “choose a project” screen.",
-    "compactComposer": "Compact composer toolbar on phones",
-    "compactComposerDescription": "On a phone, keep the buttons under the message box on one row: the commands list, scheduling, voice input and clear context move into a “⋯” menu. Typing / still opens the commands. Off: every button in the row, which can wrap onto two rows."
+    "composerToolbar": {
+      "label": "Composer toolbar",
+      "description": "The buttons under the message box. Standard: every button, as in CloudCLI; it can wrap onto two rows. Compact: on a phone the commands list, scheduling, voice input and clear context move into a “⋯” menu. One row: the BP Night row on every screen, with scheduling and clear context in a “⋯” menu.",
+      "standard": "Standard (CloudCLI)",
+      "compact": "Compact with ⋯ (MobileUI)",
+      "oneRow": "One row (BP Night)"
+    }
   },
   "serverSwitches": {
     "intro": "Server switches: saved on the server and used from its next restart. A value set in the server configuration always wins.",

@@ -13,18 +13,26 @@
   },
   "autoExpandThinking": "Denken automatisch aufklappen",
   "autoExpandThinkingDescription": "Denkblöcke standardmäßig geöffnet anzeigen, auch während sie gestreamt werden. Einzelne Blöcke lassen sich weiterhin zuklappen.",
+  "sendAnimation": {
+    "label": "Sende-Animation",
+    "description": "Eine gesendete Nachricht fliegt aus dem Eingabefeld in die Unterhaltung. Läuft nie, wenn das Gerät reduzierte Bewegung verlangt."
+  },
   "skin": {
     "label": "Skin",
     "description": "Der visuelle Stil der Oberfläche; Hell und Dunkel funktionieren mit jedem Skin",
     "names": {
       "default": "Standard",
       "otsr": "OTSR",
-      "aztecan": "Aztecan"
+      "aztecan": "Aztecan",
+      "bp-night": "BP Night",
+      "volt": "Volt"
     },
     "descriptions": {
       "otsr": "Laborweiß, Kupfer, eckige Kanten",
       "aztecan": "Fast-Schwarz, Cyan, Glas",
-      "default": "Das ursprüngliche CloudCLI-Aussehen"
+      "default": "Das ursprüngliche CloudCLI-Aussehen",
+      "bp-night": "Nur dunkel: tiefes Schwarz, ein zartes Rosa, Haarlinien",
+      "volt": "Nur dunkel: Olivschwarz, elektrisches Limettengrün, sanftes Leuchten"
     }
   },
   "skinOptions": {
@@ -146,8 +154,13 @@
     "swipeNavigationDescription": "Auf dem Smartphone nach links oder rechts wischen, um zwischen den Arbeitsbereich-Tabs zu wechseln; vom ersten Tab aus zurückwischen öffnet das Menü.",
     "homeRecents": "Letzte Unterhaltungen auf dem Startbildschirm",
     "homeRecentsDescription": "Wenn kein Projekt geöffnet ist, die neuesten Unterhaltungen mit ihren Projekten anzeigen. Aus: der ursprüngliche Bildschirm „Projekt auswählen“.",
-    "compactComposer": "Kompakte Eingabeleiste auf dem Handy",
-    "compactComposerDescription": "Auf dem Handy bleiben die Schaltflächen unter dem Eingabefeld in einer Zeile: Befehlsliste, Planen, Spracheingabe und Kontext leeren wandern in ein „⋯“-Menü. Mit / öffnen sich die Befehle weiterhin. Aus: alle Schaltflächen in der Leiste, die dann zweizeilig werden kann."
+    "composerToolbar": {
+      "label": "Eingabeleiste",
+      "description": "Die Schaltflächen unter dem Eingabefeld. Standard: alle Schaltflächen wie in CloudCLI; die Leiste kann zweizeilig werden. Kompakt: auf dem Handy wandern Befehlsliste, Planen, Spracheingabe und Kontext leeren in ein „⋯“-Menü. Eine Zeile: die BP-Night-Zeile auf jedem Bildschirm, Planen und Kontext leeren im „⋯“-Menü.",
+      "standard": "Standard (CloudCLI)",
+      "compact": "Kompakt mit ⋯ (MobileUI)",
+      "oneRow": "Eine Zeile (BP Night)"
+    }
   },
   "serverSwitches": {
     "intro": "Serverschalter: werden auf dem Server gespeichert und ab dem nächsten Neustart verwendet. Ein in der Serverkonfiguration gesetzter Wert hat immer Vorrang.",

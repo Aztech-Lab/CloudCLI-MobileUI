@@ -185,6 +185,9 @@ function SidebarSessionItem({
       {isCompact && (
       <div>
         <div
+          data-slot="session-row"
+          data-selected={isSelected ? '' : undefined}
+          data-variant={treeRow ? 'tree' : 'card'}
           role={isSelecting ? 'checkbox' : undefined}
           aria-checked={isSelecting ? isChecked : undefined}
           aria-disabled={isSelecting && !isSelectable ? true : undefined}
@@ -272,6 +275,7 @@ function SidebarSessionItem({
           <DialogContent
             aria-describedby="mobile-session-options-description"
             animationClassName="animate-bottom-sheet-content-show motion-reduce:animate-none"
+            data-slot="sheet-content"
             className="bottom-0 left-0 top-auto max-w-none translate-x-0 translate-y-0 rounded-b-none rounded-t-2xl border-x-0 border-b-0 px-4 pb-safe-area-inset-bottom pt-3"
           >
             <DialogTitle>Session options</DialogTitle>
@@ -435,6 +439,9 @@ function SidebarSessionItem({
       {!isCompact && (
       <div>
         <a
+          data-slot="session-row"
+          data-selected={isSelected ? '' : undefined}
+          data-variant={treeRow ? 'tree' : 'row'}
           href={`/session/${session.id}`}
           role={isSelecting ? 'checkbox' : undefined}
           aria-checked={isSelecting ? isChecked : undefined}

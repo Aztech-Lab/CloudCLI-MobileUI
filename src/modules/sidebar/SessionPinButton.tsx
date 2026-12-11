@@ -25,6 +25,7 @@ export default function SessionPinButton({ sessionId, sessionName, t }: {
       title={label}
       aria-label={`${label}: ${sessionName}`}
       aria-pressed={isPinned}
+      data-slot="session-pin"
       disabled={!pins.ready || pins.pendingSessionId !== null}
       onClick={(event) => {
         event.stopPropagation();

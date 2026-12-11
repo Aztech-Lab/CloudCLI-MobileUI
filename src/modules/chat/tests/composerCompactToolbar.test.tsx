@@ -212,9 +212,9 @@ describe('compact phone toolbar (default)', () => {
   });
 });
 
-describe('compact phone toolbar switched off', () => {
+describe('standard toolbar (compact switched off)', () => {
   it('renders the upstream row: no More actions menu, nothing phone-hidden, wrapping allowed', () => {
-    writeMobileUiPreference('compactComposer', false);
+    writeMobileUiPreference('composerToolbar', 'standard');
     renderComposer({ onClearContext: vi.fn(), slashCommandsCount: 7 });
     expect(moreButton()).toBeNull();
     expect(footer().className).not.toContain('max-sm:flex-nowrap');
@@ -225,7 +225,56 @@ describe('compact phone toolbar switched off', () => {
   it('follows the switch while the composer is open', () => {
     renderComposer();
     expect(moreButton()).not.toBeNull();
-    act(() => writeMobileUiPreference('compactComposer', false));
+    act(() => writeMobileUiPreference('composerToolbar', 'standard'));
     expect(moreButton()).toBeNull();
+  });
+});
+
+describe('one-row toolbar (the BP Night layout)', () => {
+  const actions = () => document.querySelector('[data-slot="prompt-input-actions"]') as HTMLElement;
+  const tools = () => document.querySelector('[data-slot="prompt-input-tools"]') as HTMLElement;
+
+  it('keeps one row on every screen: no wrap, no phone-only classes, no send hint', () => {
+    writeMobileUiPreference('composerToolbar', 'oneRow');
+    renderComposer({ onClearContext: vi.fn(), slashCommandsCount: 7 });
+    const classes = footer().className.split(/\s+/);
+    expect(classes).toContain('flex-nowrap');
+    expect(classes).not.toContain('flex-wrap');
+    expect(document.querySelector('.max-sm\\:hidden')).toBeNull();
+    expect(moreButton()?.className).not.toContain('sm:hidden');
+    expect(footer().textContent).not.toContain('Enter');
+  });
+
+  it('places the commands in the row, the token count before send, and schedule and clear context in the menu', () => {
+    writeMobileUiPreference('composerToolbar', 'oneRow');
+    const onToggleCommandMenu = vi.fn();
+    renderComposer({ onClearContext: vi.fn(), slashCommandsCount: 7, onToggleCommandMenu });
+    // Commands stay a button in the tools; clear context and schedule leave the row.
+    expect(tools().contains(screen.getByText('7').closest('button'))).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Clear context' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Schedule this message' })).toBeNull();
+    // The token count sits in the right-hand group, after the mode and before send.
+    const right = Array.from(actions().querySelectorAll('button')).map((button) => button.getAttribute('aria-label'));
+    expect(right.indexOf('Show token usage')).toBeGreaterThan(right.indexOf('Select model and reasoning effort'));
+    expect(right.indexOf('Show token usage')).toBeLessThan(right.indexOf('Send'));
+
+    const items = within(openMore()).getAllByRole('menuitem').map((item) => item.textContent);
+    expect(items).toEqual(['Schedule this message', 'Clear context']);
+  });
+
+  it('keeps the send key and the one-tap Stop as they are', () => {
+    writeMobileUiPreference('composerToolbar', 'oneRow');
+    const onAbortSession = vi.fn();
+    renderComposer({ isLoading: true, onAbortSession, input: '', hasInput: false });
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(onAbortSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('switches from the default while the composer is open', () => {
+    renderComposer({ onClearContext: vi.fn() });
+    expect(moreButton()?.className).toContain('sm:hidden');
+    act(() => writeMobileUiPreference('composerToolbar', 'oneRow'));
+    expect(moreButton()?.className).not.toContain('sm:hidden');
+    expect(screen.queryByRole('button', { name: 'Clear context' })).toBeNull();
   });
 });

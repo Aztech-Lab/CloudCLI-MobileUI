@@ -97,6 +97,7 @@ export default function MergeWorktreeModal({
       <div
         className="relative w-full max-w-md overflow-hidden rounded-xl border border-border bg-card shadow-2xl"
         role="dialog"
+        data-slot="dialog-content"
         aria-modal="true"
         aria-labelledby="merge-worktree-title"
       >

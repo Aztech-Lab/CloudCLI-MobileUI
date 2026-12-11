@@ -13,18 +13,26 @@
   },
   "autoExpandThinking": "自动展开思考细节",
   "autoExpandThinkingDescription": "思考内容默认展开，流式输出时也实时显示。仍可手动收起单个思考块。",
+  "sendAnimation": {
+    "label": "发送动画",
+    "description": "发送的消息从输入框飞入对话。设备开启“减弱动态效果”时不播放。"
+  },
   "skin": {
     "label": "皮肤",
     "description": "界面的视觉风格；浅色和深色对每种皮肤都适用",
     "names": {
       "default": "默认",
       "otsr": "OTSR",
-      "aztecan": "Aztecan"
+      "aztecan": "Aztecan",
+      "bp-night": "BP Night",
+      "volt": "Volt"
     },
     "descriptions": {
       "otsr": "实验室白、铜色、直角",
       "aztecan": "近黑、青色、玻璃",
-      "default": "CloudCLI 原版外观"
+      "default": "CloudCLI 原版外观",
+      "bp-night": "仅深色：纯黑、一抹柔粉、细线",
+      "volt": "仅深色：橄榄黑、电光青柠、柔和辉光"
     }
   },
   "skinOptions": {
@@ -146,8 +154,13 @@
     "swipeNavigationDescription": "在手机上左右滑动切换工作区标签页；在第一个标签页向回滑动会打开菜单。",
     "homeRecents": "主屏显示最近对话",
     "homeRecentsDescription": "未打开项目时，列出最近的对话及其项目。关闭后显示原版的“选择项目”页面。",
-    "compactComposer": "手机上使用紧凑输入工具栏",
-    "compactComposerDescription": "在手机上，输入框下方的按钮保持一行：命令列表、定时发送、语音输入和清除上下文收进“⋯”菜单。输入 / 仍可打开命令列表。关闭：所有按钮都放在工具栏上，可能折成两行。"
+    "composerToolbar": {
+      "label": "输入工具栏",
+      "description": "输入框下方的按钮。标准：和 CloudCLI 一样显示所有按钮，可能折成两行。紧凑：在手机上，命令列表、定时发送、语音输入和清除上下文收进“⋯”菜单。单行：所有屏幕都使用 BP Night 的单行工具栏，定时发送和清除上下文在“⋯”菜单里。",
+      "standard": "标准（CloudCLI）",
+      "compact": "紧凑 + ⋯（MobileUI）",
+      "oneRow": "单行（BP Night）"
+    }
   },
   "serverSwitches": {
     "intro": "服务器开关：保存在服务器上，下次重启后生效。服务器配置中设置的值始终优先。",

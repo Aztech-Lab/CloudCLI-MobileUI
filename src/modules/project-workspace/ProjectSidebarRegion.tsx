@@ -118,6 +118,7 @@ function ProjectSidebarRegion({
   if (!isMobile) {
     return (
       <div
+        data-surface="sidebar-panel"
         className="relative h-full flex-shrink-0 border-r border-border/50"
         style={isSidebarResizable ? { width: sidebarWidth } : undefined}
       >
@@ -146,11 +147,14 @@ function ProjectSidebarRegion({
 
   return (
     <div
+      data-surface="sidebar-overlay"
+      data-state={sidebarOpen ? 'open' : 'closed'}
       className={`fixed inset-0 z-50 flex transition-all duration-150 ease-out ${
         sidebarOpen ? 'visible opacity-100' : 'invisible opacity-0'
       }`}
     >
       <button
+        data-slot="sidebar-backdrop"
         className="fixed inset-0 bg-background/60 backdrop-blur-sm transition-opacity duration-150 ease-out"
         onClick={handleBackdropClick}
         onTouchStart={handleBackdropTouch}

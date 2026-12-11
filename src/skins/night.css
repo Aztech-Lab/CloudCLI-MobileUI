@@ -1,0 +1,1002 @@
+/*
+ * The night family: the shared structure of BP Night and Volt.
+ * A dark-only look drawn by hairlines on a near-black canvas: large surfaces stay dark, cards,
+ * the composer, menus and dialogs sit on the raised surface with a faint accent hairline, and
+ * the accent is spent only where it means something (the send key, the selected session, links,
+ * the caret and selection, focus, key accents). States differ by accent intensity and white,
+ * not by hue; only errors keep a red. Solid bars (no blur), 0.5px hairlines on Retina. Small
+ * labels are poster type (bold, uppercase, tracked SF Pro); machine information stays SF Mono.
+ * Looping motion runs on the compositor only. Sized for iPhone Duo outer (single column) and
+ * unfolded (split).
+ *
+ * [local] A skin family (docs/fork/THEMING.md, "Skin families"). Ported from xenosxiny's
+ * bp-night-theme branch (src/themes/families/night/night.css), trimmed to the components this
+ * edition has. Every rule here needs `data-skin-family="night"` and the `.dark` class on <html>;
+ * a member skin gets the attribute (SKIN_FAMILIES in src/shared/skin.ts, index.html), is always
+ * dark (DARK_ONLY_SKINS) and defines the tokens below that carry no value here: its palette and
+ * the values of its signature. A member's own stylesheet is imported right after this one
+ * (src/main.tsx), so its signature rules weigh the same and win. The scope is written as
+ * `html.dark:where([data-skin-family="night"])`: :where() adds no specificity.
+ *
+ * Tokens a member defines (docs/fork/THEMING.md, "The night family's tokens"):
+ *   --n-0-rgb, --n-1, --n-3, --n-4          canvas (channels), raised surface, press wash, segmented thumb
+ *   --n-text-rgb, --n-text-hi, --n-text-2, --n-text-3, --n-white-rgb
+ *                                            text, headings, secondary and caption text, the white washes mix from
+ *   --n-accent-rgb, --n-accent-strong, --n-accent-tint, --n-accent-line, --n-accent-ink
+ *   --n-name-rgb, --n-red-rgb               names (model pill, card labels), errors
+ *   --n-background-work-rgb                 background work's status dot, a hue apart from the accent
+ *   --n-scroll-thumb, --n-selection          scrollbar thumb, text selection
+ *   --n-send-glow, --n-bubble-edge, --n-composer-focus-line, --n-composer-focus-glow
+ *                                            the glows: the send key, your bubble's edge, the focused composer
+ *   and the semantic tokens (--background … --nav-*, --app-theme-color-dark).
+ *
+ * Selectors key on the components' hooks (data-slot, data-state, data-surface and the class
+ * hooks listed in docs/fork/THEMING.md, "Hooks"), never on visible or translated text (aria
+ * labels, titles, placeholders), which changes with the language, and never on a substring of
+ * the class attribute.
+ * The one place that reads the stock's Tailwind classes is "Colour by role".
+ *
+ * The last compound of a selector carries its own class, attribute or tag: `B .a, B .b`, not
+ * `B :is(.a, .b)`. The browser files a rule under that key and tests it only on elements that
+ * have it; a selector ending in :is(), :has() or * is tested on every element at every style
+ * recalc, and a write to <html> (the keyboard offset on each resize) recalcs the whole page.
+ */
+
+/* ============ Shared tokens ============ */
+html.dark:where([data-skin-family="night"]) {
+  --n-0: rgb(var(--n-0-rgb));
+  --n-text: rgb(var(--n-text-rgb));
+  --n-line: rgb(var(--n-white-rgb) / 0.10);  /* divider hairline */
+  --n-line-2: rgb(var(--n-white-rgb) / 0.18);
+  --n-accent: rgb(var(--n-accent-rgb));
+  --n-accent-glow: rgb(var(--n-accent-rgb) / 0.35);   /* the status-dot halo */
+  --n-name: rgb(var(--n-name-rgb));
+  --n-red: rgb(var(--n-red-rgb));
+  --n-font: -apple-system, BlinkMacSystemFont, system-ui, "SF Pro Text", "PingFang SC",
+    "Hiragino Sans GB", "Helvetica Neue", "Noto Sans CJK SC", "Segoe UI", Roboto, sans-serif;  /* SF Pro + PingFang on Apple devices */
+  --n-mono: ui-monospace, "SF Mono", Menlo, "JetBrains Mono", Consolas, monospace;  /* SF Mono on Apple devices */
+  --n-ease: cubic-bezier(0.2, 0, 0, 1);
+  --n-spring: cubic-bezier(0.32, 0.72, 0, 1);      /* iOS sheet slide */
+  --n-pop: cubic-bezier(0.34, 1.4, 0.64, 1);        /* overshoot, for pops */
+  /* Motion: one tempo for every component transition, a slower pulse and shimmer (index.css's
+     motion tokens, docs/fork/THEMING.md, "Motion tokens"). Reduced motion is index.css's. */
+  --motion-duration: 0.22s;
+  --motion-ease: var(--n-spring);
+  --pulse-duration: 2.4s;
+  --shimmer-duration: 2.6s;
+  --n-hair: 1px;
+  /* Radii: one value per level, never switching as a surface opens or is pressed */
+  --n-r-surface: 20px;                      /* bubble, composer */
+  --n-r-card: 12px;                         /* card, code block, menu, dialog, sheet */
+  --n-r-inner: 8px;                         /* box or row inside a card, menu or bar */
+  --n-r-chip: 6px;                          /* inline code, badge, kbd, small tile, thumb */
+  --n-r-pill: 999px;                        /* composer pills, send key, strip chips */
+  --radius: 0.625rem;
+  --nav-glass-blur: 20px;
+  --nav-glass-saturate: 1.4;
+  --nav-float-shadow: 0 0% 0% / 0.5;
+  color-scheme: dark;
+  background: var(--n-0);
+}
+@media (-webkit-min-device-pixel-ratio: 2), (min-resolution: 2dppx) {
+  html.dark:where([data-skin-family="night"]) { --n-hair: 0.5px; }
+}
+/* The composer frame's line (the tray, the activity tab on it, the light that runs along it) is two
+   device pixels, not one: a one-pixel line stays crisp on the straight edges but its 20px corners
+   are antialiased across two pixels, so they read thinner and dimmer than the edges (measured on the tray at 3x:
+   the corners' brightest pixel was under half the edges'). At two device pixels the corners match the
+   edges. 0.7px floors to 2 device pixels at 3x (0.667px could floor to 1); 1px is 2 at 2x. Its
+   colours are half the family's line colours, so the thicker line weighs the same (measured). */
+html.dark:where([data-skin-family="night"]) { --n-frame-hair: 1px; }
+@media (-webkit-min-device-pixel-ratio: 2.5), (min-resolution: 2.5dppx) {
+  html.dark:where([data-skin-family="night"]) { --n-frame-hair: 0.7px; }
+}
+html.dark:where([data-skin-family="night"]) body { background: var(--n-0); color: var(--n-text); }
+
+/* ============ No backdrop blur ============
+ * Blur recomputes every frame while content scrolls underneath (2.6x paints in the
+ * scroll benchmark) and is invisible on a black canvas anyway. Surfaces are solid.
+ */
+html.dark:where([data-skin-family="night"]) .backdrop-blur,
+html.dark:where([data-skin-family="night"]) .backdrop-blur-sm,
+html.dark:where([data-skin-family="night"]) .backdrop-blur-md,
+html.dark:where([data-skin-family="night"]) .backdrop-blur-xl { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+
+/* ============ Stable transcript height ============
+ * Scrolling must never change the height of what is above the reading position.
+ * Rows themselves are laid out at their real height by the patched CloudCLI
+ * (fork/: LazyMessageRow); the rules below pin everything else that would grow
+ * or shrink.
+ */
+/* "Load all messages" pill: sticky, so it would take flow space when it appears; float it instead
+   (the list's 12px gap would still push everything below it down, so no margin either) */
+html.dark:where([data-skin-family="night"]) .chat-messages-pane > .chat-content-width > .sticky.top-2.z-20 { height: 0; margin: 0 !important; overflow: visible; }
+/* the pill itself: the strip's look (raised surface, accent hairline, mono caption), no blue or green */
+html.dark:where([data-skin-family="night"]) [data-slot="load-all-pill"] {
+  background: var(--n-1) !important; border: var(--n-hair) solid var(--n-accent-line) !important;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.6) !important;
+  font-family: var(--n-mono) !important; font-size: 11px !important; letter-spacing: 0.04em; color: var(--n-text-2) !important;
+}
+html.dark:where([data-skin-family="night"]) [data-slot="load-all-pill"] svg { color: var(--n-accent) !important; }
+/* "Showing X of Y · scroll up" and "Loading older messages…" swap while history loads:
+   same fixed height, so the swap moves nothing */
+html.dark:where([data-skin-family="night"]) .chat-messages-pane [data-slot="history-status"] {
+  box-sizing: border-box; height: 40px; padding: 0 !important;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--n-mono); font-size: 11px; letter-spacing: 0.04em; color: var(--n-text-3) !important;
+  border-color: var(--n-line) !important;
+}
+/* markdown images: placeholder and loaded image share one fixed box; the image fits inside */
+html.dark:where([data-skin-family="night"]) .chat-message span.h-40.max-w-md.animate-pulse { height: 12rem; }
+html.dark:where([data-skin-family="night"]) .chat-message button > img.max-h-96.object-contain { height: 12rem; width: auto; max-width: 100%; object-fit: contain; }
+
+/* ============ Type ============ */
+html.dark:where([data-skin-family="night"]) body,
+html.dark:where([data-skin-family="night"]) .font-serif,
+html.dark:where([data-skin-family="night"]) .prose,
+html.dark:where([data-skin-family="night"]) button,
+html.dark:where([data-skin-family="night"]) input,
+html.dark:where([data-skin-family="night"]) textarea,
+html.dark:where([data-skin-family="night"]) select {
+  font-family: var(--n-font) !important;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+html.dark:where([data-skin-family="night"]) code,
+html.dark:where([data-skin-family="night"]) pre,
+html.dark:where([data-skin-family="night"]) kbd,
+html.dark:where([data-skin-family="night"]) .font-mono { font-family: var(--n-mono) !important; font-feature-settings: "calt" 0; }
+html.dark:where([data-skin-family="night"]) .tabular-nums,
+html.dark:where([data-skin-family="night"]) time,
+html.dark:where([data-skin-family="night"]) .text-\[11px\],
+html.dark:where([data-skin-family="night"]) .text-xs { font-variant-numeric: tabular-nums; }
+/* Every element: no grey tap flash (controls draw their own press), and a slim accent thumb wherever
+   a scrollbar shows (iOS draws its own overlay bars). One universal rule: each `*` rule is matched
+   against every element on every style recalc. */
+html.dark:where([data-skin-family="night"]) * {
+  -webkit-tap-highlight-color: transparent;
+  scrollbar-width: thin; scrollbar-color: var(--n-scroll-thumb) transparent;
+}
+html.dark:where([data-skin-family="night"]) ::-webkit-scrollbar { width: 4px; height: 4px; }
+html.dark:where([data-skin-family="night"]) ::-webkit-scrollbar-thumb { background: var(--n-scroll-thumb); border-radius: 4px; }
+/* the text caret is accent in every field, the composer included */
+html.dark:where([data-skin-family="night"]) input,
+html.dark:where([data-skin-family="night"]) textarea,
+html.dark:where([data-skin-family="night"]) [contenteditable="true"] { caret-color: var(--n-accent); }
+
+/* ============ Poster labels and HUD type ============
+ * Small labels (CLAUDE, THOUGHT, task kinds, card and section captions) are poster type: SF Pro,
+ * bold, uppercase, deliberately tracked, at the size each already had. Machine information
+ * (times, counters, token counts, paths, tool calls) reads like a terminal HUD in SF Mono;
+ * prose stays in SF Pro for comfortable reading. Every Tailwind `uppercase` caption that is not
+ * mono is a poster label too (settings sections, list headers, badges).
+ */
+html.dark:where([data-skin-family="night"]) .uppercase:not(.font-mono) { font-family: var(--n-font) !important; font-weight: 700 !important; letter-spacing: 0.12em !important; }
+html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="message-author"] {
+  font-family: var(--n-font) !important;
+  font-size: 11px !important; font-weight: 700 !important;
+  letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--n-text) !important;
+}
+html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="message-meta"],
+html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="message-meta"] span,
+html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="message-meta"] button {
+  font-family: var(--n-mono) !important;
+  font-size: 10.5px !important; letter-spacing: 0.06em;
+  color: var(--n-text-3) !important; opacity: 1 !important;
+}
+html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="message-meta"] { margin-top: 4px !important; }
+html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="message-meta"] svg { width: 12px; height: 12px; }
+/* header path (machine information) */
+html.dark:where([data-skin-family="night"]) header.pwa-header-safe h2 + div { font-family: var(--n-mono) !important; letter-spacing: 0.02em; }
+
+/* ============ Colour by role ============
+ * The stock markup hard-codes Tailwind colours for states (blue info, amber caution, green
+ * success, red error) and for dark surfaces and lines. The palette tokens cannot recolour them
+ * by role: a token is one shade, and the stock spends one shade on several roles (amber-500 is
+ * caution text and the attention dot, green-400 a success label, a file-type icon and a diff
+ * sign, blue-900/20 a tint whose alpha the family replaces). So the family names its tones once
+ * and this section, the only one that reads the stock's colour classes, maps each class onto
+ * its role, one exact class per selector (docs/fork/THEMING.md, "Colour by role").
+ * Token-driven colours need no rule: the member's semantic tokens are its palette
+ * (--muted-foreground is --n-text-2). */
+html.dark:where([data-skin-family="night"]) {
+  --n-tone-info: var(--n-accent);       /* blue */
+  --n-tone-caution: var(--n-accent);    /* amber, yellow, orange */
+  --n-tone-success: var(--n-text);      /* green, emerald, teal: done is white */
+  --n-tone-danger: var(--n-red);        /* red */
+}
+/* dark grey surfaces are the canvas, grey lines the hairline, grey text the theme's greys */
+html.dark:where([data-skin-family="night"]) .bg-white,
+html.dark:where([data-skin-family="night"]) .dark\:bg-gray-800,
+html.dark:where([data-skin-family="night"]) .dark\:bg-gray-800\/50,
+html.dark:where([data-skin-family="night"]) .dark\:bg-gray-800\/60,
+html.dark:where([data-skin-family="night"]) .dark\:bg-gray-900,
+html.dark:where([data-skin-family="night"]) .dark\:bg-gray-900\/30 { background-color: var(--n-0) !important; }
+html.dark:where([data-skin-family="night"]) .dark\:border-gray-600,
+html.dark:where([data-skin-family="night"]) .dark\:border-gray-700,
+html.dark:where([data-skin-family="night"]) .dark\:border-gray-700\/50,
+html.dark:where([data-skin-family="night"]) .dark\:border-gray-800 { border-color: var(--n-line) !important; }
+html.dark:where([data-skin-family="night"]) .dark\:text-gray-300 { color: var(--n-text) !important; }
+html.dark:where([data-skin-family="night"]) .dark\:text-gray-400,
+html.dark:where([data-skin-family="night"]) .dark\:text-gray-500 { color: var(--n-text-2) !important; }
+/* state text: each class maps only what it names */
+html.dark:where([data-skin-family="night"]) .text-blue-500,
+html.dark:where([data-skin-family="night"]) .text-blue-600,
+html.dark:where([data-skin-family="night"]) .dark\:text-blue-300,
+html.dark:where([data-skin-family="night"]) .dark\:text-blue-400,
+html.dark:where([data-skin-family="night"]) .dark\:text-blue-500 { color: var(--n-tone-info) !important; }
+html.dark:where([data-skin-family="night"]) .text-amber-500,
+html.dark:where([data-skin-family="night"]) .text-yellow-500,
+html.dark:where([data-skin-family="night"]) .text-orange-500,
+html.dark:where([data-skin-family="night"]) .dark\:text-amber-400,
+html.dark:where([data-skin-family="night"]) .dark\:text-yellow-400,
+html.dark:where([data-skin-family="night"]) .dark\:text-orange-400 { color: var(--n-tone-caution) !important; }
+html.dark:where([data-skin-family="night"]) .text-emerald-500,
+html.dark:where([data-skin-family="night"]) .text-green-500,
+html.dark:where([data-skin-family="night"]) .dark\:text-emerald-400,
+html.dark:where([data-skin-family="night"]) .dark\:text-green-300,
+html.dark:where([data-skin-family="night"]) .dark\:text-green-400,
+html.dark:where([data-skin-family="night"]) .dark\:text-teal-300 { color: var(--n-tone-success) !important; }
+html.dark:where([data-skin-family="night"]) .text-red-500,
+html.dark:where([data-skin-family="night"]) .text-red-600,
+html.dark:where([data-skin-family="night"]) .dark\:text-red-300,
+html.dark:where([data-skin-family="night"]) .dark\:text-red-400 { color: var(--n-tone-danger) !important; }
+/* Blue fills become the accent with near-black ink on top (white on a light accent fails AA) */
+html.dark:where([data-skin-family="night"]) .bg-blue-500,
+html.dark:where([data-skin-family="night"]) .bg-blue-600,
+html.dark:where([data-skin-family="night"]) .checked\:bg-blue-600:checked { background-color: var(--n-accent) !important; color: var(--n-accent-ink) !important; }
+html.dark:where([data-skin-family="night"]) .bg-blue-500 .text-white,
+html.dark:where([data-skin-family="night"]) .bg-blue-600 .text-white { color: var(--n-accent-ink) !important; }
+html.dark:where([data-skin-family="night"]) .bg-emerald-500 { background-color: var(--n-accent) !important; }
+html.dark:where([data-skin-family="night"]) .border-green-500,
+html.dark:where([data-skin-family="night"]) .dark\:border-green-400 { border-color: var(--n-accent) !important; }
+/* a tinted blue box: the box only, its children keep their own colours (an error inside stays an
+   error); the stock's tints, whatever their alpha, are one faint accent wash */
+html.dark:where([data-skin-family="night"]) .bg-blue-500\/10,
+html.dark:where([data-skin-family="night"]) .bg-blue-500\/30,
+html.dark:where([data-skin-family="night"]) .bg-blue-200\/70,
+html.dark:where([data-skin-family="night"]) .dark\:bg-blue-300\/40,
+html.dark:where([data-skin-family="night"]) .dark\:bg-blue-900,
+html.dark:where([data-skin-family="night"]) .dark\:bg-blue-900\/15,
+html.dark:where([data-skin-family="night"]) .dark\:bg-blue-900\/20,
+html.dark:where([data-skin-family="night"]) .dark\:bg-blue-900\/25,
+html.dark:where([data-skin-family="night"]) .dark\:bg-blue-900\/30,
+html.dark:where([data-skin-family="night"]) .dark\:bg-blue-900\/40,
+html.dark:where([data-skin-family="night"]) .dark\:bg-blue-900\/50,
+html.dark:where([data-skin-family="night"]) .dark\:bg-blue-950,
+html.dark:where([data-skin-family="night"]) .dark\:bg-blue-950\/30,
+html.dark:where([data-skin-family="night"]) .dark\:bg-blue-950\/40 { background-color: rgb(var(--n-accent-rgb) / 0.08) !important; border-color: var(--n-accent-line) !important; color: var(--n-text) !important; }
+/* live dots breathe light instead of colour: the solid green and emerald dots, and the primary ones */
+html.dark:where([data-skin-family="night"]) .bg-primary.rounded-full,
+html.dark:where([data-skin-family="night"]) .rounded-full.bg-green-400,
+html.dark:where([data-skin-family="night"]) .rounded-full.bg-green-500,
+html.dark:where([data-skin-family="night"]) .rounded-full.bg-green-600,
+html.dark:where([data-skin-family="night"]) .rounded-full.dark\:bg-green-400,
+html.dark:where([data-skin-family="night"]) .rounded-full.dark\:bg-green-500,
+html.dark:where([data-skin-family="night"]) .rounded-full.dark\:bg-green-600,
+html.dark:where([data-skin-family="night"]) .rounded-full.bg-emerald-400,
+html.dark:where([data-skin-family="night"]) .rounded-full.bg-emerald-500,
+html.dark:where([data-skin-family="night"]) .rounded-full.bg-emerald-600 { box-shadow: 0 0 8px var(--n-accent-glow); }
+
+/* ============ Control treatments ============
+ * Not a colour mapping but a different control: keyed on the semantic classes and states. */
+/* A disabled accent fill is a wash with accent text, not a dimmed fill: muddy accent with faint ink is unreadable */
+html.dark:where([data-skin-family="night"]) button:disabled:is(.bg-primary, .bg-blue-600, .bg-blue-500, .bg-foreground) {
+  background: var(--n-accent-tint) !important; color: var(--n-accent) !important; opacity: 1 !important;
+  box-shadow: inset 0 0 0 var(--n-hair) var(--n-accent-line) !important;
+}
+/* A destructive button is a red outline, as on iOS, not a red slab with white text (3.1:1 on --n-red) */
+html.dark:where([data-skin-family="night"]) button:is(.bg-red-600, .bg-red-500, .bg-destructive) {
+  background: transparent !important; color: var(--n-red) !important;
+  box-shadow: inset 0 0 0 var(--n-hair) rgb(var(--n-red-rgb) / 0.55) !important;
+}
+html.dark:where([data-skin-family="night"]) button:is(.bg-red-600, .bg-red-500, .bg-destructive):not(:disabled):active { background: rgb(var(--n-red-rgb) / 0.12) !important; }
+/* A white fill (the plugin Install buttons) is the primary fill: accent with near-black ink */
+html.dark:where([data-skin-family="night"]) button.bg-foreground { background: var(--n-accent) !important; color: var(--n-accent-ink) !important; }
+
+/* ============ Top bar: solid, one row ============ */
+html.dark:where([data-skin-family="night"]) header.pwa-header-safe {
+  background: var(--n-0) !important;
+  border-bottom: var(--n-hair) solid var(--n-line) !important;
+  padding: 6px 10px !important;
+}
+html.dark:where([data-skin-family="night"]) header.pwa-header-safe h2 { font-size: 14px !important; font-weight: 600 !important; letter-spacing: -0.012em; color: var(--n-text) !important; }
+html.dark:where([data-skin-family="night"]) header.pwa-header-safe h2 + div { font-size: 12px !important; color: var(--n-text-3) !important; }
+html.dark:where([data-skin-family="night"]) header .pwa-menu-button { width: 36px; height: 36px; border-radius: var(--n-r-inner); display: flex; align-items: center; justify-content: center; color: var(--n-text-2) !important; }
+html.dark:where([data-skin-family="night"]) header .pwa-menu-button:active { background: var(--n-3); transform: scale(0.94); }
+
+/* Workspace views -> iOS segmented control */
+html.dark:where([data-skin-family="night"]) header .ml-auto.w-fit > div { padding: 6px 0 !important; margin-block: -6px; }   /* room for the tabs' tap areas (see Touch targets) */
+html.dark:where([data-skin-family="night"]) header [data-slot="header-tabs"] {
+  gap: 2px !important;
+  padding: 2px !important;
+  border: var(--n-hair) solid var(--n-line) !important;
+  border-radius: var(--n-r-inner) !important;
+  background: rgb(var(--n-white-rgb) / 0.04) !important;
+  box-shadow: none !important;
+}
+html.dark:where([data-skin-family="night"]) header [data-slot="header-tabs"] button {
+  height: 26px !important;
+  min-width: 32px;
+  justify-content: center;
+  border-radius: var(--n-r-chip) !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  color: var(--n-text-2) !important;
+  background: transparent !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
+}
+html.dark:where([data-skin-family="night"]) header [data-slot="header-tabs"] button[aria-selected="true"] {
+  background: var(--n-4) !important;
+  background-image: linear-gradient(180deg, rgb(var(--n-white-rgb) / 0.05), transparent) !important;
+  color: var(--n-text) !important;
+  box-shadow: inset 0 1px 0 rgb(var(--n-white-rgb) / 0.08), 0 1px 2px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.35) !important;
+}
+html.dark:where([data-skin-family="night"]) header [data-slot="header-tabs"] button svg { width: 14px; height: 14px; }
+
+/* Edge handles */
+/* Quick-settings handle: a slim tab on the edge instead of a 38px block over the content.
+   The visible tab is 18px wide; ::before widens the touch target to 44px without covering anything visually. */
+html.dark:where([data-skin-family="night"]) [data-slot="quick-settings-handle"][data-state="closed"] {
+  width: 18px !important; height: 44px !important; padding: 0 !important;
+  display: flex !important; align-items: center; justify-content: center;
+  background: var(--n-0) !important;
+  border: var(--n-hair) solid var(--n-line) !important; border-right: 0 !important;
+  border-radius: var(--n-r-inner) 0 0 var(--n-r-inner) !important;
+  box-shadow: none !important;
+  color: var(--n-text-3) !important;
+}
+html.dark:where([data-skin-family="night"]) [data-slot="quick-settings-handle"][data-state="closed"]::before { content: ""; position: absolute; inset: 0 0 0 -26px; }
+html.dark:where([data-skin-family="night"]) [data-slot="quick-settings-handle"][data-state="closed"] svg { width: 12px !important; height: 12px !important; }
+html.dark:where([data-skin-family="night"]) .chat-messages-pane { padding-right: 8px; }
+
+/* ============ Sidebar ============
+ * Keyed on the sidebar's hooks: data-surface="sidebar" (the panel, docked or in the drawer),
+ * "sidebar-panel" (its docked frame), "sidebar-drawer"; the slots of its header, footer, mode
+ * tabs and lists; and the rows' own state attributes (data-selected, data-processing,
+ * data-active, data-starred) and data-variant (card: the touch layout; row: the desktop
+ * layout; tree: a project's fork tree, either layout). The project links are not drawn
+ * (the "Sidebar: no project links" rule below). */
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] { background: var(--n-0) !important; }
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar-panel"] { border-right: var(--n-hair) solid var(--n-line) !important; }
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar-drawer"] {
+  width: 82vw !important; max-width: 340px !important;
+  border-right: var(--n-hair) solid var(--n-line-2) !important;
+  background: var(--n-0) !important;
+  box-shadow: 12px 0 48px rgb(0 0 0 / 0.6);
+}
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-backdrop"] { background: rgb(0 0 0 / 0.6) !important; }
+html.dark:where([data-skin-family="night"]) .nav-divider { background: var(--n-line) !important; height: var(--n-hair); opacity: 1; }
+
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] h1 { font-size: 15px !important; font-weight: 600 !important; letter-spacing: -0.012em; color: var(--n-text) !important; }
+
+
+/* The Claude mark anywhere else (Home recents, the new-session picker, settings): a white mark on
+   a faint white tile instead of the brand orange. */
+html.dark:where([data-skin-family="night"]) svg[aria-label="Claude"] > path:first-child { fill: rgb(var(--n-white-rgb) / 0.08); }
+html.dark:where([data-skin-family="night"]) svg[aria-label="Claude"] > path:nth-child(2) { fill: var(--n-text); }
+/* The login screen stays dark: no haze behind the card, and the card is the raised surface with
+   the faint accent hairline like every other card */
+html.dark:where([data-skin-family="night"]) .pointer-events-none.fixed.inset-0 > .rounded-full.blur-3xl { display: none; }
+html.dark:where([data-skin-family="night"]) [data-slot="auth-card"] {
+  background: var(--n-1) !important; border-color: var(--n-accent-line) !important;
+  box-shadow: none !important; --tw-ring-shadow: 0 0 #0000 !important;
+}
+
+
+/* The touch header's keys: quiet squares; new project an accent wash, the send key stays the only solid block */
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-actions"] > button {
+  width: 30px !important; height: 30px !important;
+  border-radius: var(--n-r-inner) !important;
+  background: transparent !important;
+  color: var(--n-text-2) !important;
+}
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-actions"] > button:active { background: var(--n-3) !important; transform: scale(0.94); }
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-actions"] > [data-slot="sidebar-new-project"] {
+  background: var(--n-accent-tint) !important;
+  color: var(--n-accent) !important;
+  box-shadow: inset 0 0 0 var(--n-hair) var(--n-accent-line) !important;
+}
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-footer"] a,
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-footer"] button { border-radius: var(--n-r-inner) !important; background: transparent !important; border: 0 !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-footer"] a span,
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-footer"] button span { font-size: 13px !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-footer"] a:active,
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-footer"] button:active { background: var(--n-3) !important; }
+
+/* Projects / Conversations switch */
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-mode-tabs"] { background: rgb(var(--n-white-rgb) / 0.04) !important; border: var(--n-hair) solid var(--n-line); border-radius: var(--n-r-inner) !important; padding: 2px !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-mode-tabs"] button { font-size: 12.5px !important; border-radius: var(--n-r-chip) !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-mode-tabs"] button[aria-pressed="true"] {
+  background: var(--n-4) !important;
+  background-image: linear-gradient(180deg, rgb(var(--n-white-rgb) / 0.05), transparent) !important;
+  box-shadow: inset 0 1px 0 rgb(var(--n-white-rgb) / 0.08), 0 1px 2px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.35) !important;
+}
+
+/* Search */
+html.dark:where([data-skin-family="night"]) input[data-slot="sidebar-search"] {
+  height: 32px !important;
+  border: var(--n-hair) solid var(--n-line) !important;
+  border-radius: var(--n-r-inner) !important;
+  background: rgb(var(--n-white-rgb) / 0.04) !important;
+  box-shadow: none !important;
+  font-size: 13px !important;
+  padding-left: 30px !important;
+  color: var(--n-text) !important;
+}
+html.dark:where([data-skin-family="night"]) input[data-slot="sidebar-search"]:focus { border-color: var(--n-accent) !important; box-shadow: 0 0 0 3px var(--n-accent-tint) !important; }
+html.dark:where([data-skin-family="night"]) input[data-slot="sidebar-search"]::placeholder { color: var(--n-text-3); }
+html.dark:where([data-skin-family="night"]) input[data-slot="sidebar-search"] ~ kbd { display: none; }
+
+/* Project rows: flat list rows on the canvas; the selected project carries a hairline */
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="project-header"] > .bg-background { background: var(--n-0) !important; }
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="project-row"] {
+  margin: 1px 8px !important;
+  padding: 8px 10px !important;
+  border: 0 !important;
+  border-radius: var(--n-r-inner) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="project-row"][data-selected] {
+  background: var(--n-0) !important;
+  box-shadow: inset 0 0 0 var(--n-hair) var(--n-line) !important;
+}
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="project-row"]:active { background: var(--n-3) !important; }
+/* one :is() on purpose: its weight (the second argument's) keeps every h3 under .pb-safe-area-inset-bottom
+   (Settings' section titles too) at 500 against the poster-label rule */
+html.dark:where([data-skin-family="night"]) .pb-safe-area-inset-bottom :is(h3, [data-slot="project-row"][data-variant="row"] .text-sm.text-foreground) {
+  font-size: 13.5px !important;
+  font-weight: 500 !important;
+  color: var(--n-text) !important;
+}
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="project-header"] .text-xs { font-size: 12px !important; color: var(--n-text-3) !important; }
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="project-header"] .opacity-40 { opacity: 0.25; }
+
+/* Mobile row actions: flat icons */
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="favorite-toggle"],
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="project-action"] {
+  width: 28px !important; height: 28px !important;
+  border: 0 !important; border-radius: var(--n-r-chip) !important;
+  background: transparent !important;
+}
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="favorite-toggle"] svg,
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="project-action"] svg { color: var(--n-text-3) !important; }
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="favorite-toggle"][data-state="on"] svg { color: var(--n-accent) !important; fill: var(--n-accent); }
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="project-chevron"] { background: transparent !important; }
+
+/* Sessions under a project */
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="project-sessions"] {
+  margin: 0 0 4px 22px !important;
+  padding: 0 0 0 8px !important;
+  border-left: var(--n-hair) solid var(--n-line-2) !important;
+}
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="project-sessions"] > :first-child { padding: 2px 8px 4px 0 !important; }
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="project-sessions"] > button,
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="project-sessions"] > :first-child > button {
+  height: 28px !important;
+  width: 100% !important;
+  justify-content: flex-start !important;
+  padding: 0 8px !important;
+  border-radius: var(--n-r-inner) !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  background: transparent !important;
+  color: var(--n-accent) !important;
+  box-shadow: none !important;
+}
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="project-sessions"] > :first-child > button:active { background: var(--n-accent-tint) !important; }
+/* Session rows. The touch card gets the list geometry, with its actions inside the row; the
+   desktop row keeps its own. Both take the type, the press wash and the open session's accent
+   wash and hairline; fork-tree rows keep the stock look. */
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="card"] {
+  margin: 1px 8px 1px 0 !important;
+  padding: 6px 8px !important;
+  border: 0 !important;
+  border-radius: var(--n-r-inner) !important;
+  background: transparent !important;
+}
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="card"][data-selected],
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="row"][data-selected] { background: var(--n-accent-tint) !important; box-shadow: inset 0 0 0 var(--n-hair) var(--n-accent-line) !important; }
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="card"]:active,
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="row"]:active { background: var(--n-3) !important; }
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="card"][data-selected] .text-sm,
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="card"][data-selected] svg,
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="row"][data-selected] .text-sm,
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="row"][data-selected] svg { color: var(--n-accent) !important; }
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="card"] .text-sm,
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="row"] .text-sm { font-size: 13px !important; }
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="card"] .text-xs,
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="row"] .text-xs { font-size: 11.5px !important; color: var(--n-text-3) !important; }
+
+/* ============ Chat ============ */
+html.dark:where([data-skin-family="night"]) .chat-messages-pane { background: var(--n-0); }
+html.dark:where([data-skin-family="night"]) .chat-content-width { max-width: min(100%, 760px) !important; }
+
+/* Assistant */
+html.dark:where([data-skin-family="night"]) .chat-message.assistant .prose { font-size: 15px !important; line-height: 1.62 !important; color: var(--n-text) !important; }
+html.dark:where([data-skin-family="night"]) .chat-message.assistant .prose h1,
+html.dark:where([data-skin-family="night"]) .chat-message.assistant .prose h2,
+html.dark:where([data-skin-family="night"]) .chat-message.assistant .prose h3,
+html.dark:where([data-skin-family="night"]) .chat-message.assistant .prose h4,
+html.dark:where([data-skin-family="night"]) .chat-message.assistant .prose strong { color: var(--n-text-hi) !important; }
+html.dark:where([data-skin-family="night"]) .chat-message.assistant .prose h1,
+html.dark:where([data-skin-family="night"]) .chat-message.assistant .prose h2,
+html.dark:where([data-skin-family="night"]) .chat-message.assistant .prose h3 { font-size: 1.05em !important; margin: 1.1em 0 0.4em; letter-spacing: -0.012em; }
+html.dark:where([data-skin-family="night"]) .chat-message.assistant .prose li::marker { color: var(--n-accent); }
+
+html.dark:where([data-skin-family="night"]) .prose a { color: var(--n-accent) !important; text-decoration: none !important; border-bottom: var(--n-hair) solid rgb(var(--n-accent-rgb) / 0.45); }
+html.dark:where([data-skin-family="night"]) .prose code:not(pre code) {
+  background: rgb(var(--n-accent-rgb) / 0.08);
+  border: var(--n-hair) solid var(--n-accent-line);
+  border-radius: var(--n-r-chip);
+  padding: 0.08em 0.36em;
+  font-size: 0.86em;
+  color: var(--n-text) !important;   /* white on a accent-edged chip: a link is the accent text */
+}
+html.dark:where([data-skin-family="night"]) .prose code:not(pre code)::before,
+html.dark:where([data-skin-family="night"]) .prose code:not(pre code)::after { content: none; }
+html.dark:where([data-skin-family="night"]) .prose pre {
+  background: var(--n-1) !important;
+  border: var(--n-hair) solid var(--n-line) !important;
+  border-radius: var(--n-r-card) !important;
+  font-size: 12.5px !important;
+  line-height: 1.55 !important;
+}
+html.dark:where([data-skin-family="night"]) .prose th,
+html.dark:where([data-skin-family="night"]) .prose td { border-color: var(--n-line) !important; }
+html.dark:where([data-skin-family="night"]) .prose thead { background: var(--n-1); }
+html.dark:where([data-skin-family="night"]) .prose hr { border-color: var(--n-line); }
+html.dark:where([data-skin-family="night"]) .prose blockquote { border-left: 2px solid var(--n-accent); color: var(--n-text-2); font-style: normal; }
+
+html.dark:where([data-skin-family="night"]) .chat-message .border-l-2 { border-left-color: var(--n-line-2) !important; }
+
+/* ============ Composer ============
+ * A raised tray drawn by one hairline; the tools in one row like the CLI status line:
+ *   [attach] [commands] ...... [model·name colour] [mode·accent] [tokens·white] [send·solid accent]
+ * What goes where is the composer toolbar setting (Settings > MobileUI; the one-row layout is the
+ * row this was drawn for); the rules here only style it.
+ * The frame's line is one token, --n-frame-line, set on the shell by state, so the tray and the
+ * activity tab seated on it always share one line. While a turn started here is responding, a
+ * light runs along the top of that line (transform only; each theme draws it). Sessions running
+ * in the CLI and background tasks stay still.
+ */
+html.dark:where([data-skin-family="night"]) .chat-composer-shell {
+  --n-frame-line: color-mix(in srgb, var(--n-accent-line) 50%, transparent);
+  background: linear-gradient(180deg, rgb(var(--n-0-rgb) / 0), rgb(var(--n-0-rgb) / 0.9) 30%, var(--n-0));
+  /* the bottom padding comes from index.css: this 10px floor, or the Home-indicator
+     inset (and iOS 26 Safari's floating toolbar) minus the open keyboard */
+  padding-inline: 10px !important; --composer-padding-top: 4px; --composer-padding-bottom: 10px;
+  /* the activity tab sits on the frame's line; it does not cut into it */
+  --activity-tab-overlap: 0px;
+}
+/* focused: the line lights up and the theme's glow rises around the tray (below); a turn the
+   activity tab can stop keeps its own, steadier line */
+html.dark:where([data-skin-family="night"]) .chat-composer-shell:focus-within { --n-frame-line: color-mix(in srgb, var(--n-composer-focus-line) 50%, transparent); }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell[data-activity="stoppable"] { --n-frame-line: rgb(var(--n-accent-rgb) / 0.225); }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form {
+  position: relative;
+  border-radius: var(--n-r-surface) !important;
+  background: var(--n-1) !important;
+  border: var(--n-frame-hair) solid var(--n-frame-line) !important;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.5) !important;
+  transition: border-color 0.25s var(--n-ease), box-shadow 0.3s var(--n-spring);
+}
+html.dark:where([data-skin-family="night"]) .chat-composer-shell:focus-within form { box-shadow: var(--n-composer-focus-glow), 0 10px 30px rgb(0 0 0 / 0.5) !important; }
+/* The light runs ON the line: it is a border-top of its own, which WebKit and Blink snap to whole
+   device pixels like the tray's border (0.5px is one device pixel at 2x and at 3x), so it covers
+   exactly the line's top row instead of adding a thicker line inside it. It is drawn by the frame
+   (the box around the form, the form's size), because the form clips its children to its padding
+   box, inside its border. It stays on the straight run of the top edge, past the corner radius at
+   each end: 38% of that run wide, travelling the other 62% (62/38 of its own width), fading in and
+   out at the ends, so nothing has to clip it to the tray's curve (docs/fork/THEMING.md, "The
+   composer frame"). Each theme fills its border box (background ... border-box). */
+@keyframes n-sweep {
+  from { transform: none; opacity: 0; }
+  15%, 85% { opacity: 1; }
+  to { transform: translateX(calc(100% * 62 / 38)); opacity: 0; }
+}
+html.dark:where([data-skin-family="night"]) .chat-composer-shell[data-activity="stoppable"] [data-slot="composer-frame"]::after {
+  content: ""; position: absolute; top: 0; left: var(--n-r-surface); pointer-events: none;
+  width: calc((100% - 2 * var(--n-r-surface)) * 0.38);
+  border-top: var(--n-frame-hair) solid transparent;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html.dark:where([data-skin-family="night"]) .chat-composer-shell[data-activity="stoppable"] [data-slot="composer-frame"]::after {
+    animation: n-sweep 2.4s var(--n-ease) infinite; will-change: transform, opacity;
+  }
+}
+
+/* The class is on the textarea AND on the mention-highlight layer behind it, which must share its
+   metrics. Only the textarea gets the text colour: a coloured layer showed its own copy of the
+   text, and once the two wrapped differently (a scrollbar narrows the textarea) it looked doubled. */
+html.dark:where([data-skin-family="night"]) .chat-input-placeholder { font-size: 15px !important; line-height: 1.5 !important; padding: 12px 16px 4px !important; min-height: 44px; }
+html.dark:where([data-skin-family="night"]) textarea.chat-input-placeholder { color: var(--n-text) !important; }
+html.dark:where([data-skin-family="night"]) .chat-input-placeholder::placeholder { color: var(--n-text-3) !important; }
+
+/* toolbar: one flat row, the start and end clusters as the layout places them; the end
+   cluster gives way first when the row runs out of room (see the pills below) */
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] { flex-wrap: nowrap !important; align-items: center !important; gap: 6px !important; padding: 4px 8px 8px !important; border-top: 0 !important; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] > [data-slot="prompt-input-tools"] { gap: 6px !important; flex-shrink: 0; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] > [data-slot="prompt-input-actions"] { gap: 6px !important; flex-shrink: 1 !important; min-width: 0; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-commands-count"] { display: none; }
+/* send stands apart from the pills, so a tap meant for one never lands on the other */
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-send"] { margin-left: 14px !important; }
+
+/* quiet round icon buttons (attach, commands, voice, clear input) */
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] .prompt-input-button {
+  width: 32px !important; height: 32px !important; min-width: 32px; padding: 0 !important;
+  border: 0 !important; border-radius: var(--n-r-pill) !important;
+  background: transparent !important; box-shadow: none !important;
+  color: var(--n-text-2) !important;
+}
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] .prompt-input-button:active { background: var(--n-3) !important; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] .prompt-input-button svg { width: 17px; height: 17px; }
+
+/* status-line pills, told apart by intensity, not by hue: text on a 13% wash of its own colour
+   with a hairline. Model in the name colour, mode in the accent, the token count white.
+   Text only: no leading glyphs, so the row fits the 5.4" outer screen with "Opus 5.5 · High". */
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"],
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"],
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-token-pill"] {
+  --pill: 255 255 255;
+  height: 24px !important; min-width: 24px !important; max-width: none !important;
+  padding: 0 8px !important; gap: 0 !important;
+  border: 0 !important; border-radius: var(--n-r-pill) !important;
+  background: rgb(var(--pill) / 0.13) !important;
+  box-shadow: inset 0 0 0 var(--n-hair) rgb(var(--pill) / 0.32) !important;
+  font-family: var(--n-mono) !important; font-size: 11.5px !important; font-weight: 500 !important; letter-spacing: 0.01em;
+  color: rgb(var(--pill)) !important;
+}
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] :is([data-slot="composer-model-pill"], [data-slot="composer-mode-pill"], [data-slot="composer-token-pill"]) * { color: rgb(var(--pill)) !important; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"] { --pill: var(--n-name-rgb); }   /* pale blush */
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"] > span + span { margin-left: 0.4em; }   /* "Opus 5.5 · High" */
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"] { --pill: var(--n-accent-rgb); }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"] > svg { display: none !important; }
+/* If the row still runs out of room (send options, voice button), only the model and mode
+   pills give way, ending in an ellipsis; icon buttons, the token count and send keep their size. */
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"],
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"] { flex: 0 1 auto !important; min-width: 0 !important; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] :is([data-slot="composer-model-pill"], [data-slot="composer-mode-pill"]) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-token-pill"],
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-send"] { flex-shrink: 0 !important; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"]:active,
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"]:active { background: rgb(var(--pill) / 0.22) !important; }
+
+/* send / stop: the only solid colour block on screen — the accent with the theme's glow, a
+   near-black glyph, a deeper accent while pressed.
+   "Send options" replaces Send when you type while Claude is still working. */
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form [data-slot="composer-send"] {
+  width: 40px !important; height: 40px !important; min-width: 40px !important; padding: 0 !important;
+  border-radius: var(--n-r-pill) !important; border: 0 !important;
+}
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form [data-slot="composer-send"]:is([data-state="send"]:not(:disabled), [data-state="stop"], [data-state="options"]) {
+  background: var(--n-accent) !important;
+  box-shadow: var(--n-send-glow) !important;
+  opacity: 1 !important;
+}
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form [data-slot="composer-send"]:is([data-state="send"]:not(:disabled), [data-state="stop"], [data-state="options"]):active { background: var(--n-accent-strong) !important; }
+@media (prefers-reduced-motion: no-preference) {
+  html.dark:where([data-skin-family="night"]) .chat-composer-shell form [data-slot="composer-send"][data-state="send"]:not(:disabled) { animation: n-send-arm 0.36s var(--n-pop) both; }
+}
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form [data-slot="composer-send"]:is([data-state="send"]:not(:disabled), [data-state="stop"], [data-state="options"]) svg { color: var(--n-accent-ink) !important; }
+/* nothing to send yet: the same accent as a wash, so it still reads as the send key */
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form [data-slot="composer-send"][data-state="send"]:disabled {
+  background: var(--n-accent-tint) !important;
+  box-shadow: inset 0 0 0 var(--n-hair) rgb(var(--n-accent-rgb) / 0.4) !important;
+  opacity: 1 !important;
+}
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form [data-slot="composer-send"][data-state="send"]:disabled svg { color: var(--n-accent) !important; opacity: 0.75; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form [data-slot="composer-send"] svg { width: 18px; height: 18px; }
+
+/* activity tab above the composer: "REASONING…  45s". It sits on the frame's line where the
+   tray's top edge runs straight, past the corner radius, so its sides land on the line; it is
+   drawn by the same hairline in the same colour (--n-frame-line), with no shadow beside it. */
+@media (prefers-reduced-motion: no-preference) {
+  html.dark:where([data-skin-family="night"]) .chat-activity-enter { animation: n-sheet-in 0.3s var(--n-spring) both; }
+}
+html.dark:where([data-skin-family="night"]) .chat-activity-rail > .chat-content-width { padding-inline: var(--n-r-surface); }
+html.dark:where([data-skin-family="night"]) .chat-activity-tab {
+  background: var(--n-1) !important;
+  border-width: var(--n-frame-hair) var(--n-frame-hair) 0 !important; border-color: var(--n-frame-line) !important;
+  box-shadow: none !important;
+  border-radius: var(--n-r-card) var(--n-r-card) 0 0 !important;
+  font-family: var(--n-font) !important; font-size: 11px !important; font-weight: 700;
+  letter-spacing: 0.12em; text-transform: uppercase;
+}
+/* the elapsed time and token count: solid --n-text-3 (AA), not the stock 60% grey (4.0:1 on black) */
+html.dark:where([data-skin-family="night"]) .chat-activity-tab .tabular-nums { font-family: var(--n-mono) !important; font-weight: 500; letter-spacing: 0.02em; text-transform: none; color: var(--n-text-3) !important; }
+/* the live output tokens stand out from the elapsed time: the theme's name colour (BP Night's pale
+   blush, Volt's pale lime), the one the model pill uses */
+html.dark:where([data-skin-family="night"]) .chat-activity-tab [data-slot="activity-tokens"] { color: var(--n-name) !important; }
+
+/* background tasks strip, pinned at the top of the transcript: one chip per
+   running task (tap = jump to its card, ✕ = stop that task only) */
+html.dark:where([data-skin-family="night"]) .chat-messages-pane [data-slot="bg-tasks"] {
+  background: var(--n-1) !important; border: var(--n-hair) solid var(--n-accent-line) !important;
+  border-radius: var(--n-r-surface) !important; box-shadow: 0 4px 16px rgb(0 0 0 / 0.6) !important;
+  padding: 2px 8px !important; gap: 2px !important;
+  font-family: var(--n-mono) !important; font-size: 11px !important; color: var(--n-text-2) !important;
+}
+html.dark:where([data-skin-family="night"]) .chat-messages-pane [data-slot="bg-tasks"] button { border-radius: var(--n-r-pill) !important; }
+/* Open or closed, the strip keeps one radius and one padding, so opening changes neither its
+   corners nor its width: a radius that changed morphed through 999px, and a wider open padding
+   made it jump 8px sideways. The closed strip is already as wide as the open one (the hidden list
+   still takes its width). The extra room under the open list sits inside the list, which grows
+   with the 200 ms open transition. */
+html.dark:where([data-skin-family="night"]) .chat-messages-pane [data-slot="bg-tasks-list"] > div > :last-child {
+  margin-bottom: 4px;
+}
+/* the task-kind labels: poster type */
+html.dark:where([data-skin-family="night"]) .chat-messages-pane [data-slot="bg-tasks"] [data-slot="bg-task-kind"] {
+  font-family: var(--n-font) !important; color: var(--n-text) !important; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
+}
+@media (hover: hover) { html.dark:where([data-skin-family="night"]) .chat-messages-pane [data-slot="bg-tasks"] button[aria-label]:hover { color: var(--n-accent) !important; background: var(--n-accent-tint) !important; } }
+
+
+/* queued message card: solid hairline, not dashed */
+html.dark:where([data-skin-family="night"]) [data-slot="queued-message"] {
+  border-style: solid !important; border-color: var(--n-accent-line) !important;
+  background: var(--n-1) !important;
+}
+html.dark:where([data-skin-family="night"]) [data-slot="queued-message-label"] { color: var(--n-accent) !important; }
+
+/* ============ Menus, dialogs, popovers ============ */
+/* Black with the faint accent hairline, like the cards and the composer.
+   Skinned by slot, not by role: the image lightbox is a full-screen dialog layer, Settings is
+   full screen on a phone, and the session sheet is anchored to the bottom edge. */
+html.dark:where([data-skin-family="night"]) [data-slot="dialog-content"],
+html.dark:where([data-skin-family="night"]) [role="menu"] {
+  background: var(--n-1) !important;
+  border: var(--n-hair) solid var(--n-accent-line) !important;
+  border-radius: var(--n-r-card) !important;
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.65) !important;
+}
+html.dark:where([data-skin-family="night"]) [data-slot="sheet-content"] {
+  background: var(--n-1) !important;
+  border: 0 !important; border-top: var(--n-hair) solid var(--n-accent-line) !important;
+  border-radius: var(--n-r-card) var(--n-r-card) 0 0 !important;
+  box-shadow: 0 -16px 48px rgb(0 0 0 / 0.65) !important;
+}
+html.dark:where([data-skin-family="night"]) .modal-backdrop > [role="dialog"] { background: var(--n-0) !important; border: 0 !important; }
+@media (min-width: 768px) {
+  html.dark:where([data-skin-family="night"]) .modal-backdrop > [role="dialog"] {
+    border: var(--n-hair) solid var(--n-accent-line) !important;
+    border-radius: var(--n-r-card) !important;
+    box-shadow: 0 16px 48px rgb(0 0 0 / 0.65) !important;
+  }
+}
+html.dark:where([data-skin-family="night"]) [role="menuitem"] { font-size: 13px; border-radius: var(--n-r-inner) !important; }
+html.dark:where([data-skin-family="night"]) [role="menuitem"]:focus { background: var(--n-3) !important; }
+@media (hover: hover) { html.dark:where([data-skin-family="night"]) [role="menuitem"]:hover { background: var(--n-3) !important; } }
+html.dark:where([data-skin-family="night"]) input:not([type="checkbox"]):not(.chat-input-placeholder):not([data-slot="sidebar-search"]),
+html.dark:where([data-skin-family="night"]) textarea:not(.chat-input-placeholder):not([data-slot="sidebar-search"]),
+html.dark:where([data-skin-family="night"]) select:not(.chat-input-placeholder):not([data-slot="sidebar-search"]) {
+  background: var(--n-0) !important;
+  border-color: var(--n-line) !important;
+  color: var(--n-text) !important;
+}
+/* One accent for every control: native checkboxes, radios and ranges, and every switch is accent with
+   a white knob. index.css sets the checkboxes' accent to blue on the element, hence the weight. */
+html.dark:where([data-skin-family="night"]) input:is([type="checkbox"], [type="radio"], [type="range"]) { accent-color: var(--n-accent) !important; }
+html.dark:where([data-skin-family="night"]) [role="switch"][aria-checked="true"] { background-color: var(--n-accent) !important; border-color: var(--n-accent) !important; }
+html.dark:where([data-skin-family="night"]) [role="switch"][aria-checked="true"] > span:not(.sr-only) { background-color: var(--n-text-hi) !important; color: var(--n-accent-ink) !important; }
+html.dark:where([data-skin-family="night"]) .peer:checked ~ .peer-checked\:bg-emerald-500 { background-color: var(--n-accent) !important; }
+html.dark:where([data-skin-family="night"]) input:not(.chat-input-placeholder):focus-visible,
+html.dark:where([data-skin-family="night"]) textarea:not(.chat-input-placeholder):focus-visible,
+html.dark:where([data-skin-family="night"]) select:not(.chat-input-placeholder):focus-visible {  /* the composer form draws its own focus glow */ outline: none; border-color: var(--n-accent) !important; box-shadow: 0 0 0 3px var(--n-accent-tint) !important; }
+/* the focus ring is accent: keyboard focus outlines, and the components' fixed blue focus rings
+   (the rest read --ring, already accent) */
+/* Accent focus rings, but only where a ring is drawn: components that hide theirs
+   (focus:outline-none sets a transparent outline) keep it hidden. Recolouring those
+   drew a 2px accent line along the composer's textarea, clipped to its bottom edge. */
+html.dark:where([data-skin-family="night"]) :focus-visible:not(.focus\:outline-none, .focus-visible\:outline-none) { outline-color: var(--n-accent); }
+html.dark:where([data-skin-family="night"]) .focus\:ring-blue-500:focus,
+html.dark:where([data-skin-family="night"]) .focus\:ring-blue-400:focus { --tw-ring-color: rgb(var(--n-accent-rgb) / 0.6) !important; }
+
+/* ============ Unfolded (sidebar + chat) ============ */
+@media (min-width: 768px) {
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar-panel"] { width: 272px !important; }
+}
+
+
+/* ============ Motion: springs, fired by events only ============
+ * Every animation of the family's own runs under prefers-reduced-motion: no-preference only, so
+ * reduced motion starts none of them (index.css owns what reduced motion does to the rest). */
+@keyframes n-pop-in   { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: none; } }
+@keyframes n-sheet-in { from { opacity: 0; transform: translateY(12px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes n-fade-in  { from { opacity: 0; } to { opacity: 1; } }
+@keyframes n-send-arm { 0% { transform: scale(0.8); } 60% { transform: scale(1.08); } 100% { transform: none; } }
+
+
+/* Press feedback everywhere, with a tiny overshoot on release */
+html.dark:where([data-skin-family="night"]) button:not(:disabled) { transition: transform 0.28s var(--n-pop), background-color 0.18s var(--n-ease), box-shadow 0.18s var(--n-ease), color 0.18s var(--n-ease); }
+/* Scale only compact controls. Rows a finger lands on to start a scroll (tool calls, sessions,
+   thinking toggles) must not shrink and spring back: they highlight instead, like iOS lists. */
+html.dark:where([data-skin-family="night"]) header.pwa-header-safe button:not(:disabled):active,
+html.dark:where([data-skin-family="night"]) .chat-composer-shell button:not(:disabled):active,
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-header"] button:not(:disabled):active { transform: translateY(1px) scale(0.96); transition-duration: 0.08s; }
+
+/* Segmented controls: selected thumb settles with a spring */
+html.dark:where([data-skin-family="night"]) header [data-slot="header-tabs"] button,
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-mode-tabs"] button { transition: background-color 0.25s var(--n-spring), box-shadow 0.25s var(--n-spring), color 0.2s var(--n-ease), transform 0.28s var(--n-pop); }
+
+/* Chevrons turn without overshoot (project groups; the cards' own rule is with the cards) */
+html.dark:where([data-skin-family="night"]) .pb-safe-area-inset-bottom svg.lucide-chevron-down { transition: transform 0.2s var(--n-ease); }
+
+/* Menus and popovers pop in. Dialogs keep their own entrance: it carries their centring
+   translate, which a theme keyframe ending at `transform: none` would erase. */
+html.dark:where([data-skin-family="night"]) [role="menu"] { transform-origin: top center; }
+@media (prefers-reduced-motion: no-preference) {
+  html.dark:where([data-skin-family="night"]) [role="menu"] { animation: n-pop-in 0.22s var(--n-pop) both; }
+}
+html.dark:where([data-skin-family="night"]) [role="menuitem"] { transition: background-color 0.12s var(--n-ease), transform 0.2s var(--n-pop); }
+
+/* Sidebar rows & project groups: hover/selection glide */
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="project-row"],
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="card"],
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="session-row"][data-variant="row"] { transition: background-color 0.2s var(--n-ease), box-shadow 0.2s var(--n-ease), transform 0.28s var(--n-pop); }
+@media (prefers-reduced-motion: no-preference) {
+  html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="project-sessions"] { animation: n-fade-in 0.25s var(--n-ease) both; }
+}
+
+/* Scroll-to-bottom pill */
+@media (hover: hover) { html.dark:where([data-skin-family="night"]) [data-slot="scroll-to-bottom"] > button:not(:disabled):hover { transform: translateY(-2px); } }
+
+
+/* ============ Icons: finer strokes ============ */
+html.dark:where([data-skin-family="night"]) svg.lucide { stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+html.dark:where([data-skin-family="night"]) header .pwa-menu-button:active svg { color: var(--n-accent); }
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-mode-tabs"] button[aria-pressed="true"] svg { color: var(--n-accent); }
+
+/* ============ Readability pass (WCAG AA everywhere) ============ */
+
+/* Shell command cards: primary colour for the command, secondary for the rest */
+html.dark:where([data-skin-family="night"]) .group\/cmd .text-muted-foreground,
+html.dark:where([data-skin-family="night"]) .group\/cmd .italic { color: var(--n-text-2) !important; }
+html.dark:where([data-skin-family="night"]) .group\/cmd .font-mono { color: var(--n-text) !important; }
+
+/* ============ States: accent intensity and white, not hue ============ */
+
+/* Selected tab */
+html.dark:where([data-skin-family="night"]) header [data-slot="header-tabs"] button[aria-selected="true"] svg { color: var(--n-accent); }
+html.dark:where([data-skin-family="night"]) ::selection { background: var(--n-selection); color: #fff; }
+
+/* ============ Press feedback in the transcript ============
+   Touch has no hover (Tailwind's hover: is pointer-only now), so a tap on a card
+   header, a copy button or a chevron shows itself the iOS way: a soft wash the
+   instant the finger lands, fading out after it lifts. */
+html.dark:where([data-skin-family="night"]) .chat-messages-pane button { transition: background-color 0.2s var(--n-ease); }
+html.dark:where([data-skin-family="night"]) .chat-messages-pane button:not(:disabled):active {
+  background-color: rgb(var(--n-white-rgb) / 0.06) !important;
+  transition-duration: 0s;
+}
+
+/* ============ Touch targets ============
+   Apple's minimum is 44pt; many of CloudCLI's controls are 20-30px. Each keeps
+   its look and gets an invisible ::after that widens where a tap lands — up
+   and down mostly, so neighbours side by side do not steal each other's taps. */
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"],
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"],
+html.dark:where([data-skin-family="night"]) header .touch-manipulation.shrink-0.rounded-md,
+html.dark:where([data-skin-family="night"]) .chat-messages-pane [data-slot="copy-message"],
+html.dark:where([data-skin-family="night"]) .chat-messages-pane [data-slot="copy-format"],
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-refresh"],
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-new-project"],
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-hide"],
+html.dark:where([data-skin-family="night"]) button.rounded-md.py-1\.5.min-w-0,
+html.dark:where([data-skin-family="night"]) [data-slot="favorite-toggle"],
+html.dark:where([data-skin-family="night"]) [data-slot="session-pin"],
+html.dark:where([data-skin-family="night"]) button.h-8.w-8.rounded-lg,
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-mode-tabs"] button[aria-haspopup="menu"] { position: relative; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"]::after,
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"]::after,
+html.dark:where([data-skin-family="night"]) header .touch-manipulation.shrink-0.rounded-md::after,
+html.dark:where([data-skin-family="night"]) .chat-messages-pane [data-slot="copy-message"]::after,
+html.dark:where([data-skin-family="night"]) .chat-messages-pane [data-slot="copy-format"]::after,
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-refresh"]::after,
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-new-project"]::after,
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-hide"]::after,
+html.dark:where([data-skin-family="night"]) button.rounded-md.py-1\.5.min-w-0::after,
+html.dark:where([data-skin-family="night"]) [data-slot="favorite-toggle"]::after,
+html.dark:where([data-skin-family="night"]) [data-slot="session-pin"]::after,
+html.dark:where([data-skin-family="night"]) button.h-8.w-8.rounded-lg::after,
+html.dark:where([data-skin-family="night"]) [data-slot="sidebar-mode-tabs"] button[aria-haspopup="menu"]::after { content: ""; position: absolute; inset: -9px -2px; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"]::after,
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"]::after { inset: -10px -3px; }
+/* composer icons (attach, commands) and the menu button: a few px more each way */
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] .prompt-input-button,
+html.dark:where([data-skin-family="night"]) header .pwa-menu-button { position: relative; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] .prompt-input-button::after,
+html.dark:where([data-skin-family="night"]) header .pwa-menu-button::after { content: ""; position: absolute; inset: -6px -2px; }
+/* the workspace tabs sit in a horizontal scroller, which clips vertically too:
+   it gets 6px of room above and below, given back with a negative margin so
+   nothing moves (rule at "Workspace views") */
+/* the settings handle on the right edge: reach further into the page */
+html.dark:where([data-skin-family="night"]) [data-slot="quick-settings-handle"][data-state="closed"]::after { content: ""; position: absolute; inset: 0 0 0 -14px; }
+
+/* ============ Steps card (Claude's todo list) ============ */
+html.dark:where([data-skin-family="night"]) [data-slot="queue"] {
+  margin-top: 2px;
+  padding: 8px 10px;
+  border: var(--n-hair) solid var(--n-accent-line);
+  border-radius: var(--n-r-card);
+  background: var(--n-1);
+}
+html.dark:where([data-skin-family="night"]) [data-slot="queue-item"] { gap: 10px; padding: 4px 0; align-items: center; }
+html.dark:where([data-skin-family="night"]) [data-slot="queue-item"] + [data-slot="queue-item"] { border-top: var(--n-hair) solid var(--n-line); }
+html.dark:where([data-skin-family="night"]) [data-slot="queue-item-indicator"] { margin-top: 0; width: 16px; height: 16px; }
+html.dark:where([data-skin-family="night"]) [data-slot="queue-item-content"] { font-size: 13.5px; line-height: 1.4; }
+/* done: white check, muted text, no strike-through */
+html.dark:where([data-skin-family="night"]) [data-slot="queue-item"][data-status="completed"] svg { color: var(--n-text) !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="queue-item"][data-status="completed"] [data-slot="queue-item-content"] { text-decoration: none !important; color: var(--n-text-3) !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="queue-item"][data-status="in_progress"] [data-slot="queue-item-content"] { color: var(--n-text) !important; font-weight: 560 !important; }
+/* next: hollow circle, normal text */
+html.dark:where([data-skin-family="night"]) [data-slot="queue-item"][data-status="pending"] svg { color: var(--n-text-3) !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="queue-item"][data-status="pending"] [data-slot="queue-item-content"] { color: var(--n-text-2) !important; }
+/* the title (a poster label) and the progress bar in accent */
+html.dark:where([data-skin-family="night"]) [data-slot="queue-title"] { font-weight: 700 !important; text-transform: uppercase; letter-spacing: 0.12em; font-size: 10.5px !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="queue-progress"] { height: 3px; background: var(--n-3) !important; margin-bottom: 8px; }
+html.dark:where([data-skin-family="night"]) [data-slot="queue-progress-fill"] { background: var(--n-accent) !important; }
+
+/* ============ No avatars: neither yours nor Claude's (hidden by the rules below) ============ */
+html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="message-header"] { margin-bottom: 2px !important; }
+
+/* ============ Your messages: an accent outline ============
+ * The canvas inside, a 1px accent line around it (the theme's --n-bubble-edge) — the
+ * OLED stays off under the bubble and the accent only draws the edge.
+ * (Chosen by the user from bubble-options on 2026-11-26.) No avatar.
+ * Width: the bubble fits its text and may fill its row. On a phone the row is the full chat
+ * width, so a long message uses all of it (upstream MobileUI's "full chat width on phones",
+ * chosen by the user on 2026-12-01 over an 82% cap). From sm up the row shrinks to fit the
+ * bubble and caps itself (85%, then max-w-md/lg/xl).
+ */
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] {
+  max-width: 100%;
+  padding: 9px 14px 7px !important;
+  border: 0 !important;
+  border-radius: var(--n-r-surface) var(--n-r-surface) var(--n-r-chip) var(--n-r-surface) !important;
+  color: var(--n-text) !important;
+  background: transparent !important;
+  box-shadow: var(--n-bubble-edge) !important;
+}
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .break-words,
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose,
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose p,
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose li,
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose strong,
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose em,
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose h1,
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose h2,
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose h3,
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose h4,
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose blockquote,
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose td,
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose th,
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose span {
+  color: var(--n-text) !important;
+  font-size: 15px !important;
+  line-height: 1.5 !important;
+}
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] a,
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose a { color: var(--n-accent) !important; }
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] code:not(pre code),
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose code:not(pre code) { color: var(--n-accent) !important; background: rgb(0 0 0 / 0.3); border: var(--n-hair) solid var(--n-accent-line); }
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose pre { background: rgb(0 0 0 / 0.4) !important; border: var(--n-hair) solid rgb(var(--n-accent-rgb) / 0.2) !important; }
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose pre * { color: var(--n-text) !important; }
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose li::marker { color: var(--n-accent); }
+/* meta line: time + copy, no "TXT" badge */
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-meta"] { margin-top: 4px !important; gap: 6px !important; opacity: 1 !important; flex-wrap: nowrap !important; white-space: nowrap; }  /* short bubbles must not fold the time */
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-meta"],
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-meta"] * { color: var(--n-text-3) !important; font-family: var(--n-mono) !important; font-size: 10.5px !important; font-weight: 500 !important; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-meta"] svg { width: 12px; height: 12px; }
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="copy-format-tag"] { display: none; }
+
+
+/* ============ Left out: avatars and the project links ============
+ * [local] The collaborator's branch does not render these under the night family (theme data);
+ * this edition has no per-skin layout data, so the family hides them here instead. */
+html.dark:where([data-skin-family="night"]) [data-slot="message-avatar"],
+html.dark:where([data-skin-family="night"]) [data-slot="project-links"] { display: none !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="message-header"] > [data-slot="message-author"] { margin-left: 0 !important; }

@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 
 import type { PendingSteer } from '@/shared/types';
+import { useSendFlightPad } from '@/modules/chat/context/SendFlightContext';
 
 type SteeredMessageCardProps = {
   steer: PendingSteer;
@@ -24,6 +25,8 @@ type SteeredMessageCardProps = {
  */
 export default function SteeredMessageCard({ steer, providerLabel, onWithdraw, sendNowInterruptsTurn = false }: SteeredMessageCardProps) {
   const { t } = useTranslation('chat');
+  // [local] When the agent reads it, its transcript row flies in from this text.
+  const flightPad = useSendFlightPad(steer.messageId);
   const attachmentCount = steer.uploadedAttachments.length || steer.attachments.length;
 
   // [local] Pending, in the words of when it will be read; delivery removes the card.
@@ -60,7 +63,7 @@ export default function SteeredMessageCard({ steer, providerLabel, onWithdraw, s
               · {status}
             </span>
           </div>
-          <p className="mt-0.5 max-h-28 overflow-y-auto whitespace-pre-wrap break-words text-sm text-foreground/90">
+          <p ref={flightPad} className="mt-0.5 max-h-28 overflow-y-auto whitespace-pre-wrap break-words text-sm text-foreground/90">
             {steer.content}
           </p>
           {attachmentCount > 0 && (

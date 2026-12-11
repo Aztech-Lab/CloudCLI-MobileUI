@@ -9,6 +9,9 @@ import PermissionContext from '@/modules/chat/context/PermissionContext';
 import { MarkdownWorkspaceContext } from '@/modules/chat/context/MarkdownWorkspaceContext';
 import { TranscriptSessionContext } from '@/modules/chat/context/TranscriptSessionContext';
 import { ToolCardActionsContext } from '@/modules/chat/context/ToolCardActionsContext';
+import { SendFlightContext } from '@/modules/chat/context/SendFlightContext';
+import { SendFlights } from '@/modules/chat/utils/sendFlight';
+import { useMobileUiPreferences } from '@/shared/mobileUiPreferences';
 import { api } from '@/shared/api';
 import type {
   ChatMessage,
@@ -173,6 +176,7 @@ function ChatInterface({
     scrollContainerRef,
     scrollToBottom,
     scrollToBottomAndReset,
+    isPinnedToBottom,
     handleScroll,
     requestLatestMessages,
   } = useChatSessionState({
@@ -190,6 +194,17 @@ function ChatInterface({
     lastSeqRef,
     sessionStore,
   });
+
+  // [local] Settings > MobileUI > Send animation (off by default): messages sent
+  // from this view fly from the composer into the transcript. One set of flights
+  // for the view's lifetime: its launches are keyed by row ids, which no two
+  // sessions share. Off, there is no set, so nothing launches or lands.
+  const sendAnimation = useMobileUiPreferences().sendAnimation;
+  const sendFlights = useMemo(() => (sendAnimation ? new SendFlights({
+    pane: scrollContainerRef,
+    followsEnd: isPinnedToBottom,
+    scrollToEnd: scrollToBottom,
+  }) : undefined), [sendAnimation, isPinnedToBottom, scrollContainerRef, scrollToBottom]);
 
   // Brand-new conversation: the composer allocated a stable session id via
   // the session gateway before the first send. Record it locally and put it
@@ -335,6 +350,7 @@ function ChatInterface({
     setPendingPermissionRequests,
     resolvePermissionModeForProvider,
     supportsSideQuestions,
+    sendFlights,
   });
 
   // On WebSocket reconnect, request a bounded persisted-tail sync (deferred
@@ -537,6 +553,7 @@ function ChatInterface({
 
   return (
     <PermissionContext.Provider value={permissionContextValue}>
+      <SendFlightContext.Provider value={sendFlights ?? null}>
       <div className="flex h-full min-h-0 flex-col">
         {/* [local] Codex (app-server): the thread is open in the Codex app. */}
         <ThreadHeldElsewhereStatus
@@ -610,7 +627,7 @@ function ChatInterface({
 
         <div className="relative flex-shrink-0">
           {isUserScrolledUp && chatMessages.length > 0 && (
-            <div className="pointer-events-none absolute -top-11 left-0 right-0 z-20 flex justify-center">
+            <div data-slot="scroll-to-bottom" className="pointer-events-none absolute -top-11 left-0 right-0 z-20 flex justify-center">
               <button
                 type="button"
                 onClick={scrollToBottomAndReset}
@@ -709,6 +726,7 @@ function ChatInterface({
         />
         </div>
       </div>
+      </SendFlightContext.Provider>
 
       <CommandResultModal
         payload={commandModalPayload}

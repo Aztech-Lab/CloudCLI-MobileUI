@@ -8,7 +8,7 @@ import type { NormalizedMessage, Project, ProjectSession } from '@/shared/types'
 /**
  * [local] A message sent to join a session's running process can be refused
  * before it becomes a turn; its optimistic row then has to go. The composer
- * names that row up front (`optimisticId`), the session state stores the echo
+ * names that row up front (`rowId`), the session state stores the echo
  * under that id, and the store withdraws one live row by id. Such a row still
  * starts with `local_`, so a row the server did take is reconciled with the
  * persisted copy like any other optimistic echo.
@@ -143,7 +143,7 @@ describe('addMessage', () => {
     const { hook, appended } = await renderSessionState();
 
     act(() => {
-      hook.result.current.addMessage({ type: 'user', content: 'hello', timestamp: new Date(), optimisticId: 'local_adopt_abc' });
+      hook.result.current.addMessage({ type: 'user', content: 'hello', timestamp: new Date(), rowId: 'local_adopt_abc' });
     });
 
     assert.equal(appended.length, 1);

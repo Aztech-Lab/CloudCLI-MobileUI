@@ -135,13 +135,36 @@ describe('Settings > MobileUI', () => {
     expect(screen.getByRole('switch', { name: 'Swipe between tabs' }).getAttribute('aria-checked')).toBe('false');
   });
 
-  it('stores the compact phone composer switch, on by default', () => {
+  it('stores the composer toolbar choice, compact by default', () => {
     renderTab();
-    const toggle = screen.getByRole('switch', { name: 'Compact composer toolbar on phones' });
-    expect(toggle.getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(toggle);
-    expect(readUserPreference('mobileUi', null)).toEqual({ compactComposer: false });
+    const select = screen.getByRole('combobox', { name: 'Composer toolbar' }) as HTMLSelectElement;
+    expect(select.value).toBe('compact');
+    expect(Array.from(select.options).map((option) => option.value)).toEqual(['standard', 'compact', 'oneRow']);
+    fireEvent.change(select, { target: { value: 'oneRow' } });
+    expect(readUserPreference('mobileUi', null)).toEqual({ composerToolbar: 'oneRow' });
+    expect(select.value).toBe('oneRow');
+    fireEvent.change(select, { target: { value: 'standard' } });
+    expect(readUserPreference('mobileUi', null)).toEqual({ composerToolbar: 'standard' });
+  });
+
+  it('stores the send animation switch, off by default', () => {
+    renderTab();
+    const toggle = screen.getByRole('switch', { name: 'Send animation' });
     expect(toggle.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(toggle);
+    expect(readUserPreference('mobileUi', null)).toEqual({ sendAnimation: true });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('lists the BP Night and Volt skins; choosing one marks the night family', () => {
+    renderTab();
+    fireEvent.click(screen.getByTestId('mobileui-skin-volt'));
+    expect(readUserPreference('skin', 'default')).toBe('volt');
+    expect(document.documentElement.getAttribute('data-skin-family')).toBe('night');
+    fireEvent.click(screen.getByTestId('mobileui-skin-bp-night'));
+    expect(document.documentElement.getAttribute('data-skin')).toBe('bp-night');
+    fireEvent.click(screen.getByTestId('mobileui-skin-default'));
+    expect(document.documentElement.getAttribute('data-skin-family')).toBeNull();
   });
 
   it('stores the reply bubble style', () => {

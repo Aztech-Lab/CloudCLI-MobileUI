@@ -160,10 +160,13 @@ function SidebarProjectItem({
 
   return (
     <div className={cn('md:space-y-1', isDeleting && 'opacity-50 pointer-events-none')}>
-      <div className="sticky top-0 z-10 md:group group">
+      <div data-slot="project-header" className="sticky top-0 z-10 md:group group">
         {isCompact && (
         <div className="bg-background">
           <div
+            data-slot="project-row"
+            data-selected={isSelected ? '' : undefined}
+            data-variant="card"
             className={cn(
               'p-3 mx-3 my-1 rounded-lg bg-card border border-border/50 active:scale-[0.98] transition-all duration-150',
               isSelected && 'bg-primary/5 border-primary/20',
@@ -187,6 +190,8 @@ function SidebarProjectItem({
                     toggleStarProject();
                   }}
                   title={isStarred ? t('tooltips.removeFromFavorites') : t('tooltips.addToFavorites')}
+                  data-slot="favorite-toggle"
+                  data-state={isStarred ? 'on' : 'off'}
                 >
                   <Star
                     className={cn(
@@ -270,6 +275,7 @@ function SidebarProjectItem({
                 ) : (
                   <>
                     <button
+                      data-slot="project-action"
                       className="flex h-8 w-8 items-center justify-center rounded-lg border border-red-200 bg-red-500/10 active:scale-90 dark:border-red-800 dark:bg-red-900/30"
                       onClick={(event) => {
                         event.stopPropagation();
@@ -280,6 +286,7 @@ function SidebarProjectItem({
                     </button>
 
                     <button
+                      data-slot="project-action"
                       className="flex h-8 w-8 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 active:scale-90 dark:border-primary/30 dark:bg-primary/20"
                       onClick={(event) => {
                         event.stopPropagation();
@@ -289,7 +296,7 @@ function SidebarProjectItem({
                       <Edit3 className="h-4 w-4 text-primary" />
                     </button>
 
-                    <div className="flex h-6 w-6 items-center justify-center rounded-md bg-muted/30">
+                    <div data-slot="project-chevron" className="flex h-6 w-6 items-center justify-center rounded-md bg-muted/30">
                       {isExpanded ? (
                         <ChevronDown className="h-3 w-3 text-muted-foreground" />
                       ) : (
@@ -306,6 +313,9 @@ function SidebarProjectItem({
 
         {!isCompact && (
         <Button
+          data-slot="project-row"
+          data-selected={isSelected ? '' : undefined}
+          data-variant="row"
           variant="ghost"
           className={cn(
             'sticky top-0 z-10 flex w-full justify-between p-2 h-auto font-normal hover:bg-accent/50',
@@ -333,6 +343,8 @@ function SidebarProjectItem({
                 toggleStarProject();
               }}
               title={isStarred ? t('tooltips.removeFromFavorites') : t('tooltips.addToFavorites')}
+              data-slot="favorite-toggle"
+              data-state={isStarred ? 'on' : 'off'}
             >
               <Star
                 className={cn(

@@ -13,18 +13,26 @@
   },
   "autoExpandThinking": "Expandir razonamiento automáticamente",
   "autoExpandThinkingDescription": "Abre los bloques de razonamiento por defecto, también mientras se transmiten. Puedes seguir contrayendo un bloque manualmente.",
+  "sendAnimation": {
+    "label": "Animación al enviar",
+    "description": "El mensaje que envías sube volando desde el cuadro de mensaje a la conversación. Nunca se reproduce si tu dispositivo pide movimiento reducido."
+  },
   "skin": {
     "label": "Estilo",
     "description": "El estilo visual de la interfaz; los modos claro y oscuro funcionan con todos los estilos",
     "names": {
       "default": "Predeterminado",
       "otsr": "OTSR",
-      "aztecan": "Aztecan"
+      "aztecan": "Aztecan",
+      "bp-night": "BP Night",
+      "volt": "Volt"
     },
     "descriptions": {
       "otsr": "Blanco de laboratorio, cobre, esquinas rectas",
       "aztecan": "Casi negro, cian, cristal",
-      "default": "El aspecto original de CloudCLI"
+      "default": "El aspecto original de CloudCLI",
+      "bp-night": "Solo oscuro: negro puro, un rosa suave, líneas finas",
+      "volt": "Solo oscuro: negro oliva, lima eléctrica, un brillo suave"
     }
   },
   "skinOptions": {
@@ -146,8 +154,13 @@
     "swipeNavigationDescription": "En el móvil, desliza a la izquierda o a la derecha para cambiar de pestaña del espacio de trabajo; deslizar hacia atrás desde la primera pestaña abre el menú.",
     "homeRecents": "Conversaciones recientes en la pantalla de inicio",
     "homeRecentsDescription": "Sin ningún proyecto abierto, muestra las últimas conversaciones y sus proyectos. Desactivado: la pantalla original «Elige un proyecto».",
-    "compactComposer": "Barra del editor compacta en el móvil",
-    "compactComposerDescription": "En el móvil, los botones bajo el cuadro de mensaje quedan en una sola fila: la lista de comandos, programar, la entrada de voz y borrar el contexto pasan a un menú «⋯». Escribir / sigue abriendo los comandos. Desactivado: todos los botones en la barra, que puede ocupar dos filas."
+    "composerToolbar": {
+      "label": "Barra del editor",
+      "description": "Los botones bajo el cuadro de mensaje. Estándar: todos los botones, como en CloudCLI; puede ocupar dos filas. Compacta: en el móvil, la lista de comandos, programar, la entrada de voz y borrar el contexto pasan a un menú «⋯». Una fila: la fila de BP Night en todas las pantallas, con programar y borrar el contexto en un menú «⋯».",
+      "standard": "Estándar (CloudCLI)",
+      "compact": "Compacta con ⋯ (MobileUI)",
+      "oneRow": "Una fila (BP Night)"
+    }
   },
   "serverSwitches": {
     "intro": "Opciones del servidor: se guardan en el servidor y se aplican desde su próximo reinicio. Un valor definido en la configuración del servidor siempre tiene prioridad.",

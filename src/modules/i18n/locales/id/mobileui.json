@@ -13,18 +13,26 @@
   },
   "autoExpandThinking": "Otomatis bentangkan proses berpikir",
   "autoExpandThinkingDescription": "Blok proses berpikir terbuka secara default, termasuk saat sedang di-stream. Anda tetap bisa menutup blok secara manual.",
+  "sendAnimation": {
+    "label": "Animasi kirim",
+    "description": "Pesan yang Anda kirim terbang dari kotak pesan ke percakapan. Tidak pernah diputar bila perangkat meminta gerakan dikurangi."
+  },
   "skin": {
     "label": "Skin",
     "description": "Gaya visual antarmuka; mode terang dan gelap berfungsi di setiap skin",
     "names": {
       "default": "Default",
       "otsr": "OTSR",
-      "aztecan": "Aztecan"
+      "aztecan": "Aztecan",
+      "bp-night": "BP Night",
+      "volt": "Volt"
     },
     "descriptions": {
       "otsr": "Putih lab, tembaga, sudut persegi",
       "aztecan": "Hampir hitam, sian, kaca",
-      "default": "Tampilan asli CloudCLI"
+      "default": "Tampilan asli CloudCLI",
+      "bp-night": "Hanya gelap: hitam pekat, satu merah muda lembut, garis tipis",
+      "volt": "Hanya gelap: hitam zaitun, hijau limau elektrik, pendar lembut"
     }
   },
   "skinOptions": {
@@ -146,8 +154,13 @@
     "swipeNavigationDescription": "Di ponsel, geser ke kiri atau kanan untuk berpindah tab workspace; menggeser kembali dari tab pertama membuka menu.",
     "homeRecents": "Percakapan terbaru di layar beranda",
     "homeRecentsDescription": "Saat tidak ada proyek yang terbuka, tampilkan percakapan terbaru beserta proyeknya. Mati: layar “pilih proyek” yang asli.",
-    "compactComposer": "Bilah penulisan ringkas di ponsel",
-    "compactComposerDescription": "Di ponsel, tombol di bawah kotak pesan tetap satu baris: daftar perintah, penjadwalan, input suara, dan hapus konteks pindah ke menu “⋯”. Mengetik / tetap membuka perintah. Mati: semua tombol di bilah, yang bisa terbagi menjadi dua baris."
+    "composerToolbar": {
+      "label": "Bilah penulisan",
+      "description": "Tombol di bawah kotak pesan. Standar: semua tombol, seperti di CloudCLI; bisa terbagi dua baris. Ringkas: di ponsel daftar perintah, penjadwalan, input suara, dan hapus konteks pindah ke menu “⋯”. Satu baris: baris BP Night di semua layar, dengan penjadwalan dan hapus konteks di menu “⋯”.",
+      "standard": "Standar (CloudCLI)",
+      "compact": "Ringkas dengan ⋯ (MobileUI)",
+      "oneRow": "Satu baris (BP Night)"
+    }
   },
   "serverSwitches": {
     "intro": "Sakelar server: disimpan di server dan digunakan sejak server dimulai ulang berikutnya. Nilai yang diatur di konfigurasi server selalu diutamakan.",

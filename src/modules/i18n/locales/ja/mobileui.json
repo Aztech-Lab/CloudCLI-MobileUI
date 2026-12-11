@@ -13,18 +13,26 @@
   },
   "autoExpandThinking": "思考を自動で展開",
   "autoExpandThinkingDescription": "思考ブロックを最初から開いて表示します（ストリーミング中も含む）。個別に手動で閉じることもできます。",
+  "sendAnimation": {
+    "label": "送信アニメーション",
+    "description": "送信したメッセージが入力欄から会話へ飛んでいきます。端末が「視差効果を減らす」を求めているときは再生しません。"
+  },
   "skin": {
     "label": "スキン",
     "description": "インターフェースの見た目のスタイルです。ライトとダークはどのスキンでも使えます",
     "names": {
       "default": "デフォルト",
       "otsr": "OTSR",
-      "aztecan": "Aztecan"
+      "aztecan": "Aztecan",
+      "bp-night": "BP Night",
+      "volt": "Volt"
     },
     "descriptions": {
       "otsr": "ラボホワイト、銅色、角張ったコーナー",
       "aztecan": "漆黒、シアン、ガラス",
-      "default": "オリジナルの CloudCLI の外観"
+      "default": "オリジナルの CloudCLI の外観",
+      "bp-night": "ダークのみ：真っ黒、やわらかなピンク、細い罫線",
+      "volt": "ダークのみ：オリーブブラック、エレクトリックライム、やわらかな光"
     }
   },
   "skinOptions": {
@@ -146,8 +154,13 @@
     "swipeNavigationDescription": "スマートフォンで左右にスワイプしてワークスペースのタブを切り替えます。最初のタブからさらに戻る方向へスワイプするとメニューが開きます。",
     "homeRecents": "ホーム画面に最近の会話を表示",
     "homeRecentsDescription": "プロジェクトを開いていないときに、最新の会話とそのプロジェクトを一覧表示します。オフにすると、元の「プロジェクトを選択」画面になります。",
-    "compactComposer": "スマホでコンパクトな入力ツールバー",
-    "compactComposerDescription": "スマホでは入力欄の下のボタンを1行に収めます。コマンド一覧、送信予約、音声入力、コンテキストのクリアは「⋯」メニューに移ります。/ を入力すればコマンドは今まで通り開きます。オフ：すべてのボタンを並べます（2行に折り返すことがあります）。"
+    "composerToolbar": {
+      "label": "入力ツールバー",
+      "description": "入力欄の下のボタン。標準：CloudCLI と同じくすべてのボタンを並べます（2行に折り返すことがあります）。コンパクト：スマホではコマンド一覧、送信予約、音声入力、コンテキストのクリアを「⋯」メニューに移します。1行：BP Night の行をすべての画面で使い、送信予約とコンテキストのクリアは「⋯」メニューに入ります。",
+      "standard": "標準（CloudCLI）",
+      "compact": "コンパクト・⋯ 付き（MobileUI）",
+      "oneRow": "1行（BP Night）"
+    }
   },
   "serverSwitches": {
     "intro": "サーバースイッチ: サーバーに保存され、次回の再起動から使われます。サーバー設定で指定された値が常に優先されます。",

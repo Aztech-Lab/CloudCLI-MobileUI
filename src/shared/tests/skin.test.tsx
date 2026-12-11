@@ -1,9 +1,22 @@
 import { act, renderHook } from '@testing-library/react';
 import React from 'react';
+import fs from 'node:fs';
+import path from 'node:path';
+
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { SkinProvider, useSkin } from '@/shared/context/SkinContext';
-import { applySkin, isSkinId, readStoredSkin, SKIN_ATTRIBUTE, SKIN_IDS } from '@/shared/skin';
+import {
+  applySkin,
+  DARK_ONLY_SKINS,
+  isDarkOnlySkin,
+  isSkinId,
+  readStoredSkin,
+  SKIN_ATTRIBUTE,
+  SKIN_FAMILIES,
+  SKIN_FAMILY_ATTRIBUTE,
+  SKIN_IDS,
+} from '@/shared/skin';
 import { readUserPreference, resetUserPreferences, writeUserPreference } from '@/shared/userSettings';
 
 /**
@@ -21,15 +34,18 @@ beforeEach(() => {
   localStorage.clear();
   resetUserPreferences();
   document.documentElement.removeAttribute(SKIN_ATTRIBUTE);
+  document.documentElement.removeAttribute(SKIN_FAMILY_ATTRIBUTE);
 });
 
 afterEach(() => {
   document.documentElement.removeAttribute(SKIN_ATTRIBUTE);
+  document.documentElement.removeAttribute(SKIN_FAMILY_ATTRIBUTE);
 });
 
 describe('skin ids', () => {
-  it('knows the default, OTSR and Aztecan skins, nothing else', () => {
-    expect(SKIN_IDS).toEqual(['default', 'otsr', 'aztecan']);
+  it('knows the default, OTSR, Aztecan, BP Night and Volt skins, nothing else', () => {
+    expect(SKIN_IDS).toEqual(['default', 'otsr', 'aztecan', 'bp-night', 'volt']);
+    expect(isSkinId('bp-night')).toBe(true);
     expect(isSkinId('otsr')).toBe(true);
     expect(isSkinId('aztecan')).toBe(true);
     expect(isSkinId('neon')).toBe(false);
@@ -51,6 +67,33 @@ describe('skin ids', () => {
     expect(skinAttribute()).toBe('aztecan');
     applySkin('default');
     expect(skinAttribute()).toBeNull();
+  });
+
+  it('applies the night family with its members and removes it for any other skin', () => {
+    const family = () => document.documentElement.getAttribute(SKIN_FAMILY_ATTRIBUTE);
+    applySkin('bp-night');
+    expect(family()).toBe('night');
+    applySkin('volt');
+    expect(family()).toBe('night');
+    applySkin('otsr');
+    expect(family()).toBeNull();
+    applySkin('default');
+    expect(family()).toBeNull();
+  });
+
+  it('only the night skins are dark only; an unset skin is still the default look', () => {
+    expect(DARK_ONLY_SKINS).toEqual(['bp-night', 'volt']);
+    expect(isDarkOnlySkin('default')).toBe(false);
+    expect(isDarkOnlySkin('otsr')).toBe(false);
+    expect(readStoredSkin()).toBe('default');
+  });
+
+  it("index.html's boot script knows the same families and dark-only skins", () => {
+    const html = fs.readFileSync(path.resolve(__dirname, '../../../index.html'), 'utf8');
+    const families = html.match(/var families = (\{[^}]*\});/)?.[1];
+    const darkOnly = html.match(/var darkOnly = (\[[^\]]*\]);/)?.[1];
+    expect(families && JSON.parse(families.replace(/'/g, '"').replace(/(\w+):/g, '"$1":'))).toEqual(SKIN_FAMILIES);
+    expect(darkOnly && JSON.parse(darkOnly.replace(/'/g, '"'))).toEqual(DARK_ONLY_SKINS);
   });
 });
 
