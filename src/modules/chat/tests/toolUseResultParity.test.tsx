@@ -4,11 +4,12 @@ import { fileURLToPath } from 'node:url';
 
 import React from 'react';
 import { cleanup, fireEvent, render } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import '@/modules/i18n';
 import { normalizedToChatMessages } from '@/modules/chat/hooks/useChatMessages';
 import MessageComponent from '@/modules/chat/transcript/MessageComponent';
+import { loadMarkdownChunks } from '@/modules/chat/transcript/markdownChunks';
 import { readBackgroundTaskId } from '@/modules/chat/utils/backgroundTasks';
 import { createCachedDiffCalculator } from '@/modules/chat/utils/messageTransforms';
 import { UiPreferencesProvider } from '@/shared/context/UiPreferencesProvider';
@@ -76,6 +77,10 @@ const expandedMarkup = (rows: NormalizedMessage[]): string => {
 };
 
 afterEach(cleanup);
+// The highlighter and KaTeX are lazy chunks: a render before they arrive shows a code block's
+// text plain, one after shows it highlighted. Comparing two renders' markup needs them loaded
+// first, or the comparison depends on when the chunk lands between the two.
+beforeAll(() => loadMarkdownChunks());
 
 describe('a tool card drawn from what the server sends', () => {
   it('uses the server\'s own allow-list for the fixtures', () => {

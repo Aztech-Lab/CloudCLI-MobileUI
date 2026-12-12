@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 
 import { render } from '@testing-library/react';
-import { test, vi } from 'vitest';
+import { beforeAll, test, vi } from 'vitest';
 
 import { Markdown } from '@/modules/chat/transcript/Markdown';
 import StreamingMarkdown from '@/modules/chat/transcript/StreamingMarkdown';
+import { loadMarkdownChunks } from '@/modules/chat/transcript/markdownChunks';
 // Type-only, so it is erased before vi.mock's hoisted factory runs.
 import type * as StreamingMarkdownUtils from '@/modules/chat/utils/streamingMarkdown';
 
@@ -20,6 +21,11 @@ vi.mock('@/modules/chat/utils/streamingMarkdown', async (importOriginal) => {
     },
   };
 });
+
+// The highlighter and KaTeX are lazy chunks: a render before they arrive shows a code block's
+// text plain, one after shows it highlighted. Comparing two renders' markup needs them loaded
+// first, or the comparison depends on when the chunk lands between the two.
+beforeAll(() => loadMarkdownChunks());
 
 /**
  * streamingMarkdownRenderEquivalence.test.tsx proves the split point is safe by
