@@ -84,7 +84,7 @@ afterEach(() => {
 });
 
 const urlInput = () => screen.getByLabelText('Destination URL') as HTMLInputElement;
-const httpCheckbox = () => screen.getByLabelText(/Allow plain HTTP/) as HTMLInputElement;
+const httpSwitch = () => screen.getByRole('switch', { name: /Allow plain HTTP/ });
 const saveButton = () => screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
 
 describe('NotificationWebhookCard', () => {
@@ -92,7 +92,7 @@ describe('NotificationWebhookCard', () => {
     render(<NotificationWebhookCard />);
 
     await waitFor(() => expect(urlInput().value).toBe(''));
-    expect(httpCheckbox().checked).toBe(false);
+    expect(httpSwitch().getAttribute('aria-checked')).toBe('false');
     expect(saveButton().disabled).toBe(true);
     expect(screen.queryByText('Signing secret')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Send test event' })).toBeNull();
@@ -108,7 +108,7 @@ describe('NotificationWebhookCard', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Plain http:// URLs need "Allow plain HTTP".');
     expect(state.configured).toBe(false);
 
-    fireEvent.click(httpCheckbox());
+    fireEvent.click(httpSwitch());
     expect(screen.queryByRole('alert')).toBeNull();
     fireEvent.click(saveButton());
 

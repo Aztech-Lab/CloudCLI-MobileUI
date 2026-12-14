@@ -131,7 +131,6 @@
     "sound": {
       "title": "Son",
       "description": "Jouer un court son lorsqu'une exécution de chat se termine.",
-      "enabled": "Activé",
       "test": "Tester le son"
     },
     "events": {

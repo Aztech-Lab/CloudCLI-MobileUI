@@ -1,6 +1,8 @@
-import { ExternalLink, Key, Plus, Trash2 } from 'lucide-react';
+import { ExternalLink, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import SettingsCard from '@/modules/settings/SettingsCard';
+import SettingsSection from '@/modules/settings/SettingsSection';
 import { Button, Input } from '@/shared/ui';
 import type { ApiKeyItem } from '@/shared/types';
 
@@ -31,33 +33,28 @@ export default function ApiKeysSection({
   const { t } = useTranslation('settings');
 
   return (
-    <div>
-      <div className="mb-4 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Key className="h-5 w-5" />
-          <h3 className="text-lg font-semibold">{t('apiKeys.title')}</h3>
-        </div>
+    <SettingsSection
+      title={t('apiKeys.title')}
+      description={t('apiKeys.description')}
+      action={
         <Button size="sm" onClick={() => onShowNewKeyFormChange(!showNewKeyForm)}>
-          <Plus className="mr-1 h-4 w-4" />
+          <Plus />
           {t('apiKeys.newButton')}
         </Button>
-      </div>
-
-      <div className="mb-4">
-        <p className="mb-2 text-sm text-muted-foreground">{t('apiKeys.description')}</p>
-        <a
-          href="/api-docs.html"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
-        >
-          {t('apiKeys.apiDocsLink')}
-          <ExternalLink className="h-3 w-3" />
-        </a>
-      </div>
+      }
+    >
+      <a
+        href="/api-docs.html"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
+      >
+        {t('apiKeys.apiDocsLink')}
+        <ExternalLink className="h-3 w-3" />
+      </a>
 
       {showNewKeyForm && (
-        <div className="mb-4 rounded-lg border bg-card p-4">
+        <SettingsCard className="p-4">
           <Input
             placeholder={t('apiKeys.form.placeholder')}
             value={newKeyName}
@@ -70,16 +67,16 @@ export default function ApiKeysSection({
               {t('apiKeys.form.cancelButton')}
             </Button>
           </div>
-        </div>
+        </SettingsCard>
       )}
 
-      <div className="space-y-2">
+      <SettingsCard divided>
         {apiKeys.length === 0 ? (
-          <p className="text-sm italic text-muted-foreground">{t('apiKeys.empty')}</p>
+          <p className="p-4 text-sm text-muted-foreground">{t('apiKeys.empty')}</p>
         ) : (
           apiKeys.map((key) => (
-            <div key={key.id} className="flex items-center justify-between rounded-lg border p-3">
-              <div className="flex-1">
+            <div key={key.id} className="flex items-center justify-between gap-3 p-4">
+              <div className="min-w-0 flex-1">
                 <div className="font-medium">{key.key_name}</div>
                 <code className="text-xs text-muted-foreground">{key.api_key}</code>
                 <div className="mt-1 text-xs text-muted-foreground">
@@ -104,7 +101,7 @@ export default function ApiKeysSection({
             </div>
           ))
         )}
-      </div>
-    </div>
+      </SettingsCard>
+    </SettingsSection>
   );
 }

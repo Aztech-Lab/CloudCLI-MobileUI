@@ -1,6 +1,8 @@
-import { Eye, EyeOff, Github, Plus, Trash2 } from 'lucide-react';
+import { Eye, EyeOff, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import SettingsCard from '@/modules/settings/SettingsCard';
+import SettingsSection from '@/modules/settings/SettingsSection';
 import { Button, Input } from '@/shared/ui';
 import type { GithubCredentialItem } from '@/shared/types';
 
@@ -43,22 +45,18 @@ export default function GithubCredentialsSection({
   const { t } = useTranslation('settings');
 
   return (
-    <div>
-      <div className="mb-4 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Github className="h-5 w-5" />
-          <h3 className="text-lg font-semibold">{t('apiKeys.github.title')}</h3>
-        </div>
+    <SettingsSection
+      title={t('apiKeys.github.title')}
+      description={t('apiKeys.github.descriptionAlt')}
+      action={
         <Button size="sm" onClick={() => onShowNewGithubFormChange(!showNewGithubForm)}>
-          <Plus className="mr-1 h-4 w-4" />
+          <Plus />
           {t('apiKeys.github.addButton')}
         </Button>
-      </div>
-
-      <p className="mb-4 text-sm text-muted-foreground">{t('apiKeys.github.descriptionAlt')}</p>
-
+      }
+    >
       {showNewGithubForm && (
-        <div className="mb-4 space-y-3 rounded-lg border bg-card p-4">
+        <SettingsCard className="space-y-3 p-4">
           <Input
             placeholder={t('apiKeys.github.form.namePlaceholder')}
             value={newGithubName}
@@ -104,16 +102,16 @@ export default function GithubCredentialsSection({
           >
             {t('apiKeys.github.form.howToCreate')}
           </a>
-        </div>
+        </SettingsCard>
       )}
 
-      <div className="space-y-2">
+      <SettingsCard divided>
         {githubCredentials.length === 0 ? (
-          <p className="text-sm italic text-muted-foreground">{t('apiKeys.github.empty')}</p>
+          <p className="p-4 text-sm text-muted-foreground">{t('apiKeys.github.empty')}</p>
         ) : (
           githubCredentials.map((credential) => (
-            <div key={credential.id} className="flex items-center justify-between rounded-lg border p-3">
-              <div className="flex-1">
+            <div key={credential.id} className="flex items-center justify-between gap-3 p-4">
+              <div className="min-w-0 flex-1">
                 <div className="font-medium">{credential.credential_name}</div>
                 {credential.description && (
                   <div className="text-xs text-muted-foreground">{credential.description}</div>
@@ -137,7 +135,7 @@ export default function GithubCredentialsSection({
             </div>
           ))
         )}
-      </div>
-    </div>
+      </SettingsCard>
+    </SettingsSection>
   );
 }

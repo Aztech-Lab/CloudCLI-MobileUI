@@ -1,6 +1,10 @@
-import { Bell, BellOff, BellRing, Loader2, Play, Volume2 } from 'lucide-react';
+import { BellOff, BellRing, Loader2, Play } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import SettingsCard from '@/modules/settings/SettingsCard';
+import SettingsRow from '@/modules/settings/SettingsRow';
+import SettingsSection from '@/modules/settings/SettingsSection';
+import SettingsToggle from '@/modules/settings/SettingsToggle';
 import NotificationWebhookCard from '@/modules/settings/tabs/NotificationWebhookCard';
 import { Button } from '@/shared/ui';
 import { playChatCompletionSound } from '@/shared/utils';
@@ -26,6 +30,26 @@ type NotificationsSettingsTabProps = {
   onDisableDesktopNotifications?: () => void;
 };
 
+type EventKey = keyof NotificationPreferencesState['events'];
+
+const EVENT_KEYS: EventKey[] = ['actionRequired', 'stop', 'error'];
+
+/** The enable/disable button of a delivery channel: filled to switch on, outlined to switch off. */
+function ChannelButton({ on, loading = false, label, onClick }: {
+  on: boolean;
+  loading?: boolean;
+  label: string;
+  onClick: () => void;
+}) {
+  const Icon = loading ? Loader2 : on ? BellOff : BellRing;
+  return (
+    <Button type="button" size="sm" variant={on ? 'outline' : 'default'} disabled={loading} onClick={onClick}>
+      <Icon className={loading ? 'animate-spin' : undefined} />
+      {label}
+    </Button>
+  );
+}
+
 /** Rendered by Settings for the "notifications" tab, covering notification channels and events. */
 export default function NotificationsSettingsTab({
   notificationPreferences,
@@ -42,221 +66,106 @@ export default function NotificationsSettingsTab({
 }: NotificationsSettingsTabProps) {
   const { t } = useTranslation('settings');
 
-  const pushSupported = pushPermission !== 'unsupported';
-  const pushDenied = pushPermission === 'denied';
+  const setSound = (sound: boolean) =>
+    onNotificationPreferencesChange({
+      ...notificationPreferences,
+      channels: { ...notificationPreferences.channels, sound },
+    });
+
+  const setEvent = (key: EventKey, value: boolean) =>
+    onNotificationPreferencesChange({
+      ...notificationPreferences,
+      events: { ...notificationPreferences.events, [key]: value },
+    });
+
+  const desktopSupported = desktopNotifications?.supported !== false;
+  const desktopEnabled = Boolean(desktopNotifications?.enabled);
+  const pushAvailable = pushPermission !== 'unsupported' && pushPermission !== 'denied';
+
+  const pushStatus = !pushAvailable
+    ? t(`notifications.webPush.${pushPermission}`)
+    : isPushSubscribed ? t('notifications.webPush.enabled') : undefined;
+
+  const channelRow = isDesktop ? (
+    <>
+      <SettingsRow
+        label={t('notifications.desktop.title')}
+        description={
+          !desktopSupported
+            ? t('notifications.desktop.unsupported')
+            : desktopEnabled ? t('notifications.desktop.enabled') : undefined
+        }
+      >
+        {desktopSupported && (
+          <ChannelButton
+            on={desktopEnabled}
+            label={desktopEnabled ? t('notifications.desktop.disable') : t('notifications.desktop.enable')}
+            onClick={() => (desktopEnabled ? onDisableDesktopNotifications : onEnableDesktopNotifications)?.()}
+          />
+        )}
+      </SettingsRow>
+      {desktopNotifications?.lastError && (
+        <p className="px-4 py-3 text-sm text-destructive">{desktopNotifications.lastError}</p>
+      )}
+    </>
+  ) : (
+    <SettingsRow label={t('notifications.webPush.title')} description={pushStatus}>
+      {pushAvailable && (
+        <ChannelButton
+          on={isPushSubscribed}
+          loading={isPushLoading}
+          label={
+            isPushLoading
+              ? t('notifications.webPush.loading')
+              : isPushSubscribed ? t('notifications.webPush.disable') : t('notifications.webPush.enable')
+          }
+          onClick={isPushSubscribed ? onDisablePush : onEnablePush}
+        />
+      )}
+    </SettingsRow>
+  );
 
   return (
-    <div className="space-y-6 md:space-y-8">
-      <div className="space-y-4">
-        <div className="flex items-center gap-3">
-          <Bell className="h-5 w-5 text-blue-600" />
-          <h3 className="text-lg font-medium text-foreground">{t('notifications.title')}</h3>
-        </div>
-        <p className="text-sm text-muted-foreground">{t('notifications.description')}</p>
-      </div>
-
-      {isDesktop ? (
-        <div className="space-y-4 rounded-lg border border-border bg-card p-4">
-          <h4 className="font-medium text-foreground">
-            {t('notifications.desktop.title', { defaultValue: 'Notify this desktop app' })}
-          </h4>
-          {desktopNotifications?.supported === false ? (
-            <p className="text-sm text-muted-foreground">
-              {t('notifications.desktop.unsupported', { defaultValue: 'Desktop notifications are not supported on this system.' })}
-            </p>
-          ) : (
-            <div className="space-y-2">
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (desktopNotifications?.enabled) {
-                      onDisableDesktopNotifications?.();
-                    } else {
-                      onEnableDesktopNotifications?.();
-                    }
-                  }}
-                  className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
-                    desktopNotifications?.enabled
-                      ? 'bg-red-100 text-red-700 hover:bg-red-200 dark:bg-red-900/30 dark:text-red-400 dark:hover:bg-red-900/50'
-                      : 'bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600'
-                  }`}
-                >
-                  {desktopNotifications?.enabled ? (
-                    <BellOff className="h-4 w-4" />
-                  ) : (
-                    <BellRing className="h-4 w-4" />
-                  )}
-                  {desktopNotifications?.enabled
-                    ? t('notifications.desktop.disable', { defaultValue: 'Disable desktop notifications' })
-                    : t('notifications.desktop.enable', { defaultValue: 'Enable desktop notifications' })}
-                </button>
-                {desktopNotifications?.enabled && (
-                  <span className="text-sm text-green-600 dark:text-green-400">
-                    {t('notifications.desktop.enabled', { defaultValue: 'Desktop notifications are enabled' })}
-                  </span>
-                )}
-              </div>
-              {desktopNotifications?.lastError && (
-                <p className="text-sm text-red-600 dark:text-red-400">{desktopNotifications.lastError}</p>
-              )}
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="space-y-4 rounded-lg border border-border bg-card p-4">
-          <h4 className="font-medium text-foreground">{t('notifications.webPush.title')}</h4>
-          {!pushSupported ? (
-            <p className="text-sm text-muted-foreground">{t('notifications.webPush.unsupported')}</p>
-          ) : pushDenied ? (
-            <p className="text-sm text-muted-foreground">{t('notifications.webPush.denied')}</p>
-          ) : (
+    <div className="space-y-8">
+      <SettingsSection title={t('notifications.title')} description={t('notifications.description')}>
+        <SettingsCard divided>
+          {channelRow}
+          <SettingsRow label={t('notifications.sound.title')} description={t('notifications.sound.description')}>
             <div className="flex items-center gap-3">
-              <button
+              <Button
                 type="button"
-                disabled={isPushLoading}
+                variant="outline"
+                size="sm"
                 onClick={() => {
-                  if (isPushSubscribed) {
-                    onDisablePush();
-                  } else {
-                    onEnablePush();
-                  }
+                  void playChatCompletionSound({ force: true });
                 }}
-                className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                  isPushSubscribed
-                    ? 'bg-red-100 text-red-700 hover:bg-red-200 dark:bg-red-900/30 dark:text-red-400 dark:hover:bg-red-900/50'
-                    : 'bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600'
-                }`}
               >
-                {isPushLoading ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : isPushSubscribed ? (
-                  <BellOff className="h-4 w-4" />
-                ) : (
-                  <BellRing className="h-4 w-4" />
-                )}
-                {isPushLoading
-                  ? t('notifications.webPush.loading')
-                  : isPushSubscribed
-                    ? t('notifications.webPush.disable')
-                    : t('notifications.webPush.enable')}
-              </button>
-              {isPushSubscribed && (
-                <span className="text-sm text-green-600 dark:text-green-400">
-                  {t('notifications.webPush.enabled')}
-                </span>
-              )}
+                <Play />
+                {t('notifications.sound.test')}
+              </Button>
+              <SettingsToggle
+                checked={notificationPreferences.channels.sound}
+                onChange={setSound}
+                ariaLabel={t('notifications.sound.title')}
+              />
             </div>
-          )}
-        </div>
-      )}
+          </SettingsRow>
+        </SettingsCard>
+      </SettingsSection>
 
-      <div className="space-y-4 rounded-lg border border-border bg-card p-4">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <Volume2 className="h-4 w-4 text-blue-600" />
-              <h4 className="font-medium text-foreground">
-                {t('notifications.sound.title', { defaultValue: 'Sound' })}
-              </h4>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              {t('notifications.sound.description', {
-                defaultValue: 'Play a short tone when a chat run finishes.',
-              })}
-            </p>
-          </div>
-
-          <label className="flex shrink-0 items-center gap-2 text-sm text-foreground">
-            <input
-              type="checkbox"
-              checked={notificationPreferences.channels.sound}
-              onChange={(event) =>
-                onNotificationPreferencesChange({
-                  ...notificationPreferences,
-                  channels: {
-                    ...notificationPreferences.channels,
-                    sound: event.target.checked,
-                  },
-                })
-              }
-              className="h-4 w-4"
-            />
-            {t('notifications.sound.enabled', { defaultValue: 'Enabled' })}
-          </label>
-        </div>
-
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            void playChatCompletionSound({ force: true });
-          }}
-        >
-          <Play className="h-4 w-4" />
-          {t('notifications.sound.test', { defaultValue: 'Test sound' })}
-        </Button>
-      </div>
-
-      <div className="space-y-4 rounded-lg border border-border bg-card p-4">
-        <h4 className="font-medium text-foreground">{t('notifications.events.title')}</h4>
-        <div className="space-y-3">
-          <label className="flex items-center gap-2 text-sm text-foreground">
-            <input
-              type="checkbox"
-              checked={notificationPreferences.events.actionRequired}
-              onChange={(event) =>
-                onNotificationPreferencesChange({
-                  ...notificationPreferences,
-                  events: {
-                    ...notificationPreferences.events,
-                    actionRequired: event.target.checked,
-                  },
-                })
-              }
-              className="h-4 w-4"
-            />
-            {t('notifications.events.actionRequired')}
-          </label>
-
-          <label className="flex items-center gap-2 text-sm text-foreground">
-            <input
-              type="checkbox"
-              checked={notificationPreferences.events.stop}
-              onChange={(event) =>
-                onNotificationPreferencesChange({
-                  ...notificationPreferences,
-                  events: {
-                    ...notificationPreferences.events,
-                    stop: event.target.checked,
-                  },
-                })
-              }
-              className="h-4 w-4"
-            />
-            {t('notifications.events.stop')}
-          </label>
-
-          <label className="flex items-center gap-2 text-sm text-foreground">
-            <input
-              type="checkbox"
-              checked={notificationPreferences.events.error}
-              onChange={(event) =>
-                onNotificationPreferencesChange({
-                  ...notificationPreferences,
-                  events: {
-                    ...notificationPreferences.events,
-                    error: event.target.checked,
-                  },
-                })
-              }
-              className="h-4 w-4"
-            />
-            {t('notifications.events.error')}
-          </label>
-        </div>
-      </div>
+      <SettingsSection title={t('notifications.events.title')}>
+        <SettingsCard divided>
+          {EVENT_KEYS.map((key) => (
+            <SettingsRow key={key} label={t(`notifications.events.${key}`)}>
+              <SettingsToggle
+                checked={notificationPreferences.events[key]}
+                onChange={(value) => setEvent(key, value)}
+                ariaLabel={t(`notifications.events.${key}`)}
+              />
+            </SettingsRow>
+          ))}
+        </SettingsCard>
+      </SettingsSection>
 
       <NotificationWebhookCard />
     </div>

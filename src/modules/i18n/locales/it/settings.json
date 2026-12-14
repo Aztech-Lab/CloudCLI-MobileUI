@@ -131,7 +131,6 @@
     "sound": {
       "title": "Suono",
       "description": "Riproduci un breve tono quando termina un'esecuzione della chat.",
-      "enabled": "Attivato",
       "test": "Prova suono"
     },
     "events": {

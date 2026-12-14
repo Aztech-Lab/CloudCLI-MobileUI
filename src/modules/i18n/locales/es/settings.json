@@ -158,7 +158,6 @@
     "sound": {
       "title": "Sonido",
       "description": "Reproduce un tono corto cuando una ejecución del chat termina o necesita aprobación de una herramienta.",
-      "enabled": "Activado",
       "test": "Probar sonido"
     },
     "events": {

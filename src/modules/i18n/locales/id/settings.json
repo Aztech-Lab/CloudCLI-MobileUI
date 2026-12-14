@@ -157,7 +157,6 @@
     "sound": {
       "title": "Suara",
       "description": "Putar nada singkat saat proses chat selesai atau memerlukan persetujuan tool.",
-      "enabled": "Aktif",
       "test": "Uji suara"
     },
     "events": {

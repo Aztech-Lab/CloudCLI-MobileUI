@@ -158,7 +158,6 @@
     "sound": {
       "title": "Ses",
       "description": "Sohbet çalışması tamamlandığında kısa bir ton çal.",
-      "enabled": "Etkin",
       "test": "Sesi test et"
     },
     "events": {

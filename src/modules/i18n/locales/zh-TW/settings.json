@@ -133,7 +133,6 @@
     "sound": {
       "title": "聲音",
       "description": "聊天執行完成時播放短提示音。",
-      "enabled": "已啟用",
       "test": "測試聲音"
     },
     "events": {

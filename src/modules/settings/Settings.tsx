@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ProviderLoginModal } from '@/modules/provider-auth';
 import { Button } from '@/shared/ui';
 import SettingsSidebar from '@/modules/settings/SettingsSidebar';
+import SettingsSection from '@/modules/settings/SettingsSection';
 import AgentsSettingsTab from '@/modules/settings/tabs/agents-settings/AgentsSettingsTab';
 import AppearanceSettingsTab from '@/modules/settings/tabs/AppearanceSettingsTab';
 import CredentialsSettingsTab from '@/modules/settings/tabs/api-settings/CredentialsSettingsTab';
@@ -287,7 +288,11 @@ function Settings({ isOpen, onClose, projects = [], initialTab = 'agents' }: Set
 
               {activeTab === 'voice' && <VoiceSettingsTab />}
 
-              {activeTab === 'plugins' && <PluginSettingsTab />}
+              {activeTab === 'plugins' && (
+                <SettingsSection title={t('pluginSettings.title')} description={t('pluginSettings.description')}>
+                  <PluginSettingsTab />
+                </SettingsSection>
+              )}
 
               {activeTab === 'server' && <ServerSettingsTab serverControl={serverControl} />}
 

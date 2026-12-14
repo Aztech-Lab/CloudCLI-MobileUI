@@ -461,7 +461,7 @@ function PluginRecommendationCard({
 }
 
 /* ─── Main Component ────────────────────────────────────────────────────── */
-/** Rendered by the settings module as its Plugins tab, for installing, updating and toggling plugins. */
+/** Rendered by the settings module as the body of its Plugins tab (Settings sets the title), for installing, updating and toggling plugins. */
 export default function PluginSettingsTab() {
   const { t } = useTranslation('settings');
   const { plugins, loading, installPlugin, uninstallPlugin, updatePlugin, togglePlugin } =
@@ -573,16 +573,6 @@ export default function PluginSettingsTab() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h3 className="mb-1 text-base font-semibold text-foreground">
-          {t('pluginSettings.title')}
-        </h3>
-        <p className="text-sm text-muted-foreground">
-          {t('pluginSettings.description')}
-        </p>
-      </div>
-
       {/* Install from Git — compact */}
       <div className="flex items-center gap-0 overflow-hidden rounded-lg border border-border bg-card">
         <span className="flex-shrink-0 pl-3 pr-1 text-muted-foreground/40">
