@@ -236,7 +236,8 @@ the composer frame's line by state, see [The composer frame](#the-composer-frame
 | `--n-red-rgb` | errors | `255 90 82` | `255 90 82` |
 | `--n-mark` | the app mark (a data URI cannot read a variable) | pink factory | lime factory |
 | `--n-scroll-thumb`, `--n-selection` | scrollbar thumb, text selection | accent at 55%, 45% | 45%, 35% |
-| `--n-send-glow`, `--n-bubble-line`, `--n-bubble-glow`, `--n-composer-focus-line`, `--n-composer-focus-glow` | the glows | one soft pink glow each | the halo and the aura |
+| `--n-send-glow`, `--n-composer-focus-line`, `--n-composer-focus-glow` | the glows | one soft pink glow each | the halo and the aura |
+| `--n-bubble-fill` | your message's bubble, a filled surface with no edge | the surface with a breath of pink (`#2b262a`), white 13:1 | the press wash with a breath of lime (`#232d15`), 12:1 |
 
 plus the semantic tokens (`--background` … `--nav-*`, `--app-theme-color-dark`). Volt's own extra tokens are
 `--v-*` (`--v-core-rgb`, `--v-halo`, `--v-aura`, `--v-red-pale`), read only by its signature rules.
@@ -384,9 +385,10 @@ applying in zh-CN (`registry.test.ts` checks every theme for it). A control a th
 | `dialog-content`, `sheet-content` | a centred dialog, the bottom sheet |
 | `transcript-card` and its parts | transcript cards (TRANSCRIPT.md, "Cards") |
 | `history-status` (`data-state` `loading`, `more` or `window`) | the line at the top of the transcript: loading older messages, "Showing 20 of 40", or the windowed view's "Showing the last N" |
-| `message-header` | a reply's header row: the avatar (where drawn), the author and the group's time |
-| `message-author`, `message-time`, `message-meta` | a reply's author label (CLAUDE), its time beside the author, and its meta line (copy, model); your message has a meta line too, with its time |
-| `message-bubble` | your message's bubble |
+| `message-header`, `message-author`, `message-time` | an error row's header: the "!" marker, its label and its time (agent prose has no header; its time, model and copy are on the turn end) |
+| `message-bubble`, `message-meta-reveal`, `message-meta`, `message-edit`, `message-fork` | your message's bubble, the row under it that opens on hover, focus or a tap (`data-meta="open"` on the row), and that row: time, copy, edit, branch |
+| `activity` (`data-state` `open`, `closed`; `data-live`) and its parts `activity-summary`, `activity-chevron`, `activity-icon`, `activity-text`, `activity-label`, `activity-target`, `activity-failed`, `activity-edits`, `activity-edit` (`data-kind` `edit`, `new`), `activity-edit-icon`, `activity-edit-name`, `activity-rows` | one activity: the summary line, the edit lines under it, the opened rows (TRANSCRIPT.md, "Rows") |
+| `turn-end` and its parts `turn-meta`, `turn-time`, `turn-meta-dot`, `turn-actions`, `turn-files`, `turn-files-header`, `turn-files-list`, `turn-file` (`data-kind`), `turn-file-mark`, `turn-file-path`, `turn-file-folder`, `turn-file-name`, `turn-files-more` | the end of a finished turn: the meta line (time, model, copy, speak) and the files card |
 | `queue`, `queue-item` (`data-status`), `queue-title`, `queue-progress`, `queue-progress-fill` | the steps card (the todo list), its "Todo List" title and its progress bar |
 | `bg-tasks` (`data-state` `open`, `closed` with two or more tasks), `bg-task-kind`, `bg-task-tokens` | the background-tasks strip, a task's kind label, an agent's token count |
 | `scroll-to-bottom` | the scroll-to-bottom key above the composer |
@@ -412,7 +414,7 @@ What a theme draws is data in its definition, read by the component that draws i
 |---|---|---|---|
 | `composer` | `ComposerLayout` ([COMPOSER_LAYOUT.md](COMPOSER_LAYOUT.md)) | every control in the row | one flat row, Schedule and Clear context in the send key's hold menu |
 | `sidebar.projectLinks` | `boolean` | `true`: Report issue (and the community link where the build shows one), the GitHub star badge, the version line | `false` |
-| `transcript.avatars` | `boolean` | `true`: your avatar beside your message on wide screens, the agent's beside its name | `false` |
+| `transcript.avatars` | `boolean` | `true`: your avatar beside your message on wide screens | `false` |
 
 The types are in `src/themes/chromeLayout.ts` (and `composerLayout.ts`); the values beside the theme
 (`STOCK_*_LAYOUT` in `src/themes/default`, `NIGHT_*_LAYOUT` in `src/themes/families/night`). Components read the
@@ -561,7 +563,7 @@ sat. Every rule needs both the attribute and dark mode, and a dark-only theme is
 
 Since Volt, the rules live in the night family (`src/themes/families/night/night.css`, scoped to
 `html.dark:where([data-skin-family="night"])`, the same weight) and `bp-night.css` holds BP Night's palette and its
-signature: the pink glows (as `--n-send-glow`, `--n-bubble-line`, `--n-bubble-glow` and `--n-composer-focus-*`) and its drawing of the
+signature: the pink glows (as `--n-send-glow` and `--n-composer-focus-*`) and its drawing of the
 composer sweep. The split was proved pixel- and computed-style-identical to the single stylesheet (see
 [Selector cost](#selector-cost) for the method).
 
@@ -749,9 +751,9 @@ accents. Ratios are WCAG contrast on the canvas / on the raised surface.
 | `--n-red` (`--n-red-rgb`), `--v-red-pale` | `#ff5a52` 6.6 / 6.3:1, `#ffc9c4` | errors; removed lines in a diff (12:1 on their wash) |
 
 - **The glow is the signature, and it is rationed.** The send key (a lit top edge, the halo and
-  the aura), your bubble's edge (a 1px lime line, a faint inner glow, the aura), the focused
-  composer, the status dots' breath, the activity shimmer's core and the energy slash that sweeps
-  the composer's top edge while a turn started here runs. No glow on icons, text or surfaces.
+  the aura), the focused composer, the status dots' breath, the activity shimmer's core and the
+  energy slash that sweeps the composer's top edge while a turn started here runs. No glow on
+  icons, text or surfaces; your bubble is a filled surface with no edge.
 - **Surfaces in two steps.** The canvas is nearly pixels-off; what floats on it sits one step up
   in olive grey with a lime hairline, so cards and menus read as objects without grey slabs.
 - **States by lime intensity and white**, as in BP Night: model pill pale lime, mode pill lime,

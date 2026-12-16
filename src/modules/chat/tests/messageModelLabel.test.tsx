@@ -6,8 +6,9 @@ import { describe, expect, it, test } from 'vitest';
 
 import '@/modules/i18n';
 import { normalizedToChatMessages } from '@/modules/chat/hooks/useChatMessages';
-import MessageComponent from '@/modules/chat/transcript/MessageComponent';
+import { TranscriptItemView } from '@/modules/chat/transcript/TranscriptItemView';
 import { formatAnsweringModelLabel } from '@/modules/chat/utils/modelLabel';
+import { projectTranscript } from '@/modules/chat/utils/transcriptTurns';
 import { UiPreferencesProvider } from '@/shared/context/UiPreferencesProvider';
 import type { ChatMessage, NormalizedMessage } from '@/shared/types';
 
@@ -60,46 +61,44 @@ test('the model the backend reported survives the conversion into a rendered mes
   assert.equal(unlabelled?.model, undefined);
 });
 
-const renderMessage = (message: ChatMessage) =>
+const renderTurn = (messages: ChatMessage[]) =>
   render(
     <UiPreferencesProvider>
-      <MessageComponent message={message} prevMessage={null} createDiff={() => []} provider="claude" />
+      {projectTranscript(messages, { showThinking: true, isProcessing: false }).map((item, index) => (
+        <TranscriptItemView key={index} item={item} createDiff={() => []} provider="claude" />
+      ))}
     </UiPreferencesProvider>,
   );
 
-describe('the model label in the message footer', () => {
+const ask: ChatMessage = { type: 'user', content: 'Plan the refactor.', timestamp: '2026-08-19T11:59:00.000Z' };
+
+describe('the model label on the turn end', () => {
   it('names the model that answered, beside the copy control', () => {
-    const { container } = renderMessage({
-      type: 'assistant',
-      content: 'Here is the plan.',
-      timestamp: '2026-08-19T12:00:00.000Z',
-      model: 'claude-opus-5',
-    });
+    const { container } = renderTurn([
+      ask,
+      { type: 'assistant', content: 'Here is the plan.', timestamp: '2026-08-19T12:00:00.000Z', model: 'claude-opus-5' },
+    ]);
 
     const label = container.querySelector('[title="Answered by claude-opus-5"]');
-    assert.ok(label, 'the footer must carry the model the provider reported');
+    assert.ok(label, 'the turn end must carry the model the provider reported');
     assert.equal(label?.textContent, 'Opus');
+    assert.ok(label?.closest('[data-slot="turn-meta"]'), 'once, on the turn end, not on the prose');
   });
 
   it('shows nothing for a reply the provider reported no model for', () => {
     // A row Claude Code fabricated locally — the usage-limit notice — reaches
     // the client with no model, and a guessed label would claim a request that
     // never ran.
-    const { container } = renderMessage({
-      type: 'assistant',
-      content: 'Claude usage limit reached.',
-      timestamp: '2026-08-19T12:00:00.000Z',
-    });
+    const { container } = renderTurn([
+      ask,
+      { type: 'assistant', content: 'Claude usage limit reached.', timestamp: '2026-08-19T12:00:00.000Z' },
+    ]);
 
     assert.equal(container.querySelector('[title^="Answered by"]'), null);
   });
 
   it('leaves the user turn unlabelled', () => {
-    const { container } = renderMessage({
-      type: 'user',
-      content: 'Plan the refactor.',
-      timestamp: '2026-08-19T12:00:00.000Z',
-    });
+    const { container } = renderTurn([ask]);
 
     assert.equal(container.querySelector('[title^="Answered by"]'), null);
   });

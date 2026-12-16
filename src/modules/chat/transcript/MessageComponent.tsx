@@ -1,11 +1,12 @@
-import { memo, useCallback, useMemo, useRef } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import type { MouseEvent, PointerEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Bot, GitBranchIcon, PencilIcon, XIcon } from 'lucide-react';
 
 import type { ChatMessage, ClaudePermissionSuggestion, PermissionGrantResult, LLMProvider,DiffLine,Project } from '@/shared/types';
 import { formatUsageLimitText, stripProposedPlanEnvelope } from '@/modules/chat/utils/chatFormatting';
 import { ToolRenderer, ToolErrorDisplay, SubagentPanel, WorkflowPanel, shouldHideToolResult } from '@/modules/chat/tools';
-import { LLMProviderLogo, Shimmer } from '@/shared/ui';
+import { Shimmer } from '@/shared/ui';
 import { Reasoning, ReasoningContent, ReasoningTrigger } from '@/modules/chat/transcript/Reasoning';
 import { firstThinkingLine, thinkingSeconds } from '@/modules/chat/utils/thinking';
 import ChatMessageImages from '@/modules/chat/transcript/ChatMessageImages';
@@ -13,9 +14,6 @@ import ChatMessageFiles from '@/modules/chat/transcript/ChatMessageFiles';
 import { Markdown } from '@/modules/chat/transcript/Markdown';
 import StreamingMarkdown from '@/modules/chat/transcript/StreamingMarkdown';
 import MessageCopyControl from '@/modules/chat/transcript/MessageCopyControl';
-import MessageModelLabel from '@/modules/chat/transcript/MessageModelLabel';
-import { formatAnsweringModelLabel } from '@/modules/chat/utils/modelLabel';
-import MessageSpeakControl from '@/modules/chat/transcript/MessageSpeakControl';
 import { useIsExportingTranscript } from '@/modules/chat/context/TranscriptRenderContext';
 import { useTranscriptLayout } from '@/modules/chat/context/TranscriptLayoutContext';
 import { MemoryCitations } from '@/modules/chat/transcript/MemoryCitations';
@@ -52,8 +50,6 @@ type MessageComponentProps = {
   onForkFromMessage?: (message: ChatMessage) => void;
 };
 
-const COPY_HIDDEN_TOOL_NAMES = new Set(['Bash', 'Edit', 'Write', 'ApplyPatch']);
-
 /** Used by MessageComponent's side-question header, to dismiss the whole question/answer pair. */
 function SideQuestionDismissButton({ label, onDismiss }: { label: string; onDismiss: () => void }) {
   return (
@@ -70,8 +66,45 @@ function SideQuestionDismissButton({ label, onDismiss }: { label: string; onDism
 }
 
 /**
- * Rendered by chat's TranscriptItemView and ActivityBlock to draw one
- * transcript entry — user turn, assistant turn, or a tool call and its result.
+ * Your bubble's meta row (time, copy, edit, branch), folded away until it is asked for
+ * (docs/fork/LAYOUT.md, "Transcript grammar"): with a mouse it opens while the pointer is over
+ * the bubble or focus is inside it, on a touch screen on a tap of the bubble (the bubble's
+ * `data-meta`). The fold is a grid-rows collapse, so the buttons stay in the tab order and a
+ * keyboard reaches them. An export has nothing to hover or tap, so its meta row is always shown.
+ */
+function UserMetaReveal({ children }: { children: ReactNode }) {
+  return (
+    <div
+      data-slot="message-meta-reveal"
+      className="grid grid-rows-[0fr] transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] group-focus-within:grid-rows-[1fr] group-hover:grid-rows-[1fr] group-data-[meta=open]:grid-rows-[1fr] motion-reduce:transition-none"
+    >
+      <div className="min-h-0 overflow-hidden">{children}</div>
+    </div>
+  );
+}
+
+/**
+ * The bubble's tap-to-show state for its meta row. A tap counts on touch and pen only (a mouse
+ * has hover), and not when it lands on a link or a button inside the bubble.
+ */
+function useTapToShowMeta() {
+  const [isOpen, setIsOpen] = useState(false);
+  const pointerTypeRef = useRef<string>('mouse');
+  const onPointerDown = useCallback((event: PointerEvent<HTMLDivElement>) => {
+    pointerTypeRef.current = event.pointerType;
+  }, []);
+  const onClick = useCallback((event: MouseEvent<HTMLDivElement>) => {
+    const onControl = (event.target as Element).closest('a, button');
+    if (pointerTypeRef.current !== 'mouse' && !onControl) setIsOpen((open) => !open);
+  }, []);
+  return { 'data-meta': isOpen ? 'open' : 'closed', onPointerDown, onClick } as const;
+}
+
+/**
+ * Rendered by chat's TranscriptItemView and ActivityBlock to draw one transcript
+ * entry — your message, the agent's prose, or a tool call and its result. An
+ * assistant row carries no speaker label and no footer: the turn's time, model,
+ * copy and speak sit once at its turn end (TurnEnd).
  */
 const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, showRawParameters, showThinking, autoExpandThinking, selectedProject, provider, onEditMessage, onForkFromMessage }: MessageComponentProps) => {
   const { t } = useTranslation('chat');
@@ -98,6 +131,7 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
     });
   }, [dismissSideQuestion, message.sideQuestion]);
   const userCopyContent = String(message.content || '');
+  const tapToShowMeta = useTapToShowMeta();
   const formattedMessageContent = useMemo(
     () => {
       // [local] An error the server marked with a stable code reads in the
@@ -125,26 +159,44 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
     },
     [message.content, message.errorCode, message.errorParams, message.isThinking, message.isTaskNotification, message.taskNotificationNotice, message.type, provider, t]
   );
-  const assistantCopyContent = message.isToolUse
-    ? String(message.displayText || message.content || '')
-    : formattedMessageContent;
-  const isCommandOrFileEditToolResponse = Boolean(
-    message.isToolUse && COPY_HIDDEN_TOOL_NAMES.has(String(message.toolName || ''))
-  );
-  // Copy and speak are affordances for a live conversation. In an exported
-  // document there is nothing to click, and rendering them statically would
-  // also pull in browser-only voice state that a document render has no
-  // provider for.
+  // Copy is an affordance for a live conversation: in an exported document
+  // there is nothing to click.
   const isExporting = useIsExportingTranscript();
   const shouldShowUserCopyControl = !isExporting && message.type === 'user' && userCopyContent.trim().length > 0;
-  const shouldShowAssistantCopyControl = !isExporting &&
-    message.type === 'assistant' &&
-    assistantCopyContent.trim().length > 0 &&
-    !isCommandOrFileEditToolResponse &&
-    !message.isThinking;
-
 
   const formattedTime = useMemo(() => new Date(message.timestamp).toLocaleTimeString(), [message.timestamp]);
+  const userMeta = (
+    <div data-slot="message-meta" className="mt-1 flex items-center justify-end gap-1 text-xs text-muted-foreground">
+      {onEditMessage && message.transcriptAnchorId && (
+        <button
+          type="button"
+          onClick={() => onEditMessage(message)}
+          title={t('message.editAndResend')}
+          aria-label={t('message.editAndResend')}
+          data-slot="message-edit"
+          className="rounded p-1 hover:bg-muted"
+        >
+          <PencilIcon className="h-3.5 w-3.5" />
+        </button>
+      )}
+      {onForkFromMessage && message.transcriptAnchorId && (
+        <button
+          type="button"
+          onClick={() => onForkFromMessage(message)}
+          title={t('message.forkFromHere')}
+          aria-label={t('message.forkFromHere')}
+          data-slot="message-fork"
+          className="rounded p-1 hover:bg-muted"
+        >
+          <GitBranchIcon className="h-3.5 w-3.5" />
+        </button>
+      )}
+      {shouldShowUserCopyControl && (
+        <MessageCopyControl content={userCopyContent} messageType="user" />
+      )}
+      <span>{formattedTime}</span>
+    </div>
+  );
   const shouldHideThinkingMessage = Boolean(message.isThinking && !showThinking);
 
   if (shouldHideThinkingMessage) {
@@ -225,7 +277,12 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
               <ChatMessageFiles files={message.files} />
             )}
             {userCopyContent.trim().length > 0 || (!message.images?.length && !message.files?.length) ? (
-              <div ref={landSendFlight} data-slot="message-bubble" className="group max-w-full rounded-2xl rounded-br-md border border-border/60 bg-muted/60 px-3 py-2 text-foreground shadow-sm dark:bg-gray-800/60 sm:px-4">
+              <div
+                ref={landSendFlight}
+                data-slot="message-bubble"
+                {...(isExporting ? {} : tapToShowMeta)}
+                className="group max-w-full rounded-2xl rounded-br-md bg-muted px-3 py-2 text-foreground dark:bg-gray-800 sm:px-4"
+              >
                 <ContinuousCorners />
                 <div dir="auto" className="break-words font-serif text-sm">
                   <Markdown
@@ -235,34 +292,7 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
                     {message.content}
                   </Markdown>
                 </div>
-                <div data-slot="message-meta" className="mt-1 flex items-center justify-end gap-1 text-xs text-muted-foreground">
-                  {onEditMessage && message.transcriptAnchorId && (
-                    <button
-                      type="button"
-                      onClick={() => onEditMessage(message)}
-                      title={t('message.editAndResend')}
-                      aria-label={t('message.editAndResend')}
-                      className="rounded p-1 opacity-0 transition-opacity hover:bg-muted focus-visible:opacity-100 group-hover:opacity-100"
-                    >
-                      <PencilIcon className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                  {onForkFromMessage && message.transcriptAnchorId && (
-                    <button
-                      type="button"
-                      onClick={() => onForkFromMessage(message)}
-                      title={t('message.forkFromHere')}
-                      aria-label={t('message.forkFromHere')}
-                      className="rounded p-1 opacity-0 transition-opacity hover:bg-muted focus-visible:opacity-100 group-hover:opacity-100"
-                    >
-                      <GitBranchIcon className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                  {shouldShowUserCopyControl && (
-                    <MessageCopyControl content={userCopyContent} messageType="user" />
-                  )}
-                  <span>{formattedTime}</span>
-                </div>
+                {isExporting ? userMeta : <UserMetaReveal>{userMeta}</UserMetaReveal>}
               </div>
             ) : (
               /* Attachment-only turn: no text bubble, but the timestamp still shows */
@@ -327,36 +357,14 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
       ) : (
         /* Claude/Error/Tool messages on the left */
         <div className="w-full">
-          {!isGrouped && (
+          {message.type === 'error' && !isGrouped && (
             <div data-slot="message-header" className="mb-2 flex items-center space-x-3">
-              {message.type === 'error' ? (
-                <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-red-600 text-sm text-white">
-                  !
-                </div>
-              ) : message.type === 'tool' ? (
-                <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-gray-600 text-sm text-white dark:bg-gray-700">
-                  🔧
-                </div>
-              ) : avatars && (
-                <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full p-1 text-sm text-foreground">
-                  <LLMProviderLogo provider={provider} className="h-full w-full" />
-                </div>
-              )}
-              <div data-slot="message-author" className="text-sm font-medium text-gray-900 dark:text-white">
-                {message.type === 'error'
-                  ? t('messageTypes.error')
-                  : message.type === 'tool'
-                    ? t('messageTypes.tool')
-                    : (provider === 'cursor'
-                        ? t('messageTypes.cursor')
-                        : provider === 'codex'
-                          ? t('messageTypes.codex')
-                          : provider === 'opencode'
-                              ? t('messageTypes.opencode', { defaultValue: 'OpenCode' })
-                              : t('messageTypes.claude'))}
+              <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-red-600 text-sm text-white">
+                !
               </div>
-              {/* [local] The group's time beside its author (iMessage's sender line), not on a footer
-                  line of its own under whichever row opens the group (often a lone thinking row). */}
+              <div data-slot="message-author" className="text-sm font-medium text-gray-900 dark:text-white">
+                {t('messageTypes.error')}
+              </div>
               <span data-slot="message-time" className="text-[11px] text-gray-400 dark:text-gray-500">{formattedTime}</span>
             </div>
           )}
@@ -562,22 +570,6 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
                 plain reply or on the plan card it turned that reply into. */}
             {Array.isArray(message.memoryCitations) && message.memoryCitations.length > 0 && (
               <MemoryCitations citations={message.memoryCitations} />
-            )}
-
-            {(shouldShowAssistantCopyControl || (!isGrouped && Boolean(formatAnsweringModelLabel(message.model)))) && (
-              <div data-slot="message-meta" className="mt-1 flex w-full items-center gap-2 text-[11px] text-gray-400 dark:text-gray-500">
-                {shouldShowAssistantCopyControl && (
-                  <MessageCopyControl content={assistantCopyContent} messageType="assistant" />
-                )}
-                {shouldShowAssistantCopyControl && (
-                  <MessageSpeakControl content={assistantCopyContent} />
-                )}
-                {/* Which model actually answered, as the provider recorded it
-                    on this row. Provenance rather than an affordance, so unlike
-                    copy and speak it is not gated on the copy control, and an
-                    exported transcript keeps it wherever the footer renders. */}
-                <MessageModelLabel model={message.model} />
-              </div>
             )}
           </div>
         </div>

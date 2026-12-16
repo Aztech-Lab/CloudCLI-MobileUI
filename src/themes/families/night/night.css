@@ -29,10 +29,9 @@
  *   --n-background-work-rgb                 background work's status dot, a hue apart from the accent
  *   --n-mark                                 the app mark, as a url()
  *   --n-scroll-thumb, --n-selection          scrollbar thumb, text selection
- *   --n-send-glow, --n-bubble-line, --n-bubble-glow, --n-composer-focus-line, --n-composer-focus-glow
- *   (the two glows are one shadow each, no spread or inset: they become drop-shadow() filters)
- *   optional: --n-bubble-inner-glow (an inset box-shadow inside the bubble)
- *                                            the glows: the send key, your bubble's edge, the focused composer
+ *   --n-send-glow, --n-composer-focus-line, --n-composer-focus-glow
+ *                                            the glows: the send key, the focused composer
+ *   --n-bubble-fill                          your bubble's fill
  *   and the semantic tokens (--background … --nav-*, --app-theme-color-dark).
  *
  * Selectors key on the components' hooks (data-slot, data-state, data-surface and the class
@@ -236,33 +235,13 @@ html.dark:where([data-skin-family="night"]) textarea,
 html.dark:where([data-skin-family="night"]) [contenteditable="true"] { caret-color: var(--n-accent); }
 
 /* ============ Poster labels and HUD type ============
- * Small labels (CLAUDE, THOUGHT, task kinds, card and section captions) are poster type: SF Pro,
+ * Small labels (THOUGHT, task kinds, card and section captions) are poster type: SF Pro,
  * bold, uppercase, deliberately tracked, at the size each already had. Machine information
  * (times, counters, token counts, paths, tool calls) reads like a terminal HUD in SF Mono;
  * prose stays in SF Pro for comfortable reading. Every Tailwind `uppercase` caption that is not
  * mono is a poster label too (settings sections, list headers, badges).
  */
 html.dark:where([data-skin-family="night"]) .uppercase:not(.font-mono) { font-family: var(--n-font) !important; font-weight: 700 !important; letter-spacing: 0.12em !important; }
-html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="message-author"] {
-  font-family: var(--n-font) !important;
-  font-size: 11px !important; font-weight: 700 !important;
-  letter-spacing: 0.14em; text-transform: uppercase;
-  color: var(--n-text) !important;
-}
-html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="message-meta"],
-html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="message-meta"] span,
-html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="message-meta"] button {
-  font-family: var(--n-mono) !important;
-  font-size: 10.5px !important; font-weight: 500 !important; letter-spacing: 0.06em;  /* quiet machine text: the stock's semibold made the footer outweigh the reply's last line */
-  color: var(--n-text-3) !important; opacity: 1 !important;
-}
-/* The group's time sits on the author's line, as quiet machine text after the poster label */
-html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="message-time"] {
-  font-family: var(--n-mono); font-size: 10.5px; letter-spacing: 0.04em; font-variant-numeric: tabular-nums;
-  color: var(--n-text-3) !important;
-}
-html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="message-meta"] { margin-top: 4px !important; }
-html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="message-meta"] svg { width: 12px; height: 12px; }
 /* Thinking row, CLI-style: "THOUGHT 14s  first line of the summary  ›"; a tap opens the whole summary */
 html.dark:where([data-skin-family="night"]) .reasoning-trigger { font-size: 13.5px !important; line-height: 1.5; color: var(--n-text-2) !important; }
 html.dark:where([data-skin-family="night"]) .reasoning-label {
@@ -1340,14 +1319,12 @@ html.dark:where([data-skin-family="night"]) [data-slot="queue-title"] { font-wei
 html.dark:where([data-skin-family="night"]) [data-slot="queue-progress"] { height: 3px; background: var(--n-3) !important; margin-bottom: 8px; }
 html.dark:where([data-skin-family="night"]) [data-slot="queue-progress-fill"] { background: var(--n-accent) !important; }
 
-/* ============ No avatars: neither yours nor Claude's (NIGHT_TRANSCRIPT_LAYOUT) ============ */
-html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="message-header"] { margin-bottom: 2px !important; }
-
-/* ============ Your messages: an accent outline ============
- * The canvas inside, an accent line around it (the theme's --n-bubble-line, with its glow
- * --n-bubble-glow) — the OLED stays off under the bubble and the accent only draws the edge. The line is a border of three device pixels: drawn as an inset shadow it was
- * not snapped to the pixel grid, and at 2.625x its top edge came out a quarter fainter than the rest.
- * (Chosen by the user from bubble-options on 2026-11-26.) No avatar.
+/* ============ Your messages: a filled bubble ============
+ * A filled surface, no line around it (docs/fork/LAYOUT.md, "Transcript grammar"): the theme's
+ * --n-bubble-fill, a raised surface a breath warmer than the cards, so your words read as yours
+ * without an outline competing with the cards' hairlines. No avatar. The meta row (time, copy,
+ * edit, branch) is folded away until a hover or a tap (MessageComponent's UserMetaReveal), so
+ * the bubble's padding is even top and bottom.
  * Width: the bubble fits its text and may fill its row. On a phone the row is the full chat
  * width, so a long message uses all of it (upstream MobileUI's "full chat width on phones",
  * chosen by the user on 2026-12-01 over an 82% cap). From sm up the row shrinks to fit the
@@ -1355,12 +1332,12 @@ html.dark:where([data-skin-family="night"]) .chat-message.assistant [data-slot="
  */
 html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] {
   max-width: 100%;
-  padding: 9px 14px 7px !important;
-  border: calc(3px / var(--dpr, 3)) solid transparent !important;
+  padding: 8px 14px !important;
+  border: 0 !important;
   border-radius: var(--n-r-surface) var(--n-r-surface) var(--n-r-chip) var(--n-r-surface) !important;
   color: var(--n-text) !important;
-  --corner-line: var(--n-bubble-line); --corner-shadow: drop-shadow(var(--n-bubble-glow));
-  box-shadow: var(--n-bubble-inner-glow, none) !important;
+  --corner-fill: var(--n-bubble-fill);
+  box-shadow: none !important;
 }
 html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .break-words,
 html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose,
@@ -1383,12 +1360,12 @@ html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="messa
 html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] a,
 html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose a { color: var(--n-accent) !important; }
 html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] code:not(pre code),
-html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose code:not(pre code) { color: var(--n-accent) !important; background: rgb(0 0 0 / 0.3); border: var(--n-round-hair) solid var(--n-round-accent-line); }
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose code:not(pre code) { color: var(--n-text) !important; background: rgb(0 0 0 / 0.25); border: 0; }
 html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose pre { background: rgb(0 0 0 / 0.4) !important; border: var(--n-round-hair) solid rgb(var(--n-accent-rgb) / 0.067) !important; }
 html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose pre * { color: var(--n-text) !important; }
 html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-bubble"] .prose li::marker { color: var(--n-accent); }
-/* meta line: time + copy, no "TXT" badge */
-html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-meta"] { margin-top: 4px !important; gap: 6px !important; opacity: 1 !important; flex-wrap: nowrap !important; white-space: nowrap; }  /* short bubbles must not fold the time */
+/* meta line: edit, branch, copy and the time, no "TXT" badge */
+html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-meta"] { margin-top: 2px !important; gap: 6px !important; opacity: 1 !important; flex-wrap: nowrap !important; white-space: nowrap; }  /* short bubbles must not fold the time */
 html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-meta"],
 html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-meta"] * { color: var(--n-text-3) !important; font-family: var(--n-mono) !important; font-size: 10.5px !important; font-weight: 500 !important; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
 html.dark:where([data-skin-family="night"]) .chat-message.user [data-slot="message-meta"] svg { width: 12px; height: 12px; }
