@@ -142,7 +142,8 @@ function RunTraySteps({ view, live }: { view: TaskChecklistView; live: boolean }
         >
           <StepMark />
           <span key={view.done} data-slot="run-tray-done-count">{t('taskChecklist.doneCount', { count: view.done })}</span>
-          <ChevronDown aria-hidden className={cn('ml-auto h-3.5 w-3.5 transition-transform', showDone && 'rotate-180')} />
+          {/* Beside the count, not in the header's control column: it opens the count, not the tray. */}
+          <ChevronDown aria-hidden className={cn('-ml-1 h-3 w-3 transition-transform', showDone && 'rotate-180')} />
         </button>
       )}
       <ol>
