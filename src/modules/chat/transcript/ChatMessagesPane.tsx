@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next';
-import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 
-import type { BackgroundTaskSummary,
-  ChatMessage,
+import type { ChatMessage,
   Project,
   ProjectSession,
   LLMProvider,
@@ -12,15 +12,12 @@ import type { BackgroundTaskSummary,
 import { transcriptRowKeys } from '@/modules/chat/utils/messageKeys';
 import { groupConsecutiveTools, isToolGroupItem } from '@/modules/chat/utils/toolGrouping';
 import { useLazyRowObserver } from '@/modules/chat/hooks/useLazyRowObserver';
-import { useTranscriptTopBar } from '@/modules/chat/hooks/useTranscriptTopBar';
 import ProviderSelectionEmptyState from '@/modules/chat/transcript/ProviderSelectionEmptyState';
 import TranscriptRow from '@/modules/chat/transcript/TranscriptRow';
 import LoadAllMessagesOverlay from '@/modules/chat/transcript/LoadAllMessagesOverlay';
 import ChatExportMenu from '@/modules/chat/transcript/ChatExportMenu';
 import { ContextMeter } from '@/modules/chat/transcript/ContextMeter';
-import { BackgroundTasksStrip } from '@/modules/chat/transcript/BackgroundTasksStrip';
-import { TaskChecklistPanel } from '@/modules/chat/transcript/TaskChecklistPanel';
-import type { TaskChecklistView } from '@/modules/chat/utils/taskChecklist';
+import { useHeaderToolsSlot } from '@/shared/context/HeaderToolsContext';
 
 /**
  * [local] The cross-fade when the pane changes from one session to another (docs/fork/TRANSCRIPT.md,
@@ -51,15 +48,11 @@ function useSessionCrossFade(rows: RefObject<HTMLDivElement>, sessionId: string 
 
 type ChatMessagesPaneProps = {
   scrollContainerRef: RefObject<HTMLDivElement>;
-  /** Whether the reader follows the end of the transcript (not scrolled up). */
-  isPinnedToBottom: () => boolean;
   onWheel: () => void;
   onTouchMove: () => void;
   isLoadingSessionMessages: boolean;
   /** True while the viewed session has an active provider run in flight. */
   isProcessing?: boolean;
-  /** True while ChatComposer's floating activity/stop tab is rendered above the input. */
-  hasActivityIndicator?: boolean;
   chatMessages: ChatMessage[];
   selectedSession: ProjectSession | null;
   currentSessionId: string | null;
@@ -80,9 +73,6 @@ type ChatMessagesPaneProps = {
   totalMessages: number;
   sessionMessagesCount: number;
   visibleMessages: ChatMessage[];
-  revealMessage: (message: ChatMessage) => void;
-  /** The session's running background tasks from the activity map, for the strip to list ones whose rows are not loaded. */
-  backgroundTasks?: BackgroundTaskSummary[];
   loadAllMessages: () => void;
   allMessagesLoaded: boolean;
   isLoadingAllMessages: boolean;
@@ -103,10 +93,8 @@ type ChatMessagesPaneProps = {
   onForkFromMessage?: (message: ChatMessage) => void;
   /** Fetches the whole transcript for an export, which otherwise only sees the loaded page. */
   onLoadFullTranscript?: () => Promise<ChatMessage[]>;
-  /** [local] The viewed session's token budget, for the context meter at the top right. */
+  /** [local] The viewed session's token budget, for the context meter in the header. */
   tokenBudget?: unknown;
-  /** [local] The session's current checklist (docs/fork/TASK_CHECKLIST.md), floating under the context meter. */
-  taskChecklist?: TaskChecklistView | null;
 };
 
 /**
@@ -116,12 +104,10 @@ type ChatMessagesPaneProps = {
  */
 function ChatMessagesPane({
   scrollContainerRef,
-  isPinnedToBottom,
   onWheel,
   onTouchMove,
   isLoadingSessionMessages,
   isProcessing = false,
-  hasActivityIndicator = false,
   chatMessages,
   selectedSession,
   currentSessionId,
@@ -142,8 +128,6 @@ function ChatMessagesPane({
   totalMessages,
   sessionMessagesCount,
   visibleMessages,
-  revealMessage,
-  backgroundTasks,
   loadAllMessages,
   allMessagesLoaded,
   isLoadingAllMessages,
@@ -161,7 +145,6 @@ function ChatMessagesPane({
   autoExpandThinking,
   selectedProject,
   tokenBudget,
-  taskChecklist = null,
 }: ChatMessagesPaneProps) {
   const { t } = useTranslation('chat');
   const lazyRows = useLazyRowObserver(scrollContainerRef);
@@ -189,67 +172,32 @@ function ChatMessagesPane({
   const rowsRef = useRef<HTMLDivElement>(null);
   useSessionCrossFade(rowsRef, selectedSession?.id ?? null, chatMessages.length > 0);
 
-  const [topBar, setTopBar] = useState<HTMLDivElement | null>(null);
-  useTranscriptTopBar(topBar, scrollContainerRef, isPinnedToBottom);
-
-  // The activity tab floats over the pane's bottom edge, which pads by its height while it
-  // shows. A reader at the end stays at the end, so the newest line clears the tab.
-  useLayoutEffect(() => {
-    const pane = scrollContainerRef.current;
-    if (pane && isPinnedToBottom()) pane.scrollTop = pane.scrollHeight;
-  }, [hasActivityIndicator, isPinnedToBottom, scrollContainerRef]);
+  // [local] The session's tools live in the header (docs/fork/LAYOUT.md): they describe the
+  // session, so they sit beside its title instead of floating over the transcript.
+  const headerTools = useHeaderToolsSlot();
 
   return (
     <div
       ref={scrollContainerRef}
       onWheel={onWheel}
       onTouchMove={onTouchMove}
-      // With messages the top bar leads the pane, so the pane's own top padding goes:
-      // the bar would otherwise stick 12px higher than it first sat.
-      className={`chat-messages-pane relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden ${
-        chatMessages.length > 0 ? '' : 'pt-3 sm:pt-4'
-      } ${hasActivityIndicator ? 'pb-12 sm:pb-14' : 'pb-3 sm:pb-4'}`}
+      className="chat-messages-pane relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-3 pt-3 sm:pb-4 sm:pt-4"
     >
-      {chatMessages.length > 0 && (
-        // The top bar: running background work, the context meter and Export stay in view while
-        // the transcript scrolls. [local] They float: no band behind them, each control on its own
-        // surface, and the bar's empty space lets taps through to the text under it
-        // (useTranscriptTopBar keeps the pane's scroll padding and a pinned bottom in step with
-        // its height, so a message scrolled into view still lands below the controls). Above the
-        // open tool sections' sticky headers (z-10), which used to slide over the controls.
-        <div
-          ref={setTopBar}
-          data-slot="transcript-top-bar"
-          className="pointer-events-none sticky top-0 z-20 mb-2 flex items-start justify-between gap-2 pb-1 pl-4 pt-2 sm:px-4 sm:pt-3"
-        >
-          <div className="pointer-events-auto min-w-0">
-            <BackgroundTasksStrip
+      {chatMessages.length > 0 && headerTools && createPortal(
+        <>
+          <ContextMeter budget={tokenBudget} />
+          <div data-slot="transcript-export">
+            <ChatExportMenu
               messages={chatMessages}
-              tasks={backgroundTasks}
-              sessionId={selectedSession?.id || currentSessionId}
-              onReveal={revealMessage}
-              onLoadAll={loadAllMessages}
+              sessionTitle={selectedSession?.summary || selectedSession?.title}
+              provider={provider}
+              selectedProject={selectedProject}
+              createDiff={createDiff}
+              onLoadFullTranscript={onLoadFullTranscript}
             />
           </div>
-          {/* [local] Top right: the context meter, then Export (docs/fork/CONTEXT_METER.md); the
-              checklist floats under them, out of the bar's flow, so it never pushes the transcript. */}
-          <div className="pointer-events-auto relative ml-auto flex items-center gap-2">
-            <ContextMeter budget={tokenBudget} />
-            <div data-slot="transcript-export">
-              <ChatExportMenu
-                messages={chatMessages}
-                sessionTitle={selectedSession?.summary || selectedSession?.title}
-                provider={provider}
-                selectedProject={selectedProject}
-                createDiff={createDiff}
-                onLoadFullTranscript={onLoadFullTranscript}
-              />
-            </div>
-            {taskChecklist && (
-              <TaskChecklistPanel key={selectedSession?.id ?? currentSessionId ?? 'new'} view={taskChecklist} />
-            )}
-          </div>
-        </div>
+        </>,
+        headerTools,
       )}
       {/* The rows: a send's glide (utils/sendFlight.ts) finds the rows above the new one here.
           [local] Empty, they fill the pane as a column, so the new-session and continue states

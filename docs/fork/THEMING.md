@@ -283,16 +283,13 @@ below):
   So nothing has to clip it to the tray's curve, and it moves by transform and opacity only. Each
   member fills its border box: BP Night with a pink gradient; Volt with its ramp on the line and
   its halo just below it, inside the tray.
-- **The tab sits on the line.** `index.css` places the rail (`.chat-activity-rail`) from two shell
-  tokens:
-  - `bottom: calc(100% - var(--composer-padding-top) - var(--activity-tab-overlap))`;
-  - `padding-inline: inherit`, so its content box is the shell's, whatever padding the theme gives
-    the shell.
-
-  The stock shell keeps `0` and `1px`: the tab still reaches 1px down over the input's border and
-  joins it. The night family sets `4px` and `0`, so the tab's bottom edge is the tray's top edge,
-  and insets the tab by the tray's corner radius. Its sides, `--n-hair` like the tray's, land
-  exactly where the top edge stops curving. No shadow.
+- **The tab sits on the line.** The rail (`.chat-activity-rail`) holds the run tray
+  (`composer/RunTray.tsx`) in the shell's flow, right above the frame. It reaches down over the
+  frame by `--activity-tab-overlap` (a negative bottom margin).
+  - The stock shell keeps `1px`: the tab reaches 1px down over the input's border and joins it.
+  - The night family sets `0`, so the tab's bottom edge is the tray's top edge. It insets the tab
+    by the tray's corner radius, so its sides land exactly where the top edge stops curving.
+  - No shadow.
 
 **Measuring hairlines.** Chrome's device-metrics emulation does not snap border widths at the
 emulated scale: a 0.5px border computes to 1px, three device pixels at 3x. Screenshots for

@@ -3,7 +3,7 @@ import React from 'react';
 import { describe, expect, it } from 'vitest';
 
 import '@/modules/i18n';
-import ActivityIndicator from '@/modules/chat/composer/ActivityIndicator';
+import RunTray from '@/modules/chat/composer/RunTray';
 import { TranscriptSessionContext } from '@/modules/chat/context/TranscriptSessionContext';
 import { liveTokensStore } from '@/modules/chat/hooks/useLiveTokens';
 import { pickAgentOutputTokens } from '@/modules/chat/hooks/useAgentMetrics';
@@ -49,7 +49,7 @@ const tokensSlot = (container: HTMLElement) => container.querySelector('[data-sl
 describe('the activity tab\'s token count', () => {
   it('stays hidden until the turn\'s first token, then follows the time', () => {
     const sessionId = freshSession();
-    const { container } = render(<ActivityIndicator activity={turn()} sessionId={sessionId} />);
+    const { container } = render(<RunTray activity={turn()} sessionId={sessionId} />);
     expect(tokensSlot(container)).toBeNull();
 
     act(() => liveTokensStore.apply(sessionId, { turnOutputTokens: 1_412, agentOutputTokens: {} }));
@@ -60,7 +60,7 @@ describe('the activity tab\'s token count', () => {
 
   it('starts every turn hidden again', () => {
     const sessionId = freshSession();
-    const { container } = render(<ActivityIndicator activity={turn()} sessionId={sessionId} />);
+    const { container } = render(<RunTray activity={turn()} sessionId={sessionId} />);
     act(() => liveTokensStore.apply(sessionId, { turnOutputTokens: 900, agentOutputTokens: {} }));
     expect(tokensSlot(container)?.textContent).toBe('· ↓ 900');
 
@@ -76,18 +76,18 @@ describe('the activity tab\'s token count', () => {
   it('shows only the viewed session\'s count, and none for background work', () => {
     const viewed = freshSession();
     const other = freshSession();
-    const { container, rerender } = render(<ActivityIndicator activity={turn()} sessionId={viewed} />);
+    const { container, rerender } = render(<RunTray activity={turn()} sessionId={viewed} />);
     act(() => liveTokensStore.apply(other, { turnOutputTokens: 5_000, agentOutputTokens: {} }));
     expect(tokensSlot(container)).toBeNull();
 
     act(() => liveTokensStore.apply(viewed, { turnOutputTokens: 5_000, agentOutputTokens: {} }));
-    rerender(<ActivityIndicator activity={{ ...turn(), background: true, tasks: [] }} sessionId={viewed} />);
+    rerender(<RunTray activity={{ ...turn(), background: true, tasks: [] }} sessionId={viewed} />);
     expect(tokensSlot(container)).toBeNull();
   });
 
   it('lets the label give way, never the numbers', () => {
     const sessionId = freshSession();
-    const { container } = render(<ActivityIndicator activity={turn()} sessionId={sessionId} />);
+    const { container } = render(<RunTray activity={turn()} sessionId={sessionId} />);
     act(() => liveTokensStore.apply(sessionId, { turnOutputTokens: 12_000, agentOutputTokens: {} }));
 
     const label = container.querySelector('[data-slot="shimmer"]');

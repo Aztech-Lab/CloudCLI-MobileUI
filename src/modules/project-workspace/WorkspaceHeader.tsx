@@ -20,6 +20,8 @@ type WorkspaceHeaderProps = {
   onMenuClick: () => void;
   /** Persists a new title for a session; resolves false when the backend refuses it. */
   onRenameSession: (sessionId: string, summary: string) => Promise<boolean>;
+  /** [local] Receives the session-tools slot (shared/context/HeaderToolsContext.ts) while the chat shows. */
+  onToolsSlot: (element: HTMLDivElement | null) => void;
 };
 
 /** Rendered by WorkspaceMain to show the workspace title and chat connection status alongside the scrollable tab bar. */
@@ -33,6 +35,7 @@ export default function WorkspaceHeader({
   isMobile,
   onMenuClick,
   onRenameSession,
+  onToolsSlot,
 }: WorkspaceHeaderProps) {
   const { t } = useTranslation();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -114,6 +117,12 @@ export default function WorkspaceHeader({
           />
           <WorkspaceConnectionStatus />
         </div>
+
+        {/* [local] The chat's session tools (context meter, Export) land here: they describe
+            the session, so they sit with its title instead of floating over the transcript. */}
+        {activeTab === 'chat' && (
+          <div ref={onToolsSlot} data-slot="header-session-tools" className="flex shrink-0 items-center gap-1.5" />
+        )}
 
         <div className="min-w-0 flex-initial">
           <div className="relative ml-auto w-fit max-w-full">

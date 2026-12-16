@@ -637,6 +637,9 @@
       "pending": "to do",
       "in_progress": "in progress",
       "completed": "done"
-    }
+    },
+    "tray": "Checklist {{done}}/{{total}}",
+    "next": "Next: {{step}}",
+    "doneCount": "{{count}} done"
   }
 }

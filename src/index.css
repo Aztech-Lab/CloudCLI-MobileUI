@@ -583,18 +583,6 @@
 @layer components {
   .chat-messages-pane {
     contain: layout style paint;
-    /* What is scrolled into view lands below the top bar (useTranscriptTopBar). */
-    scroll-padding-top: var(--transcript-top-inset, 0px);
-  }
-
-  /* With the keyboard up the transcript has a few lines of room: the top bar drops
-     Export, and goes away entirely unless background work is running. */
-  html[data-keyboard-open] [data-slot="transcript-top-bar"] [data-slot="transcript-export"] {
-    display: none;
-  }
-
-  html[data-keyboard-open] [data-slot="transcript-top-bar"]:not(:has([data-slot="bg-tasks"])) {
-    display: none;
   }
 
   /* Bottom padding: the composer's own spacing, or the home indicator's inset when
@@ -644,12 +632,94 @@
     clip-path: inset(-8px -8px 0 -8px);
   }
 
-  /* The activity tab's rail (ChatComposer): its bottom edge on the top edge of the shell's
-     content, the first thing in the shell, reaching down over it by the overlap; its
-     content box the shell's, whatever horizontal padding the theme gives the shell. */
+  /* The run tray (composer/RunTray.tsx, docs/fork/LAYOUT.md "Dock"): in the composer's flow, its
+     bottom edge on the frame's top edge, reaching down over it by the overlap. */
   .chat-activity-rail {
-    bottom: calc(100% - var(--composer-padding-top) - var(--activity-tab-overlap));
-    padding-inline: inherit;
+    margin-bottom: calc(-1 * var(--activity-tab-overlap));
+  }
+
+  /* Its steps: a row shows or folds by its grid row, the body likewise; a step's mark is a ring
+     that spins while it is the current one and closes with a drawn tick when it is done, and a
+     done step's text is struck through by a sweep. Transform, opacity and grid rows only. */
+  [data-slot="run-tray-step"],
+  [data-slot="run-tray-body"] {
+    grid-template-rows: 1fr;
+    transition: grid-template-rows 360ms cubic-bezier(0.32, 0.72, 0, 1), opacity 280ms ease;
+  }
+  [data-slot="run-tray-step"][data-visible="false"],
+  [data-slot="run-tray-body"][data-open="false"] {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  [data-slot="run-tray-mark"] [data-part="ring"] {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-dasharray: 2.1 2.4;
+    transform-origin: center;
+    opacity: 0.6;
+  }
+  [data-slot="run-tray-mark"] [data-part="tick"] {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 10;
+    stroke-dashoffset: 10;
+    transition: stroke-dashoffset 300ms ease-out 60ms;
+  }
+  [data-slot="run-tray-step"][data-status="current"] [data-part="ring"] {
+    stroke-dasharray: 27 14;
+    stroke-width: 1.8;
+    opacity: 1;
+    animation: run-tray-spin 1s linear infinite;
+  }
+  :is([data-slot="run-tray-step"][data-status="completed"], [data-slot="run-tray-done"]) [data-part="ring"] {
+    stroke-dasharray: none;
+  }
+  :is([data-slot="run-tray-step"][data-status="completed"], [data-slot="run-tray-done"]) [data-part="tick"] {
+    stroke-dashoffset: 0;
+  }
+  [data-slot="run-tray-step-text"] {
+    position: relative;
+  }
+  [data-slot="run-tray-step-text"]::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: 54%;
+    height: 1px;
+    background: currentColor;
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 340ms ease 120ms;
+  }
+  [data-slot="run-tray-step"][data-status="completed"] [data-slot="run-tray-step-text"]::after {
+    transform: scaleX(1);
+  }
+  [data-slot="run-tray-done-count"] {
+    display: inline-block;
+    animation: run-tray-bump 400ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  [data-slot="run-tray-progress"] {
+    height: 2px;
+    margin: 4px 12px 10px;
+    border-radius: 2px;
+    background: hsl(var(--muted));
+    overflow: hidden;
+  }
+  [data-slot="run-tray-progress"] > i {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+    background: hsl(var(--primary));
+    transition: width 600ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  @keyframes run-tray-spin { to { transform: rotate(360deg); } }
+  @keyframes run-tray-bump { 40% { transform: translateY(-3px); } }
+  @media (prefers-reduced-motion: reduce) {
+    [data-slot="run-tray"] *, [data-slot="run-tray"] *::after { animation: none !important; transition: none !important; }
   }
 
   /* Shimmer (shared/ui/Shimmer.tsx): a status label that breathes, dimming and brightening in

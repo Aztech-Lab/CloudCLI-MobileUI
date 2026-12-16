@@ -123,6 +123,14 @@ html.dark:where([data-skin-family="night"]) {
   --n-round-line-2: color-mix(in srgb, var(--n-line-2) 33.3%, transparent);
   --n-round-accent-line: color-mix(in srgb, var(--n-accent-line) 33.3%, transparent);
 }
+/* The edges between the screen's regions (sidebar | main, header | transcript, the sidebar's own
+   header and footer: docs/fork/LAYOUT.md) are one token pair, and nothing inside a region uses it.
+   They were --n-hair at --n-line: half a CSS pixel at 10% white, one device pixel on a 2x screen,
+   which read as no edge at all. Two device pixels at 12% white: crisp, and seen. */
+html.dark:where([data-skin-family="night"]) {
+  --n-divider-hair: calc(2px / var(--dpr, 2));
+  --n-divider: rgb(var(--n-white-rgb) / 0.12);
+}
 html.dark:where([data-skin-family="night"]) body { background: var(--n-0); color: var(--n-text); }
 
 /* ============ Continuous corners (docs/fork/THEMING.md) ============
@@ -154,7 +162,6 @@ html.dark:where([data-skin-family="night"]) [data-slot="corner-outline"][data-pa
 html.dark:where([data-skin-family="night"]) [data-slot="corner-outline"][data-part="line"] > path { fill: var(--corner-line, transparent); transition: fill 0.25s var(--n-ease); }
 html.dark:where([data-skin-family="night"]) [data-slot="transcript-card"],
 html.dark:where([data-skin-family="night"]) [data-slot="code-block"],
-html.dark:where([data-skin-family="night"]) [data-slot="task-checklist"] > div,
 html.dark:where([data-skin-family="night"]) [data-slot="dialog-content"] {
   overflow: visible !important;
   clip-path: var(--corner-clip);
@@ -393,7 +400,7 @@ html.dark:where([data-skin-family="night"]) button.bg-foreground { background: v
 /* ============ Top bar: solid, one row ============ */
 html.dark:where([data-skin-family="night"]) header.pwa-header-safe {
   background: var(--n-0) !important;
-  border-bottom: var(--n-hair) solid var(--n-line) !important;
+  border-bottom: var(--n-divider-hair) solid var(--n-divider) !important;
   padding: 6px 10px !important;
 }
 html.dark:where([data-skin-family="night"]) header.pwa-header-safe h2 { font-size: 14px !important; font-weight: 600 !important; letter-spacing: -0.012em; color: var(--n-text) !important; }
@@ -457,7 +464,7 @@ html.dark:where([data-skin-family="night"]) .chat-messages-pane { padding-right:
  * layout; tree: a project's fork tree, either layout). The project links are not drawn
  * (NIGHT_SIDEBAR_LAYOUT). */
 html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] { background: var(--n-0) !important; }
-html.dark:where([data-skin-family="night"]) [data-surface="sidebar-panel"] { border-right: var(--n-hair) solid var(--n-line) !important; }
+html.dark:where([data-skin-family="night"]) [data-surface="sidebar-panel"] { border-right: var(--n-divider-hair) solid var(--n-divider) !important; }
 html.dark:where([data-skin-family="night"]) [data-surface="sidebar-drawer"] {
   width: 82vw !important; max-width: 340px !important;
   border-right: var(--n-hair) solid var(--n-line-2) !important;
@@ -465,7 +472,7 @@ html.dark:where([data-skin-family="night"]) [data-surface="sidebar-drawer"] {
   box-shadow: 12px 0 48px rgb(0 0 0 / 0.6);
 }
 html.dark:where([data-skin-family="night"]) [data-slot="sidebar-backdrop"] { background: rgb(0 0 0 / 0.6) !important; }
-html.dark:where([data-skin-family="night"]) .nav-divider { background: var(--n-line) !important; height: var(--n-hair); opacity: 1; }
+html.dark:where([data-skin-family="night"]) .nav-divider { background: var(--n-divider) !important; height: var(--n-divider-hair); opacity: 1; }
 
 html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] h1 { font-size: 15px !important; font-weight: 600 !important; letter-spacing: -0.012em; color: var(--n-text) !important; }
 
@@ -997,73 +1004,67 @@ html.dark:where([data-skin-family="night"]) .chat-activity-tab {
   --corner-fill: var(--n-1); --corner-line: var(--n-frame-line);
   border-width: var(--n-frame-hair) var(--n-frame-hair) 0 !important;
   border-radius: var(--n-r-card) var(--n-r-card) 0 0 !important;
-  font-family: var(--n-font) !important; font-size: 11px !important; font-weight: 700;
-  letter-spacing: 0.12em; text-transform: uppercase;
+  font-family: var(--n-font) !important; font-size: 11px !important;
 }
+/* the header reads as a sentence (the step in progress), the same size as the steps under it */
+html.dark:where([data-skin-family="night"]) [data-slot="run-tray-header"] { font-size: 12.5px; }
+html.dark:where([data-skin-family="night"]) [data-slot="run-tray-header"] .tabular-nums { font-size: 11px; letter-spacing: 0.02em; }
+html.dark:where([data-skin-family="night"]) [data-slot="run-tray-steps"] { font-size: 12.5px; color: var(--n-text-2); }
+html.dark:where([data-skin-family="night"]) [data-slot="run-tray-step"]:is([data-status="current"], [data-status="next"]) { color: var(--n-text); font-weight: 560; }
+html.dark:where([data-skin-family="night"]) [data-slot="run-tray-step"][data-status="current"] [data-slot="run-tray-mark"],
+html.dark:where([data-skin-family="night"]) [data-slot="run-tray-step"][data-fresh] [data-slot="run-tray-mark"] { color: var(--n-accent); }
+html.dark:where([data-skin-family="night"]) [data-slot="run-tray-step"][data-status="completed"],
+html.dark:where([data-skin-family="night"]) [data-slot="run-tray-done"] { color: var(--n-text-3); }
+html.dark:where([data-skin-family="night"]) [data-slot="run-tray-more"] { font-family: var(--n-mono); font-size: 11px; color: var(--n-text-3); }
+html.dark:where([data-skin-family="night"]) [data-slot="run-tray-progress"] { background: rgb(var(--n-white-rgb) / 0.08); }
+html.dark:where([data-skin-family="night"]) [data-slot="run-tray-progress"] > i { background: var(--n-accent); }
+html.dark:where([data-skin-family="night"]) [data-slot="run-tray-header"]:not(:disabled):active { background: rgb(var(--n-white-rgb) / 0.03); }
 /* the elapsed time and token count: solid --n-text-3 (AA), not the stock 60% grey (4.0:1 on black) */
 html.dark:where([data-skin-family="night"]) .chat-activity-tab .tabular-nums { font-family: var(--n-mono) !important; font-weight: 500; letter-spacing: 0.02em; text-transform: none; color: var(--n-text-3) !important; }
 /* the live output tokens stand out from the elapsed time: the theme's name colour (BP Night's pale
    blush, Volt's pale lime), the one the model pill uses */
 html.dark:where([data-skin-family="night"]) .chat-activity-tab [data-slot="activity-tokens"] { color: var(--n-name) !important; }
 
-/* background tasks strip, pinned at the top of the transcript: one chip per
+/* background tasks strip, in the dock above the run tray (LAYOUT.md): one chip per
    running task (tap = jump to its card, ✕ = stop that task only) */
-html.dark:where([data-skin-family="night"]) .chat-messages-pane [data-slot="bg-tasks"] {
+html.dark:where([data-skin-family="night"]) [data-slot="dock-background-tasks"] [data-slot="bg-tasks"] {
   --corner-fill: var(--n-1); --corner-line: var(--n-round-accent-line); --corner-shadow: drop-shadow(0 4px 16px rgb(0 0 0 / 0.6));
   border: var(--n-round-hair) solid transparent !important;
   border-radius: var(--n-r-surface) !important;
   padding: 2px 8px !important; gap: 2px !important;
   font-family: var(--n-mono) !important; font-size: 11px !important; color: var(--n-text-2) !important;
 }
-html.dark:where([data-skin-family="night"]) .chat-messages-pane [data-slot="bg-tasks"] button { border-radius: var(--n-r-pill) !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="dock-background-tasks"] [data-slot="bg-tasks"] button { border-radius: var(--n-r-pill) !important; }
 /* Open or closed, the strip keeps one radius and one padding, so opening changes neither its
    corners nor its width: a radius that changed morphed through 999px, and a wider open padding
    made it jump 8px sideways. The closed strip is already as wide as the open one (the hidden list
    still takes its width). The extra room under the open list sits inside the list, which grows
    with the 200 ms open transition. */
-html.dark:where([data-skin-family="night"]) .chat-messages-pane [data-slot="bg-tasks-list"] > div > :last-child {
+html.dark:where([data-skin-family="night"]) [data-slot="dock-background-tasks"] [data-slot="bg-tasks-list"] > div > :last-child {
   margin-bottom: 4px;
 }
 /* the task-kind labels: poster type */
-html.dark:where([data-skin-family="night"]) .chat-messages-pane [data-slot="bg-tasks"] [data-slot="bg-task-kind"] {
+html.dark:where([data-skin-family="night"]) [data-slot="dock-background-tasks"] [data-slot="bg-tasks"] [data-slot="bg-task-kind"] {
   font-family: var(--n-font) !important; color: var(--n-text) !important; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
 }
-@media (hover: hover) { html.dark:where([data-skin-family="night"]) .chat-messages-pane [data-slot="bg-tasks"] button[aria-label]:hover { color: var(--n-accent) !important; background: var(--n-accent-tint) !important; } }
+@media (hover: hover) { html.dark:where([data-skin-family="night"]) [data-slot="dock-background-tasks"] [data-slot="bg-tasks"] button[aria-label]:hover { color: var(--n-accent) !important; background: var(--n-accent-tint) !important; } }
 
-/* context meter at the top right of the transcript (docs/fork/CONTEXT_METER.md): a ring on a faint
-   hairline track, white like the plan pill and the accent from 80%; the percent in the status
+/* context meter in the header's session tools (docs/fork/CONTEXT_METER.md, LAYOUT.md): a ring on a
+   faint hairline track, white like the plan pill and the accent from 80%; the percent in the status
    pills' mono. Its panel is a menu surface (below). */
 html.dark:where([data-skin-family="night"]) [data-slot="context-meter"] { color: var(--n-text) !important; }
-/* the top bar floats (no band behind it): the meter and Export each sit on a frosted chip of the
-   canvas, so the text scrolling under them stays out of their way */
-html.dark:where([data-skin-family="night"]) [data-slot="transcript-top-bar"] [data-slot="context-meter"],
-html.dark:where([data-skin-family="night"]) [data-slot="transcript-top-bar"] [data-slot="transcript-export"] button {
-  /* solid: a backdrop blur recomputes on every frame the text scrolls under it */
-  background: var(--n-1) !important;
+/* the session tools are quiet header buttons, the view tabs' size: no chip of their own */
+html.dark:where([data-skin-family="night"]) [data-slot="header-session-tools"] :is([data-slot="context-meter"], [data-slot="transcript-export"] button) {
+  width: 32px !important; height: 32px !important;
+  background: transparent !important; border: 0 !important; box-shadow: none !important;
+  border-radius: var(--n-r-inner) !important;
+  color: var(--n-text-2) !important;
 }
 html.dark:where([data-skin-family="night"]) [data-slot="context-meter"]:active { background: var(--n-3) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="context-meter-ring"] circle:first-child { stroke: rgb(var(--n-accent-rgb) / 0.18) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="context-meter-arc"] { stroke: rgb(var(--n-white-rgb) / 0.85) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="context-meter"][data-level="high"] [data-slot="context-meter-arc"] { stroke: var(--n-accent) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="context-meter-percent"] { font-family: var(--n-mono) !important; font-size: 9.5px !important; font-weight: 600 !important; letter-spacing: 0; }
-/* the task checklist floating under the context meter (docs/fork/TASK_CHECKLIST.md): the cards'
-   surface, solid like every surface here; a capsule while folded, the card's radius once open;
-   done steps recede, the step in progress takes the accent, pending ones stay quiet */
-html.dark:where([data-skin-family="night"]) [data-slot="task-checklist"] > div {
-  --corner-fill: var(--n-1); --corner-line: var(--n-round-accent-line);
-  border: var(--n-round-hair) solid transparent !important;
-  border-radius: var(--n-r-card) !important;
-}
-html.dark:where([data-skin-family="night"]) [data-slot="task-checklist"][data-open="false"] > div { border-radius: 9999px !important; }
-/* the panel clips its header's press wash to its curve, which would clip a shadow of its own: the
-   shadow is the wrapper's, cast by the clipped shape */
-html.dark:where([data-skin-family="night"]) [data-slot="task-checklist"] { filter: drop-shadow(0 12px 32px rgb(0 0 0 / 0.55)); }
-html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-progress"] { font-family: var(--n-mono); color: var(--n-text-3) !important; }
-html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-item"][data-status="completed"] { color: var(--n-text-3) !important; }
-html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-item"][data-status="in_progress"] { color: var(--n-text) !important; }
-html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-item"][data-status="pending"] { color: var(--n-text-2) !important; }
-html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-header"]:active { background: rgb(var(--n-white-rgb) / 0.04); }
-
 /* the readout panels: the context meter's and the plan-usage pill's details */
 html.dark:where([data-skin-family="night"]) [data-surface="readout-panel"] { font-family: var(--n-mono); color: var(--n-text-2) !important; }
 html.dark:where([data-skin-family="night"]) [data-surface="readout-panel"] :is(dd, p) { color: var(--n-text) !important; }
@@ -1330,8 +1331,8 @@ html.dark:where([data-skin-family="night"]) [data-slot="queue-item-indicator"] {
 html.dark:where([data-skin-family="night"]) [data-slot="queue-item-content"] { font-size: 13.5px; line-height: 1.4; }
 /* a task's mark (TaskStatusMark), the same in the steps card and the pinned checklist: the step in
    progress in the accent, done and waiting ones receding; done text muted, no strike-through */
-html.dark:where([data-skin-family="night"]) :is([data-slot="queue-item"], [data-slot="task-checklist-item"]) svg { color: var(--n-text-3) !important; }
-html.dark:where([data-skin-family="night"]) :is([data-slot="queue-item"], [data-slot="task-checklist-item"])[data-status="in_progress"] svg { color: var(--n-accent) !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="queue-item"] svg { color: var(--n-text-3) !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="queue-item"][data-status="in_progress"] svg { color: var(--n-accent) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="queue-item"][data-status="completed"] [data-slot="queue-item-content"] { text-decoration: none !important; color: var(--n-text-3) !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="queue-item"][data-status="in_progress"] [data-slot="queue-item-content"] { color: var(--n-text) !important; font-weight: 560 !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="queue-item"][data-status="pending"] [data-slot="queue-item-content"] { color: var(--n-text-2) !important; }

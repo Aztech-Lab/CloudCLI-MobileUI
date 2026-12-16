@@ -126,11 +126,15 @@ export class Sandbox {
    * between. The server then exits on EADDRINUSE while the other run's server answers in its
    * place, and the whole run would talk to a server that goes away with that run. So the answer
    * counts only from this unit's own listener, and a lost port is tried again with a new one.
+   *
+   * `env` is added to the server's environment: CLAUDE_CLI_PATH pointing at the stand-in CLI
+   * (server/modules/providers/tests/fixtures/fake-claude-cli.mjs) and its FAKE_* knobs give a
+   * check a turn that runs as long as it needs to look at the live state.
    */
-  async startServer() {
+  async startServer(env = {}) {
     for (let attempt = 1; ; attempt += 1) {
       try {
-        return await this.#startServerOn(await freePort());
+        return await this.#startServerOn(await freePort(), env);
       } catch (error) {
         this.server.stop();
         if (attempt === SERVER_PORT_ATTEMPTS) throw error;
@@ -138,7 +142,7 @@ export class Sandbox {
     }
   }
 
-  async #startServerOn(port) {
+  async #startServerOn(port, extraEnv) {
     const origin = `http://127.0.0.1:${port}`;
     const env = {
       ...makeHome(this.home),
@@ -149,6 +153,7 @@ export class Sandbox {
       SERVER_PORT: String(port),
       HOST: '127.0.0.1',
       NODE_ENV: 'production',
+      ...extraEnv,
     };
     mkdirSync(path.dirname(env.DATABASE_PATH), { recursive: true });
     this.server.start({ cwd: this.home, env, argv: [process.execPath, path.join(this.appRoot, 'dist-server/server/index.js')] });
