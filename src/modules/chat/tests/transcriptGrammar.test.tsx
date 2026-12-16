@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 
 import '@/modules/i18n';
 import ActivityBlock from '@/modules/chat/transcript/ActivityBlock';
+import MessageComponent from '@/modules/chat/transcript/MessageComponent';
 import TurnEnd from '@/modules/chat/transcript/TurnEnd';
 import { createCachedDiffCalculator } from '@/modules/chat/utils/messageTransforms';
 import { projectTranscript } from '@/modules/chat/utils/transcriptTurns';
@@ -12,8 +13,8 @@ import type { ChatMessage } from '@/shared/types';
 
 /*
  * The transcript grammar as drawn (docs/fork/LAYOUT.md): an activity is one muted line with the
- * files it changed under it, and a turn end carries the turn's time, model and copy and its
- * files card.
+ * files it changed under it, a turn end carries the turn's time, model and copy and its files
+ * card, and your bubble's meta row waits for a hover or a tap.
  */
 
 const createDiff = createCachedDiffCalculator();
@@ -110,5 +111,46 @@ describe('a turn end', () => {
 
     fireEvent.click(files[1]);
     expect(onFileOpen).toHaveBeenCalledWith('/w/app/src/export/csv.large.test.ts', { old_string: '', new_string: 'one\ntwo\n' });
+  });
+});
+
+describe('your bubble', () => {
+  // jsdom has no PointerEvent, so the pointer type is set on a plain event.
+  const pointerDown = (element: Element, pointerType: string) => {
+    const event = new MouseEvent('pointerdown', { bubbles: true });
+    Object.defineProperty(event, 'pointerType', { value: pointerType });
+    element.dispatchEvent(event);
+  };
+  const renderBubble = () => render(
+    <UiPreferencesProvider>
+      <MessageComponent message={turn[0]} prevMessage={null} createDiff={createDiff} provider="claude" />
+    </UiPreferencesProvider>,
+  );
+
+  it('shows its meta row on a tap on a touch screen, and hides it on the next', () => {
+    const { container } = renderBubble();
+    const bubble = container.querySelector<HTMLElement>('[data-slot="message-bubble"]')!;
+
+    expect(bubble.dataset.meta).toBe('closed');
+    pointerDown(bubble, 'touch');
+    fireEvent.click(bubble);
+    expect(bubble.dataset.meta).toBe('open');
+    pointerDown(bubble, 'touch');
+    fireEvent.click(bubble);
+    expect(bubble.dataset.meta).toBe('closed');
+  });
+
+  it('leaves a mouse click to hover, and a tap on a control to the control', () => {
+    const { container } = renderBubble();
+    const bubble = container.querySelector<HTMLElement>('[data-slot="message-bubble"]')!;
+
+    pointerDown(bubble, 'mouse');
+    fireEvent.click(bubble);
+    expect(bubble.dataset.meta).toBe('closed');
+
+    const copy = container.querySelector<HTMLElement>('[data-slot="copy-message"]')!;
+    pointerDown(copy, 'touch');
+    fireEvent.click(copy);
+    expect(bubble.dataset.meta).toBe('closed');
   });
 });
