@@ -48,3 +48,14 @@ test('a chosen effort is shown as chosen', () => {
 test('a model without effort levels shows its name alone', () => {
   assert.equal(pill(PLAIN, DEFAULT_EFFORT_VALUE), 'Some model');
 });
+
+test('the pill names the model family and the effort it runs at, for the theme to colour', () => {
+  pill(OPUS, DEFAULT_EFFORT_VALUE);
+  const button = screen.getByRole('button', { name: 'Select model and reasoning effort' });
+  assert.equal(button.dataset.modelFamily, 'opus');
+  assert.equal(button.querySelector<HTMLElement>('[data-slot="composer-effort"]')?.dataset.effort, 'high');
+  cleanup();
+
+  pill(PLAIN, DEFAULT_EFFORT_VALUE);
+  assert.equal(screen.getByRole('button', { name: 'Select model and reasoning effort' }).dataset.modelFamily, undefined);
+});

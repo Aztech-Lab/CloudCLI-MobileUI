@@ -3,12 +3,24 @@
  * full id (`claude-opus-5`, `claude-haiku-4-5-20251001`); the footer has room
  * for the family, and the exact id stays in the tooltip.
  */
-const MODEL_FAMILY_LABELS: ReadonlyArray<readonly [token: string, label: string]> = [
+const MODEL_FAMILY_LABELS: ReadonlyArray<readonly [token: ModelFamily, label: string]> = [
   ['opus', 'Opus'],
   ['sonnet', 'Sonnet'],
   ['haiku', 'Haiku'],
   ['fable', 'Fable'],
 ];
+
+export type ModelFamily = 'opus' | 'sonnet' | 'haiku' | 'fable';
+
+/**
+ * The family a model id or alias belongs to (`claude-opus-5`, `opus[1m]`, `fable`), or
+ * null for one from no known family. The composer's model pill carries it as
+ * `data-model-family`, so a theme can give each family its own colour.
+ */
+export const modelFamilyOf = (model: string | undefined): ModelFamily | null => {
+  const normalized = model?.trim().toLowerCase() ?? '';
+  return MODEL_FAMILY_LABELS.find(([token]) => normalized.includes(token))?.[0] ?? null;
+};
 
 /**
  * Shortens a reported model id to the label shown under a reply, or `null`
@@ -26,11 +38,10 @@ export const formatAnsweringModelLabel = (model: string | undefined): string | n
     return null;
   }
 
-  const normalized = reportedModel.toLowerCase();
-  const family = MODEL_FAMILY_LABELS.find(([token]) => normalized.includes(token));
+  const family = MODEL_FAMILY_LABELS.find(([token]) => token === modelFamilyOf(reportedModel));
   if (!family) {
     return reportedModel;
   }
 
-  return normalized.endsWith('[1m]') ? `${family[1]} 1M` : family[1];
+  return reportedModel.toLowerCase().endsWith('[1m]') ? `${family[1]} 1M` : family[1];
 };

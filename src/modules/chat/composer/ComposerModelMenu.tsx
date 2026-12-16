@@ -6,6 +6,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { ProviderModelOption } from '@/shared/types';
 import { DEFAULT_EFFORT_VALUE } from '@/shared/constants';
 import { useComposerMenuAnchor } from '@/modules/chat/hooks/useComposerMenuAnchor';
+import { modelFamilyOf } from '@/modules/chat/utils/modelLabel';
 import {
   ComposerMenuHeading,
   ComposerMenuItem,
@@ -92,11 +93,15 @@ function ComposerModelMenu({
         aria-expanded={isOpen}
         aria-label={ariaLabel}
         data-slot="composer-model-pill"
+        // Hooks for a theme's colours: the model's family, and the effort the turn runs at.
+        data-model-family={hasModelSection ? modelFamilyOf(model) ?? undefined : undefined}
         title={ariaLabel}
       >
         <span className="truncate">{triggerLabel}</span>
         {hasModelSection && hasEffortSection && activeEffort && (
-          <span className="shrink-0 capitalize text-muted-foreground">· {activeEffort}</span>
+          <span data-slot="composer-effort" data-effort={activeEffort} className="shrink-0 capitalize text-muted-foreground">
+            · {activeEffort}
+          </span>
         )}
       </button>
 

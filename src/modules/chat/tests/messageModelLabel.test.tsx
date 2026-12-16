@@ -7,7 +7,7 @@ import { describe, expect, it, test } from 'vitest';
 import '@/modules/i18n';
 import { normalizedToChatMessages } from '@/modules/chat/hooks/useChatMessages';
 import { TranscriptItemView } from '@/modules/chat/transcript/TranscriptItemView';
-import { formatAnsweringModelLabel } from '@/modules/chat/utils/modelLabel';
+import { formatAnsweringModelLabel, modelFamilyOf } from '@/modules/chat/utils/modelLabel';
 import { projectTranscript } from '@/modules/chat/utils/transcriptTurns';
 import { UiPreferencesProvider } from '@/shared/context/UiPreferencesProvider';
 import type { ChatMessage, NormalizedMessage } from '@/shared/types';
@@ -38,6 +38,17 @@ describe('the label a reported model is shortened to', () => {
   it('has nothing to show when the provider reported no model', () => {
     expect(formatAnsweringModelLabel(undefined)).toBeNull();
     expect(formatAnsweringModelLabel('   ')).toBeNull();
+  });
+});
+
+describe('the family a model belongs to', () => {
+  it('reads it from an id or an alias, and has none for another vendor', () => {
+    expect(modelFamilyOf('claude-fable-5-2')).toBe('fable');
+    expect(modelFamilyOf('opus[1m]')).toBe('opus');
+    expect(modelFamilyOf('Sonnet')).toBe('sonnet');
+    expect(modelFamilyOf('claude-haiku-4-5-20251001')).toBe('haiku');
+    expect(modelFamilyOf('gpt-5.5')).toBeNull();
+    expect(modelFamilyOf(undefined)).toBeNull();
   });
 });
 

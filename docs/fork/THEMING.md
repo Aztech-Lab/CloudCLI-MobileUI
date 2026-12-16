@@ -236,6 +236,8 @@ the composer frame's line by state, see [The composer frame](#the-composer-frame
 | `--n-red-rgb` | errors | `255 90 82` | `255 90 82` |
 | `--n-green-rgb` | a diff's added count (`+12`); the removed count is the red | `98 201 138`, a muted sage, 9.6:1 | the lime |
 | `--n-usage-1` … `--n-usage-4` (optional) | plan usage's colour ramp after the white, deepening every 5% | 藕荷 `#d8a8cb`, the pink, 粉红 `#f26a96`, 大红 `#ec3440` | the family default: white and lime mixed, lime, lime and red mixed, red |
+| `--n-model-{fable,opus,sonnet,haiku}-rgb` (optional) | the model pill's hue per model family | the family default: Fable violet `#bfa4ff`, Opus sky `#7cc0f5`, Sonnet sand `#e8b48c`, Haiku mint `#84d6c0` | the same |
+| `--n-effort-{minimal,low,medium,high,xhigh,max,ultra}` (optional) | the effort after the model's name, green to red, weakest to strongest | the family default: teal, sage, olive, amber, orange, red, crimson | the same |
 | `--n-mark` | the app mark (a data URI cannot read a variable) | pink factory | lime factory |
 | `--n-scroll-thumb`, `--n-selection` | scrollbar thumb, text selection | accent at 55%, 45% | 45%, 35% |
 | `--n-send-glow`, `--n-composer-focus-line`, `--n-composer-focus-glow` | the glows | one soft pink glow each | the halo and the aura |
@@ -356,7 +358,7 @@ applying in zh-CN (`registry.test.ts` checks every theme for it). A control a th
 | `steered-message` (`data-status`: `sending`, `accepted`, `withdrawing`, ...) | a message steered into the running turn, as a card above the composer until it is read |
 | `prompt-input-footer`, `prompt-input-tools`, `prompt-input-actions` | the composer's toolbar row, its start cluster, its end cluster (COMPOSER_LAYOUT.md) |
 | `composer-frame` | the box around the composer's form, the form's size (it carries the night family's running light) |
-| `composer-model-pill`, `composer-mode-pill`, `composer-plan-usage-pill` (with `data-level` `normal` or `high`) | composer status pills |
+| `composer-model-pill` (with `data-model-family` `fable`, `opus`, `sonnet` or `haiku` when known), `composer-effort` (with `data-effort`, the level the turn runs at), `composer-mode-pill`, `composer-plan-usage-pill` (with `data-level` `normal` or `high`) | composer status pills |
 | `activity-stop` | Stop on the activity tab above the composer |
 | `stop-task` | the stop circle on a running agent or workflow card |
 | `copy-message`, `copy-format` | a message's copy control |
@@ -613,8 +615,8 @@ ratios are WCAG contrast on the canvas, then on a card.
   open session, links, the caret and the selection, the focus ring and glow, and a few key
   accents (the thinking label, card icons, list markers, the progress bar).
 - **States differ by pink intensity and white, not by hue.** Running and the current step
-  breathe pink, background work breathes white; the composer's two menus are quiet capsules (mono type,
-  no outline, a chevron): model muted white, mode pink; plan usage is no capsule but a ring of the used share and the number, deepening every 5% from white through 藕荷, pink and 粉红 to 大红; a link is pink text, inline code is white on a pink-edged chip.
+  breathe pink, background work breathes white; the composer's three status pills are quiet capsules (mono type,
+  no outline, a 16% wash of their own colour): model in its family's hue with the effort green to red after it, mode pink, both with a chevron; plan usage a ring of the used share and the number, deepening every 5% from white through 藕荷, pink and 粉红 to 大红; a link is pink text, inline code is white on a pink-edged chip.
 - **Type with attitude.** Prose is SF Pro. Small labels (CLAUDE, THOUGHT, task kinds, card and
   section captions, every non-mono `uppercase` caption) are poster type: SF Pro, bold,
   uppercase, tracked 0.12em, at the size each already had. Machine information (times,
@@ -759,8 +761,8 @@ accents. Ratios are WCAG contrast on the canvas / on the raised surface.
   icons, text or surfaces; your bubble is a filled surface with no edge.
 - **Surfaces in two steps.** The canvas is nearly pixels-off; what floats on it sits one step up
   in olive grey with a lime hairline, so cards and menus read as objects without grey slabs.
-- **States by lime intensity and white**, as in BP Night: model pill muted white, mode pill lime,
-  plan usage no capsule but a ring of the used share and the number, deepening every 5% from white through lime to red; running dots breathe lime, background work breathes white.
+- **States by lime intensity and white**, as in BP Night: model pill in its family's hue with the effort green to red, mode pill lime,
+  plan usage a capsule with a ring of the used share and the number, deepening every 5% from white through lime to red; running dots breathe lime, background work breathes white.
 - **Diffs** are pale lime on a lime wash with a lime `+`, pale red on a red wash with a red `-`.
 - **Looping motion is compositor-only**: the slash and the dots move by transform and opacity,
   the shimmer's colours change but its motion stays the shared transform sweep. Under reduced

@@ -62,8 +62,9 @@ fill the pill from the left; the night family draws a small ring before the text
 - The pill sets one custom property, `--plan-usage-fill: <percent>%`. The theme draws the fill; the
   markup gains no element for it. `--plan-usage-fill` is a registered `<percentage>`, so a change
   slides over 0.6s instead of jumping.
-- **Night family:** no capsule. A 16px ring (a conic fill of the used share on a 14% track, cut by
-  a radial mask, like the context meter's) and the number in the pills' mono type. Ring and text
+- **Night family:** a capsule like its neighbours, washed 16% in its own colour, with no chevron.
+  A 16px ring (a conic fill of the used share on a 14% track, cut by a radial mask, like the
+  context meter's) and the number in the pills' mono type. Ring, text and wash
   take one colour that deepens every 5%: the fill is rounded down to its 5% step (`--q`) and mixed
   along the theme's five-stop ramp `--n-usage-0…4` (at 0, 15, 35, 60 and 90%). BP Night runs white,
   藕荷 mauve, its pink, 粉红 hot pink, 大红 red; the family default is white, the accent, red.
@@ -71,6 +72,8 @@ fill the pill from the left; the night family draws a small ring before the text
   inherit into `::before`.
 - History, 2026-12-16: muted white up to 80% and the accent above. Dropped the same day: at 18%
   the pill showed no colour at all, and the user asked for colour from 5% on, deeper every 5%.
+  The bare ring with no capsule went the same day: on the black composer the three status pills
+  should each lift off it a little.
 - History, 2026-12-16: a capsule like the model pill's with the used share washed 20% over 10% was
   dropped the same day it shipped: it read as a third menu, twin to the model pill, and the two
   washes were indistinguishable in the 0–60% range that is used most.

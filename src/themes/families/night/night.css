@@ -65,6 +65,20 @@ html.dark:where([data-skin-family="night"]) {
   --n-usage-2: var(--n-accent);
   --n-usage-3: color-mix(in oklab, var(--n-accent), var(--n-red));
   --n-usage-4: var(--n-red);
+  /* The model pill's colours (the status-line pills, further down). Each model family has its own
+     hue, apart from the accent the mode pill wears beside it; the effort after the name runs green
+     to red, weakest to strongest. All read 7:1 or better on the canvas. Asked for 2026-12-16. */
+  --n-model-fable-rgb: 191 164 255;   /* #bfa4ff violet */
+  --n-model-opus-rgb: 124 192 245;    /* #7cc0f5 sky */
+  --n-model-sonnet-rgb: 232 180 140;  /* #e8b48c sand */
+  --n-model-haiku-rgb: 132 214 192;   /* #84d6c0 mint */
+  --n-effort-minimal: rgb(110 200 190);  /* none, minimal: a teal green */
+  --n-effort-low: rgb(98 201 138);       /* sage green */
+  --n-effort-medium: rgb(190 204 100);   /* olive */
+  --n-effort-high: rgb(232 190 92);      /* amber */
+  --n-effort-xhigh: rgb(240 140 80);     /* orange */
+  --n-effort-max: rgb(240 84 84);        /* red */
+  --n-effort-ultra: rgb(255 84 128);     /* ultra, ultracode: past red, a crimson */
   /* a menu's down chevron, drawn as a mask so it takes the text colour (the composer pills) */
   --n-chevron-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2.5 4l2.5 2.5L7.5 4' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --n-font: -apple-system, BlinkMacSystemFont, system-ui, "SF Pro Text", "PingFang SC",
@@ -973,11 +987,13 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-sl
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] .prompt-input-button:active { background: var(--n-3) !important; }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] .prompt-input-button svg { width: 17px; height: 17px; }
 
-/* status-line pills: the two menus are quiet capsules, plan usage is a reading. Mono type, no
-   outline, so they sit below send in weight. Model and mode wear a 10% wash of their own colour
-   (muted white, the accent) and a small chevron after their text (on ::before: ::after is the
-   hit area, below). Plan usage has no capsule: a ring and the number (further down), so it never
-   reads as a third menu. Text only otherwise: no leading glyphs, so the row fits the 5.4" outer screen. */
+/* status-line pills: three quiet capsules, mono type, no outline, so they sit below send in
+   weight. Each wears a 16% wash of its own text colour (the model's family hue, the accent, the
+   usage tone), enough to lift it off the black composer without a heavy fill; 10% read as no
+   capsule at all (the user, 2026-12-16). Model and mode, the two menus, add a small chevron after
+   their text (on ::before: ::after is the hit area, below); plan usage, a reading, a ring before
+   its number (further down). Text only otherwise: no leading glyphs, so the row fits the 5.4"
+   outer screen. */
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"],
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"],
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"] {
@@ -986,7 +1002,7 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-sl
   height: 28px !important; min-width: 28px !important; max-width: none !important;
   padding: 0 10px !important; gap: 0 !important;
   border-radius: var(--n-r-pill) !important;
-  background: rgb(var(--pill) / 0.1) !important;
+  background: color-mix(in srgb, currentColor 16%, transparent) !important;
   border: 0 !important; box-shadow: none !important;
   font-family: var(--n-mono) !important; font-size: 12px !important; font-weight: 500 !important; letter-spacing: 0.01em !important;
   color: rgb(var(--pill) / var(--pill-ink)) !important;
@@ -1001,6 +1017,22 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-sl
   -webkit-mask: var(--n-chevron-down) center / contain no-repeat; mask: var(--n-chevron-down) center / contain no-repeat;
 }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"] > span + span { margin-left: 0.4em; }   /* "Opus 5.5 · High" */
+/* The model pill wears its family's hue (text, chevron and the wash); a model from no known
+   family keeps the muted white. The effort after the name takes its own step of the green-to-red
+   ramp, so "Fable · Max" reads violet, then red. */
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"][data-model-family="fable"] { --pill: var(--n-model-fable-rgb); --pill-ink: 1; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"][data-model-family="opus"] { --pill: var(--n-model-opus-rgb); --pill-ink: 1; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"][data-model-family="sonnet"] { --pill: var(--n-model-sonnet-rgb); --pill-ink: 1; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"][data-model-family="haiku"] { --pill: var(--n-model-haiku-rgb); --pill-ink: 1; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"] [data-effort="none"],
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"] [data-effort="minimal"] { color: var(--n-effort-minimal) !important; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"] [data-effort="low"] { color: var(--n-effort-low) !important; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"] [data-effort="medium"] { color: var(--n-effort-medium) !important; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"] [data-effort="high"] { color: var(--n-effort-high) !important; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"] [data-effort="xhigh"] { color: var(--n-effort-xhigh) !important; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"] [data-effort="max"] { color: var(--n-effort-max) !important; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"] [data-effort="ultra"],
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"] [data-effort="ultracode"] { color: var(--n-effort-ultra) !important; }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"] { --pill: var(--n-accent-rgb); --pill-ink: 1; }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"] > svg { display: none !important; }
 /* If the row still runs out of room (send options, voice button), only the model and mode
@@ -1010,8 +1042,8 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-sl
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] :is([data-slot="composer-model-pill"], [data-slot="composer-mode-pill"]) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"],
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-send"] { flex-shrink: 0 !important; }
-/* plan usage is a meter, not a menu: no wash, a 16px ring of the used share before the number,
-   like the context meter's. The ring is a conic fill cut by a radial mask; it reads the fill
+/* plan usage is a meter, not a menu: no chevron, a 16px ring of the used share before the
+   number, like the context meter's, and the capsule's wash in the ring's colour. The ring is a conic fill cut by a radial mask; it reads the fill
    through --u, since --plan-usage-fill is registered without inheritance and the pseudo-element
    would see only its initial 0%.
    Ring and number take one colour, which deepens every 5% along the ramp --n-usage-0…4: --q is
@@ -1027,7 +1059,7 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-sl
   --usage-3: color-mix(in oklab, var(--n-usage-3) clamp(0%, (var(--q) - 35%) * 4, 100%), var(--usage-2));
   --usage-4: color-mix(in oklab, var(--n-usage-4) clamp(0%, (var(--q) - 60%) * 10 / 3, 100%), var(--usage-3));
   color: var(--usage-4) !important;
-  background: transparent !important; padding: 0 4px !important;
+  padding: 0 10px 0 7px !important;
 }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"]::before {
   content: ""; order: -1; flex-shrink: 0; width: 16px; height: 16px; margin-right: 6px; border-radius: 50%;
@@ -1035,7 +1067,7 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-sl
   -webkit-mask: radial-gradient(circle, transparent 44%, #000 46%); mask: radial-gradient(circle, transparent 44%, #000 46%);
 }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"]:active,
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"]:active { background: rgb(var(--pill) / 0.22) !important; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"]:active { background: color-mix(in srgb, currentColor 26%, transparent) !important; }
 
 /* send / stop: the only solid colour block on screen — the accent with the theme's glow, a
    near-black glyph, a deeper accent while pressed.
