@@ -527,6 +527,8 @@ export type ToolResult = {
   isError?: boolean;
   timestamp?: string | number | Date;
   toolUseResult?: ToolUseResultSummary;
+  /** Pictures the tool returned (a Read of a screenshot), as stored asset names (docs/fork/TOOL_IMAGES.md). */
+  images?: ChatImage[];
   [key: string]: unknown;
 };
 
@@ -670,7 +672,7 @@ export type NormalizedMessage = {
   toolName?: string;
   toolInput?: unknown;
   toolId?: string;
-  toolResult?: { content: string; isError: boolean; toolUseResult?: ToolUseResultSummary } | null;
+  toolResult?: { content: string; isError: boolean; toolUseResult?: ToolUseResultSummary; images?: ChatImage[] } | null;
   /** A `tool_result` row's structured output, as much as the chat reads: a launch acknowledgement's task id, a search's file list. */
   toolUseResult?: ToolUseResultSummary;
   isError?: boolean;

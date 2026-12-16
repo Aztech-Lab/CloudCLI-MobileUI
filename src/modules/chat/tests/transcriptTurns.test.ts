@@ -92,6 +92,18 @@ describe('activities', () => {
     assert.deepEqual(activity.summary, { kind: 'counts', counts: [{ verb: 'edited', count: 1 }, { verb: 'wrote', count: 1 }] });
   });
 
+  it('carry the pictures the run\'s tools returned, in order and each once', () => {
+    const shot = { path: 'tool-aaa.png' };
+    const [activity] = activities(project([
+      user('Look at the page.'),
+      call('Read', { file_path: '/w/shot.png' }, { content: '', isError: false, images: [shot] }),
+      call('mcp__browser__screenshot', {}, { content: '', isError: false, images: [{ path: 'tool-bbb.png' }, shot] }),
+      call('Bash', { command: 'ls' }),
+    ]));
+
+    assert.deepEqual(activity.images, [shot, { path: 'tool-bbb.png' }]);
+  });
+
   it('describe a run of one call by that call', () => {
     const items = project([user('Test it.'), call('Bash', { command: 'npx vitest run src/export' }), prose('Green.')]);
 

@@ -18,7 +18,7 @@ type ChatMessageImagesProps = {
  * (`~/.cloudcli/assets`), then from the project files route as a fallback for
  * sessions recorded before attachments moved to the global store.
  */
-function useChatImageSrc(image: ChatImage, projectId?: string | null): { src: string | null; failed: boolean } {
+export function useChatImageSrc(image: ChatImage, projectId?: string | null): { src: string | null; failed: boolean } {
   // The fetched blob, tagged with the request it answers, so a result for an
   // earlier path or project is never shown for the current one.
   const requestKey = `${projectId ?? ''}\u0000${image.path ?? ''}`;

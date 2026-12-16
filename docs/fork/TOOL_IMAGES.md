@@ -1,6 +1,7 @@
 # Tool images
 
-Status: design, 2026-12-16. Not built yet.
+Status: built, 2026-12-16 (branch `wip/tool-images`). See "As built" for where it differs from
+the design.
 
 When the agent looks at a picture (a `Read` of a screenshot, a browser or computer-use tool that
 returns a screenshot), you should see the same picture in the transcript. Today you see nothing.
@@ -49,6 +50,26 @@ What this costs: one SHA-256 per image per normalize (about 2 ms for a 1 MB scre
 the JSON parse has already paid for), and a copy of each distinct image on disk. What it saves:
 up to 40 KB of base64 text per image row in every payload and in the client's memory.
 
+## As built
+
+- **Server.** `ToolImageStore.split` (`server/shared/tool-images.ts`) is called from both places
+  in `claude-sessions.provider.ts` that build a tool result: the row normalizer (live and
+  history) and the history step that attaches a result to its `tool_use`. Non-image blocks stay
+  as they were (`JSON.stringify`); a result that was only pictures becomes `''`. Files are written
+  to a `.incoming` name and renamed, so a reader never sees half a file.
+- **Caching.** The assets route marks `tool-*` files `Cache-Control: private, max-age=31536000,
+  immutable`: the name is the content's hash, so a file under one name never changes.
+- **Collapsed run.** The activity line shows the run's pictures in order, each once
+  (`transcriptTurns.collectImages`), under the line, without a tap. Opened, each picture sits
+  under the tool row that returned it instead.
+- **Thumbnails** are 120px tall (not 160): two fit side by side on a 466px Duo screen. A picture
+  keeps its box while it loads and says "Image unavailable" if the server no longer has it.
+- **Loading.** The client fetches each picture with auth as a blob (`useChatImageSrc`, shared
+  with your own attachments), so `loading="lazy"` does not apply; laziness comes from the
+  transcript's row virtualization, which unmounts rows far off screen.
+- **Empty text row.** A result that was only pictures has no text, so `shouldHideToolResult`
+  hides its result row; errors always show.
+
 ## Scope
 
 - Claude sessions, history and live. Codex, Cursor and OpenCode keep their current rendering;
@@ -58,12 +79,14 @@ up to 40 KB of base64 text per image row in every payload and in the client's me
 - No cleanup in v1: the files are a cache of what the transcripts hold. If the folder grows past
   a size worth caring about, an LRU sweep by access time can follow.
 
-## Verification plan
+## Verification
 
-- Unit: the normalizer splits text and image blocks; the store writes once per hash and rejects
-  unknown media types; `truncateOutput` no longer sees base64.
-- Sandbox: a synthetic transcript with a `Read` of a PNG and an MCP screenshot result, opened at
-  466×678 and desktop; screenshots of the thumbnails and the lightbox; payload size of the
-  history response before and after.
-- Live: the fake CLI replays a tool result with an image block; the thumbnail appears while the
-  turn runs.
+- Unit (done): the store writes once per hash and rejects unknown media types
+  (`server/shared/tests/tool-images.test.ts`); a Claude transcript with an image result reaches
+  the client as a stored name with no base64 (`claude-tool-images.test.ts`); the thumbnail, its
+  failed state, the lightbox, and the hidden empty row (`toolImages.test.tsx`); a run's pictures
+  in order and each once (`transcriptTurns.test.ts`).
+- Sandbox (done): a synthetic transcript with a `Read` of a PNG and an MCP screenshot result,
+  opened at 466×678 and desktop: collapsed run, opened run, lightbox.
+- Live (not yet): the live stream goes through the same `normalizeMessage`, but no test replays
+  a running turn with an image result; check it on the first real screenshot after deploy.

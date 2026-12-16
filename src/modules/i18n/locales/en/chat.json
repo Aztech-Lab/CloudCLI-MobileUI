@@ -703,5 +703,9 @@
     "edited": "Edited",
     "created": "New file",
     "showAll": "Show all {{count}}"
+  },
+  "toolImages": {
+    "alt": "Image a tool returned",
+    "unavailable": "Image unavailable"
   }
 }

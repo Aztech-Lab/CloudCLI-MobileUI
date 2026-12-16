@@ -1,5 +1,5 @@
 import { CHECKLIST_TOOL, TASK_TOOLS, readToolPayload } from '@shared/checklist';
-import type { ChatMessage, DiffStats } from '@/shared/types';
+import type { ChatImage, ChatMessage, DiffStats } from '@/shared/types';
 import { formatToolDisplayName, getToolConfig } from '@/modules/chat/tools/configs/toolConfigs';
 import { readBashEditDiff } from '@/modules/chat/utils/bashEditDiff';
 import type { BashEditDiffHunk } from '@/modules/chat/utils/bashEditDiff';
@@ -76,6 +76,8 @@ export type ActivityItem = {
   /** Calls that came back with an error. */
   failed: number;
   edits: FileChange[];
+  /** Pictures the run's tools returned, in order, each once (docs/fork/TOOL_IMAGES.md). */
+  images: ChatImage[];
   /** The run is the end of a turn still running. */
   live: boolean;
   /** While live: the call in progress (no result yet), and its row. */
@@ -276,6 +278,12 @@ function readFileTouches(message: ChatMessage): FileTouch[] {
 }
 
 /** The files a run of rows changed, one entry per path in the order they were first touched. */
+/** The pictures the rows' tools returned, in order; one seen twice (the same screenshot) shows once. */
+function collectImages(rows: ChatMessage[]): ChatImage[] {
+  const byPath = new Map(rows.flatMap((row) => row.toolResult?.images ?? []).map((image) => [image.path, image]));
+  return [...byPath.values()];
+}
+
 function collectFileChanges(rows: ChatMessage[]): FileChange[] {
   const byPath = rows
     .flatMap(readFileTouches)
@@ -347,6 +355,7 @@ function activityItem(rows: ChatMessage[], before: ChatMessage | null, live: boo
       summary: summarize(readings),
       failed: rows.filter((row) => row.toolResult?.isError).length,
       edits: collectFileChanges(rows),
+      images: collectImages(rows),
       live,
       current: running ? { call: readings[readings.length - 1].call, row: last } : null,
     };

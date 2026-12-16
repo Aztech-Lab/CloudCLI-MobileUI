@@ -23,6 +23,7 @@ import { DiffStatsBadge } from '@/modules/chat/tools/DiffStatsBadge';
 import { MoveToBackgroundButton } from '@/modules/chat/tools/MoveToBackgroundButton';
 import { TranscriptCard, TranscriptCardRows } from '@/modules/chat/tools/TranscriptCard';
 import MessageComponent from '@/modules/chat/transcript/MessageComponent';
+import ToolImages from '@/modules/chat/transcript/ToolImages';
 import { isRunningForegroundShell } from '@/modules/chat/utils/backgroundTasks';
 import { getIntrinsicMessageKey } from '@/modules/chat/utils/messageKeys';
 import type { ActivityCall, ActivityItem, ActivityVerb, FileChange, VerbCount } from '@/modules/chat/utils/transcriptTurns';
@@ -105,7 +106,8 @@ function rowKeys(rows: ChatMessage[]): string[] {
 /**
  * One activity of a turn (docs/fork/LAYOUT.md, "Activity"): a run of tool calls, thinking and
  * checklist updates between two prose segments, drawn as one muted line. Collapsed, the line
- * says what was done and the files the run changed stay listed under it, each opening its diff;
+ * says what was done and the files the run changed stay listed under it, each opening its diff,
+ * with the pictures its tools returned as thumbnails below them;
  * expanded, the run's calls are their own rows again, each opening to its detail. While the run
  * is the live end of a turn, the line names the call in progress. An export is always expanded.
  */
@@ -190,6 +192,8 @@ function ActivityBlock({
           })}
         </ul>
       )}
+
+      {!isOpen && item.images.length > 0 && <ToolImages images={item.images} className="pl-5" />}
 
       {!isOpen && movable && <div className="pl-5"><MoveToBackgroundButton toolId={movable} /></div>}
 

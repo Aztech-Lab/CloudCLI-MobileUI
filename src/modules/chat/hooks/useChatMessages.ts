@@ -481,11 +481,13 @@ export function normalizedToChatMessages(messages: NormalizedMessage[]): ChatMes
           || msg.toolName === 'Task'
           || msg.toolName === 'Agent';
 
+        // `images` sits on an attached result and on a live result row alike (docs/fork/TOOL_IMAGES.md).
         const toolResult = tr
           ? {
               content: formatToolResultContent(tr.content),
               isError: Boolean(tr.isError),
               toolUseResult: tr.toolUseResult,
+              ...(tr.images?.length ? { images: tr.images } : {}),
             }
           : null;
 

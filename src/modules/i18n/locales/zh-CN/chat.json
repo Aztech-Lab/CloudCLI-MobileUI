@@ -695,5 +695,9 @@
     "edited": "已修改",
     "created": "新文件",
     "showAll": "显示全部 {{count}} 个"
+  },
+  "toolImages": {
+    "alt": "工具返回的图片",
+    "unavailable": "图片无法显示"
   }
 }

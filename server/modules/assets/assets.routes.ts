@@ -98,6 +98,11 @@ router.get('/images/:filename', async (req, res) => {
   if (asset.contentType === 'image/svg+xml') {
     res.setHeader('Content-Disposition', 'attachment');
   }
+  // A tool's picture is named by its content (shared/tool-images.ts), so it never changes: the
+  // browser keeps it, and a thumbnail scrolled away and back costs no second download.
+  if (req.params.filename.startsWith('tool-')) {
+    res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+  }
   asset.stream.pipe(res);
   asset.stream.on('error', (error) => {
     console.error('Error streaming image asset:', error);
