@@ -21,7 +21,7 @@ import { useDismissSideQuestion } from '@/modules/chat/hooks/useSideQuestions';
 import { useSendFlightLanding } from '@/modules/chat/context/SendFlightContext';
 import { MoveToBackgroundButton } from '@/modules/chat/tools/MoveToBackgroundButton';
 import { useCardPlacement } from '@/modules/chat/tools/TranscriptCard';
-import { parseToolPayload } from '@/modules/chat/utils/messageTransforms';
+import { isRunningForegroundCall, isRunningForegroundShell } from '@/modules/chat/utils/backgroundTasks';
 
 type MessageComponentProps = {
   message: ChatMessage;
@@ -51,22 +51,6 @@ type MessageComponentProps = {
 
 const COPY_HIDDEN_TOOL_NAMES = new Set(['Bash', 'Edit', 'Write', 'ApplyPatch']);
 
-// [local] Shell tools whose running foreground call can be moved to the background.
-const BACKGROUNDABLE_SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
-
-/**
- * [local] Whether a tool row is a foreground call still running, which "Move
- * to background" can act on: no result yet, and not launched in the
- * background already (its result would be the launch note anyway).
- */
-function isRunningForegroundCall(message: ChatMessage): boolean {
-  if (!message.toolId || message.toolResult) {
-    return false;
-  }
-  const input = parseToolPayload(message.toolInput);
-  return !(input && typeof input === 'object' && (input as { run_in_background?: unknown }).run_in_background === true);
-}
-
 /** Used by MessageComponent's side-question header, to dismiss the whole question/answer pair. */
 function SideQuestionDismissButton({ label, onDismiss }: { label: string; onDismiss: () => void }) {
   return (
@@ -83,7 +67,7 @@ function SideQuestionDismissButton({ label, onDismiss }: { label: string; onDism
 }
 
 /**
- * Rendered by chat's ChatMessagesPane and ToolGroupContainer to draw one
+ * Rendered by chat's TranscriptItemView and ActivityBlock to draw one
  * transcript entry — user turn, assistant turn, or a tool call and its result.
  */
 const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, showRawParameters, showThinking, autoExpandThinking, selectedProject, provider, onEditMessage, onForkFromMessage }: MessageComponentProps) => {
@@ -96,7 +80,7 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
       (prevMessage?.type === 'tool') ||
       (prevMessage?.type === 'error'));
   const messageRef = useRef<HTMLDivElement | null>(null);
-  // A row of a tool group sits inside the group's card, which already keeps the transcript's gutter.
+  // A row of an activity sits inside the activity's card, which already keeps the transcript's gutter.
   const gutter = useCardPlacement() === 'row' ? '' : 'px-3 sm:px-0';
   // [local] A message sent from this tab flies in from the composer as its bubble mounts (when the send animation is on).
   const landSendFlight = useSendFlightLanding(message.type === 'user' ? message.rowId : undefined);
@@ -432,7 +416,7 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
                       toolStatus={message.toolStatus}
                     />
                     {/* [local] A foreground command the reply is waiting on. */}
-                    {BACKGROUNDABLE_SHELL_TOOLS.has(String(message.toolName)) && isRunningForegroundCall(message) && (
+                    {isRunningForegroundShell(message) && (
                       <MoveToBackgroundButton toolId={message.toolId!} />
                     )}
                   </div>

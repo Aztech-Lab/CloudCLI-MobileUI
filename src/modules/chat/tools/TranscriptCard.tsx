@@ -38,7 +38,7 @@ export function useCardPaddingX(): string {
 }
 
 /**
- * The frame of every expandable transcript item: agent, workflow, tool group and
+ * The frame of every expandable transcript item: agent, workflow, an activity's calls and
  * shell command. `overflow: hidden` clips the header's and body's square corners and
  * their press wash to the card's radius, so the shape never changes as it opens.
  */
@@ -124,7 +124,7 @@ export function TranscriptCardBody({ className, children }: { className?: string
   );
 }
 
-/** A tool group's children: rows of one card, divided by hairlines, not cards of their own. */
+/** An activity's calls: rows of one card, divided by hairlines, not cards of their own. */
 export function TranscriptCardRows({ children }: { children: ReactNode }) {
   return (
     <CardPlacementContext.Provider value="row">

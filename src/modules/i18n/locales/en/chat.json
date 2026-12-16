@@ -583,5 +583,67 @@
   "reasoning": {
     "thought": "Thought",
     "thinking": "Thinking"
+  },
+  "activity": {
+    "thought": {
+      "call": "Thought",
+      "count": "Thought",
+      "now": "Thinking"
+    },
+    "read": {
+      "call": "Read",
+      "count_one": "Read {{count}} file",
+      "count_other": "Read {{count}} files",
+      "now": "Reading"
+    },
+    "searched": {
+      "call": "Searched",
+      "count": "Searched {{count}}",
+      "now": "Searching"
+    },
+    "fetched": {
+      "call": "Fetched",
+      "count_one": "Fetched {{count}} page",
+      "count_other": "Fetched {{count}} pages",
+      "now": "Fetching"
+    },
+    "ran": {
+      "call": "Ran",
+      "count_one": "Ran {{count}} command",
+      "count_other": "Ran {{count}} commands",
+      "now": "Running"
+    },
+    "edited": {
+      "call": "Edited",
+      "count_one": "Edited {{count}} file",
+      "count_other": "Edited {{count}} files",
+      "now": "Editing"
+    },
+    "wrote": {
+      "call": "Wrote",
+      "count_one": "Wrote {{count}} file",
+      "count_other": "Wrote {{count}} files",
+      "now": "Writing"
+    },
+    "checklist": {
+      "call": "Updated checklist",
+      "count": "Updated checklist",
+      "now": "Updating checklist"
+    },
+    "used": {
+      "call": "Used",
+      "count_one": "Used {{count}} tool",
+      "count_other": "Used {{count}} tools",
+      "now": "Using"
+    },
+    "failed_one": "{{count}} failed",
+    "failed_other": "{{count}} failed"
+  },
+  "turnEnd": {
+    "changed_one": "Changed {{count}} file",
+    "changed_other": "Changed {{count}} files",
+    "edited": "Edited",
+    "created": "New file",
+    "showAll": "Show all {{count}}"
   }
 }

@@ -4,10 +4,10 @@ import { useTranslation } from 'react-i18next';
 import { useTts } from '@/modules/chat/hooks/useTts';
 import { useVoiceAvailable } from '@/modules/chat/hooks/useVoiceAvailable';
 
-// Tap-to-speak button beside the copy control on assistant messages.
+// Tap-to-speak button beside the copy control on a turn's end.
 // Renders nothing unless the optional voice feature is enabled.
 /**
- * Rendered by chat's MessageComponent to read an assistant turn aloud through
+ * Rendered by chat's TurnEnd to read an assistant turn aloud through
  * the shared text-to-speech player.
  */
 const MessageSpeakControl = ({ content }: { content: string }) => {
