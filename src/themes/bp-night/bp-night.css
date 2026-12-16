@@ -47,6 +47,12 @@ html.dark:where([data-skin="bp-night"]) {
   --n-red-rgb: 255 90 82;
   /* Green, for a diff's added count only: a muted sage beside the red, not a candy green; 9.6:1 */
   --n-green-rgb: 98 201 138;
+  /* Plan usage deepens from white through 藕荷 (a mauve, #d8a8cb), the pink, 粉红 (a hot
+     pink, #f26a96) to 大红 (a full red, #ec3440, 4.8:1 on the canvas). The user's path,
+     2026-12-16. */
+  --n-usage-1: rgb(216 168 203);
+  --n-usage-3: rgb(242 106 150);
+  --n-usage-4: rgb(236 52 64);
   /* the app mark in pink (the fill is --n-accent, written out: a data URI cannot read a variable) */
   --n-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23edaac1' d='M2.5 21.5v-9.7l4.7 3v-3l4.7 3v-3l4.6 3V5h4v16.5z'/%3E%3C/svg%3E");
   --n-scroll-thumb: rgb(var(--n-accent-rgb) / 0.55);

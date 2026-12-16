@@ -235,6 +235,7 @@ the composer frame's line by state, see [The composer frame](#the-composer-frame
 | `--n-claude-rgb`, `--n-codex-rgb` | a session's agent on its tile: the mark and a 14% tile of its colour, also on the open session | `#c4a05a` dark gold, `#8e8cf2` blue-violet | the same |
 | `--n-red-rgb` | errors | `255 90 82` | `255 90 82` |
 | `--n-green-rgb` | a diff's added count (`+12`); the removed count is the red | `98 201 138`, a muted sage, 9.6:1 | the lime |
+| `--n-usage-1` … `--n-usage-4` (optional) | plan usage's colour ramp after the white, deepening every 5% | 藕荷 `#d8a8cb`, the pink, 粉红 `#f26a96`, 大红 `#ec3440` | the family default: white and lime mixed, lime, lime and red mixed, red |
 | `--n-mark` | the app mark (a data URI cannot read a variable) | pink factory | lime factory |
 | `--n-scroll-thumb`, `--n-selection` | scrollbar thumb, text selection | accent at 55%, 45% | 45%, 35% |
 | `--n-send-glow`, `--n-composer-focus-line`, `--n-composer-focus-glow` | the glows | one soft pink glow each | the halo and the aura |
@@ -613,7 +614,7 @@ ratios are WCAG contrast on the canvas, then on a card.
   accents (the thinking label, card icons, list markers, the progress bar).
 - **States differ by pink intensity and white, not by hue.** Running and the current step
   breathe pink, background work breathes white; the composer's two menus are quiet capsules (mono type,
-  no outline, a chevron): model muted white, mode pink; plan usage is no capsule but a ring of the used share and the number, muted white (pink above 80%); a link is pink text, inline code is white on a pink-edged chip.
+  no outline, a chevron): model muted white, mode pink; plan usage is no capsule but a ring of the used share and the number, deepening every 5% from white through 藕荷, pink and 粉红 to 大红; a link is pink text, inline code is white on a pink-edged chip.
 - **Type with attitude.** Prose is SF Pro. Small labels (CLAUDE, THOUGHT, task kinds, card and
   section captions, every non-mono `uppercase` caption) are poster type: SF Pro, bold,
   uppercase, tracked 0.12em, at the size each already had. Machine information (times,
@@ -759,7 +760,7 @@ accents. Ratios are WCAG contrast on the canvas / on the raised surface.
 - **Surfaces in two steps.** The canvas is nearly pixels-off; what floats on it sits one step up
   in olive grey with a lime hairline, so cards and menus read as objects without grey slabs.
 - **States by lime intensity and white**, as in BP Night: model pill muted white, mode pill lime,
-  plan usage no capsule but a ring of the used share and the number (lime above 80%); running dots breathe lime, background work breathes white.
+  plan usage no capsule but a ring of the used share and the number, deepening every 5% from white through lime to red; running dots breathe lime, background work breathes white.
 - **Diffs** are pale lime on a lime wash with a lime `+`, pale red on a red wash with a red `-`.
 - **Looping motion is compositor-only**: the slash and the dots move by transform and opacity,
   the shimmer's colours change but its motion stays the shared transform sweep. Under reduced

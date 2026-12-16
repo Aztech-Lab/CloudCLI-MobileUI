@@ -26,6 +26,7 @@
  *   --n-accent-rgb, --n-accent-strong, --n-accent-tint, --n-accent-line, --n-accent-ink
  *   --n-name-rgb, --n-red-rgb               names (card labels), errors
  *   --n-green-rgb                           added lines' count (`+12`); removed ones are the red
+ *   --n-usage-1 … --n-usage-4               optional: plan usage's colour ramp (default white, accent, red)
  *   --n-claude-rgb, --n-codex-rgb            a session's agent, told apart by colour on its tile
  *   --n-background-work-rgb                 background work's status dot, a hue apart from the accent
  *   --n-mark                                 the app mark, as a url()
@@ -57,6 +58,13 @@ html.dark:where([data-skin-family="night"]) {
   --n-accent-glow: rgb(var(--n-accent-rgb) / 0.35);   /* the status-dot halo */
   --n-name: rgb(var(--n-name-rgb));
   --n-red: rgb(var(--n-red-rgb));
+  /* Plan usage's colour ramp, five stops from idle to spent (the usage ring, further down).
+     The family's path runs white, the accent, red; a member can set its own stops. */
+  --n-usage-0: rgb(var(--n-text-rgb) / 0.9);
+  --n-usage-1: color-mix(in oklab, rgb(var(--n-text-rgb)), var(--n-accent));
+  --n-usage-2: var(--n-accent);
+  --n-usage-3: color-mix(in oklab, var(--n-accent), var(--n-red));
+  --n-usage-4: var(--n-red);
   /* a menu's down chevron, drawn as a mask so it takes the text colour (the composer pills) */
   --n-chevron-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2.5 4l2.5 2.5L7.5 4' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --n-font: -apple-system, BlinkMacSystemFont, system-ui, "SF Pro Text", "PingFang SC",
@@ -880,7 +888,7 @@ html.dark:where([data-skin-family="night"]) [data-slot="turn-file"][data-kind="n
 
 /* ============ Composer ============
  * A raised tray drawn by one hairline; the tools in one row like the CLI status line:
- *   [attach] [commands] ...... [model·name colour] [mode·accent] [plan usage·white, accent above 80%] [send·solid accent]
+ *   [attach] [commands] ...... [model·name colour] [mode·accent] [plan usage·deepens every 5%] [send·solid accent]
  * What goes where is the family's composer layout (index.ts, NIGHT_COMPOSER_LAYOUT; Schedule and
  * Clear context are in the send key's hold menu); the rules here only style it.
  * The frame's line is one token, --n-frame-line, set on the shell by state, so the tray and the
@@ -1005,9 +1013,20 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-sl
 /* plan usage is a meter, not a menu: no wash, a 16px ring of the used share before the number,
    like the context meter's. The ring is a conic fill cut by a radial mask; it reads the fill
    through --u, since --plan-usage-fill is registered without inheritance and the pseudo-element
-   would see only its initial 0%. Muted white up to 80%, ring and number in the accent above. */
+   would see only its initial 0%.
+   Ring and number take one colour, which deepens every 5% along the ramp --n-usage-0…4: --q is
+   the fill rounded down to its 5% step, and each stop mixes in over its own stretch (0–15%,
+   15–35%, 35–60%, 60–90%), so 5% is already tinted and 90% is the last stop. The colour moves
+   with the fill's 0.6s transition. Asked for by the user 2026-12-16: at 18% the white read as
+   no colour at all. */
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"] {
-  --u: var(--plan-usage-fill); --pill-ink: 0.9;
+  --u: var(--plan-usage-fill);
+  --q: round(down, var(--u), 5%);
+  --usage-1: color-mix(in oklab, var(--n-usage-1) clamp(0%, var(--q) * 20 / 3, 100%), var(--n-usage-0));
+  --usage-2: color-mix(in oklab, var(--n-usage-2) clamp(0%, (var(--q) - 15%) * 5, 100%), var(--usage-1));
+  --usage-3: color-mix(in oklab, var(--n-usage-3) clamp(0%, (var(--q) - 35%) * 4, 100%), var(--usage-2));
+  --usage-4: color-mix(in oklab, var(--n-usage-4) clamp(0%, (var(--q) - 60%) * 10 / 3, 100%), var(--usage-3));
+  color: var(--usage-4) !important;
   background: transparent !important; padding: 0 4px !important;
 }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"]::before {
@@ -1015,7 +1034,6 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-sl
   background: conic-gradient(currentColor var(--u), rgb(var(--n-text-rgb) / 0.14) 0);
   -webkit-mask: radial-gradient(circle, transparent 44%, #000 46%); mask: radial-gradient(circle, transparent 44%, #000 46%);
 }
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"][data-level="high"] { --pill: var(--n-accent-rgb); --pill-ink: 1; }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"]:active,
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"]:active { background: rgb(var(--pill) / 0.22) !important; }
 
