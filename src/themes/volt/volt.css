@@ -7,9 +7,9 @@
  * the composer, menus and dialogs sit one step above the canvas with a faint lime
  * hairline, and the full lime is spent only where it means something (the send key,
  * focus, the open session, the active state, links, the caret and selection). Names
- * (the model pill, agent card labels) are a pale lime. The glow is the signature, kept
- * to the key accents: the send key, your bubble's edge, the focused composer, the
- * breathing status dots and the sweep along a running composer.
+ * (agent card labels, live tokens) are a pale lime. The glow is the signature, kept
+ * to the key accents: the send key, the focused composer, the breathing status dots and
+ * the sweep along a running composer.
  *
  * [local] A theme module (src/themes/registry.ts, docs/fork/THEMING.md, "Volt"), a member
  * of the night family: the structure is src/themes/families/night/night.css, shared with
@@ -47,7 +47,7 @@ html.dark:where([data-skin="volt"]) {
   --n-accent-line: rgb(var(--n-accent-rgb) / 0.24);   /* the faint hairline around raised surfaces */
   --n-accent-ink: #0e1503;                  /* near-black olive ink on a lime fill: 15:1 */
   --v-core-rgb: 242 255 208;                /* #f2ffd0 */
-  --n-name-rgb: 232 245 191;                /* #e8f5bf, a pale lime for names: the model pill, agent card labels; 17:1 */
+  --n-name-rgb: 232 245 191;                /* #e8f5bf, a pale lime for names: agent card labels, live tokens; 17:1 */
   --n-claude-rgb: 196 160 90;               /* #c4a05a, dark gold: a Claude session's mark, 8.5:1 on black */
   --n-codex-rgb: 142 140 242;               /* #8e8cf2, blue-violet: a Codex session's mark, 7.2:1 on black */
   --n-background-work-rgb: 138 214 230;     /* #8ad6e6, a soft aqua: background work's status dot, apart from the lime reply */
@@ -61,15 +61,13 @@ html.dark:where([data-skin="volt"]) {
   --n-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23d4f54a' d='M2.5 21.5v-9.7l4.7 3v-3l4.7 3v-3l4.6 3V5h4v16.5z'/%3E%3C/svg%3E");
   --n-scroll-thumb: rgb(var(--n-accent-rgb) / 0.45);
   --n-selection: rgb(var(--n-accent-rgb) / 0.35);     /* white on it: 7.5:1 */
-  /* The lime glow: the send key gets a lit top edge, the halo and the aura; your bubble's
-     edge a 1px lime line, a breath of light just inside it, and the aura; the focused
+  /* The lime glow: the send key gets a lit top edge, the halo and the aura; the focused
      composer its line lit in lime with the aura (no ring: it read as a thicker border) */
   --n-send-glow: inset 0 1px 0 rgb(var(--v-core-rgb) / 0.7), 0 0 12px var(--v-halo), 0 0 30px var(--v-aura);
-  --n-bubble-line: rgb(var(--n-accent-rgb) / 0.7);
-  --n-bubble-glow: 0 0 12px var(--v-aura);
-  --n-bubble-inner-glow: inset 0 0 12px rgb(var(--n-accent-rgb) / 0.07);
   --n-composer-focus-line: rgb(var(--n-accent-rgb) / 0.75);
   --n-composer-focus-glow: 0 0 16px var(--v-aura);
+  /* Your bubble: the press surface with a breath of the lime in it (#232d15); white on it 12:1 */
+  --n-bubble-fill: color-mix(in srgb, var(--n-3) 94%, rgb(var(--n-accent-rgb)));
 
   --background: 90 40% 2%;
   --foreground: 80 32% 93%;

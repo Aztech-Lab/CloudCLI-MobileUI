@@ -1,6 +1,6 @@
 import type { ChatMessage } from '@/shared/types';
-import { isToolGroupItem } from '@/modules/chat/utils/toolGrouping';
-import type { MessageListItem } from '@/modules/chat/utils/toolGrouping';
+import { itemMessages, visitItem } from '@/modules/chat/utils/transcriptTurns';
+import type { TranscriptItem } from '@/modules/chat/utils/transcriptTurns';
 
 const toMessageKeyPart = (value: unknown): string | null => {
   if (typeof value !== 'string' && typeof value !== 'number') {
@@ -55,23 +55,30 @@ export const getIntrinsicMessageKey = (message: ChatMessage): string | null => {
 /**
  * React keys for the transcript's rows, in order. Each message takes its intrinsic
  * key, with the occurrence index appended on a repeat; every message counts, the ones
- * inside a tool group too, and a group is keyed by its first message.
+ * inside an activity too. An activity is keyed by its first message, a turn end by the
+ * message it follows.
  *
  * A server refresh can replace records with equivalent new objects, so identity is
  * no key across pagination or hydration; keys derived from the ordered messages keep
  * DOM nodes and component state when older history is prepended.
  */
-export function transcriptRowKeys(items: MessageListItem[]): string[] {
+export function transcriptRowKeys(items: TranscriptItem[]): string[] {
   const occurrences = new Map<string, number>();
+  const keys = new Map<ChatMessage, string>();
   const keyOf = (message: ChatMessage): string => {
     const intrinsicKey = getIntrinsicMessageKey(message) ?? 'message-generated';
     const seen = occurrences.get(intrinsicKey) ?? 0;
     occurrences.set(intrinsicKey, seen + 1);
-    return seen === 0 ? intrinsicKey : `${intrinsicKey}__${seen}`;
+    const key = seen === 0 ? intrinsicKey : `${intrinsicKey}__${seen}`;
+    keys.set(message, key);
+    return key;
   };
   return items.map((item) => {
-    if (!isToolGroupItem(item)) return keyOf(item);
-    const [head] = item.messages.map(keyOf);
-    return `tool-group-${head}`;
+    const [head] = itemMessages(item).map(keyOf);
+    return visitItem(item, {
+      message: () => head,
+      activity: () => `activity-${head}`,
+      'turn-end': (end) => `turn-end-${keys.get(end.after)}`,
+    });
   });
 }

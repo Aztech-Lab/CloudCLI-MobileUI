@@ -1,6 +1,27 @@
 import type { TFunction } from 'i18next';
 
 import type { BackgroundTaskStatus, BackgroundTaskSummary, ChatMessage, WorkflowAgentProgress } from '@/shared/types';
+import { parseToolPayload } from '@/modules/chat/utils/messageTransforms';
+
+// [local] Shell tools whose running foreground call can be moved to the background.
+const BACKGROUNDABLE_SHELL_TOOLS: ReadonlySet<string> = new Set(['Bash', 'PowerShell']);
+
+/**
+ * [local] Whether a tool row is a foreground call still running, which "Move
+ * to background" can act on: no result yet, and not launched in the
+ * background already (its result would be the launch note anyway).
+ */
+export function isRunningForegroundCall(message: ChatMessage): boolean {
+  if (!message.toolId || message.toolResult) {
+    return false;
+  }
+  const input = parseToolPayload(message.toolInput);
+  return !(input && typeof input === 'object' && (input as { run_in_background?: unknown }).run_in_background === true);
+}
+
+/** [local] A running foreground shell command, which "Move to background" can act on. */
+export const isRunningForegroundShell = (message: ChatMessage): boolean =>
+  BACKGROUNDABLE_SHELL_TOOLS.has(String(message.toolName)) && isRunningForegroundCall(message);
 
 /**
  * Settles one background task's status from its two sources.

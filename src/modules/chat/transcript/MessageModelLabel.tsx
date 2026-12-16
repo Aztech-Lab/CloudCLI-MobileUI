@@ -4,8 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { formatAnsweringModelLabel } from '@/modules/chat/utils/modelLabel';
 
 /**
- * Used by chat's MessageComponent to name the model that answered a turn, in
- * the message footer beside the copy control.
+ * Used by chat's TurnEnd to name the model that answered a turn, on the turn's
+ * meta line beside the copy control.
  *
  * Only the provider's own word for the row is rendered — never the model
  * picker's current value, which says what the next turn would use rather than
@@ -29,7 +29,8 @@ const MessageModelLabel = memo(({ model }: { model?: string }) => {
     <span
       title={answeredBy}
       aria-label={answeredBy}
-      className="whitespace-nowrap text-[10px] font-semibold tracking-wide"
+      data-slot="message-model"
+      className="whitespace-nowrap"
     >
       {label}
     </span>

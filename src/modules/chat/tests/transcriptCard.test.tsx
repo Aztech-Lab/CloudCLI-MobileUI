@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 
-import ToolGroupContainer from '@/modules/chat/transcript/ToolGroupContainer';
+import ActivityBlock from '@/modules/chat/transcript/ActivityBlock';
 import { SubagentPanel } from '@/modules/chat/tools/SubagentPanel';
 import { BashCommandDisplay } from '@/modules/chat/tools/BashCommandDisplay';
 import { TranscriptRenderContext } from '@/modules/chat/context/TranscriptRenderContext';
 import { createCachedDiffCalculator } from '@/modules/chat/utils/messageTransforms';
-import type { ChatMessage, ToolGroupItem } from '@/shared/types';
+import { projectTranscript } from '@/modules/chat/utils/transcriptTurns';
+import type { ActivityItem } from '@/modules/chat/utils/transcriptTurns';
+import type { ChatMessage } from '@/shared/types';
 
 const createDiff = createCachedDiffCalculator();
 
@@ -33,20 +35,14 @@ describe('transcript cards', () => {
     expect(placements(container)).toEqual(['card']);
   });
 
-  it('draws a tool group as one card whose commands are rows, not cards, without a second gutter', () => {
-    const group: ToolGroupItem = { _isGroup: true, toolName: 'Bash', messages: [bash(1), bash(2)], timestamp: bash(1).timestamp, preview: 'npm run bench' };
-    const { container } = exporting(React.createElement(ToolGroupContainer, {
-      group,
-      prevMessage: null,
-      createDiff,
-      getMessageKey: (message: ChatMessage) => String(message.toolId),
-      provider: 'claude',
-    }));
+  it('draws an open activity as one card whose commands are rows, not cards, without a second gutter', () => {
+    const [activity] = projectTranscript([bash(1), bash(2)], { showThinking: true, isProcessing: false }) as ActivityItem[];
+    const { container } = exporting(React.createElement(ActivityBlock, { item: activity, createDiff, provider: 'claude' }));
 
     expect(placements(container)).toEqual(['card', 'row', 'row']);
     const rows = container.querySelectorAll('[data-slot="transcript-card-rows"] > *');
     expect(rows).toHaveLength(2);
-    // The group's own wrapper keeps the transcript gutter; its rows do not add another.
+    // The activity's own wrapper keeps the transcript gutter; its rows do not add another.
     const rowMessages = container.querySelectorAll('[data-slot="transcript-card-rows"] .chat-message');
     expect([...rowMessages].map((message) => message.classList.contains('px-3'))).toEqual([false, false]);
   });

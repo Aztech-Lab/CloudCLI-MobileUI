@@ -54,11 +54,13 @@ describe('sidebar layout', () => {
 });
 
 describe('transcript layout', () => {
-  it('draws your avatar and the agent\'s only when the theme shows avatars', () => {
+  // The agent's prose carries no speaker label in any theme (docs/fork/LAYOUT.md, "Transcript
+  // grammar"): it is told apart by its place, and its model is named at the turn end.
+  it('draws your avatar only when the theme shows avatars, and no speaker label on the reply', () => {
     const avatars = (container: HTMLElement) => container.querySelectorAll('.chat-message .rounded-full.h-8');
-    expect(avatars(renderTranscript({ avatars: true }).container)).toHaveLength(2);
+    expect(avatars(renderTranscript({ avatars: true }).container)).toHaveLength(1);
     const { container } = renderTranscript({ avatars: false });
     expect(avatars(container)).toHaveLength(0);
-    expect(container.querySelector('[data-slot="message-author"]')).not.toBeNull();
+    expect(container.querySelector('[data-slot="message-author"]')).toBeNull();
   });
 });

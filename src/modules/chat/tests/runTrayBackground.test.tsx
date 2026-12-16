@@ -5,7 +5,7 @@ import React from 'react';
 import { test, vi } from 'vitest';
 
 import '@/modules/i18n';
-import ActivityIndicator from '@/modules/chat/composer/ActivityIndicator';
+import RunTray from '@/modules/chat/composer/RunTray';
 import type { BackgroundTaskSummary, SessionActivity } from '@/shared/types';
 
 /**
@@ -36,7 +36,7 @@ const backgroundActivity = (tasks: BackgroundTaskSummary[]): SessionActivity => 
 
 test('a background-only session names its workflow, counts from its start and offers no Stop', () => {
   const onAbort = vi.fn();
-  const { container } = render(<ActivityIndicator activity={backgroundActivity([task()])} onAbort={onAbort} />);
+  const { container } = render(<RunTray activity={backgroundActivity([task()])} onAbort={onAbort} />);
 
   assert.match(container.textContent ?? '', /Background work…/);
   assert.match(container.textContent ?? '', /Workflow frontend-architecture-audit/);
@@ -47,19 +47,19 @@ test('a background-only session names its workflow, counts from its start and of
 
 test('an agent and a command are named by what they were asked to do; several tasks by their count', () => {
   const agent = render(
-    <ActivityIndicator activity={backgroundActivity([task({ taskType: 'local_agent', description: 'Survey the repo', workflowName: undefined })])} />,
+    <RunTray activity={backgroundActivity([task({ taskType: 'local_agent', description: 'Survey the repo', workflowName: undefined })])} />,
   );
   assert.match(agent.container.textContent ?? '', /Agent Survey the repo/);
   agent.unmount();
 
   const command = render(
-    <ActivityIndicator activity={backgroundActivity([task({ taskType: 'local_bash', description: 'npm test', workflowName: undefined })])} />,
+    <RunTray activity={backgroundActivity([task({ taskType: 'local_bash', description: 'npm test', workflowName: undefined })])} />,
   );
   assert.match(command.container.textContent ?? '', /Command npm test/);
   command.unmount();
 
   const several = render(
-    <ActivityIndicator activity={backgroundActivity([task(), task({ taskId: 'b5xsbzu5k', toolUseId: 'toolu_bash_1', taskType: 'local_bash' })])} />,
+    <RunTray activity={backgroundActivity([task(), task({ taskId: 'b5xsbzu5k', toolUseId: 'toolu_bash_1', taskType: 'local_bash' })])} />,
   );
   assert.match(several.container.textContent ?? '', /2 tasks/);
   several.unmount();
@@ -67,7 +67,7 @@ test('an agent and a command are named by what they were asked to do; several ta
   // A workflow agent's own backgrounded command is listed (it can be stopped)
   // but it is the agent's business, not a second task of the session's.
   const nested = render(
-    <ActivityIndicator activity={backgroundActivity([task(), task({ taskId: 'b5xsbzu5k', toolUseId: 'toolu_bash_1', taskType: 'local_bash', nested: true })])} />,
+    <RunTray activity={backgroundActivity([task(), task({ taskId: 'b5xsbzu5k', toolUseId: 'toolu_bash_1', taskType: 'local_bash', nested: true })])} />,
   );
   assert.match(nested.container.textContent ?? '', /Workflow frontend-architecture-audit/);
   assert.doesNotMatch(nested.container.textContent ?? '', /2 tasks/);
@@ -75,7 +75,7 @@ test('an agent and a command are named by what they were asked to do; several ta
 
 test('a response in flight still shows the Stop button and the primary dot', () => {
   const { container } = render(
-    <ActivityIndicator
+    <RunTray
       activity={{ statusText: 'Thinking', canInterrupt: true, startedAt: Date.now() }}
       onAbort={() => {}}
     />,

@@ -10,6 +10,7 @@ import { usePaletteOpsRegister } from '@/modules/command-palette';
 import { TaskMasterPanel, useTaskMasterProjectSync, useTasksSettings } from '@/modules/task-master';
 import type { AppTab, DirectoryRevealRequest, Project, ProjectSession, SessionEstablishedContext, SessionNavigationOptions, SettingsMainTab } from '@/shared/types';
 import { useUiPreferences } from '@/shared/context/UiPreferencesContext';
+import { HeaderToolsContext } from '@/shared/context/HeaderToolsContext';
 import { useFileOpenResolver } from '@/modules/project-workspace/hooks/useFileOpenResolver';
 import { EditorSidebar, useEditorSidebar } from '@/modules/code-editor';
 import WorkspaceHeader from '@/modules/project-workspace/WorkspaceHeader';
@@ -142,6 +143,8 @@ function WorkspaceMain({
   // (loading, or no project chosen yet) there are no tabs, so that drag is all there is.
   const { tabs } = useWorkspaceTabs(shouldShowTasksTab, shouldShowBrowserTab);
   const [swipeContainer, setSwipeContainer] = useState<HTMLDivElement | null>(null);
+  // [local] The header's session-tools slot, for the active tab's own tools (LAYOUT.md).
+  const [headerToolsSlot, setHeaderToolsSlot] = useState<HTMLDivElement | null>(null);
   const hasWorkspace = !isLoading && Boolean(selectedProject);
   // [local] Settings > MobileUI can switch the gesture off.
   const { swipeNavigation } = useMobileUiPreferences();
@@ -171,6 +174,7 @@ function WorkspaceMain({
   }
 
   return (
+    <HeaderToolsContext.Provider value={headerToolsSlot}>
     <div className="flex h-full flex-col">
       <WorkspaceHeader
         activeTab={activeTab}
@@ -182,6 +186,7 @@ function WorkspaceMain({
         isMobile={isMobile}
         onMenuClick={onMenuClick}
         onRenameSession={onRenameSession}
+        onToolsSlot={setHeaderToolsSlot}
       />
 
       <div ref={setSwipeContainer} className="flex min-h-0 flex-1 overflow-hidden">
@@ -278,6 +283,7 @@ function WorkspaceMain({
         />
       </div>
     </div>
+    </HeaderToolsContext.Provider>
   );
 }
 

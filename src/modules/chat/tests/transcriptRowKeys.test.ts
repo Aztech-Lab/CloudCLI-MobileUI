@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 
 import { describe, it } from 'vitest';
 
-import type { ChatMessage, ToolGroupItem } from '@/shared/types';
+import type { ChatMessage } from '@/shared/types';
 import { getIntrinsicMessageKey, transcriptRowKeys } from '@/modules/chat/utils/messageKeys';
+import type { ActivityItem, MessageItem, TurnEndItem } from '@/modules/chat/utils/transcriptTurns';
 
 const message = (fields: Partial<ChatMessage>): ChatMessage => ({
   type: 'assistant',
@@ -11,47 +12,55 @@ const message = (fields: Partial<ChatMessage>): ChatMessage => ({
   ...fields,
 } as ChatMessage);
 
-const group = (messages: ChatMessage[]): ToolGroupItem => ({
-  _isGroup: true,
-  toolName: 'Bash',
-  messages,
-  timestamp: messages[0].timestamp,
-} as ToolGroupItem);
+const item = (fields: Partial<ChatMessage>): MessageItem => {
+  const row = message(fields);
+  return { kind: 'message', message: row, prev: null, timestamp: row.timestamp };
+};
+
+// Only what the keys read: the rows an item draws, and the row a turn end follows.
+const activity = (rows: ChatMessage[]): ActivityItem => ({ kind: 'activity', rows, timestamp: rows[0].timestamp } as ActivityItem);
+const turnEnd = (after: ChatMessage): TurnEndItem => ({ kind: 'turn-end', rows: [after], after, timestamp: after.timestamp } as TurnEndItem);
 
 describe('transcriptRowKeys', () => {
-  it('keys a message by its id and a group by its first message', () => {
+  it('keys a message by its id, an activity by its first message and a turn end by the one it follows', () => {
+    const reply = item({ id: 'a1' });
     const items = [
-      message({ type: 'user', id: 'u1' }),
-      group([message({ toolId: 't1' }), message({ toolId: 't2' })]),
-      message({ id: 'a1' }),
+      item({ type: 'user', id: 'u1' }),
+      activity([message({ toolId: 't1' }), message({ toolId: 't2' })]),
+      reply,
+      turnEnd(reply.message),
     ];
 
     assert.deepEqual(transcriptRowKeys(items), [
       'message-user-u1',
-      'tool-group-message-assistant-t1',
+      'activity-message-assistant-t1',
       'message-assistant-a1',
+      'turn-end-message-assistant-a1',
     ]);
   });
 
-  it('numbers repeats in order, counting the messages inside groups', () => {
+  it('numbers repeats in order, counting the messages inside activities', () => {
+    const last = item({ id: 'same' });
     const items = [
-      message({ id: 'same' }),
-      group([message({ id: 'same' }), message({ id: 'same' })]),
-      message({ id: 'same' }),
+      item({ id: 'same' }),
+      activity([message({ id: 'same' }), message({ id: 'same' })]),
+      last,
+      turnEnd(last.message),
     ];
 
     assert.deepEqual(transcriptRowKeys(items), [
       'message-assistant-same',
-      'tool-group-message-assistant-same__1',
+      'activity-message-assistant-same__1',
       'message-assistant-same__3',
+      'turn-end-message-assistant-same__3',
     ]);
   });
 
   it('falls back to the time and a preview, then to a generated key', () => {
     const items = [
-      message({ content: 'hello there', toolName: 'Bash' }),
-      message({ timestamp: 'not a time' }),
-      message({ timestamp: 'not a time either' }),
+      item({ content: 'hello there', toolName: 'Bash' }),
+      item({ timestamp: 'not a time' }),
+      item({ timestamp: 'not a time either' }),
     ];
 
     assert.deepEqual(transcriptRowKeys(items), [

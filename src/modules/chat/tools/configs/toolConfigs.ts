@@ -527,7 +527,7 @@ export const TOOL_CONFIGS: Record<string, ToolDisplayConfig> = {
 
   // Claude's async subagent tool. A row that actually spawned an agent is
   // rendered by SubagentPanel; this config only supplies the name and preview
-  // used by tool grouping.
+  // used by the transcript's activity lines.
   Agent: {
     input: {
       type: 'collapsible',

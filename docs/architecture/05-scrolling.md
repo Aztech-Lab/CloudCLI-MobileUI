@@ -487,10 +487,9 @@ expanding or a code block finishing highlighting.
 `scrollToBottom` is an instant `scrollTop = scrollHeight` assignment. The only smooth scroll
 in the transcript is the search jump's explicit `behavior: 'smooth'`.
 
-The pane's bottom padding switches between `pb-12 sm:pb-14` and `pb-3 sm:pb-4` depending on
-`hasActivityIndicator` — the composer's floating activity/stop tab overlaps the pane, so the
-padding reserves space for it. That toggle changes the pane's usable height without emitting
-a scroll event.
+The pane's bottom padding is fixed (`pb-3 sm:pb-4`). The run tray above the composer is in the
+composer's flow (docs/fork/LAYOUT.md, "Dock"), so when it shows, grows or folds, the pane's own
+height changes. `useReadingPositionOnResize` then keeps a pinned reader at the end.
 
 ## Gotchas and why the code looks like this
 

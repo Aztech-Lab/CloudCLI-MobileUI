@@ -27,7 +27,8 @@ import {
   PromptInputSubmit,
 } from '@/modules/chat/composer/PromptInput';
 import CommandMenu from '@/modules/chat/composer/CommandMenu';
-import ActivityIndicator from '@/modules/chat/composer/ActivityIndicator';
+import RunTray from '@/modules/chat/composer/RunTray';
+import type { TaskChecklistView } from '@/modules/chat/utils/taskChecklist';
 import ComposerAttachment from '@/modules/chat/composer/ComposerAttachment';
 import AttachmentRejectionNotice from '@/modules/chat/composer/AttachmentRejectionNotice';
 import AttachmentUploadNotice from '@/modules/chat/composer/AttachmentUploadNotice';
@@ -70,8 +71,8 @@ type ChatComposerProps = {
   activity: SessionActivity | null;
   /** [local] The session the activity belongs to, whose turn's live output tokens the activity tab shows. */
   activitySessionId?: string | null;
-  /** [local] The checklist step in progress, named by the activity tab (docs/fork/TASK_CHECKLIST.md). */
-  activityStepLabel?: string | null;
+  /** [local] The session's current checklist, drawn in the run tray (docs/fork/LAYOUT.md, "Dock"). */
+  checklist?: TaskChecklistView | null;
   isLoading: boolean;
   onAbortSession: () => void;
   /** Whether the viewed session can currently be interrupted; threaded to the send menu's Stop row, which otherwise looks actionable while `onAbortSession` already no-ops. Defaults to true so existing callers and tests, which never had a non-interruptible turn, keep working. */
@@ -161,8 +162,6 @@ type ChatComposerProps = {
   onTextareaPaste: (event: ClipboardEvent<HTMLTextAreaElement>) => void;
   onTextareaScrollSync: (target: HTMLTextAreaElement) => void;
   onTextareaInput: (event: FormEvent<HTMLTextAreaElement>) => void;
-  isInputFocused?: boolean;
-  onInputFocusChange?: (focused: boolean) => void;
   placeholder: string;
   isTextareaExpanded: boolean;
   sendByCtrlEnter?: boolean;
@@ -185,7 +184,7 @@ function ChatComposer({
   handleGrantToolPermission,
   activity,
   activitySessionId = null,
-  activityStepLabel = null,
+  checklist = null,
   isLoading,
   onAbortSession,
   canAbortSession = true,
@@ -255,8 +254,6 @@ function ChatComposer({
   onTextareaPaste,
   onTextareaScrollSync,
   onTextareaInput,
-  isInputFocused = false,
-  onInputFocusChange,
   placeholder,
   isTextareaExpanded,
   sendByCtrlEnter,
@@ -469,18 +466,6 @@ function ChatComposer({
       // work that runs on its own (THEMING.md, "The composer frame").
       data-activity={hasActivityIndicator ? (activity?.canInterrupt ? 'stoppable' : 'running') : undefined}
     >
-      {!hasPendingPermissions && (
-        // The rail takes the shell's horizontal padding, so its content box is the
-        // shell's. The input below takes its percentage width from that content box,
-        // so the tabs line up with the input's edges at every pane width; index.css
-        // seats the rail on the shell's content edge (.chat-activity-rail).
-        <div className="chat-activity-rail pointer-events-none absolute inset-x-0 z-10 bg-transparent">
-          <div className="chat-content-width mx-auto">
-            <ActivityIndicator activity={activity} sessionId={activitySessionId} stepLabel={activityStepLabel} onAbort={onAbortSession} isInputFocused={isInputFocused} />
-          </div>
-        </div>
-      )}
-
       {pendingPermissionRequests.length > 0 && (
         <div className="chat-content-width mx-auto mb-3">
           <PermissionRequestsBanner
@@ -540,6 +525,16 @@ function ChatComposer({
           onEdit={onEditQueuedDraft}
           onDelete={onDeleteQueuedDraft}
         />
+      )}
+
+      {/* [local] The run tray sits on the frame's top edge, in flow: it pushes the transcript up
+          instead of covering it (docs/fork/LAYOUT.md, "Dock"). A permission request takes its place. */}
+      {!hasPendingPermissions && !hasQuestionPanel && (
+        <div className="chat-activity-rail">
+          <div className="chat-content-width mx-auto">
+            <RunTray activity={activity} sessionId={activitySessionId} checklist={checklist} onAbort={onAbortSession} />
+          </div>
+        </div>
       )}
 
       {/* [local] The frame: the form's box (its only in-flow child), which a theme may draw on (THEMING.md, "The composer frame"). */}
@@ -652,8 +647,6 @@ function ChatComposer({
               onKeyDown={onTextareaKeyDown}
               onPaste={onTextareaPaste}
               onScroll={(event) => onTextareaScrollSync(event.target as HTMLTextAreaElement)}
-              onFocus={() => onInputFocusChange?.(true)}
-              onBlur={() => onInputFocusChange?.(false)}
               onInput={onTextareaInput}
               placeholder={placeholder}
             />

@@ -38,7 +38,7 @@ import ChatMessagesPane from '@/modules/chat/transcript/ChatMessagesPane';
 import ThreadHeldElsewhereStatus from '@/modules/chat/transcript/ThreadHeldElsewhereStatus';
 import ChatComposer from '@/modules/chat/composer/ChatComposer';
 import CommandResultModal from '@/modules/chat/modals/CommandResultModal';
-import { activeStepLabel } from '@/modules/chat/utils/taskChecklist';
+import { BackgroundTasksStrip } from '@/modules/chat/transcript/BackgroundTasksStrip';
 
 /** One empty list, so typing a command query does not hand the composer a new array each render. */
 const NO_COMMANDS: never[] = [];
@@ -330,8 +330,6 @@ function ChatInterface({
     handleAbortSession,
     handlePermissionDecision,
     handleGrantToolPermission,
-    handleInputFocusChange,
-    isInputFocused,
     commandModalPayload,
     closeCommandModal,
     editingAnchorId,
@@ -560,11 +558,6 @@ function ChatInterface({
     }
   }, [provider, selectProviderEffort]);
 
-  // Mirrors ChatComposer's own visibility check so the message pane can
-  // reserve enough bottom space to keep the floating status tab from
-  // overlapping the last message.
-  const hasActivityIndicator = Boolean(sessionActivity && pendingPermissionRequests.length === 0);
-
   const selectedProviderLabel =
     provider === 'cursor'
       ? t('messageTypes.cursor')
@@ -606,7 +599,6 @@ function ChatInterface({
             <ToolCardActionsContext.Provider value={toolCardActionsValue}>
             <ChatMessagesPane
               scrollContainerRef={scrollContainerRef}
-              isPinnedToBottom={isPinnedToBottom}
               // Not redundant with the `scroll` listener. A first page is 20 rows,
               // tool results fold into their calls, and the "load earlier" link is
               // hidden while more pages exist — so a short transcript is often not
@@ -616,7 +608,6 @@ function ChatInterface({
               onTouchMove={handleScroll}
               isLoadingSessionMessages={isLoadingSessionMessages}
               isProcessing={isProcessing}
-              hasActivityIndicator={hasActivityIndicator}
               chatMessages={chatMessages}
               selectedSession={selectedSession}
               currentSessionId={currentSessionId}
@@ -637,8 +628,6 @@ function ChatInterface({
               totalMessages={totalMessages}
               sessionMessagesCount={chatMessages.length}
               visibleMessages={visibleMessages}
-              revealMessage={revealMessage}
-              backgroundTasks={sessionActivity?.tasks}
               loadAllMessages={loadAllMessages}
               allMessagesLoaded={allMessagesLoaded}
               isLoadingAllMessages={isLoadingAllMessages}
@@ -659,7 +648,6 @@ function ChatInterface({
               onForkFromMessage={supportsSessionForking ? handleForkFromMessage : undefined}
               onLoadFullTranscript={loadFullTranscript}
               tokenBudget={tokenBudget}
-              taskChecklist={taskChecklist}
             />
             </ToolCardActionsContext.Provider>
           </TranscriptLayoutContext.Provider>
@@ -669,12 +657,10 @@ function ChatInterface({
         <div className="relative flex-shrink-0">
           {isUserScrolledUp && chatMessages.length > 0 && (
             // Just the round button, floating over the transcript's bottom edge (no
-            // band behind it). It clears the activity tab (32px) when that is showing.
+            // band behind it), above the dock.
             <div
               data-slot="scroll-to-bottom"
-              className={`pointer-events-none absolute inset-x-0 bottom-full z-20 flex justify-center pb-3 ${
-                hasActivityIndicator ? 'mb-8' : ''
-              }`}
+              className="pointer-events-none absolute inset-x-0 bottom-full z-20 flex justify-center pb-3"
             >
               <button
                 type="button"
@@ -688,6 +674,22 @@ function ChatInterface({
             </div>
           )}
 
+          {/* [local] The dock (docs/fork/LAYOUT.md): what runs now sits above where you type. The
+              background tasks come first, then the composer with its run tray. */}
+          {chatMessages.length > 0 && (
+            <div data-slot="dock-background-tasks" className="chat-content-width mx-auto px-2 pb-1.5 empty:hidden sm:px-4">
+              <ToolCardActionsContext.Provider value={toolCardActionsValue}>
+                <BackgroundTasksStrip
+                  messages={chatMessages}
+                  tasks={sessionActivity?.tasks}
+                  sessionId={selectedSession?.id || currentSessionId}
+                  onReveal={revealMessage}
+                  onLoadAll={loadAllMessages}
+                />
+              </ToolCardActionsContext.Provider>
+            </div>
+          )}
+
           <ChatComposer
           layout={theme.composer}
           pendingPermissionRequests={pendingPermissionRequests}
@@ -695,7 +697,7 @@ function ChatInterface({
           handleGrantToolPermission={handleGrantToolPermission}
           activity={sessionActivity}
           activitySessionId={selectedSession?.id || currentSessionId || null}
-          activityStepLabel={activeStepLabel(taskChecklist)}
+          checklist={taskChecklist}
           isLoading={isProcessing}
           onAbortSession={handleAbortSession}
           canAbortSession={canAbortSession}
@@ -764,8 +766,6 @@ function ChatInterface({
           onTextareaPaste={handlePaste}
           onTextareaScrollSync={syncInputOverlayScroll}
           onTextareaInput={handleTextareaInput}
-          isInputFocused={isInputFocused}
-          onInputFocusChange={handleInputFocusChange}
           placeholder={t('input.placeholder', { provider: selectedProviderLabel })}
           isTextareaExpanded={isTextareaExpanded}
           sendByCtrlEnter={sendByCtrlEnter}

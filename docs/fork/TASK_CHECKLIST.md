@@ -58,22 +58,31 @@ how many are done, the current step (the one in progress, else the first pending
 shows at all. It shows while the list is the current one: the agent touched it since your last
 message, or it still has steps to do. A finished list that a new message has moved past goes.
 
-- **Panel** (`transcript/TaskChecklistPanel.tsx`): floats at the top right of the transcript,
-  under the context meter and Export, so it stays in view while you scroll back through the run.
-  It is out of the top bar's flow: it never pushes the transcript, and folded it covers only a
-  capsule's width. (It used to be sticky at the transcript's bottom, over the newest lines, then
-  briefly docked above the composer, which took a row of height from a phone's transcript.)
-  - Folded: a capsule, `3/7` and the current step, with a chevron. Unfolded: a card below it,
-    over the transcript, with every step and the desktop app's marks: a ticked circle when done, a
-    filled ring while in progress, a dashed circle while pending; long lists scroll inside it.
-  - It starts folded on every width (open, it would sit over the text); a tap on the capsule turns
-    it either way for the rest of the session's view.
-- **Activity tab:** while a step is in progress the tab names it (its present-tense wording, else
-  its text) in place of the rotating action words, with the time as before.
+- **Run tray** (`composer/RunTray.tsx`, docs/fork/LAYOUT.md "Dock"): the activity tab above the
+  composer, grown into a tray. The list lives where the live work is shown: the step, the elapsed
+  time and the output tokens are in its header, the steps right under them.
+  - While a turn runs:
+    - the header names the step in progress (its present-tense wording, else its text) in place
+      of the rotating action words;
+    - under it: a `N done` row that unfolds the done steps, the current step with a spinning ring,
+      and the next two pending steps, the last with `+N` for the rest; then a progress bar.
+  - When the agent ticks a step off, the row's ring closes, a tick draws and a strike-through
+    sweeps across. The row stays for 0.9 s, then folds into the count, and the next step starts
+    spinning.
+  - At most four rows, about 150px. A tap on the header folds the tray to its one line.
+  - After the turn, a list with steps left stays as one folded line, `Checklist 3/5 · Next: …`,
+    and a tap opens it. A finished list leaves with the turn.
+  - It is in the composer's flow, so it pushes the transcript up instead of covering it.
+  - History:
+    - It used to be a capsule floating at the transcript's top right. It covered the first lines
+      and was far from the live state.
+    - Before that it was docked above the composer as a separate row.
 
-Hooks: `[data-slot="task-checklist"]` (with `data-open`), `task-checklist-header`,
-`task-checklist-progress`, `task-checklist-item` (with `data-status` `pending`, `in_progress` or
-`completed`), `task-checklist-mark`.
+Hooks: `[data-slot="run-tray"]` (with `data-mode`: `turn`, `background` or `checklist`, and
+`data-folded`), `run-tray-header`, `run-tray-body` (`data-open`), `run-tray-done`, `run-tray-step`
+(with `data-status`: `current` while a turn works on it, `next` when nothing runs, `pending` or
+`completed`; `data-visible`; `data-fresh` while just
+ticked), `run-tray-step-text`, `run-tray-mark`, `run-tray-more`, `run-tray-progress`.
 
 ## Keeping a list on long runs
 

@@ -637,6 +637,63 @@
       "pending": "待办",
       "in_progress": "进行中",
       "completed": "已完成"
-    }
+    },
+    "tray": "清单 {{done}}/{{total}}",
+    "next": "下一步：{{step}}",
+    "doneCount": "已完成 {{count}} 项"
+  },
+  "activity": {
+    "thought": {
+      "call": "思考",
+      "count": "思考",
+      "now": "思考中"
+    },
+    "read": {
+      "call": "读取",
+      "count_other": "读取 {{count}} 个文件",
+      "now": "正在读取"
+    },
+    "searched": {
+      "call": "搜索",
+      "count": "搜索 {{count}} 次",
+      "now": "正在搜索"
+    },
+    "fetched": {
+      "call": "获取",
+      "count_other": "获取 {{count}} 个网页",
+      "now": "正在获取"
+    },
+    "ran": {
+      "call": "运行",
+      "count_other": "运行 {{count}} 条命令",
+      "now": "正在运行"
+    },
+    "edited": {
+      "call": "编辑",
+      "count_other": "编辑 {{count}} 个文件",
+      "now": "正在编辑"
+    },
+    "wrote": {
+      "call": "写入",
+      "count_other": "写入 {{count}} 个文件",
+      "now": "正在写入"
+    },
+    "checklist": {
+      "call": "更新清单",
+      "count": "更新清单",
+      "now": "正在更新清单"
+    },
+    "used": {
+      "call": "使用",
+      "count_other": "使用 {{count}} 个工具",
+      "now": "正在使用"
+    },
+    "failed_other": "{{count}} 个失败"
+  },
+  "turnEnd": {
+    "changed_other": "更改了 {{count}} 个文件",
+    "edited": "已修改",
+    "created": "新文件",
+    "showAll": "显示全部 {{count}} 个"
   }
 }

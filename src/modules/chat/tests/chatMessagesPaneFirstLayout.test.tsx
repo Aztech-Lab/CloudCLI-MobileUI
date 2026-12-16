@@ -106,19 +106,3 @@ test('no commit starts its rows as placeholders, not even a whole history at onc
   view.rerender(pane(rows(0, 1040), true));
   expect(placeholders(view.container)).toBe(0);
 });
-
-test('a reader at the end stays there when the activity tab starts padding the pane', () => {
-  /* eslint-disable @typescript-eslint/no-explicit-any */
-  const withActivity = (hasActivityIndicator: boolean) => (
-    <UiPreferencesProvider>
-      <ChatMessagesPane {...({ ...paneProps(rows(0, 5)), hasActivityIndicator } as any)} />
-    </UiPreferencesProvider>
-  );
-  /* eslint-enable @typescript-eslint/no-explicit-any */
-  const view = render(withActivity(false));
-  const scroller = stable.scrollContainerRef.current as HTMLDivElement;
-  Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 1234 });
-  scroller.scrollTop = 0;
-  view.rerender(withActivity(true));
-  expect(scroller.scrollTop).toBe(1234);
-});
