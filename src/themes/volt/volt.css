@@ -57,6 +57,7 @@ html.dark:where([data-skin="volt"]) {
   /* Red, for errors only: warm (hue 3) against the lime (hue 72); 6.6:1 / 6.3:1 */
   --n-red-rgb: 255 90 82;
   --v-red-pale: #ffc9c4;                    /* removed lines in a diff: 12:1 on their wash */
+  --n-green-rgb: var(--n-accent-rgb);       /* a diff's added count: the lime, as its diffs' + sign */
   /* the app mark in lime (the fill is --n-accent, written out: a data URI cannot read a variable) */
   --n-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23d4f54a' d='M2.5 21.5v-9.7l4.7 3v-3l4.7 3v-3l4.6 3V5h4v16.5z'/%3E%3C/svg%3E");
   --n-scroll-thumb: rgb(var(--n-accent-rgb) / 0.45);

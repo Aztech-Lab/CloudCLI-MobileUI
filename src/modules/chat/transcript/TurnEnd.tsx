@@ -29,11 +29,33 @@ const FILE_MARKS: Record<FileChange['kind'], { mark: string; labelKey: string }>
   new: { mark: 'A', labelKey: 'turnEnd.created' },
 };
 
-/** A path as the card shows it: relative to the project when inside it, split into folder and name. */
-function splitPath(filePath: string, root: string | undefined): { folder: string; name: string } {
-  const relative = root && filePath.startsWith(`${root}/`) ? filePath.slice(root.length + 1) : filePath;
-  const cut = relative.lastIndexOf('/') + 1;
-  return { folder: relative.slice(0, cut), name: relative.slice(cut) };
+type ShownPath = { folder: string; name: string };
+
+/** The folder part of a path, with its trailing slash: `/a/b/` for `/a/b/c.ts`. */
+const folderOf = (filePath: string): string => filePath.slice(0, filePath.lastIndexOf('/') + 1);
+
+/** The longest folder every path lies in: `/a/` for `/a/b/x` and `/a/c/y`. */
+const commonFolder = (paths: string[]): string =>
+  paths.map(folderOf).reduce((common, folder) => {
+    const shared = [...common].findIndex((char, i) => char !== folder[i]);
+    return folderOf(shared === -1 ? common : common.slice(0, shared));
+  });
+
+/**
+ * The paths as the card shows them, never absolute: a file in the project relative to the project,
+ * a file outside it (another worktree, `~/.claude`) relative to the folder the turn's outside files
+ * share, so a turn in a sibling checkout reads `src/…`, not `/home/…/checkout/src/…`. Each is split
+ * into folder and name; the row's title keeps the full path.
+ */
+function shownPaths(paths: string[], root: string | undefined): Map<string, ShownPath> {
+  const inside = (filePath: string) => Boolean(root) && filePath.startsWith(`${root}/`);
+  const outside = paths.filter((filePath) => !inside(filePath));
+  const outsideBase = outside.length > 0 ? commonFolder(outside) : '';
+  return new Map(paths.map((filePath) => {
+    const relative = filePath.slice(inside(filePath) ? `${root}/`.length : outsideBase.length);
+    const cut = relative.lastIndexOf('/') + 1;
+    return [filePath, { folder: relative.slice(0, cut), name: relative.slice(cut) }];
+  }));
 }
 
 type TurnFilesProps = {
@@ -51,6 +73,8 @@ function TurnFiles({ files, totals, disclosureKey, root, onFileOpen }: TurnFiles
   // One way, like a long code block: folding back would pull the transcript up under the reader.
   const [showsAll, setShowsAll] = useDisclosure(disclosureKey);
   const shown = showsAll || isExporting ? files : files.slice(0, FILES_SHOWN);
+  // Over every file, not the shown ones: "Show all" must not move the paths already on screen.
+  const paths = useMemo(() => shownPaths(files.map((file) => file.path), root), [files, root]);
 
   return (
     <div data-slot="turn-files" className="mt-2">
@@ -61,7 +85,7 @@ function TurnFiles({ files, totals, disclosureKey, root, onFileOpen }: TurnFiles
         </div>
         <ul data-slot="turn-files-list" className="pb-1">
           {shown.map((file) => {
-            const { folder, name } = splitPath(file.path, root);
+            const { folder, name } = paths.get(file.path)!;
             const { mark, labelKey } = FILE_MARKS[file.kind];
             return (
               <li key={file.path}>

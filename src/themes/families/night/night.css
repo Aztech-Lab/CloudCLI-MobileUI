@@ -25,6 +25,7 @@
  *                                            text, headings, secondary and caption text, the white washes mix from
  *   --n-accent-rgb, --n-accent-strong, --n-accent-tint, --n-accent-line, --n-accent-ink
  *   --n-name-rgb, --n-red-rgb               names (card labels), errors
+ *   --n-green-rgb                           added lines' count (`+12`); removed ones are the red
  *   --n-claude-rgb, --n-codex-rgb            a session's agent, told apart by colour on its tile
  *   --n-background-work-rgb                 background work's status dot, a hue apart from the accent
  *   --n-mark                                 the app mark, as a url()
@@ -286,6 +287,8 @@ html.dark:where([data-skin-family="night"]) {
   --n-tone-caution: var(--n-accent);    /* amber, yellow, orange */
   --n-tone-success: var(--n-text);      /* green, emerald, teal: done is white */
   --n-tone-danger: var(--n-red);        /* red */
+  --n-tone-added: rgb(var(--n-green-rgb));  /* a diff's +: the one green the family keeps */
+  --n-tone-removed: var(--n-red);           /* a diff's − */
 }
 /* dark grey surfaces are the canvas, grey lines the hairline, grey text the theme's greys */
 html.dark:where([data-skin-family="night"]) .bg-white,
@@ -325,6 +328,11 @@ html.dark:where([data-skin-family="night"]) .text-red-500,
 html.dark:where([data-skin-family="night"]) .text-red-600,
 html.dark:where([data-skin-family="night"]) .dark\:text-red-300,
 html.dark:where([data-skin-family="night"]) .dark\:text-red-400 { color: var(--n-tone-danger) !important; }
+/* A diff's counts say which way the lines went, a role of their own: the stock writes them in the
+   same green as a success label, which the map above turns white. Keyed on the badge's hooks and
+   after the map, so they win at the same weight. */
+html.dark:where([data-skin-family="night"]) [data-slot="diff-added"] { color: var(--n-tone-added) !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="diff-removed"] { color: var(--n-tone-removed) !important; }
 /* Blue fills become the accent with near-black ink on top (white on a light accent fails AA) */
 html.dark:where([data-skin-family="night"]) .bg-blue-500,
 html.dark:where([data-skin-family="night"]) .bg-blue-600,
@@ -957,11 +965,11 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-sl
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] .prompt-input-button:active { background: var(--n-3) !important; }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] .prompt-input-button svg { width: 17px; height: 17px; }
 
-/* status-line pills: quiet capsules, told apart by intensity, not by hue. Mono type on a 10%
-   wash of their own colour, no outline, so they sit below send in weight. Model in muted white,
-   mode in the accent, plan usage in muted white (accent above 80%). The model and mode pills open
-   menus, so a small chevron follows their text (on ::before: ::after is the hit area, below).
-   Text only otherwise: no leading glyphs, so the row fits the 5.4" outer screen. */
+/* status-line pills: the two menus are quiet capsules, plan usage is a reading. Mono type, no
+   outline, so they sit below send in weight. Model and mode wear a 10% wash of their own colour
+   (muted white, the accent) and a small chevron after their text (on ::before: ::after is the
+   hit area, below). Plan usage has no capsule: a ring and the number (further down), so it never
+   reads as a third menu. Text only otherwise: no leading glyphs, so the row fits the 5.4" outer screen. */
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"],
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"],
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"] {
@@ -994,10 +1002,18 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-sl
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] :is([data-slot="composer-model-pill"], [data-slot="composer-mode-pill"]) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"],
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-send"] { flex-shrink: 0 !important; }
-/* plan usage is the same capsule as its neighbours: its used share is the wash brightened from
-   10% to 20% of its own colour, from the left. White up to 80%, the mode pill's accent above. */
+/* plan usage is a meter, not a menu: no wash, a 16px ring of the used share before the number,
+   like the context meter's. The ring is a conic fill cut by a radial mask; it reads the fill
+   through --u, since --plan-usage-fill is registered without inheritance and the pseudo-element
+   would see only its initial 0%. Muted white up to 80%, ring and number in the accent above. */
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"] {
-  background: linear-gradient(90deg, rgb(var(--pill) / 0.2) var(--plan-usage-fill), rgb(var(--pill) / 0.1) var(--plan-usage-fill)) !important;
+  --u: var(--plan-usage-fill); --pill-ink: 0.9;
+  background: transparent !important; padding: 0 4px !important;
+}
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"]::before {
+  content: ""; order: -1; flex-shrink: 0; width: 16px; height: 16px; margin-right: 6px; border-radius: 50%;
+  background: conic-gradient(currentColor var(--u), rgb(var(--n-text-rgb) / 0.14) 0);
+  -webkit-mask: radial-gradient(circle, transparent 44%, #000 46%); mask: radial-gradient(circle, transparent 44%, #000 46%);
 }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"][data-level="high"] { --pill: var(--n-accent-rgb); --pill-ink: 1; }
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"]:active,
@@ -1379,7 +1395,7 @@ html.dark:where([data-skin-family="night"]) [data-slot="queue-progress-fill"] { 
 
 /* ============ Your messages: a filled bubble ============
  * A filled surface, no line around it (docs/fork/LAYOUT.md, "Transcript grammar"): the theme's
- * --n-bubble-fill, a raised surface a breath warmer than the cards, so your words read as yours
+ * --n-bubble-fill, a raised surface tinted with the theme's accent, so your words read as yours
  * without an outline competing with the cards' hairlines. No avatar. The meta row (time, copy,
  * edit, branch) is folded away until a hover or a tap (MessageComponent's UserMetaReveal), so
  * the bubble's padding is even top and bottom.

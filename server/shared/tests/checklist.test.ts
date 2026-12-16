@@ -81,6 +81,30 @@ test('a listing restates the tracker, keeping the wording each task was created 
   assert.deepEqual(view(list), [['1', 'Read', 'completed', 'Reading'], ['2', 'Write', 'pending', '']]);
 });
 
+test("each message of the user's starts a round: finished steps leave, unfinished ones stay", () => {
+  const you: ChecklistMessage = { kind: 'text', role: 'user' };
+  const list = currentChecklist([
+    snapshot([
+      { id: '1', content: 'Read the hooks', status: 'completed' },
+      { id: '2', content: 'Write the design', status: 'in_progress' },
+    ]),
+    you,
+    update('1', 'completed'),
+    update('2', 'completed'),
+  ]);
+  assert.deepEqual(view(list), [['2', 'Write the design', 'completed', '']], 'an old finished task does not come back');
+  assert.deepEqual(view(currentChecklist([snapshot([{ id: '1', content: 'Done', status: 'completed' }]), you])), []);
+});
+
+test("the assistant's prose and tool results do not start a round", () => {
+  const list = currentChecklist([
+    snapshot([{ id: '1', content: 'Read the hooks', status: 'completed' }]),
+    { kind: 'text', role: 'assistant' },
+    { kind: 'tool_result', role: 'user' },
+  ]);
+  assert.deepEqual(view(list), [['1', 'Read the hooks', 'completed', '']]);
+});
+
 test("the desktop app's plan call reads as the TodoWrite snapshot it states", () => {
   const items = [{ content: 'Read the hooks', status: 'completed' }, { content: 'Write the design', status: 'in_progress' }];
   const call = asChecklistCall('mcp__ccd_turn__update_plan', { items, scope: 'continuation' });

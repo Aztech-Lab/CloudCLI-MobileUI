@@ -22,8 +22,8 @@ type PlanUsagePillProps = {
 /**
  * Rendered by chat's ChatComposer for Claude and Codex, beside the model and
  * mode pills: how much of the session provider's 5-hour plan window is used
- * and when it resets (`38% · 2h14m`), in the accent above 80%, over a fill of the used
- * share. Nothing while
+ * and when it resets (`38% · 2h14m`), in the accent above 80%, with a fill of the used
+ * share (the night family draws it as a ring). Nothing while
  * the value is unknown or stale. It re-renders when its text next changes,
  * never on a polling beat.
  *
@@ -66,7 +66,7 @@ function PlanUsageReadout({ view }: { view: NonNullable<ReturnType<typeof planUs
   const label = t('composer.planUsage.label', { percent: view.percent, countdown: view.countdown });
   const resetsAt = new Intl.DateTimeFormat(i18n.language, { hour: '2-digit', minute: '2-digit' }).format(view.resetsAt);
 
-  // The model pill's box (ComposerModelMenu), so the three pills read as one set.
+  // The model pill's box (ComposerModelMenu) in plain themes; the night family draws a ring instead.
   return (
     <>
       <button

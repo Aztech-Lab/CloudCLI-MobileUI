@@ -234,10 +234,11 @@ the composer frame's line by state, see [The composer frame](#the-composer-frame
 | `--n-name-rgb` | names: agent card labels, live tokens | blush | pale lime |
 | `--n-claude-rgb`, `--n-codex-rgb` | a session's agent on its tile: the mark and a 14% tile of its colour, also on the open session | `#c4a05a` dark gold, `#8e8cf2` blue-violet | the same |
 | `--n-red-rgb` | errors | `255 90 82` | `255 90 82` |
+| `--n-green-rgb` | a diff's added count (`+12`); the removed count is the red | `98 201 138`, a muted sage, 9.6:1 | the lime |
 | `--n-mark` | the app mark (a data URI cannot read a variable) | pink factory | lime factory |
 | `--n-scroll-thumb`, `--n-selection` | scrollbar thumb, text selection | accent at 55%, 45% | 45%, 35% |
 | `--n-send-glow`, `--n-composer-focus-line`, `--n-composer-focus-glow` | the glows | one soft pink glow each | the halo and the aura |
-| `--n-bubble-fill` | your message's bubble, a filled surface with no edge | the surface with a breath of pink (`#2b262a`), white 13:1 | the press wash with a breath of lime (`#232d15`), 12:1 |
+| `--n-bubble-fill` | your message's bubble, a filled surface with no edge | the surface with a quarter of the pink, a dusty rose (`#503f48`), white 9.8:1 | the press wash with a breath of lime (`#232d15`), 12:1 |
 
 plus the semantic tokens (`--background` … `--nav-*`, `--app-theme-color-dark`). Volt's own extra tokens are
 `--v-*` (`--v-core-rgb`, `--v-halo`, `--v-aura`, `--v-red-pale`), read only by its signature rules.
@@ -463,6 +464,9 @@ pink wash. So the night family names its tones once, as tokens (`--n-tone-info`,
 `--n-tone-success`, `--n-tone-danger`), and one section of `night.css`, "Colour by role", maps the stock's classes
 onto them: one exact class per selector (cheap to match: the browser files each under its class), grouped by role.
 It is the only section that reads colour classes. A member can retune a tone without touching a rule.
+A diff's counts (`DiffStatsBadge`: the files card, a tool card's header) are a role of their own, `--n-tone-added`
+and `--n-tone-removed`, keyed on the badge's `data-slot="diff-added"` and `"diff-removed"`: green and red say which
+way the lines went, where the success map would have turned the `+` white.
 
 Beside it, "Control treatments" restyles kinds of controls on their semantic classes: a destructive button is a red
 outline, a disabled accent fill a wash, a white fill the accent fill.
@@ -599,7 +603,8 @@ ratios are WCAG contrast on the canvas, then on a card.
 | `--n-accent-line` | pink at 30% | the faint hairline around raised surfaces |
 | `--n-accent-ink` | `#1a0b11`, 10:1 on pink | ink on a pink fill |
 | `--n-name` (`--n-name-rgb`) | `#f6d5e0` 15:1 | a pale blush for names: agent card labels, live tokens |
-| `--n-red` (`--n-red-rgb`) | `#ff5a52` 6.8:1 | errors only: warmer than the pink (hue 3 against 335), the same weight |
+| `--n-red` (`--n-red-rgb`) | `#ff5a52` 6.8:1 | errors, and a diff's removed count: warmer than the pink (hue 3 against 335), the same weight |
+| `--n-green-rgb` | `#62c98a` 9.6:1 | a diff's added count only: a muted sage, not a candy green |
 
 - **Pink is precious.** Large surfaces stay black. Cards, the composer, menus, dialogs, the
   strip and the login card are black with a faint pink hairline, not grey fills. The send key is
@@ -607,8 +612,8 @@ ratios are WCAG contrast on the canvas, then on a card.
   open session, links, the caret and the selection, the focus ring and glow, and a few key
   accents (the thinking label, card icons, list markers, the progress bar).
 - **States differ by pink intensity and white, not by hue.** Running and the current step
-  breathe pink, background work breathes white; the composer pills are quiet capsules (mono type,
-  no outline, a chevron on the two menus): model muted white, mode pink, plan usage the same capsule in muted white with a brighter wash for the used share (pink above 80%); a link is pink text, inline code is white on a pink-edged chip.
+  breathe pink, background work breathes white; the composer's two menus are quiet capsules (mono type,
+  no outline, a chevron): model muted white, mode pink; plan usage is no capsule but a ring of the used share and the number, muted white (pink above 80%); a link is pink text, inline code is white on a pink-edged chip.
 - **Type with attitude.** Prose is SF Pro. Small labels (CLAUDE, THOUGHT, task kinds, card and
   section captions, every non-mono `uppercase` caption) are poster type: SF Pro, bold,
   uppercase, tracked 0.12em, at the size each already had. Machine information (times,
@@ -754,7 +759,7 @@ accents. Ratios are WCAG contrast on the canvas / on the raised surface.
 - **Surfaces in two steps.** The canvas is nearly pixels-off; what floats on it sits one step up
   in olive grey with a lime hairline, so cards and menus read as objects without grey slabs.
 - **States by lime intensity and white**, as in BP Night: model pill muted white, mode pill lime,
-  plan usage the same capsule in white with a brighter wash for the used share (lime above 80%); running dots breathe lime, background work breathes white.
+  plan usage no capsule but a ring of the used share and the number (lime above 80%); running dots breathe lime, background work breathes white.
 - **Diffs** are pale lime on a lime wash with a lime `+`, pale red on a red wash with a red `-`.
 - **Looping motion is compositor-only**: the slash and the dots move by transform and opacity,
   the shimmer's colours change but its motion stays the shared transform sweep. Under reduced

@@ -24,6 +24,7 @@ export type ChecklistEntry = {
  */
 export type ChecklistMessage = {
   kind?: string;
+  role?: string;
   toolName?: string;
   toolId?: string;
   toolInput?: unknown;
@@ -118,6 +119,12 @@ export function asChecklistCall(toolName: string, toolInput: unknown): { toolNam
 //----------------- REPLAY ------------
 
 /**
+ * A message of the user's own: each one starts a new round of the list (see ChecklistState).
+ * The same test as the client's "since your last message" (utils/taskChecklist.ts).
+ */
+export const startsRound = (message: Pick<ChecklistMessage, 'kind' | 'role'>): boolean => message.kind === 'text' && message.role === 'user';
+
+/**
  * Replays task-tracker calls into the list they describe.
  *
  * `TaskCreate` returns the id the tracker assigned, so entries are keyed by it and later
@@ -125,9 +132,24 @@ export function asChecklistCall(toolName: string, toolInput: unknown): { toolNam
  * its tool call id, which is unique for the same reason an assigned id would be. A whole snapshot
  * (a history row already rewritten to `TodoWrite`) replaces the list, keeping its ids, so the
  * live calls that follow land on it.
+ *
+ * The list is the current round's: Claude Code's tracker keeps every task of the session, so a
+ * long session would carry dozens of finished ones. Each message of the user's starts a round
+ * (startRound): the finished steps leave, the unfinished ones stay. A task the list does not hold
+ * cannot come back already finished (a listing, a lookup or an update of an old task): it belongs
+ * to an earlier round. A whole snapshot is the agent's own statement of the list and is taken as
+ * it is.
  */
 export class ChecklistState {
   private readonly entries = new Map<string, ChecklistEntry>();
+
+  startRound(): void {
+    for (const [id, entry] of this.entries) {
+      if (entry.status === 'completed') {
+        this.entries.delete(id);
+      }
+    }
+  }
 
   adoptSnapshot(entries: readonly ChecklistEntry[]): void {
     this.entries.clear();
@@ -149,7 +171,7 @@ export class ChecklistState {
       for (const entry of listed) {
         const task = readRecord(entry);
         const activeForm = known.get(readNonEmptyString(task?.id))?.activeForm ?? '';
-        this.upsertTask(task, { content: '', activeForm });
+        this.upsertTask(task, { content: '', activeForm }, known);
       }
       return;
     }
@@ -174,7 +196,7 @@ export class ChecklistState {
 
     const existing = this.entries.get(id);
     const activeForm = readNonEmptyString(input.activeForm) || existing?.activeForm;
-    this.entries.set(id, {
+    this.put({
       id,
       content: readNonEmptyString(input.subject) || existing?.content || id,
       status: input.status === undefined ? existing?.status ?? 'pending' : readTaskStatus(input.status),
@@ -182,19 +204,30 @@ export class ChecklistState {
     });
   }
 
-  private upsertTask(task: AnyRecord | null, defaults: { content: string; activeForm: string }): void {
+  private upsertTask(task: AnyRecord | null, defaults: { content: string; activeForm: string }, held: ReadonlyMap<string, ChecklistEntry> = this.entries): void {
     const id = readNonEmptyString(task?.id);
     if (!task || !id) {
       return;
     }
     const existing = this.entries.get(id);
     const activeForm = defaults.activeForm || existing?.activeForm;
-    this.entries.set(id, {
+    this.put({
       id,
       content: readNonEmptyString(task.subject) || defaults.content || existing?.content || id,
       status: task.status === undefined ? existing?.status ?? 'pending' : readTaskStatus(task.status),
       ...(activeForm ? { activeForm } : {}),
-    });
+    }, held);
+  }
+
+  /**
+   * Every task write lands here: a finished task the list did not hold (`held`, the list before
+   * a listing replaced it) is an earlier round's.
+   */
+  private put(entry: ChecklistEntry, held: ReadonlyMap<string, ChecklistEntry> = this.entries): void {
+    if (entry.status === 'completed' && !held.has(entry.id)) {
+      return;
+    }
+    this.entries.set(entry.id, entry);
   }
 
   snapshot(): ChecklistEntry[] {
@@ -204,7 +237,8 @@ export class ChecklistState {
 
 /**
  * The session's checklist as it stands after `messages`, in order: each `TodoWrite` snapshot
- * replaces the list and each task-tracker call updates it. A call's result may come as a row of
+ * replaces the list, each task-tracker call updates it and each message of the user's starts a
+ * round. A call's result may come as a row of
  * its own (the live stream) rather than attached to the call; `resultsByToolId` supplies those.
  * Null when the session has never made a checklist.
  */
@@ -215,6 +249,10 @@ export function currentChecklist(
   const state = new ChecklistState();
   let seen = false;
   for (const message of messages) {
+    if (startsRound(message)) {
+      state.startRound();
+      continue;
+    }
     if (message.kind !== 'tool_use' || !message.toolName) {
       continue;
     }

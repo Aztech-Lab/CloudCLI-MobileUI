@@ -69,9 +69,9 @@ A transcript is a list of **turns**. A turn is a user message followed by everyt
 ### Turn end
 
 - **Meta line:** time, model and copy (the turn's prose as markdown), once per turn and muted.
-- **Files card:** `Changed 4 files +86 −31`, then one row per file (icon: M for an edit, A for a new file; the path with its folder dimmed; the +/− counts). Tapping a row opens the file's diff.
-  - The data comes from the turn's Edit, Write, MultiEdit and NotebookEdit calls.
-  - Files changed through Bash are not seen in the first version. A second step can take the server's `git diff --stat` at the end of the turn.
+- **Files card:** `Changed 4 files +86 −31`, then one row per file (icon: M for an edit, A for a new file; the path with its folder dimmed; the counts, `+` green and `−` red). Tapping a row opens the file's diff. A path is never absolute: inside the project it is relative to the project, outside it (another worktree, `~/.claude`) relative to the folder the turn's outside files share; the row's tooltip keeps the full path.
+  - The data comes from the turn's Edit, Write, MultiEdit and NotebookEdit calls, and from its Bash calls' `bashEditDiff`: the diff Claude Code itself takes of what a command changed on disk (in `auto` and `bypassPermissions` modes, or with `bashEditDiffEnabled`). A `sed -i` or a heredoc is listed like an Edit.
+  - A command the CLI does not diff (a lone `git checkout`, a mode without the diff) is not seen. A later step could take the server's `git diff --stat` at the end of the turn.
 
 ### As built: where it differs, and why
 
@@ -84,7 +84,7 @@ The grammar above is implemented in `utils/transcriptTurns.ts`, `transcript/Acti
 - **Failures are counted** in the summary (`· 1 failed`, in the error colour). Folded into a muted line, a failed call would otherwise not show at all.
 - **Move to background** stays under a closed live activity whose call in progress is a foreground shell, so no feature is lost to the fold.
 - **Thinking.** The "expand thinking" preference opens every activity that holds thinking, and an activity of one thinking block opens straight to the thought.
-- **The files card shows eight files**, then a one-way `Show all N`. One way, like a long code block, because folding back would pull the transcript up under the reader. It also reads Codex's `ApplyPatch`.
+- **The files card shows eight files**, then a one-way `Show all N`. One way, like a long code block, because folding back would pull the transcript up under the reader. It also reads Codex's `ApplyPatch`, and a Bash call's `bashEditDiff` (2026-12-16: a session that edited through Bash showed almost no files).
 - **No turn end that says only the time.** A turn of errors alone has no model, prose or files, and its error row already carries the time.
 - **The turn end's time is hour:minute.** Your message's meta row keeps the seconds.
 - **Prose stays 15px in the night themes**, not 15.5px. The prose size was out of scope for this change.
