@@ -134,8 +134,10 @@ export const startsRound = (message: Pick<ChecklistMessage, 'kind' | 'role'>): b
  * live calls that follow land on it.
  *
  * The list is the current round's: Claude Code's tracker keeps every task of the session, so a
- * long session would carry dozens of finished ones. Each message of the user's starts a round
- * (startRound): the finished steps leave, the unfinished ones stay. A task the list does not hold
+ * long session would carry dozens of finished ones. A message of the user's starts a round
+ * (startRound) once the list is finished: its steps leave. While a step is still open, the message
+ * is more work for the same list, so nothing leaves and the new steps join the old ones; you see
+ * the whole of both. A task the list does not hold
  * cannot come back already finished (a listing, a lookup or an update of an old task): it belongs
  * to an earlier round. The steps that left are kept aside (`earlier`), so a later update that does
  * not restate the status (a rename) still knows the step is done and leaves it out, while one that
@@ -147,12 +149,14 @@ export class ChecklistState {
   private readonly earlier = new Map<string, ChecklistEntry>();
 
   startRound(): void {
-    for (const [id, entry] of this.entries) {
-      if (entry.status === 'completed') {
-        this.entries.delete(id);
-        this.earlier.set(id, entry);
-      }
+    const entries = [...this.entries.values()];
+    if (entries.some((entry) => entry.status !== 'completed')) {
+      return;
     }
+    for (const entry of entries) {
+      this.earlier.set(entry.id, entry);
+    }
+    this.entries.clear();
   }
 
   /** What is known of a task: the list's entry, or the finished step an earlier round set aside. */

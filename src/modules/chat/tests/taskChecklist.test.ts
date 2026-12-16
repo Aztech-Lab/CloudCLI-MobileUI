@@ -60,10 +60,10 @@ describe('the task checklist panel\'s view', () => {
     expect(readTaskChecklistView([...finished, user('thanks')])).toBeNull();
   });
 
-  it('keeps the unfinished steps across messages, as the CLI does; the finished ones leave', () => {
+  it('keeps the whole list across a message sent while steps are still open, finished ones too', () => {
     const view = readTaskChecklistView([user('go'), snapshot(PLAN), user('also this')]);
-    expect(view).toMatchObject({ done: 0, total: 2 });
-    expect(view?.entries.map((entry) => entry.id)).toEqual(['2', '3']);
+    expect(view).toMatchObject({ done: 1, total: 3 });
+    expect(view?.entries.map((entry) => entry.id)).toEqual(['1', '2', '3']);
   });
 
   it('counts only the current round: an earlier request\'s finished tasks are not in the tray', () => {

@@ -81,19 +81,34 @@ test('a listing restates the tracker, keeping the wording each task was created 
   assert.deepEqual(view(list), [['1', 'Read', 'completed', 'Reading'], ['2', 'Write', 'pending', '']]);
 });
 
-test("each message of the user's starts a round: finished steps leave, unfinished ones stay", () => {
+test("a message of the user's after a finished list starts a round: its steps leave", () => {
   const you: ChecklistMessage = { kind: 'text', role: 'user' };
+  const finished = snapshot([
+    { id: '1', content: 'Read the hooks', status: 'completed' },
+    { id: '2', content: 'Write the design', status: 'completed' },
+  ]);
+  assert.deepEqual(view(currentChecklist([finished, you])), []);
+  assert.deepEqual(view(currentChecklist([finished, you, update('1', 'completed')])), [], 'an old finished task does not come back');
+});
+
+test('a message while a step is still open adds to the same list: the finished steps stay', () => {
+  // 2026-12-16: a second request sent mid-list dropped the first one's finished steps from the tray.
+  const you: ChecklistMessage = { kind: 'text', role: 'user' };
+  const results = new Map([['c3', { toolUseResult: { task: { id: '3', subject: 'Colour the ring' } } }]]);
   const list = currentChecklist([
     snapshot([
       { id: '1', content: 'Read the hooks', status: 'completed' },
       { id: '2', content: 'Write the design', status: 'in_progress' },
     ]),
     you,
-    update('1', 'completed'),
+    create('c3', 'Colour the ring'),
     update('2', 'completed'),
+  ], results);
+  assert.deepEqual(view(list), [
+    ['1', 'Read the hooks', 'completed', ''],
+    ['2', 'Write the design', 'completed', ''],
+    ['3', 'Colour the ring', 'pending', ''],
   ]);
-  assert.deepEqual(view(list), [['2', 'Write the design', 'completed', '']], 'an old finished task does not come back');
-  assert.deepEqual(view(currentChecklist([snapshot([{ id: '1', content: 'Done', status: 'completed' }]), you])), []);
 });
 
 test('a step done in an earlier round stays out when renamed, and comes back when reopened', () => {

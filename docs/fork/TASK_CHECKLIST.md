@@ -53,10 +53,13 @@ picked fields, so both sides replay the same data.
 
 **Rounds.** Claude Code's tracker keeps every task of the session, so on a long session the list
 grew to dozens of finished tasks from earlier requests: the tray's `N done` counted them all, and
-every card in the transcript listed them. The list is now the current round's: each message of
-yours (`startsRound`, a `text` row with `role: 'user'`, the same test as "since your last message"
-below) starts a round, and the replay drops the finished steps there while the unfinished ones
-stay. A finished task the list does not hold (a `TaskList` restating the whole tracker, a
+every card in the transcript listed them. The list is now the current round's: a message of yours
+(`startsRound`, a `text` row with `role: 'user'`, the same test as "since your last message"
+below) starts a round once the list is finished, and the replay drops its steps there. A message
+sent while a step is still open is more work for the same list: nothing is dropped and the new
+steps join the old ones, so you see both requests whole. (Until 2026-12-16 every message dropped
+the finished steps, so a second request sent mid-list took the first one's done steps out of the
+tray.) A finished task the list does not hold (a `TaskList` restating the whole tracker, a
 `TaskGet`, an update of an old task) belongs to an earlier round and stays out. The dropped steps
 are kept aside, so an update that does not restate the status (a rename) still knows the step is
 done and leaves it out; one that reopens it (`in_progress`, `pending`) brings it back. Before that,
