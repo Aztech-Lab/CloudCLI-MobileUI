@@ -746,13 +746,16 @@ html.dark:where([data-skin-family="night"]) .chat-message.assistant .prose h3 { 
 html.dark:where([data-skin-family="night"]) .chat-message.assistant .prose li::marker { color: var(--n-accent); }
 
 html.dark:where([data-skin-family="night"]) .prose a { color: var(--n-accent) !important; text-decoration: none !important; border-bottom: var(--n-hair) solid rgb(var(--n-accent-rgb) / 0.45); }
+/* Inline code reads as a word set in mono, not a chip: a faint white wash, no edge, the text's
+   own white at a medium weight, a little smaller than the prose around it. A link is accent text. */
 html.dark:where([data-skin-family="night"]) .prose code:not(pre code) {
-  background: rgb(var(--n-accent-rgb) / 0.08);
-  border: var(--n-round-hair) solid var(--n-round-accent-line);
+  background: rgb(var(--n-white-rgb) / 0.07);
+  border: 0;
   border-radius: var(--n-r-chip);
-  padding: 0.08em 0.36em;
-  font-size: 0.86em;
-  color: var(--n-text) !important;   /* white on a accent-edged chip: a link is the accent text */
+  padding: 0.1em 0.32em;
+  font-size: 0.88em;
+  font-weight: 500;
+  color: var(--n-text) !important;
 }
 html.dark:where([data-skin-family="night"]) .prose code:not(pre code)::before,
 html.dark:where([data-skin-family="night"]) .prose code:not(pre code)::after { content: none; }
@@ -776,7 +779,7 @@ html.dark:where([data-skin-family="night"]) .prose thead { background: var(--n-1
 html.dark:where([data-skin-family="night"]) .prose hr { border-color: var(--n-line); }
 html.dark:where([data-skin-family="night"]) .prose blockquote { border-left: 2px solid var(--n-accent); color: var(--n-text-2); font-style: normal; }
 
-/* Transcript cards (TranscriptCard.tsx): agent, workflow, tool group, shell command, failed
+/* Transcript cards (TranscriptCard.tsx): agent, workflow, an activity's calls, shell command, failed
    result. One 12px raised frame with a faint accent hairline, whose overflow clips the square header and body, so the shape never
    changes as a card opens or is pressed; insets inside a body are 8px; a group's rows have no
    frame. Body text is 13px, labels SF Mono. */
@@ -813,6 +816,50 @@ html.dark:where([data-skin-family="night"]) [data-slot="transcript-card-body"] .
 html.dark:where([data-skin-family="night"]) [data-slot="transcript-card-inset"] { padding: 8px 10px !important; }
 html.dark:where([data-skin-family="night"]) [data-slot="transcript-card-inset-label"] { font-family: var(--n-font); font-size: 10.5px !important; font-weight: 700; letter-spacing: 0.12em; color: var(--n-text-3) !important; }
 html.dark:where([data-skin-family="night"]) .chat-message .border-l-2 { border-left-color: var(--n-line-2) !important; }
+
+/* ============ Transcript grammar: activity and turn end (docs/fork/LAYOUT.md) ============
+ * A turn reads as your bubble, the agent's prose, and quiet lines between them. An activity
+ * (ActivityBlock.tsx) is one 13px line in the secondary grey (--muted-foreground, 9.5:1 on the
+ * canvas), its icons one size (14px) in the tertiary grey: no card, frame or rule while it is
+ * closed; the files the run changed are plain lines under it, the file name in SF Mono. The
+ * call in progress turns its icon into the accent spinner: the one pink on a working turn's
+ * line. Opened, the calls are a transcript card (the cards' rules above). The turn end
+ * (TurnEnd.tsx) is a caption, SF Mono 11px in the tertiary grey (5.8:1), then the turn's one
+ * card: the files it changed.
+ * Motion is transform and opacity only, on the iOS sheet curve: the chevron turns, the opened
+ * calls fade in. Reduced motion starts neither (index.css stops the transition; the fade runs
+ * under no-preference only). */
+html.dark:where([data-skin-family="night"]) :is([data-slot="activity-chevron"], [data-slot="activity-icon"], [data-slot="activity-edit-icon"]) {
+  width: 14px; height: 14px; color: var(--n-text-3);
+}
+html.dark:where([data-skin-family="night"]) [data-slot="activity-chevron"] { transition: transform 0.28s var(--n-spring); }
+html.dark:where([data-skin-family="night"]) [data-slot="activity"][data-live] [data-slot="activity-icon"].animate-spin { color: var(--n-accent); }
+html.dark:where([data-skin-family="night"]) :is([data-slot="activity-target"].font-mono, [data-slot="activity-edit-name"]) {
+  font-family: var(--n-mono); font-size: 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html.dark:where([data-skin-family="night"]) [data-slot="activity-rows"] { animation: n-fade-in 0.28s var(--n-spring) both; }
+}
+
+html.dark:where([data-skin-family="night"]) [data-slot="turn-meta"] {
+  font-family: var(--n-mono); font-size: 11px; font-weight: 500; letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums; color: var(--n-text-3);
+}
+html.dark:where([data-skin-family="night"]) [data-slot="turn-meta"] [data-slot="message-model"] { color: var(--n-text-2); }
+/* the copy and speak keys: the caption's grey, white under a pointer; no "MD" tag (the picker
+   beside the key still names and switches the format) */
+html.dark:where([data-skin-family="night"]) [data-slot="turn-actions"] button { color: var(--n-text-3) !important; }
+@media (hover: hover) {
+  html.dark:where([data-skin-family="night"]) [data-slot="turn-actions"] button:hover { color: var(--n-text) !important; }
+}
+html.dark:where([data-skin-family="night"]) [data-slot="turn-meta"] [data-slot="copy-format-tag"] { display: none; }
+html.dark:where([data-skin-family="night"]) [data-slot="turn-files-header"] { color: var(--n-text-hi) !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="turn-file"] { font-size: 12px !important; }
+html.dark:where([data-skin-family="night"]) :is([data-slot="turn-file-path"], [data-slot="turn-file-mark"], [data-slot="turn-files-more"]) { font-family: var(--n-mono); }
+html.dark:where([data-skin-family="night"]) :is([data-slot="turn-file-folder"], [data-slot="turn-file-mark"], [data-slot="turn-files-more"]) { color: var(--n-text-3) !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="turn-file-name"] { color: var(--n-text) !important; }
+/* a file the turn wrote new: its A in the accent, the card's only pink */
+html.dark:where([data-skin-family="night"]) [data-slot="turn-file"][data-kind="new"] [data-slot="turn-file-mark"] { color: var(--n-accent) !important; }
 
 /* ============ Composer ============
  * A raised tray drawn by one hairline; the tools in one row like the CLI status line:
