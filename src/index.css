@@ -716,6 +716,11 @@
     background: hsl(var(--primary));
     transition: width 600ms cubic-bezier(0.32, 0.72, 0, 1);
   }
+  /* With the keyboard up a phone has a few lines of transcript left: the tray keeps its one line. */
+  html[data-keyboard-open] [data-slot="run-tray-body"] {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
   @keyframes run-tray-spin { to { transform: rotate(360deg); } }
   @keyframes run-tray-bump { 40% { transform: translateY(-3px); } }
   @media (prefers-reduced-motion: reduce) {
