@@ -17,6 +17,12 @@ import { CODE_EDITOR_DEFAULTS } from '@/shared/constants';
  * a stray write is worse than it was: it would follow the user to every device.
  */
 
+/**
+ * The notification-preference loads still in flight. A test that ends before its load lands would
+ * let the hook set state after the DOM is torn down, so each test waits for them (afterEach).
+ */
+const inFlight = vi.hoisted(() => [] as Promise<unknown>[]);
+
 vi.mock('@/shared/api', () => {
   const ok = async () => new Response('{}', {
     status: 200,
@@ -28,7 +34,11 @@ vi.mock('@/shared/api', () => {
       settings: {
         // A network round trip, as in the app: the load lands in two renders (the stored values,
         // then the server's notification preferences), which is what let the open trigger a save.
-        notificationPreferences: () => new Promise((resolve) => setTimeout(() => resolve({ ok: false }), 50)),
+        notificationPreferences: () => {
+          const load = new Promise((resolve) => setTimeout(() => resolve({ ok: false }), 50));
+          inFlight.push(load);
+          return load;
+        },
         saveNotificationPreferences: () => Promise.resolve({ ok: true, json: async () => ({}) }),
       },
       user: {
@@ -103,7 +113,9 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // Let the loads land, and the hook's state updates after them, while the DOM is still up.
+  await act(() => Promise.all(inFlight.splice(0)));
   vi.resetModules();
 });
 
