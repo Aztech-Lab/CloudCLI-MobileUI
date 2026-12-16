@@ -62,7 +62,7 @@ pill from the left.
 - The pill sets one custom property, `--plan-usage-fill: <percent>%`. The theme draws the fill; the
   markup gains no element for it. `--plan-usage-fill` is a registered `<percentage>`, so a change
   slides over 0.6s instead of jumping.
-- **Night family:** the same capsule as the model and mode pills (radius, height, hairline, mono
+- **Night family:** the same capsule as the model and mode pills (radius, height, outline, mono
   type). The used share is the pill's own wash brightened from 13% to 24%; the text is white up to
   80% and the mode pill's accent above (`data-level="high"`).
 - History: a battery (7px corners, a terminal nub, a fill deepening from dusty pink to wine) was
