@@ -534,7 +534,7 @@
       "title": "允許的工具",
       "description": "無需權限提示即可自動使用的工具",
       "placeholder": "例如：\"Bash(git log:*)\" 或 \"Write\"",
-      "quickAdd": "快速新增常用工具：",
+      "quickAdd": "快速新增常用工具",
       "empty": "未設定允許的工具"
     },
     "blockedTools": {
@@ -566,7 +566,7 @@
       "title": "允許的 Shell 指令",
       "description": "無需權限提示即可自動執行的 Shell 指令",
       "placeholder": "例如：\"Shell(ls)\" 或 \"Shell(git status)\"",
-      "quickAdd": "快速新增常用指令：",
+      "quickAdd": "快速新增常用指令",
       "empty": "未設定允許的指令"
     },
     "blockedCommands": {
@@ -576,18 +576,18 @@
       "empty": "未設定封鎖的指令"
     },
     "toolExamples": {
-      "title": "工具模式範例：",
-      "bashGitLog": "- 允許所有 git log 指令",
-      "bashGitDiff": "- 允許所有 git diff 指令",
-      "write": "- 允許所有 Write 工具使用",
-      "bashRm": "- 封鎖所有 rm 指令（危險）"
+      "title": "工具模式範例",
+      "bashGitLog": "允許所有 git log 指令",
+      "bashGitDiff": "允許所有 git diff 指令",
+      "write": "允許所有 Write 工具使用",
+      "bashRm": "封鎖所有 rm 指令（危險）"
     },
     "shellExamples": {
-      "title": "Shell 指令範例：",
-      "ls": "- 允許 ls 指令",
-      "gitStatus": "- 允許 git status",
-      "npmInstall": "- 允許 npm install",
-      "rmRf": "- 封鎖遞迴刪除"
+      "title": "Shell 指令範例",
+      "ls": "允許 ls 指令",
+      "gitStatus": "允許 git status",
+      "npmInstall": "允許 npm install",
+      "rmRf": "封鎖遞迴刪除"
     },
     "codex": {
       "permissionMode": "權限模式",

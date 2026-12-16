@@ -478,7 +478,7 @@
       "title": "Povolené nástroje",
       "description": "Nástroje, které se automaticky povolí bez dotazu na oprávnění",
       "placeholder": "např. \"Bash(git log:*)\" nebo \"Write\"",
-      "quickAdd": "Rychle přidat běžné nástroje:",
+      "quickAdd": "Rychle přidat běžné nástroje",
       "empty": "Nejsou nastaveny žádné povolené nástroje"
     },
     "blockedTools": {
@@ -510,7 +510,7 @@
       "title": "Povolené příkazy shellu",
       "description": "Příkazy shellu, které se automaticky povolí bez dotazu",
       "placeholder": "např. \"Shell(ls)\" nebo \"Shell(git status)\"",
-      "quickAdd": "Rychle přidat běžné příkazy:",
+      "quickAdd": "Rychle přidat běžné příkazy",
       "empty": "Nejsou nastaveny žádné povolené příkazy"
     },
     "blockedCommands": {
@@ -520,18 +520,18 @@
       "empty": "Nejsou nastaveny žádné blokované příkazy"
     },
     "toolExamples": {
-      "title": "Příklady vzorů nástrojů:",
-      "bashGitLog": "- Povolí všechny příkazy git log",
-      "bashGitDiff": "- Povolí všechny příkazy git diff",
-      "write": "- Povolí veškeré použití nástroje Write",
-      "bashRm": "- Zablokuje všechny příkazy rm (nebezpečné)"
+      "title": "Příklady vzorů nástrojů",
+      "bashGitLog": "Povolí všechny příkazy git log",
+      "bashGitDiff": "Povolí všechny příkazy git diff",
+      "write": "Povolí veškeré použití nástroje Write",
+      "bashRm": "Zablokuje všechny příkazy rm (nebezpečné)"
     },
     "shellExamples": {
-      "title": "Příklady příkazů shellu:",
-      "ls": "- Povolí příkaz ls",
-      "gitStatus": "- Povolí git status",
-      "npmInstall": "- Povolí npm install",
-      "rmRf": "- Zablokuje rekurzivní mazání"
+      "title": "Příklady příkazů shellu",
+      "ls": "Povolí příkaz ls",
+      "gitStatus": "Povolí git status",
+      "npmInstall": "Povolí npm install",
+      "rmRf": "Zablokuje rekurzivní mazání"
     },
     "codex": {
       "permissionMode": "Režim oprávnění",

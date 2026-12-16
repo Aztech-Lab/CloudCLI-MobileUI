@@ -524,7 +524,7 @@
       "title": "Strumenti consentiti",
       "description": "Strumenti automaticamente consentiti senza richiedere permesso",
       "placeholder": "es. \"Bash(git log:*)\" o \"Write\"",
-      "quickAdd": "Aggiunta rapida strumenti comuni:",
+      "quickAdd": "Aggiunta rapida strumenti comuni",
       "empty": "Nessuno strumento consentito configurato"
     },
     "blockedTools": {
@@ -556,7 +556,7 @@
       "title": "Comandi shell consentiti",
       "description": "Comandi shell automaticamente consentiti senza richiedere permesso",
       "placeholder": "es. \"Shell(ls)\" o \"Shell(git status)\"",
-      "quickAdd": "Aggiunta rapida comandi comuni:",
+      "quickAdd": "Aggiunta rapida comandi comuni",
       "empty": "Nessun comando consentito configurato"
     },
     "blockedCommands": {
@@ -566,18 +566,18 @@
       "empty": "Nessun comando bloccato configurato"
     },
     "toolExamples": {
-      "title": "Esempi pattern strumenti:",
-      "bashGitLog": "- Consenti tutti i comandi git log",
-      "bashGitDiff": "- Consenti tutti i comandi git diff",
-      "write": "- Consenti tutti gli utilizzi dello strumento Write",
-      "bashRm": "- Blocca tutti i comandi rm (pericoloso)"
+      "title": "Esempi pattern strumenti",
+      "bashGitLog": "Consenti tutti i comandi git log",
+      "bashGitDiff": "Consenti tutti i comandi git diff",
+      "write": "Consenti tutti gli utilizzi dello strumento Write",
+      "bashRm": "Blocca tutti i comandi rm (pericoloso)"
     },
     "shellExamples": {
-      "title": "Esempi comandi shell:",
-      "ls": "- Consenti comando ls",
-      "gitStatus": "- Consenti git status",
-      "npmInstall": "- Consenti npm install",
-      "rmRf": "- Blocca eliminazione ricorsiva"
+      "title": "Esempi comandi shell",
+      "ls": "Consenti comando ls",
+      "gitStatus": "Consenti git status",
+      "npmInstall": "Consenti npm install",
+      "rmRf": "Blocca eliminazione ricorsiva"
     },
     "codex": {
       "permissionMode": "Modalità permessi",

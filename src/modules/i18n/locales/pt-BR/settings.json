@@ -583,7 +583,7 @@
       "title": "Ferramentas permitidas",
       "description": "Ferramentas que são permitidas automaticamente sem solicitar permissão",
       "placeholder": "ex.: \"Bash(git log:*)\" ou \"Write\"",
-      "quickAdd": "Adição rápida de ferramentas comuns:",
+      "quickAdd": "Adição rápida de ferramentas comuns",
       "empty": "Nenhuma ferramenta permitida configurada"
     },
     "blockedTools": {
@@ -615,7 +615,7 @@
       "title": "Comandos de shell permitidos",
       "description": "Comandos de shell que são permitidos automaticamente sem solicitar permissão",
       "placeholder": "ex.: \"Shell(ls)\" ou \"Shell(git status)\"",
-      "quickAdd": "Adição rápida de comandos comuns:",
+      "quickAdd": "Adição rápida de comandos comuns",
       "empty": "Nenhum comando permitido configurado"
     },
     "blockedCommands": {
@@ -625,18 +625,18 @@
       "empty": "Nenhum comando bloqueado configurado"
     },
     "toolExamples": {
-      "title": "Exemplos de padrões de ferramentas:",
-      "bashGitLog": "- Permitir todos os comandos git log",
-      "bashGitDiff": "- Permitir todos os comandos git diff",
-      "write": "- Permitir todo uso da ferramenta Write",
-      "bashRm": "- Bloquear todos os comandos rm (perigoso)"
+      "title": "Exemplos de padrões de ferramentas",
+      "bashGitLog": "Permitir todos os comandos git log",
+      "bashGitDiff": "Permitir todos os comandos git diff",
+      "write": "Permitir todo uso da ferramenta Write",
+      "bashRm": "Bloquear todos os comandos rm (perigoso)"
     },
     "shellExamples": {
-      "title": "Exemplos de comandos de shell:",
-      "ls": "- Permitir comando ls",
-      "gitStatus": "- Permitir git status",
-      "npmInstall": "- Permitir npm install",
-      "rmRf": "- Bloquear exclusão recursiva"
+      "title": "Exemplos de comandos de shell",
+      "ls": "Permitir comando ls",
+      "gitStatus": "Permitir git status",
+      "npmInstall": "Permitir npm install",
+      "rmRf": "Bloquear exclusão recursiva"
     },
     "codex": {
       "permissionMode": "Modo de permissão",

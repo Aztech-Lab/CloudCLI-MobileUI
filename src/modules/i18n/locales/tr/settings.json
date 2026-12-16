@@ -589,7 +589,7 @@
       "title": "İzin Verilen Araçlar",
       "description": "İzin istemeden otomatik olarak izin verilen araçlar",
       "placeholder": "ör. \"Bash(git log:*)\" veya \"Write\"",
-      "quickAdd": "Yaygın araçları hızlı ekle:",
+      "quickAdd": "Yaygın araçları hızlı ekle",
       "empty": "İzin verilen araç yapılandırılmamış"
     },
     "blockedTools": {
@@ -621,7 +621,7 @@
       "title": "İzin Verilen Shell Komutları",
       "description": "İzin istemeden otomatik olarak izin verilen shell komutları",
       "placeholder": "ör. \"Shell(ls)\" veya \"Shell(git status)\"",
-      "quickAdd": "Yaygın komutları hızlı ekle:",
+      "quickAdd": "Yaygın komutları hızlı ekle",
       "empty": "İzin verilen komut yapılandırılmamış"
     },
     "blockedCommands": {
@@ -631,18 +631,18 @@
       "empty": "Engellenen komut yapılandırılmamış"
     },
     "toolExamples": {
-      "title": "Araç Desen Örnekleri:",
-      "bashGitLog": "- Tüm git log komutlarına izin ver",
-      "bashGitDiff": "- Tüm git diff komutlarına izin ver",
-      "write": "- Tüm Write aracı kullanımına izin ver",
-      "bashRm": "- Tüm rm komutlarını engelle (tehlikeli)"
+      "title": "Araç Desen Örnekleri",
+      "bashGitLog": "Tüm git log komutlarına izin ver",
+      "bashGitDiff": "Tüm git diff komutlarına izin ver",
+      "write": "Tüm Write aracı kullanımına izin ver",
+      "bashRm": "Tüm rm komutlarını engelle (tehlikeli)"
     },
     "shellExamples": {
-      "title": "Shell Komut Örnekleri:",
-      "ls": "- ls komutuna izin ver",
-      "gitStatus": "- git status'a izin ver",
-      "npmInstall": "- npm install'a izin ver",
-      "rmRf": "- Özyinelemeli silmeyi engelle"
+      "title": "Shell Komut Örnekleri",
+      "ls": "ls komutuna izin ver",
+      "gitStatus": "git status'a izin ver",
+      "npmInstall": "npm install'a izin ver",
+      "rmRf": "Özyinelemeli silmeyi engelle"
     },
     "codex": {
       "permissionMode": "İzin Modu",

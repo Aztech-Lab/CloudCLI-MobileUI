@@ -524,7 +524,7 @@
       "title": "Erlaubte Werkzeuge",
       "description": "Werkzeuge, die automatisch ohne Berechtigungsaufforderung erlaubt werden",
       "placeholder": "z. B. \"Bash(git log:*)\" oder \"Write\"",
-      "quickAdd": "Häufige Werkzeuge schnell hinzufügen:",
+      "quickAdd": "Häufige Werkzeuge schnell hinzufügen",
       "empty": "Keine erlaubten Werkzeuge konfiguriert"
     },
     "blockedTools": {
@@ -556,7 +556,7 @@
       "title": "Erlaubte Shell-Befehle",
       "description": "Shell-Befehle, die automatisch ohne Aufforderung erlaubt werden",
       "placeholder": "z. B. \"Shell(ls)\" oder \"Shell(git status)\"",
-      "quickAdd": "Häufige Befehle schnell hinzufügen:",
+      "quickAdd": "Häufige Befehle schnell hinzufügen",
       "empty": "Keine erlaubten Befehle konfiguriert"
     },
     "blockedCommands": {
@@ -566,18 +566,18 @@
       "empty": "Keine gesperrten Befehle konfiguriert"
     },
     "toolExamples": {
-      "title": "Werkzeugmuster-Beispiele:",
-      "bashGitLog": "- Alle git log-Befehle erlauben",
-      "bashGitDiff": "- Alle git diff-Befehle erlauben",
-      "write": "- Alle Write-Werkzeugnutzungen erlauben",
-      "bashRm": "- Alle rm-Befehle sperren (gefährlich)"
+      "title": "Werkzeugmuster-Beispiele",
+      "bashGitLog": "Alle git log-Befehle erlauben",
+      "bashGitDiff": "Alle git diff-Befehle erlauben",
+      "write": "Alle Write-Werkzeugnutzungen erlauben",
+      "bashRm": "Alle rm-Befehle sperren (gefährlich)"
     },
     "shellExamples": {
-      "title": "Shell-Befehl-Beispiele:",
-      "ls": "- ls-Befehl erlauben",
-      "gitStatus": "- git status erlauben",
-      "npmInstall": "- npm install erlauben",
-      "rmRf": "- Rekursives Löschen sperren"
+      "title": "Shell-Befehl-Beispiele",
+      "ls": "ls-Befehl erlauben",
+      "gitStatus": "git status erlauben",
+      "npmInstall": "npm install erlauben",
+      "rmRf": "Rekursives Löschen sperren"
     },
     "codex": {
       "permissionMode": "Berechtigungsmodus",

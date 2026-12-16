@@ -1,21 +1,18 @@
-import { FileText } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import SettingsCard from '@/modules/settings/SettingsCard';
+import SettingsSection from '@/modules/settings/SettingsSection';
 import { useClaudeSettingsPermissionRules } from '@/modules/settings/hooks/useClaudeSettingsPermissionRules';
 import type { ClaudeSettingsPermissionSource } from '@/shared/types';
 
-const RULE_GROUPS = [
-  { key: 'allow', chipClassName: 'border-green-200 bg-green-50 text-green-800 dark:border-green-800 dark:bg-green-900/20 dark:text-green-200' },
-  { key: 'ask', chipClassName: 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-200' },
-  { key: 'deny', chipClassName: 'border-red-200 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-900/20 dark:text-red-200' },
-] as const;
+const RULE_GROUPS = ['allow', 'ask', 'deny'] as const;
 
-function SettingsFileCard({ source }: { source: ClaudeSettingsPermissionSource }) {
+function SettingsFileRules({ source }: { source: ClaudeSettingsPermissionSource }) {
   const { t } = useTranslation('settings');
-  const hasRules = RULE_GROUPS.some(({ key }) => source[key].length > 0);
+  const hasRules = RULE_GROUPS.some((key) => source[key].length > 0);
 
   return (
-    <div className="space-y-2 rounded-lg border border-border bg-card/50 p-3" data-testid={`claude-settings-file-${source.scope}`}>
+    <div className="space-y-3 px-4 py-3" data-testid={`claude-settings-file-${source.scope}`}>
       <div className="min-w-0">
         <div className="text-sm font-medium text-foreground">{t(`permissions.settingsFiles.sources.${source.scope}`)}</div>
         <div className="break-all font-mono text-xs text-muted-foreground">{source.path}</div>
@@ -31,14 +28,14 @@ function SettingsFileCard({ source }: { source: ClaudeSettingsPermissionSource }
         <p className="text-sm text-muted-foreground">{t('permissions.settingsFiles.empty')}</p>
       )}
 
-      {RULE_GROUPS.filter(({ key }) => source[key].length > 0).map(({ key, chipClassName }) => (
-        <div key={key} className="space-y-1" data-testid={`claude-settings-file-${source.scope}-${key}`}>
+      {RULE_GROUPS.filter((key) => source[key].length > 0).map((key) => (
+        <div key={key} className="space-y-1.5" data-testid={`claude-settings-file-${source.scope}-${key}`}>
           <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
             {t(`permissions.settingsFiles.groups.${key}`)}
           </div>
           <ul className="flex flex-wrap gap-1.5">
             {source[key].map((rule) => (
-              <li key={rule} className={`max-w-full break-all rounded border px-2 py-0.5 font-mono text-xs ${chipClassName}`}>
+              <li key={rule} className="max-w-full break-all rounded-md border border-border bg-muted/50 px-2 py-0.5 font-mono text-xs text-foreground">
                 {rule}
               </li>
             ))}
@@ -62,29 +59,25 @@ export default function ClaudeSettingsFileRules() {
   const visibleSources = (sources ?? []).filter((source) => source.scope === 'user' || source.status !== 'missing');
 
   return (
-    <div className="space-y-4" data-testid="claude-settings-file-rules">
-      <div className="flex items-center gap-3">
-        <FileText className="h-5 w-5 text-blue-500" />
-        <h3 className="text-lg font-medium text-foreground">{t('permissions.settingsFiles.title')}</h3>
-      </div>
-      <p className="text-sm text-muted-foreground">{t('permissions.settingsFiles.description')}</p>
+    <div data-testid="claude-settings-file-rules">
+      <SettingsSection title={t('permissions.settingsFiles.title')} description={t('permissions.settingsFiles.description')}>
+        {loadFailed && (
+          <p className="text-sm text-amber-700 dark:text-amber-300">{t('permissions.settingsFiles.loadFailed')}</p>
+        )}
+        {!loadFailed && sources === null && (
+          <p className="text-sm text-muted-foreground">{t('permissions.settingsFiles.loading')}</p>
+        )}
 
-      {loadFailed && (
-        <p className="text-sm text-amber-700 dark:text-amber-300">{t('permissions.settingsFiles.loadFailed')}</p>
-      )}
-      {!loadFailed && sources === null && (
-        <p className="text-sm text-muted-foreground">{t('permissions.settingsFiles.loading')}</p>
-      )}
+        {visibleSources.length > 0 && (
+          <SettingsCard divided>
+            {visibleSources.map((source) => (
+              <SettingsFileRules key={source.scope} source={source} />
+            ))}
+          </SettingsCard>
+        )}
 
-      {visibleSources.length > 0 && (
-        <div className="space-y-2">
-          {visibleSources.map((source) => (
-            <SettingsFileCard key={source.scope} source={source} />
-          ))}
-        </div>
-      )}
-
-      <p className="text-xs text-muted-foreground">{t('permissions.settingsFiles.projectNote')}</p>
+        <p className="text-xs text-muted-foreground">{t('permissions.settingsFiles.projectNote')}</p>
+      </SettingsSection>
     </div>
   );
 }

@@ -584,7 +584,7 @@
       "title": "כלים מאושרים",
       "description": "כלים שמאושרים אוטומטית בלי לבקש הרשאה",
       "placeholder": "למשל, \"Bash(git log:*)\" או \"Write\"",
-      "quickAdd": "הוספה מהירה של כלים נפוצים:",
+      "quickAdd": "הוספה מהירה של כלים נפוצים",
       "empty": "לא הוגדרו כלים מאושרים"
     },
     "blockedTools": {
@@ -597,7 +597,7 @@
       "title": "פקודות shell מאושרות",
       "description": "פקודות shell שמאושרות אוטומטית בלי לבקש אישור",
       "placeholder": "למשל, \"Shell(ls)\" או \"Shell(git status)\"",
-      "quickAdd": "הוספה מהירה של פקודות נפוצות:",
+      "quickAdd": "הוספה מהירה של פקודות נפוצות",
       "empty": "לא הוגדרו פקודות מאושרות"
     },
     "blockedCommands": {
@@ -607,18 +607,18 @@
       "empty": "לא הוגדרו פקודות חסומות"
     },
     "toolExamples": {
-      "title": "דוגמאות לתבניות כלים:",
-      "bashGitLog": "- אישור כל פקודות git log",
-      "bashGitDiff": "- אישור כל פקודות git diff",
-      "write": "- אישור כל שימוש בכלי Write",
-      "bashRm": "- חסימת כל פקודות rm (מסוכן)"
+      "title": "דוגמאות לתבניות כלים",
+      "bashGitLog": "אישור כל פקודות git log",
+      "bashGitDiff": "אישור כל פקודות git diff",
+      "write": "אישור כל שימוש בכלי Write",
+      "bashRm": "חסימת כל פקודות rm (מסוכן)"
     },
     "shellExamples": {
-      "title": "דוגמאות לפקודות shell:",
-      "ls": "- אישור הפקודה ls",
-      "gitStatus": "- אישור git status",
-      "npmInstall": "- אישור npm install",
-      "rmRf": "- חסימת מחיקה רקורסיבית"
+      "title": "דוגמאות לפקודות shell",
+      "ls": "אישור הפקודה ls",
+      "gitStatus": "אישור git status",
+      "npmInstall": "אישור npm install",
+      "rmRf": "חסימת מחיקה רקורסיבית"
     },
     "codex": {
       "permissionMode": "מצב הרשאות",

@@ -570,7 +570,7 @@
       "title": "Tool yang Diizinkan",
       "description": "Tool yang otomatis diizinkan tanpa meminta persetujuan",
       "placeholder": "mis., \"Bash(git log:*)\" atau \"Write\"",
-      "quickAdd": "Tambahkan tool umum dengan cepat:",
+      "quickAdd": "Tambahkan tool umum dengan cepat",
       "empty": "Belum ada tool yang diizinkan"
     },
     "blockedTools": {
@@ -602,7 +602,7 @@
       "title": "Perintah Shell yang Diizinkan",
       "description": "Perintah shell yang otomatis diizinkan tanpa meminta persetujuan",
       "placeholder": "mis., \"Shell(ls)\" atau \"Shell(git status)\"",
-      "quickAdd": "Tambahkan perintah umum dengan cepat:",
+      "quickAdd": "Tambahkan perintah umum dengan cepat",
       "empty": "Belum ada perintah yang diizinkan"
     },
     "blockedCommands": {
@@ -612,18 +612,18 @@
       "empty": "Belum ada perintah yang diblokir"
     },
     "toolExamples": {
-      "title": "Contoh Pola Tool:",
-      "bashGitLog": "- Izinkan semua perintah git log",
-      "bashGitDiff": "- Izinkan semua perintah git diff",
-      "write": "- Izinkan semua penggunaan tool Write",
-      "bashRm": "- Blokir semua perintah rm (berbahaya)"
+      "title": "Contoh Pola Tool",
+      "bashGitLog": "Izinkan semua perintah git log",
+      "bashGitDiff": "Izinkan semua perintah git diff",
+      "write": "Izinkan semua penggunaan tool Write",
+      "bashRm": "Blokir semua perintah rm (berbahaya)"
     },
     "shellExamples": {
-      "title": "Contoh Perintah Shell:",
-      "ls": "- Izinkan perintah ls",
-      "gitStatus": "- Izinkan git status",
-      "npmInstall": "- Izinkan npm install",
-      "rmRf": "- Blokir penghapusan rekursif"
+      "title": "Contoh Perintah Shell",
+      "ls": "Izinkan perintah ls",
+      "gitStatus": "Izinkan git status",
+      "npmInstall": "Izinkan npm install",
+      "rmRf": "Blokir penghapusan rekursif"
     },
     "codex": {
       "permissionMode": "Mode Izin",

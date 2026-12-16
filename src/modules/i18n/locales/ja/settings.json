@@ -524,7 +524,7 @@
       "title": "許可されたツール",
       "description": "権限の確認なしに自動的に許可されるツール",
       "placeholder": "例: \"Bash(git log:*)\" または \"Write\"",
-      "quickAdd": "よく使うツールを追加:",
+      "quickAdd": "よく使うツールを追加",
       "empty": "許可されたツールはありません"
     },
     "blockedTools": {
@@ -556,7 +556,7 @@
       "title": "許可されたシェルコマンド",
       "description": "権限の確認なしに自動的に許可されるシェルコマンド",
       "placeholder": "例: \"Shell(ls)\" または \"Shell(git status)\"",
-      "quickAdd": "よく使うコマンドを追加:",
+      "quickAdd": "よく使うコマンドを追加",
       "empty": "許可されたコマンドはありません"
     },
     "blockedCommands": {
@@ -566,18 +566,18 @@
       "empty": "ブロックされたコマンドはありません"
     },
     "toolExamples": {
-      "title": "ツールパターンの例:",
-      "bashGitLog": "- すべてのgit logコマンドを許可",
-      "bashGitDiff": "- すべてのgit diffコマンドを許可",
-      "write": "- すべてのWriteツールの使用を許可",
-      "bashRm": "- すべてのrmコマンドをブロック（危険）"
+      "title": "ツールパターンの例",
+      "bashGitLog": "すべてのgit logコマンドを許可",
+      "bashGitDiff": "すべてのgit diffコマンドを許可",
+      "write": "すべてのWriteツールの使用を許可",
+      "bashRm": "すべてのrmコマンドをブロック（危険）"
     },
     "shellExamples": {
-      "title": "シェルコマンドの例:",
-      "ls": "- lsコマンドを許可",
-      "gitStatus": "- git statusを許可",
-      "npmInstall": "- npm installを許可",
-      "rmRf": "- 再帰的削除をブロック"
+      "title": "シェルコマンドの例",
+      "ls": "lsコマンドを許可",
+      "gitStatus": "git statusを許可",
+      "npmInstall": "npm installを許可",
+      "rmRf": "再帰的削除をブロック"
     },
     "codex": {
       "permissionMode": "権限モード",

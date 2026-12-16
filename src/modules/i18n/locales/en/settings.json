@@ -598,7 +598,7 @@
       "title": "Allowed Tools",
       "description": "Tools that are automatically allowed without prompting for permission",
       "placeholder": "e.g., \"Bash(git log:*)\" or \"Write\"",
-      "quickAdd": "Quick add common tools:",
+      "quickAdd": "Quick add common tools",
       "empty": "No allowed tools configured"
     },
     "blockedTools": {
@@ -630,7 +630,7 @@
       "title": "Allowed Shell Commands",
       "description": "Shell commands that are automatically allowed without prompting",
       "placeholder": "e.g., \"Shell(ls)\" or \"Shell(git status)\"",
-      "quickAdd": "Quick add common commands:",
+      "quickAdd": "Quick add common commands",
       "empty": "No allowed commands configured"
     },
     "blockedCommands": {
@@ -640,18 +640,18 @@
       "empty": "No blocked commands configured"
     },
     "toolExamples": {
-      "title": "Tool Pattern Examples:",
-      "bashGitLog": "- Allow all git log commands",
-      "bashGitDiff": "- Allow all git diff commands",
-      "write": "- Allow all Write tool usage",
-      "bashRm": "- Block all rm commands (dangerous)"
+      "title": "Tool Pattern Examples",
+      "bashGitLog": "Allow all git log commands",
+      "bashGitDiff": "Allow all git diff commands",
+      "write": "Allow all Write tool usage",
+      "bashRm": "Block all rm commands (dangerous)"
     },
     "shellExamples": {
-      "title": "Shell Command Examples:",
-      "ls": "- Allow ls command",
-      "gitStatus": "- Allow git status",
-      "npmInstall": "- Allow npm install",
-      "rmRf": "- Block recursive delete"
+      "title": "Shell Command Examples",
+      "ls": "Allow ls command",
+      "gitStatus": "Allow git status",
+      "npmInstall": "Allow npm install",
+      "rmRf": "Block recursive delete"
     },
     "codex": {
       "permissionMode": "Permission Mode",
