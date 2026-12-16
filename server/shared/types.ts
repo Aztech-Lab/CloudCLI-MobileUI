@@ -571,6 +571,8 @@ export type NormalizedMessage = {
     content?: string;
     isError?: boolean;
     toolUseResult?: unknown;
+    /** Pictures the tool returned, stored under ~/.cloudcli/assets (shared/tool-images.ts). A `tool_result` row carries them as `images`. */
+    images?: Array<{ path: string }>;
   };
   isError?: boolean;
   /**

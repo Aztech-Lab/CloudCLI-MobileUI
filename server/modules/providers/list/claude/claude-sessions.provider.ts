@@ -21,6 +21,7 @@ import { readFileLines } from '@/shared/file-lines.js';
 import { extractTaggedContent } from '@/shared/tagged-content.js';
 import { parseFilesInputTag } from '@/shared/image-attachments.js';
 import { prepareTranscriptMessages, truncateOutput } from '@/shared/message-unification.js';
+import { toolImageStore } from '@/shared/tool-images.js';
 import {
   createNormalizedMessage,
   generateMessageId,
@@ -1442,6 +1443,8 @@ export class ClaudeSessionsProvider implements IProviderSessions {
         for (let partIndex = 0; partIndex < raw.message.content.length; partIndex++) {
           const part = raw.message.content[partIndex];
           if (part.type === 'tool_result') {
+            // A picture the tool returned is stored once and named, never sent as base64.
+            const result = toolImageStore().split(part.content);
             messages.push(createNormalizedMessage({
               id: `${baseId}_tr_${part.tool_use_id}`,
               sessionId,
@@ -1452,7 +1455,8 @@ export class ClaudeSessionsProvider implements IProviderSessions {
               // Capped as the transcript pass caps it, before anything is sent
               // or buffered: a live Read of a large file otherwise reached
               // every client whole, and a reload then showed less.
-              content: truncateOutput(typeof part.content === 'string' ? part.content : JSON.stringify(part.content)),
+              content: truncateOutput(result.content),
+              ...(result.images.length > 0 ? { images: result.images } : {}),
               isError: Boolean(part.is_error),
               // `toolUseResult` on disk, `tool_use_result` on the live SDK
               // stream. Reading only the transcript key meant a live agent
@@ -1892,12 +1896,13 @@ export class ClaudeSessionsProvider implements IProviderSessions {
           continue;
         }
 
+        // The same blocks the row's own normalize just stored: the store answers from memory.
+        const { content, images } = toolImageStore().split(toolResult.content);
         msg.toolResult = {
-          content: typeof toolResult.content === 'string'
-            ? toolResult.content
-            : JSON.stringify(toolResult.content),
+          content,
           isError: toolResult.isError,
           toolUseResult: toolResult.toolUseResult,
+          ...(images.length > 0 ? { images } : {}),
         };
         msg.subagentTools = toolResult.subagentTools;
         msg.subagent = toolResult.subagent;
