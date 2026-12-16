@@ -577,6 +577,9 @@ html.dark:where([data-skin-family="night"]) input[data-slot="sidebar-search"] ~ 
 html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="project-header"] > .bg-background { background: var(--n-0) !important; }
 html.dark:where([data-skin-family="night"]) [data-surface="sidebar"] [data-slot="project-row"] {
   margin: 1px 8px !important;
+  /* The row is w-full; with the side margins on top it ran 16px past the list and gave the
+     sidebar a horizontal scrollbar (a bar above Settings on macOS). */
+  width: calc(100% - 16px) !important;
   padding: 8px 10px !important;
   border: 0 !important;
   border-radius: var(--n-r-inner) !important;
