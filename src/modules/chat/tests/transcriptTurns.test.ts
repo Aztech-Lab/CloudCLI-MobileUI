@@ -229,6 +229,31 @@ describe('turn ends', () => {
     assert.deepEqual(end.totals, { added: 7, removed: 4 });
   });
 
+  it('count the files a Bash command changed, as Claude Code diffed them, beside the Edit ones', () => {
+    const bashEditDiff = {
+      files: [
+        { filePath: '/w/app/src/csv.ts', created: false, hunks: [{ oldStart: 3, oldLines: 2, newStart: 3, newLines: 3, lines: [' keep', '-old', '+new', '+more'] }] },
+        { filePath: '/w/app/docs/NOTES.md', created: true, hunks: [{ oldStart: 0, oldLines: 0, newStart: 1, newLines: 2, lines: ['+one', '+two'] }] },
+      ],
+      moreFiles: 0,
+    };
+    const rows = [
+      user('Stream it.'),
+      call('Edit', { file_path: '/w/app/src/csv.ts', old_string: 'a', new_string: 'b' }),
+      // A failing command can still have written: its diff counts whatever the exit code.
+      call('Bash', { command: "sed -i 's/old/new/' src/csv.ts && make notes" }, { content: 'exit 1', isError: true, toolUseResult: { bashEditDiff } }),
+      call('Bash', { command: 'git status' }),
+      prose('Done.'),
+    ];
+    const [end] = turnEnds(project(rows));
+
+    assert.deepEqual(end.files.map(({ path, kind, added, removed }) => ({ path, kind, added, removed })), [
+      { path: '/w/app/src/csv.ts', kind: 'edit', added: 3, removed: 2 },
+      { path: '/w/app/docs/NOTES.md', kind: 'new', added: 2, removed: 0 },
+    ]);
+    assert.deepEqual(end.files[0].diff, { old_string: 'a\n\nkeep\nold', new_string: 'b\n\nkeep\nnew\nmore' });
+  });
+
   it('open a single change with its own strings, the way an Edit row opens it', () => {
     const [activity] = activities(project([user('Go.'), call('Edit', { file_path: '/a.ts', old_string: 'old', new_string: 'new' })]));
 

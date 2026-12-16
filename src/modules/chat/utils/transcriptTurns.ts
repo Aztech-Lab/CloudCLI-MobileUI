@@ -1,5 +1,7 @@
 import type { ChatMessage, DiffStats } from '@/shared/types';
 import { formatToolDisplayName, getToolConfig } from '@/modules/chat/tools/configs/toolConfigs';
+import { readBashEditDiff } from '@/modules/chat/utils/bashEditDiff';
+import type { BashEditDiffHunk } from '@/modules/chat/utils/bashEditDiff';
 import { calculateDiff, parseToolPayload, summarizeDiff } from '@/modules/chat/utils/messageTransforms';
 import { firstThinkingLine, thinkingSeconds } from '@/modules/chat/utils/thinking';
 
@@ -216,23 +218,47 @@ function summarize(readings: RowReading[]): ActivitySummary {
 
 type Hunk = { old: string; new: string };
 type FileTouch = { path: string; kind: FileChange['kind']; hunks: Hunk[]; added: number; removed: number };
-type TouchReader = (input: ToolInput) => Omit<FileTouch, 'added' | 'removed'>;
+type Touch = Omit<FileTouch, 'added' | 'removed'>;
+type TouchReader = (message: ChatMessage) => Touch[];
 
 const readHunks = (value: unknown): Hunk[] => (Array.isArray(value) ? value : [])
   .map((edit) => readToolPayload(edit) ?? {})
   .map((edit) => ({ old: String(edit.old_string ?? ''), new: String(edit.new_string ?? '') }));
 
-/** How each file-changing tool's input names the file and the change (untrusted provider JSON). */
+/** A file tool's change, read from its input: only a call that came back without an error changed anything. */
+const fromInput = (read: (input: ToolInput) => Touch): TouchReader => (message) =>
+  (message.toolResult && !message.toolResult.isError ? [read(readToolPayload(message.toolInput) ?? {})] : []);
+
+/** A unified-diff side's lines: context belongs to both sides, `-` lines to the old, `+` lines to the new. */
+const sideOf = (hunk: BashEditDiffHunk, mark: '-' | '+'): string => hunk.lines
+  .filter((line) => line[0] === ' ' || line[0] === mark)
+  .map((line) => line.slice(1))
+  .join('\n');
+
+/**
+ * The files a Bash command changed, as Claude Code diffed them on disk (`bashEditDiff`): a
+ * `sed -i` or a heredoc counts like an Edit. Read whatever the exit code, since a failing command
+ * can still have written; a command the CLI did not diff changes nothing here.
+ */
+const fromBashDiff: TouchReader = (message) => (readBashEditDiff(message.toolResult?.toolUseResult)?.files ?? [])
+  .map((file) => ({
+    path: file.filePath,
+    kind: file.created ? 'new' : 'edit',
+    hunks: file.hunks.map((hunk) => ({ old: sideOf(hunk, '-'), new: sideOf(hunk, '+') })),
+  }));
+
+/** How each file-changing tool names the file and the change (untrusted provider JSON). */
 const FILE_TOUCH_READERS: Partial<Record<string, TouchReader>> = {
-  Edit: (input) => ({ path: readText(input.file_path), kind: 'edit', hunks: readHunks([input]) }),
-  ApplyPatch: (input) => ({ path: readText(input.file_path), kind: 'edit', hunks: readHunks([input]) }),
-  MultiEdit: (input) => ({ path: readText(input.file_path), kind: 'edit', hunks: readHunks(input.edits) }),
-  Write: (input) => ({ path: readText(input.file_path), kind: 'new', hunks: [{ old: '', new: String(input.content ?? '') }] }),
-  NotebookEdit: (input) => ({
+  Edit: fromInput((input) => ({ path: readText(input.file_path), kind: 'edit', hunks: readHunks([input]) })),
+  ApplyPatch: fromInput((input) => ({ path: readText(input.file_path), kind: 'edit', hunks: readHunks([input]) })),
+  MultiEdit: fromInput((input) => ({ path: readText(input.file_path), kind: 'edit', hunks: readHunks(input.edits) })),
+  Write: fromInput((input) => ({ path: readText(input.file_path), kind: 'new', hunks: [{ old: '', new: String(input.content ?? '') }] })),
+  NotebookEdit: fromInput((input) => ({
     path: readText(input.notebook_path),
     kind: 'edit',
     hunks: [{ old: '', new: input.edit_mode === 'delete' ? '' : String(input.new_source ?? '') }],
-  }),
+  })),
+  Bash: fromBashDiff,
 };
 
 const sumStats = (stats: DiffStats[]): DiffStats => stats.reduce(
@@ -240,18 +266,19 @@ const sumStats = (stats: DiffStats[]): DiffStats => stats.reduce(
   { added: 0, removed: 0 },
 );
 
-// A row's change is read and diffed once: the activity and its turn end both total it, and a
+// A row's changes are read and diffed once: the activity and its turn end both total them, and a
 // long session's turn ends are rebuilt when an older page arrives.
-const fileTouches = new WeakMap<ChatMessage, FileTouch | null>();
+const fileTouches = new WeakMap<ChatMessage, FileTouch[]>();
 
-/** The file a call changed: only a call that came back without an error changed anything. */
-function readFileTouch(message: ChatMessage): FileTouch | null {
+/** The files a call changed, each with its line counts; none for a call still running. */
+function readFileTouches(message: ChatMessage): FileTouch[] {
   const cached = fileTouches.get(message);
   if (cached !== undefined) return cached;
   const reader = FILE_TOUCH_READERS[String(message.toolName)];
-  const done = message.isToolUse && message.toolResult && !message.toolResult.isError;
-  const touch = reader && done ? reader(readToolPayload(message.toolInput) ?? {}) : null;
-  const result = touch?.path ? { ...touch, ...sumStats(touch.hunks.map((hunk) => summarizeDiff(calculateDiff(hunk.old, hunk.new)))) } : null;
+  const touches = reader && message.isToolUse ? reader(message) : [];
+  const result = touches
+    .filter((touch) => touch.path)
+    .map((touch) => ({ ...touch, ...sumStats(touch.hunks.map((hunk) => summarizeDiff(calculateDiff(hunk.old, hunk.new)))) }));
   fileTouches.set(message, result);
   return result;
 }
@@ -259,8 +286,7 @@ function readFileTouch(message: ChatMessage): FileTouch | null {
 /** The files a run of rows changed, one entry per path in the order they were first touched. */
 function collectFileChanges(rows: ChatMessage[]): FileChange[] {
   const byPath = rows
-    .map(readFileTouch)
-    .filter((touch): touch is FileTouch => touch !== null)
+    .flatMap(readFileTouches)
     .reduce((files, touch) => {
       const seen = files.get(touch.path);
       return files.set(touch.path, seen
