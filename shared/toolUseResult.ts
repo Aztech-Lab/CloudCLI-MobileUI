@@ -32,7 +32,7 @@ export type ToolUseResultSummary = {
   filenames?: string[];
   /**
    * Claude Code's diff of the files a Bash command changed. Its inside is still the provider's
-   * JSON: BashEditDiff checks every part of it before drawing.
+   * JSON: utils/bashEditDiff.ts checks every part of it before it is drawn or counted.
    */
   bashEditDiff?: Record<string, unknown>;
   /**
@@ -83,7 +83,8 @@ const SEARCH_FIELDS: readonly ToolUseResultField[] = ['numFiles', 'filenames'];
  * - Bash `backgroundTaskId`, Agent `agentId`/`taskId`, Workflow and Monitor `taskId`:
  *   utils/backgroundTasks.ts (`readBackgroundTaskId`) and hooks/useChatMessages.ts, which pair
  *   a background task with the card that launched it.
- * - Bash `bashEditDiff`: tools/BashEditDiff.tsx, the files a command changed.
+ * - Bash `bashEditDiff`: utils/bashEditDiff.ts, the files a command changed, drawn under the
+ *   command (tools/BashEditDiff.tsx) and counted into the turn's files card (utils/transcriptTurns.ts).
  * - Agent `isAsync`: tools/SubagentPanel.tsx, so a launch acknowledgement does not read as done.
  * - Workflow `runId`: tools/WorkflowPanel.tsx.
  * - Grep and Glob `numFiles`/`filenames`: tools/configs/toolConfigs.ts, the result card.
