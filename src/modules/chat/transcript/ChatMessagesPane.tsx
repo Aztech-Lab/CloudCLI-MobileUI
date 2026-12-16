@@ -10,7 +10,7 @@ import type { BackgroundTaskSummary,
   ProviderModelActions,
   ProviderModelsDefinition } from '@/shared/types';
 import { transcriptRowKeys } from '@/modules/chat/utils/messageKeys';
-import { groupConsecutiveTools, isToolGroupItem } from '@/modules/chat/utils/toolGrouping';
+import { projectTranscript } from '@/modules/chat/utils/transcriptTurns';
 import { useLazyRowObserver } from '@/modules/chat/hooks/useLazyRowObserver';
 import { useTranscriptTopBar } from '@/modules/chat/hooks/useTranscriptTopBar';
 import ProviderSelectionEmptyState from '@/modules/chat/transcript/ProviderSelectionEmptyState';
@@ -110,8 +110,8 @@ type ChatMessagesPaneProps = {
 };
 
 /**
- * Rendered by chat's ChatInterface as the scrolling transcript: the message
- * list and tool groups, the export menu, the provider empty state and the
+ * Rendered by chat's ChatInterface as the scrolling transcript: its turns
+ * (messages, activities and turn ends), the export menu, the provider empty state and the
  * load-all-history overlay.
  */
 function ChatMessagesPane({
@@ -165,12 +165,14 @@ function ChatMessagesPane({
 }: ChatMessagesPaneProps) {
   const { t } = useTranslation('chat');
   const lazyRows = useLazyRowObserver(scrollContainerRef);
-  const groupedVisibleMessages = useMemo(
-    () => groupConsecutiveTools(visibleMessages, Boolean(showThinking)),
-    [visibleMessages, showThinking],
+  // The rows as turns (docs/fork/LAYOUT.md, "Transcript grammar"): every item keeps its identity
+  // while its rows are unchanged, so a stream tick re-renders only the row it changed.
+  const transcriptItems = useMemo(
+    () => projectTranscript(visibleMessages, { showThinking: Boolean(showThinking), isProcessing }),
+    [visibleMessages, showThinking, isProcessing],
   );
 
-  const rowKeys = useMemo(() => transcriptRowKeys(groupedVisibleMessages), [groupedVisibleMessages]);
+  const rowKeys = useMemo(() => transcriptRowKeys(transcriptItems), [transcriptItems]);
 
   const rowContext = {
     createDiff,
@@ -313,23 +315,9 @@ function ChatMessagesPane({
             onLoadAllMessages={loadAllMessages}
           />
 
-          {(() => {
-            let prevMessage: ChatMessage | null = null;
-
-            return groupedVisibleMessages.map((item, index) => {
-              const rowPrevMessage = prevMessage;
-              prevMessage = isToolGroupItem(item) ? item.messages[item.messages.length - 1] || prevMessage : item;
-              return (
-                <TranscriptRow
-                  key={rowKeys[index]}
-                  item={item}
-                  prevMessage={rowPrevMessage}
-                  lazyRows={lazyRows}
-                  {...rowContext}
-                />
-              );
-            });
-          })()}
+          {transcriptItems.map((item, index) => (
+            <TranscriptRow key={rowKeys[index]} item={item} lazyRows={lazyRows} {...rowContext} />
+          ))}
         </>
       )}
       </div>

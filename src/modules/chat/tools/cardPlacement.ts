@@ -5,7 +5,7 @@ import { createContext, useContext } from 'react';
  *
  * - `card`: in the transcript — a framed card exactly as wide as the prose column;
  * - `inset`: in another card's body — a smaller framed box;
- * - `row`: one of a tool group's rows — no frame of its own: the group's hairlines
+ * - `row`: one of an activity's rows — no frame of its own: the activity card's hairlines
  *   divide the rows, and the row container owns the horizontal padding.
  *
  * The placement travels by context, so a tool renderer (BashCommandDisplay) draws
