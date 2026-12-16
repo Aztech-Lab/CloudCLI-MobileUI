@@ -76,16 +76,17 @@ export function buildStoredAttachmentRecords(files: UploadedAttachmentFile[]): S
 /**
  * Resolves one asset filename to its absolute path inside the global assets
  * folder, or null when the name is empty, contains path separators/traversal,
- * or would escape the folder. This is the only lookup the serving route uses,
- * so nothing outside `~/.cloudcli/assets` can ever be read through it.
+ * or would escape the folder. This is the only lookup the serving routes use,
+ * so nothing outside `~/.cloudcli/assets` can ever be read through them.
+ * `folder` is the assets folder; tests pass their own.
  */
-export function resolveImageAssetFile(filename: string): string | null {
+export function resolveImageAssetFile(filename: string, folder = getGlobalImageAssetsDir()): string | null {
   const trimmed = typeof filename === 'string' ? filename.trim() : '';
   if (!trimmed || trimmed.includes('/') || trimmed.includes('\\') || trimmed.includes('..')) {
     return null;
   }
 
-  const assetsDir = path.resolve(getGlobalImageAssetsDir());
+  const assetsDir = path.resolve(folder);
   const resolved = path.resolve(assetsDir, trimmed);
   if (!resolved.startsWith(assetsDir + path.sep)) {
     return null;

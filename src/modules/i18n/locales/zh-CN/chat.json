@@ -698,6 +698,7 @@
   },
   "toolImages": {
     "alt": "工具返回的图片",
-    "unavailable": "图片无法显示"
+    "unavailable": "图片无法显示",
+    "more": "显示全部 {{count}} 张图片"
   }
 }

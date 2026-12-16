@@ -706,6 +706,7 @@
   },
   "toolImages": {
     "alt": "Image a tool returned",
-    "unavailable": "Image unavailable"
+    "unavailable": "Image unavailable",
+    "more": "Show all {{count}} images"
   }
 }

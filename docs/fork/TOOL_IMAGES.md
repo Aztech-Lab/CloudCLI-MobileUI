@@ -57,18 +57,44 @@ up to 40 KB of base64 text per image row in every payload and in the client's me
   history) and the history step that attaches a result to its `tool_use`. Non-image blocks stay
   as they were (`JSON.stringify`); a result that was only pictures becomes `''`. Files are written
   to a `.incoming` name and renamed, so a reader never sees half a file.
-- **Caching.** The assets route marks `tool-*` files `Cache-Control: private, max-age=31536000,
-  immutable`: the name is the content's hash, so a file under one name never changes.
-- **Collapsed run.** The activity line shows the run's pictures in order, each once
-  (`transcriptTurns.collectImages`), under the line, without a tap. Opened, each picture sits
-  under the tool row that returned it instead.
-- **Thumbnails** are 120px tall (not 160): two fit side by side on a 466px Duo screen. A picture
-  keeps its box while it loads and says "Image unavailable" if the server no longer has it.
-- **Loading.** The client fetches each picture with auth as a blob (`useChatImageSrc`, shared
-  with your own attachments), so `loading="lazy"` does not apply; laziness comes from the
-  transcript's row virtualization, which unmounts rows far off screen.
+- **Thumbnails, not files, in the transcript.** `GET /api/assets/thumbnails/:filename`
+  (`server/modules/assets/services/thumbnails.service.ts`) serves a WebP copy that fits 320×960,
+  made with sharp the first time it is asked for and kept in `assets/thumbnails/`; pictures asked
+  for at once are each made once. A screenshot of 370 KB becomes about 22 KB. The full file is
+  fetched only when a picture is opened, and let go on close. sharp moved from devDependencies
+  to dependencies for this.
+- **One download per picture per page.** Every API request is `cache: 'no-store'`, so the
+  browser cache cannot help. `ThumbnailUrls` (`hooks/useToolThumbnail.ts`) keeps one object URL
+  per picture name, shared by every row that shows it, the 200 most recently used (about 5 MB);
+  a row scrolled away and back draws its picture in its first frame with no request.
+- **Collapsed run: a glimpse.** The activity line shows the run's pictures in order, each once
+  (`transcriptTurns.collectImages`), as one line of 72px tiles that never wraps, at most four:
+  past that, three and "+N", which opens the run. Folded pictures are not loaded. Opened, each
+  picture sits under the tool row that returned it, 120px tall.
+- **Lightbox.** Opens at once on the thumbnail, sized to the box the full picture will fill, and
+  sharpens in place when the full file arrives (about 0.2 s for a 370 KB screenshot locally).
+- **Placeholders.** A picture keeps its box while it loads and says "Image unavailable" if the
+  server no longer has it. Laziness comes from the transcript's row virtualization, which
+  unmounts rows far off screen.
 - **Empty text row.** A result that was only pictures has no text, so `shouldHideToolResult`
   hides its result row; errors always show.
+
+### Measured
+
+A synthetic session of 30 screenshots (1568×980 PNG, 11 MB in all, 6 runs of 5), opened on a
+466×678 phone, scrolled to the end and back, then one picture opened
+(scratch harness, `scripts/smoke` sandbox):
+
+| | full files in the transcript | thumbnails |
+|---|---|---|
+| downloaded on open | 6.6 MB, 18 requests | 0.44 MB, 20 requests |
+| downloaded after scrolling down and back | 18 MB, 53 requests (pictures again on every remount) | nothing more |
+| decoded bitmaps of the pictures on screen | 92 MB | 12 MB |
+| opening one picture | — | 0.37 MB, 1 request |
+| extra disk | — | 0.43 MB for 20 thumbnails |
+
+The first open of a session whose thumbnails do not exist yet makes them: about 0.2 s more before
+the first pictures show, once per picture ever.
 
 ## Scope
 
@@ -76,16 +102,20 @@ up to 40 KB of base64 text per image row in every payload and in the client's me
   each can feed the same `toolResult.images` from its own reader later.
 - Images the agent links in markdown already show (`MarkdownImage`, through the project files
   route) and do not change.
-- No cleanup in v1: the files are a cache of what the transcripts hold. If the folder grows past
-  a size worth caring about, an LRU sweep by access time can follow.
+- No cleanup in v1: the files and their thumbnails are a cache of what the transcripts hold. If
+  the folder grows past a size worth caring about, an LRU sweep by access time can follow.
+- Your own attachments on your bubble still load the full file for their 112px tile; they can
+  use the same thumbnail route when that matters.
 
 ## Verification
 
 - Unit (done): the store writes once per hash and rejects unknown media types
   (`server/shared/tests/tool-images.test.ts`); a Claude transcript with an image result reaches
-  the client as a stored name with no base64 (`claude-tool-images.test.ts`); the thumbnail, its
-  failed state, the lightbox, and the hidden empty row (`toolImages.test.tsx`); a run's pictures
-  in order and each once (`transcriptTurns.test.ts`).
+  the client as a stored name with no base64 (`claude-tool-images.test.ts`); thumbnails fit the
+  box, are made once, never enlarge, and refuse bad names, missing and broken files
+  (`thumbnails.service.test.ts`); the transcript loads only thumbnails, the full file on open,
+  "+N" folding, the shared URL cache's eviction, and the hidden empty row (`toolImages.test.tsx`);
+  a run's pictures in order and each once (`transcriptTurns.test.ts`).
 - Sandbox (done): a synthetic transcript with a `Read` of a PNG and an MCP screenshot result,
   opened at 466×678 and desktop: collapsed run, opened run, lightbox.
 - Live (not yet): the live stream goes through the same `normalizeMessage`, but no test replays

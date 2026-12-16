@@ -24,6 +24,9 @@ import { MoveToBackgroundButton } from '@/modules/chat/tools/MoveToBackgroundBut
 import { TranscriptCard, TranscriptCardRows } from '@/modules/chat/tools/TranscriptCard';
 import MessageComponent from '@/modules/chat/transcript/MessageComponent';
 import ToolImages from '@/modules/chat/transcript/ToolImages';
+
+/** A collapsed run's glimpse holds this many tiles at most, the last "+N" when there are more pictures: one line on a 466px screen. */
+const COLLAPSED_IMAGE_LIMIT = 4;
 import { isRunningForegroundShell } from '@/modules/chat/utils/backgroundTasks';
 import { getIntrinsicMessageKey } from '@/modules/chat/utils/messageKeys';
 import type { ActivityCall, ActivityItem, ActivityVerb, FileChange, VerbCount } from '@/modules/chat/utils/transcriptTurns';
@@ -193,7 +196,9 @@ function ActivityBlock({
         </ul>
       )}
 
-      {!isOpen && item.images.length > 0 && <ToolImages images={item.images} className="pl-5" />}
+      {!isOpen && item.images.length > 0 && (
+        <ToolImages images={item.images} className="pl-5" layout="strip" limit={COLLAPSED_IMAGE_LIMIT} onMore={() => setIsExpanded(true)} />
+      )}
 
       {!isOpen && movable && <div className="pl-5"><MoveToBackgroundButton toolId={movable} /></div>}
 

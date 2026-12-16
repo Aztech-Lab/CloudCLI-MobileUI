@@ -10,6 +10,7 @@ import {
   isAllowedImageMimeType,
   openStoredAttachmentAsset,
 } from '@/modules/assets/services/image-assets.service.js';
+import { thumbnailStore } from '@/modules/assets/services/thumbnails.service.js';
 
 const router = express.Router();
 const IMAGE_UPLOAD_LIMITS = { fileSize: 5 * 1024 * 1024, files: 5 };
@@ -98,11 +99,6 @@ router.get('/images/:filename', async (req, res) => {
   if (asset.contentType === 'image/svg+xml') {
     res.setHeader('Content-Disposition', 'attachment');
   }
-  // A tool's picture is named by its content (shared/tool-images.ts), so it never changes: the
-  // browser keeps it, and a thumbnail scrolled away and back costs no second download.
-  if (req.params.filename.startsWith('tool-')) {
-    res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
-  }
   asset.stream.pipe(res);
   asset.stream.on('error', (error) => {
     console.error('Error streaming image asset:', error);
@@ -110,6 +106,28 @@ router.get('/images/:filename', async (req, res) => {
       res.status(500).json({ error: 'Error reading asset' });
     }
   });
+});
+
+const THUMBNAIL_ERRORS = {
+  invalid: [400, 'Invalid asset filename'],
+  missing: [404, 'Asset not found'],
+  unreadable: [415, 'Asset is not a readable image'],
+} as const;
+
+/**
+ * Serves a small WebP copy of one stored raster image, made on first request
+ * (services/thumbnails.service.ts). The transcript draws these; the full file
+ * is fetched only when a picture is opened.
+ */
+router.get('/thumbnails/:filename', async (req, res) => {
+  const thumbnail = await thumbnailStore().thumbnail(req.params.filename);
+  if (thumbnail.status !== 'found') {
+    const [status, error] = THUMBNAIL_ERRORS[thumbnail.status];
+    return res.status(status).json({ error });
+  }
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  // The assets folder sits under ~/.cloudcli, which send() would refuse as a dot-folder.
+  res.type('image/webp').sendFile(thumbnail.file, { dotfiles: 'allow' });
 });
 
 /**

@@ -547,6 +547,8 @@ export const api = {
     file: (storedName: string) => get(`/api/assets/files/${encodeURIComponent(storedName)}`),
     image: (filename: string, options: ApiRequestOptions = {}) =>
       get(`/api/assets/images/${encodeURIComponent(filename)}`, options),
+    // A small WebP copy of a stored raster image, for drawing it in the transcript.
+    thumbnail: (filename: string) => get(`/api/assets/thumbnails/${encodeURIComponent(filename)}`),
   },
 
   // TaskMaster endpoints — all addressed by DB projectId post-migration.

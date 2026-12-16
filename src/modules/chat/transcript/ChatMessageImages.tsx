@@ -87,9 +87,11 @@ export function useChatImageSrc(image: ChatImage, projectId?: string | null): { 
  * image, closes on backdrop click, close button, or Escape.
  *
  * Used by chat's ChatMessageImages and ComposerAttachment to expand a
- * thumbnail to full size.
+ * thumbnail to full size, and by ToolImages, which opens on its small copy
+ * while the full picture loads: `aspectRatio` sizes the image to the box the
+ * full picture will fill, so the swap sharpens it without moving it.
  */
-export function ImageLightbox({ src, alt, onClose }: { src: string; alt: string; onClose: () => void }) {
+export function ImageLightbox({ src, alt, onClose, aspectRatio }: { src: string; alt: string; onClose: () => void; aspectRatio?: number }) {
   const { t } = useTranslation();
   useEffect(() => {
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -122,6 +124,7 @@ export function ImageLightbox({ src, alt, onClose }: { src: string; alt: string;
         src={src}
         alt={alt}
         onClick={(event) => event.stopPropagation()}
+        style={aspectRatio ? { aspectRatio, width: `min(92vw, calc(90vh * ${aspectRatio}))` } : undefined}
         className="max-h-[90vh] max-w-[92vw] rounded-lg object-contain shadow-2xl"
       />
     </div>,
