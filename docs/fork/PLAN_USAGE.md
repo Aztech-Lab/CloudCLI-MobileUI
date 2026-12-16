@@ -168,7 +168,7 @@ owned elsewhere: never a transcript row). The pill's hook takes only frames nami
   renders the pill right after the mode pill, so the row reads model, mode, plan usage, send.
 - The text is `<percent>% · <countdown>` in every state, every language and for both providers,
   at the limit too (`100% · 1h05m`): there is no separate limit state. Below `sm` it is the
-  percent alone (`38%`): the fill shows how full the window is, and the countdown is
+  percent alone (`38%`): the ring shows how full the window is, and the countdown is
   what crowded the model and mode names into ellipses on a 466px screen.
 - A tap opens a small panel above the pill (`data-slot="plan-usage-panel"`,
   `data-surface="readout-panel"`): "5-hour plan window", the percent used, the countdown and the
@@ -178,11 +178,11 @@ owned elsewhere: never a transcript row). The pill's hook takes only frames nami
   vendor.
 - Hooks: `data-slot="composer-plan-usage-pill"` (with `data-level` `normal` or `high`) on the pill,
   `data-slot="plan-usage"` on its visible text.
-- BP Night gives it the other pills' look by naming its slot in their rules: white like the model
-  pill, and at `data-level="high"` the mode pill's pink, the theme's accent for pills.
+- BP Night shares the other pills' mono type and height but not their capsule: it is a reading,
+  not a menu. Muted white, and at `data-level="high"` the mode pill's pink, the theme's accent for pills.
 - The pill sets `--plan-usage-fill` to the used percent and the theme fills that share from the
-  left (index.css for every theme, the night family a brighter wash of the pill's own colour).
-  See [CONTEXT_METER.md](CONTEXT_METER.md), "Plan-usage fill".
+  left (index.css for every theme; the night family draws it as a ring before the text instead).
+  See [CONTEXT_METER.md](CONTEXT_METER.md), "Plan-usage ring".
 - Room at 466px (BP Night): attach, commands, voice, model with its effort, mode, plan usage and
   send share one row with nothing truncated. Below `sm` the mode pill shows its short name
   (`codex.modesShort`) in languages that have one and the plan pill its percent alone.

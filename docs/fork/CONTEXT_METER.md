@@ -6,7 +6,7 @@ places:
 | Readout | Question | Where |
 |---|---|---|
 | Context meter | How full is this session's context window? | Top right of the transcript, opposite the background-tasks strip at top left |
-| Plan-usage fill | How much of the provider's 5-hour plan window is used? | The composer's status row (docs/fork/PLAN_USAGE.md) |
+| Plan-usage ring | How much of the provider's 5-hour plan window is used? | The composer's status row (docs/fork/PLAN_USAGE.md) |
 
 ## Context meter
 
@@ -54,17 +54,21 @@ for Codex). It carries:
 SVG, `[data-slot="context-meter-panel"]` on the panel. The night family gives the button the
 status pills' type (mono) and the panel the menus' surface.
 
-## Plan-usage fill
+## Plan-usage ring
 
-The plan-usage pill keeps its text (`38% · 2h14m`) over a fill that covers the used share of the
-pill from the left.
+The plan-usage pill keeps its text (`38% · 2h14m`) and shows the used share as a fill. Plain themes
+fill the pill from the left; the night family draws a small ring before the text.
 
 - The pill sets one custom property, `--plan-usage-fill: <percent>%`. The theme draws the fill; the
   markup gains no element for it. `--plan-usage-fill` is a registered `<percentage>`, so a change
   slides over 0.6s instead of jumping.
-- **Night family:** the same quiet capsule as the model and mode pills (radius, height, mono
-  type, no outline). The used share is the pill's own wash brightened from 10% to 20%; the text is
-  muted white up to 80% and the mode pill's accent above (`data-level="high"`).
+- **Night family:** no capsule. A 16px ring (a conic fill of the used share on a 14% track, cut by
+  a radial mask, like the context meter's) and the number in the pills' mono type. Ring and text are
+  muted white up to 80% and the mode pill's accent above (`data-level="high"`). The ring reads the
+  fill through `--u` on the pill, since the registered property does not inherit into `::before`.
+- History, 2026-12-16: a capsule like the model pill's with the used share washed 20% over 10% was
+  dropped the same day it shipped: it read as a third menu, twin to the model pill, and the two
+  washes were indistinguishable in the 0–60% range that is used most.
 - History: a battery (7px corners, a terminal nub, a fill deepening from dusty pink to wine) was
   dropped on 2026-12-08: the wine fill clashed with the black-and-pink palette and the shape broke
   the row of capsules. Before it, a grey fill on a grey pill read as dead.
