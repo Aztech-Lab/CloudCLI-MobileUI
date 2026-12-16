@@ -231,7 +231,7 @@ the composer frame's line by state, see [The composer frame](#the-composer-frame
 | `--n-text-rgb`, `--n-text-hi`, `--n-text-2`, `--n-text-3` | text, headings, secondary text, captions | `#f2f2f3`, `#fff`, `#b4b4b9`, `#8b8b91` | `#eef2e6`, `#f8fbf1`, `#b3b9a7`, `#8b9180` |
 | `--n-white-rgb` | the white that washes and hairlines mix from | `255 255 255` | the text white |
 | `--n-accent-rgb`, `--n-accent-strong`, `--n-accent-tint`, `--n-accent-line`, `--n-accent-ink` | the accent, pressed, wash, hairline, ink on it | pink | lime |
-| `--n-name-rgb` | names: the model pill, agent card labels | blush | pale lime |
+| `--n-name-rgb` | names: agent card labels, live tokens | blush | pale lime |
 | `--n-claude-rgb`, `--n-codex-rgb` | a session's agent on its tile: the mark and a 14% tile of its colour, also on the open session | `#c4a05a` dark gold, `#8e8cf2` blue-violet | the same |
 | `--n-red-rgb` | errors | `255 90 82` | `255 90 82` |
 | `--n-mark` | the app mark (a data URI cannot read a variable) | pink factory | lime factory |
@@ -598,7 +598,7 @@ ratios are WCAG contrast on the canvas, then on a card.
 | `--n-accent-tint` | pink at 12% | washes: the open session, a disabled send key |
 | `--n-accent-line` | pink at 30% | the faint hairline around raised surfaces |
 | `--n-accent-ink` | `#1a0b11`, 10:1 on pink | ink on a pink fill |
-| `--n-name` (`--n-name-rgb`) | `#f6d5e0` 15:1 | a pale blush for names: the model pill, agent card labels |
+| `--n-name` (`--n-name-rgb`) | `#f6d5e0` 15:1 | a pale blush for names: agent card labels, live tokens |
 | `--n-red` (`--n-red-rgb`) | `#ff5a52` 6.8:1 | errors only: warmer than the pink (hue 3 against 335), the same weight |
 
 - **Pink is precious.** Large surfaces stay black. Cards, the composer, menus, dialogs, the
@@ -607,8 +607,8 @@ ratios are WCAG contrast on the canvas, then on a card.
   open session, links, the caret and the selection, the focus ring and glow, and a few key
   accents (the thinking label, card icons, list markers, the progress bar).
 - **States differ by pink intensity and white, not by hue.** Running and the current step
-  breathe pink, background work breathes white; the composer pills are model white, mode pink,
-  plan usage the same capsule in white with a brighter wash for the used share (pink above 80%); a link is pink text, inline code is white on a pink-edged chip.
+  breathe pink, background work breathes white; the composer pills are quiet capsules (mono type,
+  no outline, a chevron on the two menus): model muted white, mode pink, plan usage the same capsule in muted white with a brighter wash for the used share (pink above 80%); a link is pink text, inline code is white on a pink-edged chip.
 - **Type with attitude.** Prose is SF Pro. Small labels (CLAUDE, THOUGHT, task kinds, card and
   section captions, every non-mono `uppercase` caption) are poster type: SF Pro, bold,
   uppercase, tracked 0.12em, at the size each already had. Machine information (times,
@@ -742,7 +742,7 @@ accents. Ratios are WCAG contrast on the canvas / on the raised surface.
 | `--n-accent-strong` | `#b5dc2c` | a pressed lime fill |
 | `--n-accent-tint`, `--n-accent-line` | lime at 9%, 24% | washes (lime text on it 13:1), the hairline around raised surfaces |
 | `--n-accent-ink` | `#0e1503`, 15:1 on lime | ink on a lime fill |
-| `--n-name` (`--n-name-rgb`) | `#e8f5bf` 17.6 / 16.9:1 | names: the model pill (12.4:1 on its wash), agent card labels |
+| `--n-name` (`--n-name-rgb`) | `#e8f5bf` 17.6 / 16.9:1 | names: agent card labels, live tokens |
 | `--v-core-rgb` | `#f2ffd0` | the slash's near-white core: the send key's lit edge, the shimmer's core |
 | `--v-halo`, `--v-aura` | lime at 42%, 16% | the glow's two rings; all of the glow's intensity lives in these two |
 | `--n-red` (`--n-red-rgb`), `--v-red-pale` | `#ff5a52` 6.6 / 6.3:1, `#ffc9c4` | errors; removed lines in a diff (12:1 on their wash) |
@@ -753,7 +753,7 @@ accents. Ratios are WCAG contrast on the canvas / on the raised surface.
   icons, text or surfaces; your bubble is a filled surface with no edge.
 - **Surfaces in two steps.** The canvas is nearly pixels-off; what floats on it sits one step up
   in olive grey with a lime hairline, so cards and menus read as objects without grey slabs.
-- **States by lime intensity and white**, as in BP Night: model pill pale lime, mode pill lime,
+- **States by lime intensity and white**, as in BP Night: model pill muted white, mode pill lime,
   plan usage the same capsule in white with a brighter wash for the used share (lime above 80%); running dots breathe lime, background work breathes white.
 - **Diffs** are pale lime on a lime wash with a lime `+`, pale red on a red wash with a red `-`.
 - **Looping motion is compositor-only**: the slash and the dots move by transform and opacity,

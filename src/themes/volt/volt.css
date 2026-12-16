@@ -7,7 +7,7 @@
  * the composer, menus and dialogs sit one step above the canvas with a faint lime
  * hairline, and the full lime is spent only where it means something (the send key,
  * focus, the open session, the active state, links, the caret and selection). Names
- * (the model pill, agent card labels) are a pale lime. The glow is the signature, kept
+ * (agent card labels, live tokens) are a pale lime. The glow is the signature, kept
  * to the key accents: the send key, the focused composer, the breathing status dots and
  * the sweep along a running composer.
  *
@@ -47,7 +47,7 @@ html.dark:where([data-skin="volt"]) {
   --n-accent-line: rgb(var(--n-accent-rgb) / 0.24);   /* the faint hairline around raised surfaces */
   --n-accent-ink: #0e1503;                  /* near-black olive ink on a lime fill: 15:1 */
   --v-core-rgb: 242 255 208;                /* #f2ffd0 */
-  --n-name-rgb: 232 245 191;                /* #e8f5bf, a pale lime for names: the model pill, agent card labels; 17:1 */
+  --n-name-rgb: 232 245 191;                /* #e8f5bf, a pale lime for names: agent card labels, live tokens; 17:1 */
   --n-claude-rgb: 196 160 90;               /* #c4a05a, dark gold: a Claude session's mark, 8.5:1 on black */
   --n-codex-rgb: 142 140 242;               /* #8e8cf2, blue-violet: a Codex session's mark, 7.2:1 on black */
   --n-background-work-rgb: 138 214 230;     /* #8ad6e6, a soft aqua: background work's status dot, apart from the lime reply */

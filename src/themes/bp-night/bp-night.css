@@ -39,7 +39,7 @@ html.dark:where([data-skin="bp-night"]) {
   --n-accent-tint: rgb(var(--n-accent-rgb) / 0.12);   /* washes: selected row, disabled key, inline code */
   --n-accent-line: rgb(var(--n-accent-rgb) / 0.3);    /* the faint hairline around raised surfaces */
   --n-accent-ink: #1a0b11;                  /* near-black ink on a pink fill: 10:1 */
-  --n-name-rgb: 246 213 224;                /* #f6d5e0, a pale blush for names: the model pill, agent card labels; 15:1 */
+  --n-name-rgb: 246 213 224;                /* #f6d5e0, a pale blush for names: agent card labels, live tokens; 15:1 */
   --n-claude-rgb: 196 160 90;               /* #c4a05a, dark gold: a Claude session's mark, 8:1 on the canvas */
   --n-codex-rgb: 142 140 242;               /* #8e8cf2, blue-violet: a Codex session's mark, 6.7:1 on the canvas */
   --n-background-work-rgb: 190 176 240;     /* #beb0f0, a soft lavender: background work's status dot, apart from the pink reply */
