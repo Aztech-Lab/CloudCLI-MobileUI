@@ -60,8 +60,22 @@ describe('the task checklist panel\'s view', () => {
     expect(readTaskChecklistView([...finished, user('thanks')])).toBeNull();
   });
 
-  it('keeps an unfinished list across messages, as the CLI does', () => {
-    expect(readTaskChecklistView([user('go'), snapshot(PLAN), user('also this')])).toMatchObject({ done: 1, total: 3 });
+  it('keeps the unfinished steps across messages, as the CLI does; the finished ones leave', () => {
+    const view = readTaskChecklistView([user('go'), snapshot(PLAN), user('also this')]);
+    expect(view).toMatchObject({ done: 0, total: 2 });
+    expect(view?.entries.map((entry) => entry.id)).toEqual(['2', '3']);
+  });
+
+  it('counts only the current round: an earlier request\'s finished tasks are not in the tray', () => {
+    const view = readTaskChecklistView([
+      user('first'),
+      create('c1', 'Read the hooks', 'Reading the hooks'), createResult('c1', '1', 'Read the hooks'), update('1', 'completed'),
+      user('second'),
+      create('c2', 'Write the design', 'Writing the design'), createResult('c2', '2', 'Write the design'),
+      create('c3', 'Test it', 'Testing it'), createResult('c3', '3', 'Test it'),
+      update('2', 'completed'), update('3', 'in_progress'),
+    ]);
+    expect(view).toMatchObject({ done: 1, total: 2, current: { id: '3' } });
   });
 
   it('an older snapshot of a finished list stays away once a message is loaded after it', () => {

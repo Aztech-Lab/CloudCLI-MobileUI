@@ -51,12 +51,27 @@ TOOL_RESULT_PAYLOAD.md) that used to keep nothing for these tools; it now keeps 
 `TaskCreate` and `TaskGet` and `tasks` for `TaskList`. The server's own replay reads the same
 picked fields, so both sides replay the same data.
 
+**Rounds.** Claude Code's tracker keeps every task of the session, so on a long session the list
+grew to dozens of finished tasks from earlier requests: the tray's `N done` counted them all, and
+every card in the transcript listed them. The list is now the current round's: each message of
+yours (`startsRound`, a `text` row with `role: 'user'`, the same test as "since your last message"
+below) starts a round, and the replay drops the finished steps there while the unfinished ones
+stay. A finished task the list does not hold (a `TaskList` restating the whole tracker, a
+`TaskGet`, an update of an old task) belongs to an earlier round and stays out. A whole `TodoWrite`
+snapshot is the agent's own statement of its list and is taken as it is. Both replays (the
+server's history rewrite and the client's `currentChecklist`) go through `ChecklistState`, so a
+history card and the live tray agree on where a round starts.
+
 ## What shows
 
 `utils/taskChecklist.ts` (pure) turns the session's messages into the panel's view: the entries,
 how many are done, the current step (the one in progress, else the first pending), and whether it
 shows at all. It shows while the list is the current one: the agent touched it since your last
 message, or it still has steps to do. A finished list that a new message has moved past goes.
+
+In the transcript each checklist call is one activity line (`Updated checklist Write the docs… —
+1/3`, docs/fork/LAYOUT.md "Transcript grammar"); a tap opens its card, which lists that round's
+steps only.
 
 - **Run tray** (`composer/RunTray.tsx`, docs/fork/LAYOUT.md "Dock"): the activity tab above the
   composer, grown into a tray. The list lives where the live work is shown: the step, the elapsed

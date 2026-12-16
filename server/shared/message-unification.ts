@@ -1,7 +1,7 @@
 import type { AnyRecord, MessageKind, NormalizedMessage } from '@/shared/types.js';
 import { readObjectRecord } from '@/shared/utils.js';
 
-import { CHECKLIST_TOOL, ChecklistState, readTaskStatus, readToolPayload, TASK_TOOLS } from '../../shared/checklist.js';
+import { CHECKLIST_TOOL, ChecklistState, readTaskStatus, readToolPayload, startsRound, TASK_TOOLS } from '../../shared/checklist.js';
 import { keepsToolUseResultFields, pickToolUseResult } from '../../shared/toolUseResult.js';
 
 /**
@@ -337,6 +337,10 @@ export function prepareTranscriptMessages(messages: NormalizedMessage[]): Normal
   const checklist = new ChecklistState();
 
   for (const message of messages) {
+    if (startsRound(message)) {
+      checklist.startRound();
+      continue;
+    }
     if (message.kind !== 'tool_use' || !message.toolName) {
       continue;
     }

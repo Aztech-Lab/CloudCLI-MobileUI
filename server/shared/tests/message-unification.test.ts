@@ -46,6 +46,27 @@ test('Claude task-tracker calls become one evolving checklist', () => {
   );
 });
 
+test("a message of the user's starts a new round: the snapshots after it drop the finished tasks", () => {
+  const unified = prepareTranscriptMessages([
+    taskCall('TaskCreate', 't1', { subject: 'Read notes' }, { task: { id: '1' } }),
+    taskCall('TaskCreate', 't2', { subject: 'Run tests' }, { task: { id: '2' } }),
+    prose(),
+    taskCall('TaskUpdate', 't3', { taskId: '1', status: 'completed' }, { success: true }),
+    message({ kind: 'text', role: 'user', content: 'Now the docs, please.' }),
+    taskCall('TaskCreate', 't4', { subject: 'Write the docs' }, { task: { id: '3' } }),
+    prose(),
+    taskCall('TaskList', 't5', {}, { tasks: [
+      { id: '1', subject: 'Read notes', status: 'completed' },
+      { id: '2', subject: 'Run tests', status: 'pending' },
+      { id: '3', subject: 'Write the docs', status: 'in_progress' },
+    ] }),
+  ]);
+
+  const snapshots = unified.filter((entry) => entry.toolName === 'TodoWrite').map(todosOf);
+  assert.deepEqual(snapshots.at(-2), ['pending:Run tests', 'pending:Write the docs'], 'the unfinished task stays');
+  assert.deepEqual(snapshots.at(-1), ['pending:Run tests', 'in_progress:Write the docs'], 'a listing does not bring back an earlier round');
+});
+
 test('a task listing keeps the wording each task was created with', () => {
   const unified = prepareTranscriptMessages([
     taskCall('TaskCreate', 't1', { subject: 'Read notes', activeForm: 'Reading notes' }, { task: { id: '1' } }),
