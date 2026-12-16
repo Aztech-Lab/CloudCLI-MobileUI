@@ -13,6 +13,8 @@
 #   G="$(npm root -g)/@cloudcli-ai/cloudcli"; rm -rf "$G" \
 #     && cp -a ~/.cloudcli/rollback/cloudcli-before-<stamp> "$G" && bash ops/restart.sh
 set -euo pipefail
+# A deploy usually runs detached; a step that fails must say which one.
+trap 'echo "ops/build.sh stopped at line $LINENO: $BASH_COMMAND" >&2' ERR
 
 HERE="$(cd "$(dirname "$0")" && pwd)"   # ops/
 SRC="$(dirname "$HERE")"                  # the repository this script lives in
@@ -30,7 +32,8 @@ bash "$HERE/install-supervisor.sh"
 # The running service's unit (start.sh names one per start; plain "cloudcli" before that).
 UNIT="$(cat "$HOME/.cloudcli/server.unit" 2>/dev/null || echo cloudcli)"
 held_claude_processes() {
-  pgrep -x claude | while read -r pid; do
+  # pgrep exits 1 when no claude runs at all; under pipefail that would end this script silently.
+  { pgrep -x claude || true; } | while read -r pid; do
     if grep -q "/$UNIT\\.service\$" "/proc/$pid/cgroup" 2>/dev/null; then
       local resume
       resume="$(tr '\0' '\n' < "/proc/$pid/cmdline" | grep -m1 -- '^--resume=' || echo 'new session')"
