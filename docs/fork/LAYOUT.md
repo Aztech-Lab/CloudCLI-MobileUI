@@ -73,6 +73,27 @@ A transcript is a list of **turns**. A turn is a user message followed by everyt
   - The data comes from the turn's Edit, Write, MultiEdit and NotebookEdit calls.
   - Files changed through Bash are not seen in the first version. A second step can take the server's `git diff --stat` at the end of the turn.
 
+### As built: where it differs, and why
+
+The grammar above is implemented in `utils/transcriptTurns.ts`, `transcript/ActivityBlock.tsx` and `transcript/TurnEnd.tsx` (TRANSCRIPT.md, "Rows"). It differs in these points:
+
+- **Plans and questions stay rows of their own**, like agents and workflows (`ExitPlanMode`, `AskUserQuestion`). The reader has to read or answer them; folded into a muted line they would hide a decision.
+- **A single call reads verb first** (`Ran npx vitest run src/export`, `Read csv.ts`), not `$ …`: one grammar for every call, and every verb is a translated string.
+- **Changed files are named once.** The summary leaves out its `Edited`/`Wrote` counts when the edit lines under it list those files, unless editing was all the run did.
+- **Edit lines hide while the activity is open.** The opened rows show the same edits, each opening to its diff; listing them twice would only add height.
+- **Failures are counted** in the summary (`· 1 failed`, in the error colour). Folded into a muted line, a failed call would otherwise not show at all.
+- **Move to background** stays under a closed live activity whose call in progress is a foreground shell, so no feature is lost to the fold.
+- **Thinking.** The "expand thinking" preference opens every activity that holds thinking, and an activity of one thinking block opens straight to the thought.
+- **The files card shows eight files**, then a one-way `Show all N`. One way, like a long code block, because folding back would pull the transcript up under the reader. It also reads Codex's `ApplyPatch`.
+- **No turn end that says only the time.** A turn of errors alone has no model, prose or files, and its error row already carries the time.
+- **The turn end's time is hour:minute.** Your message's meta row keeps the seconds.
+- **Prose stays 15px in the night themes**, not 15.5px. The prose size was out of scope for this change.
+- **Motion.** The chevron turns on the iOS curve, and the opened rows fade in (opacity); they do not grow with `grid-template-rows`. The rows mount on open and unmount on close, as every card body does (TRANSCRIPT.md, "Cards"), so a closing height animation would have nothing left to animate.
+- **Themes.**
+  - Your bubble is one token, `--n-bubble-fill`, which replaces the bubble's line and glow tokens.
+  - The stock theme's `transcript.avatars` now draws only your avatar: the agent's avatar was part of the removed `CLAUDE` header.
+  - The night themes hide the copy control's `MD` tag on the turn end, as they already did on your bubble. The format picker beside the copy control stays.
+
 ## Dock
 
 From the top down: background tasks strip, run tray, composer.

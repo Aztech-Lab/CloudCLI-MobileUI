@@ -49,14 +49,14 @@ html.dark:where([data-skin="bp-night"]) {
   --n-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23edaac1' d='M2.5 21.5v-9.7l4.7 3v-3l4.7 3v-3l4.6 3V5h4v16.5z'/%3E%3C/svg%3E");
   --n-scroll-thumb: rgb(var(--n-accent-rgb) / 0.55);
   --n-selection: rgb(var(--n-accent-rgb) / 0.45);     /* white on it: 9.8:1 */
-  /* The pink glows: a soft drop glow under the send key, a neon-sign edge on your bubble (the
-     pink line and a soft halo), and the focused composer's line lighting up pink with a faint glow
-     (no ring: a spread ring beside the line read as a thicker border, not a highlight) */
+  /* The pink glows: a soft drop glow under the send key, and the focused composer's line lighting
+     up pink with a faint glow (no ring: a spread ring beside the line read as a thicker border,
+     not a highlight) */
   --n-send-glow: 0 2px 14px rgb(var(--n-accent-rgb) / 0.3);
-  --n-bubble-line: rgb(var(--n-accent-rgb) / 0.75);
-  --n-bubble-glow: 0 0 10px rgb(var(--n-accent-rgb) / 0.18);
   --n-composer-focus-line: rgb(var(--n-accent-rgb) / 0.8);
   --n-composer-focus-glow: 0 0 16px rgb(var(--n-accent-rgb) / 0.12);
+  /* Your bubble: the raised surface with a breath of the pink in it (#2b262a); white on it 13:1 */
+  --n-bubble-fill: color-mix(in srgb, var(--n-1) 93%, rgb(var(--n-accent-rgb)));
 
   --background: 240 8% 5%;
   --foreground: 240 2% 95%;
