@@ -57,7 +57,10 @@ every card in the transcript listed them. The list is now the current round's: e
 yours (`startsRound`, a `text` row with `role: 'user'`, the same test as "since your last message"
 below) starts a round, and the replay drops the finished steps there while the unfinished ones
 stay. A finished task the list does not hold (a `TaskList` restating the whole tracker, a
-`TaskGet`, an update of an old task) belongs to an earlier round and stays out. A whole `TodoWrite`
+`TaskGet`, an update of an old task) belongs to an earlier round and stays out. The dropped steps
+are kept aside, so an update that does not restate the status (a rename) still knows the step is
+done and leaves it out; one that reopens it (`in_progress`, `pending`) brings it back. Before that,
+a finished task renamed a round later sat in the tray as `0/1 · Next: …` (2026-12-16). A whole `TodoWrite`
 snapshot is the agent's own statement of its list and is taken as it is. Both replays (the
 server's history rewrite and the client's `currentChecklist`) go through `ChecklistState`, so a
 history card and the live tray agree on where a round starts.

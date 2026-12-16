@@ -137,18 +137,27 @@ export const startsRound = (message: Pick<ChecklistMessage, 'kind' | 'role'>): b
  * long session would carry dozens of finished ones. Each message of the user's starts a round
  * (startRound): the finished steps leave, the unfinished ones stay. A task the list does not hold
  * cannot come back already finished (a listing, a lookup or an update of an old task): it belongs
- * to an earlier round. A whole snapshot is the agent's own statement of the list and is taken as
- * it is.
+ * to an earlier round. The steps that left are kept aside (`earlier`), so a later update that does
+ * not restate the status (a rename) still knows the step is done and leaves it out, while one that
+ * reopens it brings it back. A whole snapshot is the agent's own statement of the list and is taken
+ * as it is.
  */
 export class ChecklistState {
   private readonly entries = new Map<string, ChecklistEntry>();
+  private readonly earlier = new Map<string, ChecklistEntry>();
 
   startRound(): void {
     for (const [id, entry] of this.entries) {
       if (entry.status === 'completed') {
         this.entries.delete(id);
+        this.earlier.set(id, entry);
       }
     }
+  }
+
+  /** What is known of a task: the list's entry, or the finished step an earlier round set aside. */
+  private known(id: string): ChecklistEntry | undefined {
+    return this.entries.get(id) ?? this.earlier.get(id);
   }
 
   adoptSnapshot(entries: readonly ChecklistEntry[]): void {
@@ -194,7 +203,7 @@ export class ChecklistState {
       return;
     }
 
-    const existing = this.entries.get(id);
+    const existing = this.known(id);
     const activeForm = readNonEmptyString(input.activeForm) || existing?.activeForm;
     this.put({
       id,
@@ -209,7 +218,7 @@ export class ChecklistState {
     if (!task || !id) {
       return;
     }
-    const existing = this.entries.get(id);
+    const existing = this.known(id);
     const activeForm = defaults.activeForm || existing?.activeForm;
     this.put({
       id,
@@ -225,6 +234,10 @@ export class ChecklistState {
    */
   private put(entry: ChecklistEntry, held: ReadonlyMap<string, ChecklistEntry> = this.entries): void {
     if (entry.status === 'completed' && !held.has(entry.id)) {
+      // Still set aside, but up to date: a step renamed now and reopened later keeps its new name.
+      if (this.earlier.has(entry.id)) {
+        this.earlier.set(entry.id, entry);
+      }
       return;
     }
     this.entries.set(entry.id, entry);

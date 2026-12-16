@@ -96,6 +96,20 @@ test("each message of the user's starts a round: finished steps leave, unfinishe
   assert.deepEqual(view(currentChecklist([snapshot([{ id: '1', content: 'Done', status: 'completed' }]), you])), []);
 });
 
+test('a step done in an earlier round stays out when renamed, and comes back when reopened', () => {
+  const you: ChecklistMessage = { kind: 'text', role: 'user' };
+  const rename = (taskId: string, subject: string): ChecklistMessage => ({
+    kind: 'tool_use', toolName: 'TaskUpdate', toolId: `ren-${taskId}`, toolInput: { taskId, subject },
+  });
+  const done = snapshot([{ id: '26', content: 'Rework the history cards', status: 'completed' }]);
+
+  // 2026-12-16: a finished task renamed a round later sat in the tray as "0/1, Next: …".
+  assert.deepEqual(view(currentChecklist([done, you, rename('26', 'History cards: no change')])), []);
+  assert.deepEqual(view(currentChecklist([done, you, rename('26', 'History cards: no change'), update('26', 'in_progress')])), [
+    ['26', 'History cards: no change', 'in_progress', ''],
+  ]);
+});
+
 test("the assistant's prose and tool results do not start a round", () => {
   const list = currentChecklist([
     snapshot([{ id: '1', content: 'Read the hooks', status: 'completed' }]),
