@@ -237,7 +237,7 @@ the composer frame's line by state, see [The composer frame](#the-composer-frame
 | `--n-mark` | the app mark (a data URI cannot read a variable) | pink factory | lime factory |
 | `--n-scroll-thumb`, `--n-selection` | scrollbar thumb, text selection | accent at 55%, 45% | 45%, 35% |
 | `--n-send-glow`, `--n-composer-focus-line`, `--n-composer-focus-glow` | the glows | one soft pink glow each | the halo and the aura |
-| `--n-bubble-fill` | your message's bubble, a filled surface with no edge | the surface with a breath of pink (`#2b262a`), white 13:1 | the press wash with a breath of lime (`#232d15`), 12:1 |
+| `--n-bubble-fill` | your message's bubble, a filled surface with no edge | the surface with a quarter of the pink, a dusty rose (`#503f48`), white 9.8:1 | the press wash with a breath of lime (`#232d15`), 12:1 |
 
 plus the semantic tokens (`--background` … `--nav-*`, `--app-theme-color-dark`). Volt's own extra tokens are
 `--v-*` (`--v-core-rgb`, `--v-halo`, `--v-aura`, `--v-red-pale`), read only by its signature rules.

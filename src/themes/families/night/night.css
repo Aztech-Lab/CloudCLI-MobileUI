@@ -1387,7 +1387,7 @@ html.dark:where([data-skin-family="night"]) [data-slot="queue-progress-fill"] { 
 
 /* ============ Your messages: a filled bubble ============
  * A filled surface, no line around it (docs/fork/LAYOUT.md, "Transcript grammar"): the theme's
- * --n-bubble-fill, a raised surface a breath warmer than the cards, so your words read as yours
+ * --n-bubble-fill, a raised surface tinted with the theme's accent, so your words read as yours
  * without an outline competing with the cards' hairlines. No avatar. The meta row (time, copy,
  * edit, branch) is folded away until a hover or a tap (MessageComponent's UserMetaReveal), so
  * the bubble's padding is even top and bottom.

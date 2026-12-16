@@ -55,8 +55,10 @@ html.dark:where([data-skin="bp-night"]) {
   --n-send-glow: 0 2px 14px rgb(var(--n-accent-rgb) / 0.3);
   --n-composer-focus-line: rgb(var(--n-accent-rgb) / 0.8);
   --n-composer-focus-glow: 0 0 16px rgb(var(--n-accent-rgb) / 0.12);
-  /* Your bubble: the raised surface with a breath of the pink in it (#2b262a); white on it 13:1 */
-  --n-bubble-fill: color-mix(in srgb, var(--n-1) 93%, rgb(var(--n-accent-rgb)));
+  /* Your bubble: the raised surface with a quarter of the pink in it, a dusty rose that answers
+     the send key and the mode pill (#503f48); white on it 9.8:1. Chosen 2026-12-16 over 7%, 12%
+     and 18%, which read as grey. */
+  --n-bubble-fill: color-mix(in srgb, var(--n-1) 75%, rgb(var(--n-accent-rgb)));
 
   --background: 240 8% 5%;
   --foreground: 240 2% 95%;
