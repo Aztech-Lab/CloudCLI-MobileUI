@@ -4,7 +4,17 @@ How the chat transcript keeps the reader's place, and what its cards remember. S
 
 ## Rows: real height first, placeholder second
 
-`transcript/TranscriptRow.tsx` is one row: a `LazyMessageRow` holding a message or a collapsed tool group. It is memoized, and every prop is the row's own data or a pane-wide value that keeps its identity, so a stream tick re-renders only the rows it changed.
+`transcript/TranscriptRow.tsx` is one row: a `LazyMessageRow` holding one item of the transcript, drawn by `TranscriptItemView`. It is memoized, and every prop is the row's own data or a pane-wide value that keeps its identity, so a stream tick re-renders only the rows it changed.
+
+The items come from `utils/transcriptTurns.ts`, `projectTranscript`, a pure projection of the visible messages (LAYOUT.md, "Transcript grammar"):
+
+| Item | What | Drawn by | Row key |
+|---|---|---|---|
+| `message` | a message that stands alone: your message, prose, an agent, a workflow, a plan, a question, an error | `MessageComponent` | the message's key |
+| `activity` | a run of tool calls, thinking and checklist updates between two prose segments; while the run is the live end of the turn, the call in progress (`current`) | `transcript/ActivityBlock.tsx` | `activity-` + its first row's key |
+| `turn-end` | after a finished turn's last row: its time, model, prose (to copy or hear) and the files it changed | `transcript/TurnEnd.tsx` | `turn-end-` + the key of the row it follows |
+
+A turn starts at each message of yours that is not a side question; the last turn gets its end only once nothing runs, and a turn with nothing to show but its time (errors alone) gets none. The projection keeps identity: an item is cached (`WeakMap`) on its first row (an activity) or the row it follows (a turn end) and reused while its rows are the same objects, so a stream tick that changes one row rebuilds only the item that holds it, and every other `TranscriptRow` skips its render. The export document draws the same items, every activity open.
 
 `transcript/LazyMessageRow.tsx` wraps every row. A row is first laid out with its real content, and only then may the lazy-row observer swap it for a placeholder of exactly the height it measured. Row boxes are `flow-root`, so that height includes the content's margins. There is no estimate anywhere: every row is measured before it can become a placeholder.
 
@@ -87,7 +97,7 @@ Queued messages do not fly: the server's dispatcher sends them, and their row ar
 
 ## Cards
 
-Every expandable transcript item is one card, `tools/TranscriptCard.tsx`: the agent (`SubagentPanel`), the workflow (`WorkflowPanel`), the tool group (`transcript/ToolGroupContainer`), the shell command (`BashCommandDisplay`) and the failed tool result (`ToolErrorDisplay`).
+Every expandable transcript item is one card, `tools/TranscriptCard.tsx`: the agent (`SubagentPanel`), the workflow (`WorkflowPanel`), an opened activity's calls (`transcript/ActivityBlock`), a turn's changed files (`transcript/TurnEnd`), the shell command (`BashCommandDisplay`) and the failed tool result (`ToolErrorDisplay`). A closed activity is no card: one line, and the lines of the files it changed.
 
 | Part | Markup | Shape |
 |---|---|---|
@@ -95,16 +105,16 @@ Every expandable transcript item is one card, `tools/TranscriptCard.tsx`: the ag
 | `TranscriptCardHeader` | `data-slot="transcript-card-header"` | chevron · icon · label · description · status, then the actions (stop) beside the toggle; square, clipped by the card |
 | `TranscriptCardBody` | `data-slot="transcript-card-body"` | below a hairline; appears at once (no reveal animation), its bottom corners carry the card radius |
 | `TranscriptCardInset` | `data-slot="transcript-card-inset"` | a box inside a body: task, result, phases, script |
-| `TranscriptCardRows` | `data-slot="transcript-card-rows"` | a group's children as rows divided by hairlines |
+| `TranscriptCardRows` | `data-slot="transcript-card-rows"` | an opened activity's calls as rows divided by hairlines |
 
-- **Placement.** A card's frame follows where it sits, carried by context (`useCardPlacement`): `card` in the transcript, `inset` inside another card's body (a shell command in an agent's timeline), `row` inside a group (no frame; the row container pads it, and `MessageComponent` drops its gutter there). A tool renderer never needs to be told.
+- **Placement.** A card's frame follows where it sits, carried by context (`useCardPlacement`): `card` in the transcript, `inset` inside another card's body (a shell command in an agent's timeline), `row` inside an opened activity (no frame; the row container pads it, and `MessageComponent` drops its gutter there). A tool renderer never needs to be told.
 - **Header on a phone.** Below 640px the description takes a second line, indented to the label, so the label and the status keep the first line and the 24px stop circle always fits beside them. From 640px it is one line.
 - **Reveal.** The body only exists while the card is open, so the thinking row's `grid-template-rows` reveal is started from `@starting-style` (0fr) instead of a class toggle. The height grows with the content: no frame shows the reserved space empty, which the old opacity fade (`settings-content-enter`) did. Closing is immediate, since the body unmounts.
 - **Themes** style the slots, never the component's Tailwind classes. The stock look is `rounded-lg` card and `rounded-md` inset (the theme's `--radius`); BP Night sets its own radius scale on the slots (THEMING.md, "BP Night radii").
 
 ## Card open state: `useDisclosure`
 
-`context/TranscriptSessionContext.ts` carries the session id and a `disclosures` map, created fresh per session in `ChatInterface`. `useDisclosure(key)` is `useState` for a card's open state that survives the row unmounting and remounting. Keys name the card by its tool call or message: `agent:`, `workflow:`, `group:`, `bash:` + tool id; `thinking:` / `reasoning:` + timestamp. Without a key (an export, a bare render) it is plain local state.
+`context/TranscriptSessionContext.ts` carries the session id and a `disclosures` map, created fresh per session in `ChatInterface`. `useDisclosure(key)` is `useState` for a card's open state that survives the row unmounting and remounting. Keys name the card by its tool call or message: `agent:`, `workflow:`, `activity:`, `bash:` + tool id (an activity: its first row's, else that row's timestamp); `files:` + the key of the row a turn end follows (the files card's one-way "Show all"); `thinking:` / `reasoning:` + timestamp. Without a key (an export, a bare render) it is plain local state.
 
 Without it, a card the reader opened came back closed after scrolling away, and its placeholder, still holding the open height, shrank under the reader.
 
@@ -125,7 +135,7 @@ Stop and the background-tasks strip's per-task ✕ and "Stop all" share one set 
 
 ## Thinking rows
 
-`transcript/Reasoning.tsx` draws one line, as the CLI does: "Thought 14s" and, while closed, the summary's first line (`utils/thinking.ts`). The seconds run from what Claude was answering (the tool result it read, else the previous message) to the thinking block. Themes target the semantic classes `reasoning-trigger`, `reasoning-label`, `reasoning-seconds` and `reasoning-summary`; keep those names.
+`transcript/Reasoning.tsx` draws one line, as the CLI does: "Thought 14s" and, while closed, the summary's first line (`utils/thinking.ts`). Thinking is part of an activity: a closed activity says "Thought 14s" and the first line itself when the thinking is all it holds, and an activity of one thinking block opens straight to the thought. The seconds run from what Claude was answering (the tool result it read, else the previous message) to the thinking block. Themes target the semantic classes `reasoning-trigger`, `reasoning-label`, `reasoning-seconds` and `reasoning-summary`; keep those names.
 
 ## Typography
 
