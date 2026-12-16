@@ -52,21 +52,21 @@ export default function LanguageSelector({ compact = false }: LanguageSelectorPr
     );
   }
 
-  // Full style for Settings page
+  // Full style for Settings page: laid out like the settings tabs' SettingsRow
   return (
-    <div className="flex items-center justify-between px-4 py-3.5">
-      <div>
+    <div className="flex items-center justify-between gap-4 px-4 py-4">
+      <div className="min-w-0 flex-1">
         <div className="text-sm font-medium text-foreground">
           {t('account.languageLabel')}
         </div>
-        <div className="mt-0.5 text-xs text-muted-foreground">
+        <div className="mt-0.5 text-sm text-muted-foreground">
           {t('account.languageDescription')}
         </div>
       </div>
       <select
         value={i18n.language}
         onChange={handleLanguageChange}
-        className="w-36 rounded-lg border border-input bg-card p-2 text-sm text-foreground focus:border-primary focus:ring-1 focus:ring-primary"
+        className="w-36 flex-shrink-0 rounded-lg border border-input bg-card p-2.5 text-sm text-foreground focus:border-primary focus:ring-1 focus:ring-primary"
       >
         {languages.map((lang) => (
           <option key={lang.value} value={lang.value}>

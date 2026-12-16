@@ -45,7 +45,7 @@ export default function AppearanceSettingsTab({
   return (
     <div className="space-y-8">
       <SettingsSection title={t('appearanceSettings.theme.label')}>
-        <SettingsCard>
+        <SettingsCard divided>
           {/* [local] A dark-only theme ignores the light/dark setting, so it shows a note instead. */}
           {activeTheme.appearance === 'dark-only' ? (
             <SettingsRow

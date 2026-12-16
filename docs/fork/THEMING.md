@@ -299,7 +299,11 @@ emulated scale: a 0.5px border computes to 1px, three device pixels at 3x. Scree
 hairline work must use a real scale: start Chrome with `--force-device-scale-factor=3` and leave
 the emulated scale at 0. Then `getComputedStyle` reports 0.333px, as WebKit does on the iPhone.
 
-**Two device pixels at every scale.** The frame's line is `calc(2px / var(--dpr))`: index.html's
+**A whole number of device pixels at every scale.** The frame's line is `calc(4px / var(--dpr))`,
+about 1.5px on the Duo, and every field, select, outline button (`.border-input`) and the sidebar
+search carry the same `--n-frame-hair` and resting `--n-frame-line`, so all the boxes you type into
+or press weigh the same (2026-12-15: at two device pixels, beside fields at 3% to 13% white, they
+read as hairlines of unequal weight). `--dpr`: index.html's
 head script sets `--dpr` to `devicePixelRatio` before the first paint and keeps it current when the
 ratio changes. A fixed width fits only some ratios: 0.7px was two device pixels at 3x but floored to
 one at 2.5x and 2.625x, where the corners measured thinner than the edges and unequal top to bottom

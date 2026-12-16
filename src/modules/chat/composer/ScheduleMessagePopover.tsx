@@ -75,7 +75,7 @@ export function ScheduleTimes({ openedAt, onSchedule }: { openedAt: number; onSc
           type="datetime-local"
           value={customValue}
           onChange={(event) => setCustomValue(event.target.value)}
-          className="mt-1 w-full rounded-md border border-border/60 bg-background px-2 py-1 text-xs text-foreground"
+          className="mt-1 w-full rounded-md border border-input bg-background px-2 py-1 text-xs text-foreground"
         />
         <button
           type="button"

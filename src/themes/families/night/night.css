@@ -94,16 +94,23 @@ html.dark:where([data-skin-family="night"]) {
 @media (-webkit-min-device-pixel-ratio: 2), (min-resolution: 2dppx) {
   html.dark:where([data-skin-family="night"]) { --n-hair: 0.5px; }
 }
-/* The composer frame's line (the tray, the activity tab on it, the light that runs along it) is two
-   device pixels, not one: a one-pixel line stays crisp on the straight edges but its 20px corners
+/* The line around everything you type into or press (the composer's tray, the activity tab on it
+   and the light that runs along it; the sidebar search; every field, select and outline button) is
+   one token pair, --n-frame-hair and --n-frame-line, so every such box carries the same line. It is
+   four device pixels, about 1.5px on the Duo: at two the boxes read as faint hairlines of unequal
+   weight beside one another (measured: field lines at 3% to 13% white side by side). Why a whole
+   number of device pixels, never one: a one-pixel line stays crisp on the straight edges but its 20px corners
    are antialiased across two pixels, so they read thinner and dimmer than the edges (measured on the tray at 3x:
-   the corners' brightest pixel was under half the edges'). At two device pixels the corners match the
-   edges. Exactly two at every scale: --dpr is the device pixel ratio (index.html keeps it current).
-   A fixed width only fits some ratios: 0.7px was two device pixels at 3x but floored to one at 2.5x
-   and 2.625x, where the corners came out thinner than the edges and unequal top to bottom (measured
-   at real device scales). Its colours are half the family's line colours, so the thicker line weighs
-   the same (measured). */
-html.dark:where([data-skin-family="night"]) { --n-frame-hair: calc(2px / var(--dpr, 2)); }
+   the corners' brightest pixel was under half the edges'). From two device pixels the corners match the
+   edges. The width is computed from --dpr, the device pixel ratio (index.html keeps it current): a
+   fixed width only fits some ratios (0.7px was two device pixels at 3x but floored to one at 2.5x
+   and 2.625x, where the corners came out thinner than the edges and unequal top to bottom, measured
+   at real device scales). Its colours are half the family's line colours. */
+html.dark:where([data-skin-family="night"]) {
+  --n-frame-hair: calc(4px / var(--dpr, 2));
+  /* at rest; the composer's shell sets its own by state (focus, a running turn) */
+  --n-frame-line: color-mix(in srgb, var(--n-accent-line) 50%, transparent);
+}
 /* Every rounded surface's line (cards, code blocks and chips, pills, tiles, menus, dialogs, the
    strip, selected rows) is three device pixels at a third of the straight hairline's colour, so it
    weighs what a one-pixel line does. At one device pixel the corners' antialiasing broke the curve
@@ -303,6 +310,8 @@ html.dark:where([data-skin-family="night"]) .dark\:border-gray-600,
 html.dark:where([data-skin-family="night"]) .dark\:border-gray-700,
 html.dark:where([data-skin-family="night"]) .dark\:border-gray-700\/50,
 html.dark:where([data-skin-family="night"]) .dark\:border-gray-800 { border-color: var(--n-line) !important; }
+/* a control's line (every field, select and outline button) is the frame's: one weight, one colour */
+html.dark:where([data-skin-family="night"]) .border-input { border-width: var(--n-frame-hair) !important; border-color: var(--n-frame-line) !important; }
 html.dark:where([data-skin-family="night"]) .dark\:text-gray-300 { color: var(--n-text) !important; }
 html.dark:where([data-skin-family="night"]) .dark\:text-gray-400,
 html.dark:where([data-skin-family="night"]) .dark\:text-gray-500 { color: var(--n-text-2) !important; }
@@ -552,7 +561,7 @@ html.dark:where([data-skin-family="night"]) [data-slot="sidebar-mode-tabs"] butt
 /* Search */
 html.dark:where([data-skin-family="night"]) input[data-slot="sidebar-search"] {
   height: 32px !important;
-  border: var(--n-round-hair) solid var(--n-round-line) !important;
+  border: var(--n-frame-hair) solid var(--n-frame-line) !important;
   border-radius: var(--n-r-inner) !important;
   background: rgb(var(--n-white-rgb) / 0.04) !important;
   box-shadow: none !important;
@@ -834,7 +843,6 @@ html.dark:where([data-skin-family="night"]) .chat-message .border-l-2 { border-l
  * in the CLI and background tasks stay still.
  */
 html.dark:where([data-skin-family="night"]) .chat-composer-shell {
-  --n-frame-line: color-mix(in srgb, var(--n-accent-line) 50%, transparent);
   background: linear-gradient(180deg, rgb(var(--n-0-rgb) / 0), rgb(var(--n-0-rgb) / 0.9) 30%, var(--n-0));
   /* the bottom padding comes from index.css: this 10px floor, or the Home-indicator
      inset (and iOS 26 Safari's floating toolbar) minus the open keyboard */
@@ -1106,7 +1114,7 @@ html.dark:where([data-skin-family="night"]) input:not([type="checkbox"]):not(.ch
 html.dark:where([data-skin-family="night"]) textarea:not(.chat-input-placeholder):not([data-slot="sidebar-search"]),
 html.dark:where([data-skin-family="night"]) select:not(.chat-input-placeholder):not([data-slot="sidebar-search"]) {
   background: var(--n-0) !important;
-  border-color: var(--n-line) !important;
+  border-color: var(--n-frame-line) !important;
   color: var(--n-text) !important;
 }
 /* One accent for every control: native checkboxes, radios and ranges, and every switch is accent with
