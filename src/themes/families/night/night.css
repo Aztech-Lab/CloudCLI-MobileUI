@@ -25,6 +25,7 @@
  *                                            text, headings, secondary and caption text, the white washes mix from
  *   --n-accent-rgb, --n-accent-strong, --n-accent-tint, --n-accent-line, --n-accent-ink
  *   --n-name-rgb, --n-red-rgb               names (card labels), errors
+ *   --n-green-rgb                           added lines' count (`+12`); removed ones are the red
  *   --n-claude-rgb, --n-codex-rgb            a session's agent, told apart by colour on its tile
  *   --n-background-work-rgb                 background work's status dot, a hue apart from the accent
  *   --n-mark                                 the app mark, as a url()
@@ -286,6 +287,8 @@ html.dark:where([data-skin-family="night"]) {
   --n-tone-caution: var(--n-accent);    /* amber, yellow, orange */
   --n-tone-success: var(--n-text);      /* green, emerald, teal: done is white */
   --n-tone-danger: var(--n-red);        /* red */
+  --n-tone-added: rgb(var(--n-green-rgb));  /* a diff's +: the one green the family keeps */
+  --n-tone-removed: var(--n-red);           /* a diff's − */
 }
 /* dark grey surfaces are the canvas, grey lines the hairline, grey text the theme's greys */
 html.dark:where([data-skin-family="night"]) .bg-white,
@@ -325,6 +328,11 @@ html.dark:where([data-skin-family="night"]) .text-red-500,
 html.dark:where([data-skin-family="night"]) .text-red-600,
 html.dark:where([data-skin-family="night"]) .dark\:text-red-300,
 html.dark:where([data-skin-family="night"]) .dark\:text-red-400 { color: var(--n-tone-danger) !important; }
+/* A diff's counts say which way the lines went, a role of their own: the stock writes them in the
+   same green as a success label, which the map above turns white. Keyed on the badge's hooks and
+   after the map, so they win at the same weight. */
+html.dark:where([data-skin-family="night"]) [data-slot="diff-added"] { color: var(--n-tone-added) !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="diff-removed"] { color: var(--n-tone-removed) !important; }
 /* Blue fills become the accent with near-black ink on top (white on a light accent fails AA) */
 html.dark:where([data-skin-family="night"]) .bg-blue-500,
 html.dark:where([data-skin-family="night"]) .bg-blue-600,

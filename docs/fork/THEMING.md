@@ -234,6 +234,7 @@ the composer frame's line by state, see [The composer frame](#the-composer-frame
 | `--n-name-rgb` | names: agent card labels, live tokens | blush | pale lime |
 | `--n-claude-rgb`, `--n-codex-rgb` | a session's agent on its tile: the mark and a 14% tile of its colour, also on the open session | `#c4a05a` dark gold, `#8e8cf2` blue-violet | the same |
 | `--n-red-rgb` | errors | `255 90 82` | `255 90 82` |
+| `--n-green-rgb` | a diff's added count (`+12`); the removed count is the red | `98 201 138`, a muted sage, 9.6:1 | the lime |
 | `--n-mark` | the app mark (a data URI cannot read a variable) | pink factory | lime factory |
 | `--n-scroll-thumb`, `--n-selection` | scrollbar thumb, text selection | accent at 55%, 45% | 45%, 35% |
 | `--n-send-glow`, `--n-composer-focus-line`, `--n-composer-focus-glow` | the glows | one soft pink glow each | the halo and the aura |
@@ -463,6 +464,9 @@ pink wash. So the night family names its tones once, as tokens (`--n-tone-info`,
 `--n-tone-success`, `--n-tone-danger`), and one section of `night.css`, "Colour by role", maps the stock's classes
 onto them: one exact class per selector (cheap to match: the browser files each under its class), grouped by role.
 It is the only section that reads colour classes. A member can retune a tone without touching a rule.
+A diff's counts (`DiffStatsBadge`: the files card, a tool card's header) are a role of their own, `--n-tone-added`
+and `--n-tone-removed`, keyed on the badge's `data-slot="diff-added"` and `"diff-removed"`: green and red say which
+way the lines went, where the success map would have turned the `+` white.
 
 Beside it, "Control treatments" restyles kinds of controls on their semantic classes: a destructive button is a red
 outline, a disabled accent fill a wash, a white fill the accent fill.
@@ -599,7 +603,8 @@ ratios are WCAG contrast on the canvas, then on a card.
 | `--n-accent-line` | pink at 30% | the faint hairline around raised surfaces |
 | `--n-accent-ink` | `#1a0b11`, 10:1 on pink | ink on a pink fill |
 | `--n-name` (`--n-name-rgb`) | `#f6d5e0` 15:1 | a pale blush for names: agent card labels, live tokens |
-| `--n-red` (`--n-red-rgb`) | `#ff5a52` 6.8:1 | errors only: warmer than the pink (hue 3 against 335), the same weight |
+| `--n-red` (`--n-red-rgb`) | `#ff5a52` 6.8:1 | errors, and a diff's removed count: warmer than the pink (hue 3 against 335), the same weight |
+| `--n-green-rgb` | `#62c98a` 9.6:1 | a diff's added count only: a muted sage, not a candy green |
 
 - **Pink is precious.** Large surfaces stay black. Cards, the composer, menus, dialogs, the
   strip and the login card are black with a faint pink hairline, not grey fills. The send key is

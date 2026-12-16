@@ -43,8 +43,10 @@ html.dark:where([data-skin="bp-night"]) {
   --n-claude-rgb: 196 160 90;               /* #c4a05a, dark gold: a Claude session's mark, 8:1 on the canvas */
   --n-codex-rgb: 142 140 242;               /* #8e8cf2, blue-violet: a Codex session's mark, 6.7:1 on the canvas */
   --n-background-work-rgb: 190 176 240;     /* #beb0f0, a soft lavender: background work's status dot, apart from the pink reply */
-  /* Red, for errors only: warmer than the pink (hue 3), same weight; 6.4:1 on the canvas */
+  /* Red, for errors and a diff's removed count: warmer than the pink (hue 3), same weight; 6.4:1 on the canvas */
   --n-red-rgb: 255 90 82;
+  /* Green, for a diff's added count only: a muted sage beside the red, not a candy green; 9.6:1 */
+  --n-green-rgb: 98 201 138;
   /* the app mark in pink (the fill is --n-accent, written out: a data URI cannot read a variable) */
   --n-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23edaac1' d='M2.5 21.5v-9.7l4.7 3v-3l4.7 3v-3l4.6 3V5h4v16.5z'/%3E%3C/svg%3E");
   --n-scroll-thumb: rgb(var(--n-accent-rgb) / 0.55);

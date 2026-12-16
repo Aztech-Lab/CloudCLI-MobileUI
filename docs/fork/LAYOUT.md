@@ -69,7 +69,7 @@ A transcript is a list of **turns**. A turn is a user message followed by everyt
 ### Turn end
 
 - **Meta line:** time, model and copy (the turn's prose as markdown), once per turn and muted.
-- **Files card:** `Changed 4 files +86 −31`, then one row per file (icon: M for an edit, A for a new file; the path with its folder dimmed; the +/− counts). Tapping a row opens the file's diff.
+- **Files card:** `Changed 4 files +86 −31`, then one row per file (icon: M for an edit, A for a new file; the path with its folder dimmed; the counts, `+` green and `−` red). Tapping a row opens the file's diff. A path is never absolute: inside the project it is relative to the project, outside it (another worktree, `~/.claude`) relative to the folder the turn's outside files share; the row's tooltip keeps the full path.
   - The data comes from the turn's Edit, Write, MultiEdit and NotebookEdit calls.
   - Files changed through Bash are not seen in the first version. A second step can take the server's `git diff --stat` at the end of the turn.
 
