@@ -18,6 +18,11 @@ import {
 } from '@/modules/chat/utils/sessionMessageReconciliation';
 import { readChecklistTodos } from '@shared/checklist';
 import type { ChecklistEntry } from '@shared/checklist';
+import {
+  applyBackgroundLaunchStates,
+  readBackgroundLaunchStates,
+  type BackgroundLaunchStates,
+} from '@/modules/chat/utils/backgroundLaunchStates';
 import { takeLaunchHistoryPage } from '@/modules/chat/utils/launchHistoryPage';
 import { readMessageTime } from '@/modules/chat/utils/messageTime';
 import {
@@ -105,6 +110,8 @@ type SessionHistoryPage = {
   /** When the request went out: the page shows the session as of then. */
   requestedAt: number;
   checklist: ChecklistSnapshot | null;
+  /** [local] Every background launch of the session as it stands now (see utils/backgroundLaunchStates). */
+  backgroundLaunches: BackgroundLaunchStates | null;
 };
 
 export type ChecklistSnapshot = { rowId: string; todos: ChecklistEntry[] };
@@ -166,6 +173,7 @@ async function requestSessionHistoryPage(
     hasMore: Boolean(data.hasMore),
     requestedAt,
     checklist: readChecklistSnapshot(data.checklist),
+    backgroundLaunches: readBackgroundLaunchStates(data.backgroundLaunches),
     ...(
       data && typeof data === 'object' && 'tokenUsage' in data
         ? { tokenUsage: data.tokenUsage }
@@ -484,6 +492,19 @@ function olderPagePrecedesCachedHistory(
 }
 
 /**
+ * [local] Brings the slot's launch rows, cached and live, up to a page's word on their tasks.
+ * True when any row changed; the caller recomputes the merged view.
+ */
+function adoptBackgroundLaunchStates(slot: SessionSlot, page: SessionHistoryPage): boolean {
+  const serverMessages = applyBackgroundLaunchStates(slot.serverMessages, page.backgroundLaunches);
+  const realtimeMessages = applyBackgroundLaunchStates(slot.realtimeMessages, page.backgroundLaunches);
+  const changed = serverMessages !== slot.serverMessages || realtimeMessages !== slot.realtimeMessages;
+  slot.serverMessages = serverMessages;
+  slot.realtimeMessages = realtimeMessages;
+  return changed;
+}
+
+/**
  * Fetches and atomically applies a bounded persisted-tail reconciliation.
  * Every request is finite. Claude/Codex bridge discovery may use more than one
  * bounded chunk because their response `total` omits paginated tool results.
@@ -514,7 +535,10 @@ async function refreshLatestSlotFromServer(
       && !hasEquivalentTokenUsage(latestPage.tokenUsage, slot.tokenUsage);
     if (tokenUsageChanged) slot.tokenUsage = latestPage.tokenUsage;
     slot.fetchedAt = latestPage.requestedAt;
-    return { applied: true, changed: tokenUsageChanged, deferred: false };
+    // A task can settle without adding a row (its notification folds onto the launch).
+    const launchesChanged = adoptBackgroundLaunchStates(slot, latestPage);
+    if (launchesChanged) recomputeMergedIfNeeded(slot);
+    return { applied: true, changed: tokenUsageChanged || launchesChanged, deferred: false };
   }
 
   let nextServerMessages: NormalizedMessage[] | null = null;
@@ -613,6 +637,7 @@ async function refreshLatestSlotFromServer(
   slot._olderPrefetch = null;
   slot.checklist = latestPage.checklist;
   slot.fetchedAt = latestPage.requestedAt;
+  adoptBackgroundLaunchStates(slot, latestPage);
   slot.realtimeMessages = pruneRealtimeSupersededByServer(
     slot.serverMessages,
     slot.realtimeMessages,
@@ -692,6 +717,7 @@ export function useSessionStore() {
         slot.checklist = data.checklist;
         slot.fetchedAt = data.requestedAt;
         slot.status = 'idle';
+        adoptBackgroundLaunchStates(slot, data);
         slot.realtimeMessages = pruneRealtimeSupersededByServer(
           slot.serverMessages,
           slot.realtimeMessages,
@@ -767,6 +793,7 @@ export function useSessionStore() {
           slot.total = data.total;
           slot.offset = slot.serverMessages.length;
           prependedCount = olderMerge.prependedCount;
+          adoptBackgroundLaunchStates(slot, data);
           if (data.tokenUsage !== undefined) {
             slot.tokenUsage = data.tokenUsage;
           }

@@ -186,6 +186,12 @@ Every query declares `perTaskStopAffordance`, so an interrupt ends only the curr
 
 `sessionsService.listRunningSessions` lists chat runs, then sessions with background work (`listBackgroundWork`), then sessions the Claude CLI marks busy. A busy session whose process CloudCLI holds (`holdsSession`) is listed as background work, not "Running in the Claude CLI": its relay turn may find its chat run already evicted from the registry (a hold for a wake-up has no tracked task to keep it). Each session is listed once (`runningById`).
 
+## A launch row's status after it was cached
+
+A launch row (`Agent`, `Workflow`) is written when its task starts; its status settles later, when the task's notification lands — as its own turn, or only as a `queue-operation` record when the CLI absorbs it mid-turn. The client's history refresh re-reads only the newest page and keeps older rows as cached, so a launch row read while its agent ran kept `running`, and if the live end frame was missed too (a dropped connection, or no edge for an absorbed notification) the strip's AGENT chip never went away (EHR-RSI report, 2026-12-15: the agent ended 3 minutes after launch, the chip stayed 19 hours).
+
+Every history page therefore carries `backgroundLaunches`: each launch's current `subagent`/`workflow` by its tool id, read from the whole transcript (`backgroundLaunchStates` in `sessions.service.ts`). The session store applies it to every cached and live row on each page it takes, including a refresh that found nothing new (`adoptBackgroundLaunchStates` in `useSessionStore.ts`, `utils/backgroundLaunchStates.ts`). The server's word wins over a live `running` (`resolveBackgroundTaskStatus`), so the chip goes at the next refresh. Tests: `server/modules/providers/tests/history-background-launches`, `src/modules/chat/tests/sessionStoreBackgroundLaunches`.
+
 ## Project folder
 
 Every provider run passes `providerRuntimeService.run`, which checks the run's folder (`cwd`, else `projectPath`) before any provider spawns: it must exist and be a directory. Otherwise the writer gets an error row (`errorCode: project_folder_missing`, `project_folder_not_directory` or, for any other stat failure such as a permission, `project_folder_unreadable`; `errorParams: { folder }`, translated as `chat:errors.<code>`), and the caller is refused with `PROJECT_FOLDER_UNAVAILABLE` (HTTP 422 on the agent API). Without this, the Claude SDK reports a missing cwd as "Claude Code native binary not found".

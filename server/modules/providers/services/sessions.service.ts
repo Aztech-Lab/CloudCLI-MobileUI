@@ -242,6 +242,19 @@ function latestChecklist(messages: NormalizedMessage[]): FetchHistoryResult['che
   return undefined;
 }
 
+/**
+ * [local] The current state of every background launch in a whole transcript, sent with every
+ * page: a launch row's status settles after the row is written, so a row cached from an earlier
+ * page is brought up to date from this rather than kept at the word it was read with.
+ */
+function backgroundLaunchStates(messages: NormalizedMessage[]): FetchHistoryResult['backgroundLaunches'] {
+  const launches = messages.filter((message) => message.kind === 'tool_use' && message.toolId && (message.subagent || message.workflow));
+  return launches.length === 0 ? undefined : Object.fromEntries(launches.map((message) => [
+    message.toolId,
+    { ...(message.subagent ? { subagent: message.subagent } : {}), ...(message.workflow ? { workflow: message.workflow } : {}) },
+  ]));
+}
+
 async function readCurrentContextHistory(
   session: { session_id: string; provider: string; provider_session_id: string | null; project_path: string | null; jsonl_path: string | null },
   requestedLimit: number | null,
@@ -305,6 +318,7 @@ async function readCurrentContextHistory(
       offset: requestedOffset,
       limit: requestedLimit,
       checklist: latestChecklist(messages),
+      backgroundLaunches: backgroundLaunchStates(messages),
     };
   } else if (transcriptNotes.has(sessionId, providerSessionId)) {
     // [local] Notes are placed by time across the whole transcript, so the
@@ -325,6 +339,7 @@ async function readCurrentContextHistory(
       offset: requestedOffset,
       limit: requestedLimit,
       checklist: latestChecklist(messages),
+      backgroundLaunches: backgroundLaunchStates(messages),
     };
   } else {
     result = await providerSessions.fetchHistory(sessionId, {
@@ -849,6 +864,7 @@ export const sessionsService = {
         limit: requestedLimit,
         tokenUsage,
         checklist: latestChecklist(withNotices),
+        backgroundLaunches: backgroundLaunchStates(withNotices),
       };
     }
 

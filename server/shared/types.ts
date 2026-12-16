@@ -1012,7 +1012,17 @@ export type FetchHistoryResult = {
    * (docs/fork/TASK_CHECKLIST.md).
    */
   checklist?: { rowId: string; todos: ChecklistEntry[] };
+  /**
+   * [local] Every background launch in the whole transcript as it stands now, by the launching
+   * call's tool id: a launch row's status changes after it is written (its notification arrives
+   * later), and a client that cached the row on an earlier page would otherwise keep the old
+   * word (docs/fork/BACKGROUND_WORK.md).
+   */
+  backgroundLaunches?: BackgroundLaunchStates;
 };
+
+/** [local] What a background launch row says about its task, by the launching call's tool id. */
+export type BackgroundLaunchStates = Record<string, Pick<NormalizedMessage, 'subagent' | 'workflow'>>;
 
 // ---------------------------
 //----------------- PROVIDER SKILL TYPES ------------
