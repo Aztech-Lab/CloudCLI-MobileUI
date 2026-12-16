@@ -1,16 +1,34 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test, { after } from 'node:test';
 
-import { ClaudeSessionsProvider } from '@/modules/providers/list/claude/claude-sessions.provider.js';
-import { CodexSessionsProvider, extractCodexUserImages } from '@/modules/providers/list/codex/codex-sessions.provider.js';
-import { CursorSessionsProvider } from '@/modules/providers/list/cursor/cursor-sessions.provider.js';
-import { appendFilesInputTag, appendImagesInputTag } from '@/shared/image-attachments.js';
+// Claude's pictures are stored under ~/.cloudcli/assets as they are read, so HOME points at a
+// fixture before anything reads it.
+const fixtureHome = mkdtempSync(path.join(os.tmpdir(), 'provider-attachment-history-'));
+const previousHome = process.env.HOME;
+process.env.HOME = fixtureHome;
+
+const { ClaudeSessionsProvider } = await import('@/modules/providers/list/claude/claude-sessions.provider.js');
+const { CodexSessionsProvider, extractCodexUserImages } = await import('@/modules/providers/list/codex/codex-sessions.provider.js');
+const { CursorSessionsProvider } = await import('@/modules/providers/list/cursor/cursor-sessions.provider.js');
+const { appendFilesInputTag, appendImagesInputTag } = await import('@/shared/image-attachments.js');
+const { imageThumbnails } = await import('@/shared/image-thumbnails.js');
+
+after(async () => {
+  // Storing a picture queues its thumbnail; the folder goes once that work is done.
+  await imageThumbnails().settled();
+  process.env.HOME = previousHome;
+  rmSync(fixtureHome, { recursive: true, force: true });
+});
 
 const SESSION_ID = 'session-1';
+const storedName = (extension: string) => new RegExp(`^img-[0-9a-f]{40}\\.${extension}$`);
 
 // ---------------------------------------------------------------- Claude
 
-test('claude history: base64 image blocks surface as user message images', () => {
+test('claude history: base64 image blocks surface as stored user message images', () => {
   const provider = new ClaudeSessionsProvider();
   const entry = {
     uuid: 'u1',
@@ -31,10 +49,11 @@ test('claude history: base64 image blocks surface as user message images', () =>
   assert.equal(messages[0].kind, 'text');
   assert.equal(messages[0].role, 'user');
   assert.equal(messages[0].content, 'What is in this screenshot?');
-  assert.deepEqual(messages[0].images, [
-    { data: 'data:image/png;base64,QUJD' },
-    { data: 'data:image/jpeg;base64,REVG' },
-  ]);
+  const images = messages[0].images as Array<{ path: string }>;
+  assert.equal(images.length, 2);
+  assert.match(images[0].path, storedName('png'));
+  assert.match(images[1].path, storedName('jpg'));
+  assert.ok(!JSON.stringify(images).includes('base64'), 'no inline data reaches the client');
 });
 
 test('claude history: image-only user turns still produce a bubble', () => {
@@ -55,7 +74,7 @@ test('claude history: image-only user turns still produce a bubble', () => {
   assert.equal(messages.length, 1);
   assert.equal(messages[0].role, 'user');
   assert.equal(messages[0].content, '');
-  assert.deepEqual(messages[0].images, [{ data: 'data:image/png;base64,QUJD' }]);
+  assert.match((messages[0].images as Array<{ path: string }>)[0].path, storedName('png'));
 });
 
 test('claude history: plain text user turns carry no images field', () => {

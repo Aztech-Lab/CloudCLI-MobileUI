@@ -571,8 +571,8 @@ export type NormalizedMessage = {
     content?: string;
     isError?: boolean;
     toolUseResult?: unknown;
-    /** Pictures the tool returned, stored under ~/.cloudcli/assets (shared/tool-images.ts). A `tool_result` row carries them as `images`. */
-    images?: Array<{ path: string }>;
+    /** Pictures the tool returned, stored under ~/.cloudcli/assets with their size (shared/transcript-images.ts). A `tool_result` row carries them as `images`. */
+    images?: Array<{ path: string; width?: number; height?: number }>;
   };
   isError?: boolean;
   /**

@@ -21,7 +21,7 @@ import { readFileLines } from '@/shared/file-lines.js';
 import { extractTaggedContent } from '@/shared/tagged-content.js';
 import { parseFilesInputTag } from '@/shared/image-attachments.js';
 import { prepareTranscriptMessages, truncateOutput } from '@/shared/message-unification.js';
-import { toolImageStore } from '@/shared/tool-images.js';
+import { transcriptImageStore } from '@/shared/transcript-images.js';
 import {
   createNormalizedMessage,
   generateMessageId,
@@ -513,9 +513,13 @@ async function readTranscriptRows(jsonlPath: string, providerSessionId: string):
  *
  * The budget is heap: kept rows cost about their size on disk (an 84 MB
  * transcript retained 75 MB more than its normalized history alone). A
- * larger transcript is parsed whole on every read, as before.
+ * larger transcript is parsed whole on every read, as before. A row's
+ * pictures are stored as files as it is read, so what is kept holds their
+ * names, never their base64 (shared/transcript-images.ts).
  */
-const transcriptRows = new AppendOnlyJsonlRows((row) => !isClaudeNonTurnMessageRow(row), {
+const transcriptRows = new AppendOnlyJsonlRows((row) => (
+  isClaudeNonTurnMessageRow(row) ? null : transcriptImageStore().withStoredImages(row)
+), {
   maxEntries: 4,
   maxTotalBytes: 128 * 1024 * 1024,
 });
@@ -1262,7 +1266,10 @@ export class ClaudeSessionsProvider implements IProviderSessions {
    * of them would show up as a message the user silently cannot edit.
    */
   normalizeMessage(rawMessage: unknown, sessionId: string | null): NormalizedMessage[] {
-    const messages = this.normalizeMessageRows(rawMessage, sessionId);
+    // A live row's pictures become stored names here; a history row's already
+    // did as it was read (transcriptRows), and passes through unchanged.
+    const record = readObjectRecord(rawMessage);
+    const messages = this.normalizeMessageRows(record ? transcriptImageStore().withStoredImages(record) : rawMessage, sessionId);
     // Show the text that was pasted, not the wrapper tags Claude Code stores it in.
     for (const message of messages) {
       if (message.role === 'user' && message.kind === 'text' && typeof message.content === 'string') {
@@ -1427,24 +1434,18 @@ export class ClaudeSessionsProvider implements IProviderSessions {
 
     if (raw.message?.role === 'user' && raw.message?.content && raw.isMeta !== true) {
       if (Array.isArray(raw.message.content)) {
-        // Image attachments sent through the SDK are persisted as base64
-        // `image` blocks next to the prompt text. Collect them so the UI can
-        // render them on the user bubble.
-        const imageAttachments: Array<{ data: string }> = [];
-        for (const part of raw.message.content) {
-          if (part?.type === 'image' && part.source?.type === 'base64' && typeof part.source.data === 'string') {
-            const mediaType = typeof part.source.media_type === 'string' ? part.source.media_type : 'image/png';
-            imageAttachments.push({ data: `data:${mediaType};base64,${part.source.data}` });
-          }
-        }
+        // Image attachments sent through the SDK are persisted as `image`
+        // blocks next to the prompt text, stored as files by now. Collect their
+        // names so the UI can render them on the user bubble.
+        const imageAttachments = transcriptImageStore().imagesOf(raw.message.content);
         let imagesAttached = false;
         let filesAttached = false;
 
         for (let partIndex = 0; partIndex < raw.message.content.length; partIndex++) {
           const part = raw.message.content[partIndex];
           if (part.type === 'tool_result') {
-            // A picture the tool returned is stored once and named, never sent as base64.
-            const result = toolImageStore().split(part.content);
+            // A picture the tool returned travels as its stored name, never as base64.
+            const result = transcriptImageStore().split(part.content);
             messages.push(createNormalizedMessage({
               id: `${baseId}_tr_${part.tool_use_id}`,
               sessionId,
@@ -1896,8 +1897,8 @@ export class ClaudeSessionsProvider implements IProviderSessions {
           continue;
         }
 
-        // The same blocks the row's own normalize just stored: the store answers from memory.
-        const { content, images } = toolImageStore().split(toolResult.content);
+        // Read from the cached rows, so its pictures are stored names already.
+        const { content, images } = transcriptImageStore().split(toolResult.content);
         msg.toolResult = {
           content,
           isError: toolResult.isError,

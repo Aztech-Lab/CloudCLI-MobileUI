@@ -63,6 +63,17 @@ export const authenticatedFetch = (
   return response;
 });
 
+/**
+ * A stored picture, through the browser cache. A transcript picture's name is
+ * its content's hash, so the server marks it immutable and a reload draws it
+ * with no request (docs/fork/TOOL_IMAGES.md); other names the server marks
+ * `no-store`. The response's auth headers are not read: a response from the
+ * cache replays the headers it was stored with, which is why every other
+ * request here is `no-store`. Session upkeep is left to those requests.
+ */
+const fetchImmutable = (url: string, options: ApiRequestOptions = {}): Promise<Response> =>
+  fetch(url, { ...options, headers: { ...authorizationHeaders(), ...options.headers } });
+
 // ─── Request helpers ────────────────────────────────────────────────────────
 // Every endpoint below goes through these so verb, JSON encoding and query
 // serialization stay consistent across the whole frontend.
@@ -546,9 +557,9 @@ export const api = {
     filesUploadUrl: () => '/api/assets/files',
     file: (storedName: string) => get(`/api/assets/files/${encodeURIComponent(storedName)}`),
     image: (filename: string, options: ApiRequestOptions = {}) =>
-      get(`/api/assets/images/${encodeURIComponent(filename)}`, options),
+      fetchImmutable(`/api/assets/images/${encodeURIComponent(filename)}`, options),
     // A small WebP copy of a stored raster image, for drawing it in the transcript.
-    thumbnail: (filename: string) => get(`/api/assets/thumbnails/${encodeURIComponent(filename)}`),
+    thumbnail: (filename: string) => fetchImmutable(`/api/assets/thumbnails/${encodeURIComponent(filename)}`),
   },
 
   // TaskMaster endpoints — all addressed by DB projectId post-migration.

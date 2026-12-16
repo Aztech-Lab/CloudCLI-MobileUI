@@ -23,6 +23,11 @@ import type { AnyRecord } from '@/shared/types.js';
  * would, but read again next time. A line that is not JSON is skipped, as
  * the readers this replaces skipped it.
  *
+ * Each row passes a `prepare` step once, as it is read, which decides whether
+ * it is kept and what is kept of it: the Claude reader drops rows that are not
+ * turns and stores a row's pictures as files (shared/transcript-images.ts), so
+ * kept rows hold names, not base64.
+ *
  * The rows are shared between reads and must not be mutated; each read
  * returns a new array of them.
  */
@@ -49,7 +54,7 @@ type Limits = {
    * Most file bytes kept at once, the newest file included: a file larger
    * than this is read whole every time, as without this cache. Kept rows
    * hold their tool results whole, so they take about as much heap as their
-   * lines took on disk.
+   * lines took on disk (less when `prepare` drops pictures).
    */
   maxTotalBytes: number;
 };
@@ -88,10 +93,10 @@ export class AppendOnlyJsonlRows {
   private readonly reading = new Map<string, Promise<AnyRecord[]>>();
 
   /**
-   * @param accept Which rows are kept, decided once per row as it is read.
+   * @param prepare What is kept of a row, decided once per row as it is read: null drops it.
    */
   constructor(
-    private readonly accept: (row: AnyRecord) => boolean,
+    private readonly prepare: (row: AnyRecord) => AnyRecord | null,
     private readonly limits: Limits,
   ) {}
 
@@ -124,7 +129,7 @@ export class AppendOnlyJsonlRows {
       this.entries.set(filePath, entry);
       this.evictOverBudget();
 
-      return unfinished && this.accept(unfinished) ? [...entry.rows, unfinished] : [...entry.rows];
+      return unfinished ? [...entry.rows, unfinished] : [...entry.rows];
     } finally {
       await handle.close();
     }
@@ -140,15 +145,21 @@ export class AppendOnlyJsonlRows {
     return head.equals(entry.head) && tail.equals(entry.tail) ? entry : null;
   }
 
+  /** The kept form of a line's row, or null when the line holds no row or the row is dropped. */
+  private keep(bytes: Buffer): AnyRecord | null {
+    const row = parseLine(bytes);
+    return row && this.prepare(row);
+  }
+
   /**
    * Reads `[entry.offset, size)` into the entry and moves its offset past the
-   * last newline. Returns the row on a last line without a newline, if any.
+   * last newline. Returns the kept row on a last line without a newline, if any.
    */
   private async readNewLines(filePath: string, entry: Entry, size: number): Promise<AnyRecord | null> {
     let pending: Buffer | null = null;
     const commit = (bytes: Buffer) => {
-      const row = parseLine(bytes);
-      if (row && this.accept(row)) {
+      const row = this.keep(bytes);
+      if (row) {
         entry.rows.push(row);
       }
       entry.offset += bytes.length + 1;
@@ -167,7 +178,7 @@ export class AppendOnlyJsonlRows {
       commit(pending);
       return null;
     }
-    return parseLine(pending);
+    return this.keep(pending);
   }
 
   private evictOverBudget(): void {

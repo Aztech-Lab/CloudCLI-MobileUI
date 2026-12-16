@@ -20,7 +20,8 @@ const newFile = (content = ''): string => {
 const line = (row: AnyRecord): string => `${JSON.stringify(row)}\n`;
 const lines = (...ids: number[]): string => ids.map((id) => line({ id })).join('');
 const ids = (rows: AnyRecord[]): unknown[] => rows.map((row) => row.id);
-const keepAll = () => new AppendOnlyJsonlRows(() => true, { maxEntries: 8, maxTotalBytes: 1 << 30 });
+const asIs = (row: AnyRecord) => row;
+const keepAll = () => new AppendOnlyJsonlRows(asIs, { maxEntries: 8, maxTotalBytes: 1 << 30 });
 
 /** What reading the whole file afresh gives: the reference every cached read must equal. */
 const freshRead = (file: string) => keepAll().read(file);
@@ -85,12 +86,17 @@ test('blank lines, CRLF endings, lines that are not JSON and JSON that is not an
   assert.deepEqual(ids(await rows.read(file)), [1, 2, 3]);
 });
 
-test('only accepted rows are kept, decided as each row is read', async () => {
-  const file = newFile(line({ id: 1, keep: true }) + line({ id: 2, keep: false }));
-  const rows = new AppendOnlyJsonlRows((row) => row.keep === true, { maxEntries: 8, maxTotalBytes: 1 << 30 });
-  assert.deepEqual(ids(await rows.read(file)), [1]);
+test('what is kept of each row is decided once, as it is read: dropped or reshaped', async () => {
+  const file = newFile(line({ id: 1, keep: true, bulk: 'x' }) + line({ id: 2, keep: false }));
+  let prepared = 0;
+  const rows = new AppendOnlyJsonlRows((row) => {
+    prepared += 1;
+    return row.keep === true ? { id: row.id } : null;
+  }, { maxEntries: 8, maxTotalBytes: 1 << 30 });
+  assert.deepEqual(await rows.read(file), [{ id: 1 }]);
   fs.appendFileSync(file, `${line({ id: 3, keep: true })}{"id":4,"keep":false}`);
-  assert.deepEqual(ids(await rows.read(file)), [1, 3], 'an unfinished last row is filtered too');
+  assert.deepEqual(ids(await rows.read(file)), [1, 3], 'an unfinished last row is prepared too');
+  assert.equal(prepared, 4, 'rows already kept are not prepared again');
 });
 
 test('reads of one file that overlap each read on from the last, never twice', async () => {
@@ -113,13 +119,13 @@ test('a missing file rejects, and does not stop the next read', async () => {
 
 test('the least recently read files are let go past the entry or byte budget', async () => {
   const [a, b, c] = [newFile(lines(1)), newFile(lines(2)), newFile(lines(3))];
-  const byEntries = new AppendOnlyJsonlRows(() => true, { maxEntries: 2, maxTotalBytes: 1 << 30 });
+  const byEntries = new AppendOnlyJsonlRows(asIs, { maxEntries: 2, maxTotalBytes: 1 << 30 });
   const firstA = await byEntries.read(a);
   const firstC = await (async () => { await byEntries.read(b); return byEntries.read(c); })();
   assert.notEqual((await byEntries.read(a))[0], firstA[0], 'a was let go, so it is parsed again');
   assert.equal((await byEntries.read(c))[0], firstC[0], 'c was kept');
 
-  const byBytes = new AppendOnlyJsonlRows(() => true, { maxEntries: 8, maxTotalBytes: Buffer.byteLength(lines(1)) });
+  const byBytes = new AppendOnlyJsonlRows(asIs, { maxEntries: 8, maxTotalBytes: Buffer.byteLength(lines(1)) });
   const big = newFile(lines(10, 11));
   const firstBig = await byBytes.read(big);
   assert.deepEqual(ids(firstBig), [10, 11]);

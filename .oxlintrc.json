@@ -76,7 +76,9 @@
           "server/shared/message-unification.ts",
           "server/shared/file-lines.ts",
           "server/shared/append-only-jsonl.ts",
-          "server/shared/tagged-content.ts"
+          "server/shared/tagged-content.ts",
+          "server/shared/transcript-images.ts",
+          "server/shared/image-thumbnails.ts"
         ],
         "mode": "file"
       },

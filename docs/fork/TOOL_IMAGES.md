@@ -1,7 +1,8 @@
 # Tool images
 
-Status: built, 2026-12-16 (branch `wip/tool-images`). See "As built" for where it differs from
-the design.
+Status: built, 2026-12-16 (branch `wip/tool-images`), in two passes. Pass 1 draws the pictures
+from thumbnails ("Design", "As built"); pass 2 stops base64 at the parse ("Pass 2"). The names in
+"Design" are pass 1's; pass 2 renamed the store, the files and the hook.
 
 When the agent looks at a picture (a `Read` of a screenshot, a browser or computer-use tool that
 returns a screenshot), you should see the same picture in the transcript. Today you see nothing.
@@ -52,21 +53,24 @@ up to 40 KB of base64 text per image row in every payload and in the client's me
 
 ## As built
 
-- **Server.** `ToolImageStore.split` (`server/shared/tool-images.ts`) is called from both places
-  in `claude-sessions.provider.ts` that build a tool result: the row normalizer (live and
-  history) and the history step that attaches a result to its `tool_use`. Non-image blocks stay
-  as they were (`JSON.stringify`); a result that was only pictures becomes `''`. Files are written
-  to a `.incoming` name and renamed, so a reader never sees half a file.
+Current names; where pass 2 changed a pass 1 behaviour, the bullet says so.
+
+- **Server.** `TranscriptImageStore.split` (`server/shared/transcript-images.ts`) is called from
+  both places in `claude-sessions.provider.ts` that build a tool result: the row normalizer (live
+  and history) and the history step that attaches a result to its `tool_use`. Non-image blocks
+  stay as they were (`JSON.stringify`); a result that was only pictures becomes `''`. Files are
+  written to a `.incoming` name and renamed, so a reader never sees half a file.
 - **Thumbnails, not files, in the transcript.** `GET /api/assets/thumbnails/:filename`
-  (`server/modules/assets/services/thumbnails.service.ts`) serves a WebP copy that fits 320×960,
-  made with sharp the first time it is asked for and kept in `assets/thumbnails/`; pictures asked
-  for at once are each made once. A screenshot of 370 KB becomes about 22 KB. The full file is
-  fetched only when a picture is opened, and let go on close. sharp moved from devDependencies
-  to dependencies for this.
-- **One download per picture per page.** Every API request is `cache: 'no-store'`, so the
-  browser cache cannot help. `ThumbnailUrls` (`hooks/useToolThumbnail.ts`) keeps one object URL
-  per picture name, shared by every row that shows it, the 200 most recently used (about 5 MB);
-  a row scrolled away and back draws its picture in its first frame with no request.
+  (`server/shared/image-thumbnails.ts`) serves a WebP copy that fits 320×960, kept in
+  `assets/thumbnails/`; pictures asked for at once are each made once. A screenshot of 370 KB
+  becomes about 22 KB. The full file is fetched only when a picture is opened, and let go on
+  close. sharp moved from devDependencies to dependencies for this. (Pass 1 made a thumbnail
+  when it was first asked for; pass 2 makes it when the picture is stored.)
+- **One download per picture per page.** `ThumbnailUrls` (`hooks/useImageThumbnail.ts`) keeps
+  one object URL per picture name, shared by every row that shows it, the 200 most recently used
+  (about 5 MB); a row scrolled away and back draws its picture in its first frame with no
+  request. (Pass 1 stopped there, every API request being `no-store`; pass 2 lets the browser
+  cache keep them across reloads.)
 - **Collapsed run: a glimpse.** The activity line shows the run's pictures in order, each once
   (`transcriptTurns.collectImages`), as one line of 72px tiles that never wraps, at most four:
   past that, three and "+N", which opens the run. Folded pictures are not loaded. Opened, each
@@ -96,6 +100,97 @@ A synthetic session of 30 screenshots (1568×980 PNG, 11 MB in all, 6 runs of 5)
 The first open of a session whose thumbnails do not exist yet makes them: about 0.2 s more before
 the first pictures show, once per picture ever.
 
+## Pass 2: base64 stops at the parse
+
+Status: built, 2026-12-16. Design below, then "Pass 2 as built" and its measurements.
+
+What pass 1 still pays, measured on the same 30-screenshot session (28 MB transcript, since
+Claude Code keeps a `Read` picture's base64 twice: in the `tool_result` and in
+`toolUseResult.file.base64`):
+
+- **Server heap.** The transcript row cache (`AppendOnlyJsonlRows`, kept so a live session is
+  parsed only as far as it grew) holds the parsed rows whole: 26 MB of base64 stays on the heap
+  per image-heavy session, up to the cache's 128 MB budget, while the history it serves is 11 KB.
+- **Your own pictures.** A picture you attach goes to the SDK as a base64 block, and the history
+  reader sends it back as a `data:` URL: every open of the session ships each of your screenshots
+  whole, the history cache holds them, and the bubble decodes them at full size for a 112px tile.
+- **Hashing.** SHA-256 of the base64 text costs 41 ms per 15 MB on this machine (no SHA
+  extensions); SHA-1 costs 19 ms. The hash only names files for dedupe, so SHA-1 is enough.
+- **First view of a new picture.** Its thumbnail is made when the client first asks: the first
+  open waits for sharp.
+- **Reload.** Every API request is `no-store`, so reopening the app downloads every thumbnail
+  again, though a picture's name is its content and never changes.
+- **Layout.** The client learns a picture's width only when its thumbnail arrives, so tiles
+  settle sideways and the lightbox guesses its box.
+
+The rule pass 2 holds to: **an image block is a file name from the moment its row is parsed.**
+Nothing downstream (the row cache, the history cache, the payload, the client) ever sees base64.
+
+1. **One store for every picture in a transcript** (`server/shared/transcript-images.ts`,
+   replacing `tool-images.ts`). `withStoredImages(row)` returns the row with each base64 image
+   block, in a prompt or inside a `tool_result`, replaced by
+   `{ type: 'image', source: { type: 'stored', path, width, height } }`, and `toolUseResult`'s
+   `file.base64` dropped. The row object is new only where something changed; rows without
+   pictures come back as they were. Names are `img-<sha1>.<ext>`.
+2. **Called where rows enter.** The row cache takes a `prepare` step (replacing `accept`), so
+   history rows are stored as they are parsed and kept without base64; `normalizeMessage` calls
+   it too, for live rows, and finds nothing left to do on a cached row.
+3. **Sizes travel with names.** Width and height come from the picture's header (PNG, GIF, WebP,
+   JPEG), read from a decoded prefix of the base64, and ride on every `{ path, width, height }`.
+   Tiles and the lightbox take their final size before any byte arrives.
+4. **Thumbnails made when the picture is.** Writing a new picture queues its thumbnail
+   (`server/shared/image-thumbnails.ts`, moved out of the assets module so the store can use
+   it). Two at a time, one libvips thread each, so a burst never takes the machine; a request
+   for a picture still queued moves it to the front.
+5. **The browser keeps them.** A content-addressed file (`img-*`) is served `private,
+   max-age=31536000, immutable`, and the client fetches thumbnails and full pictures with the
+   browser cache on (`fetchImmutable`, which reads no auth headers, so a cached response can
+   never replay a stale token: the reason the rest of the API is `no-store`). A reload costs no
+   picture downloads.
+6. **Your bubble too.** A user row's pictures become the same `{ path, width, height }`; the
+   bubble draws their thumbnail and opens the full file on a tap, as tool pictures do.
+
+### Pass 2 as built
+
+- **One tile for every stored picture.** `StoredImage` (`transcript/StoredImage.tsx`) draws a
+  stored name from its thumbnail at a fixed height and the width its size gives, and opens
+  `ImageLightbox` (now its own file, with a `size` prop). `ToolImages` and `ChatMessageImages`
+  both use it; a picture you have just attached, before any reload, is still an upload path and
+  loads whole as before.
+- **Background work cannot take the server down.** The store queues a thumbnail through
+  `ImageThumbnails.prepare`, which nobody awaits: a disk error there is logged, and the route
+  makes it again when it is drawn. The route itself runs under `asyncHandler`, so the same error
+  on a request is a 500, not an unhandled rejection (Express 4 does not catch those).
+- **No `stat` per request, and queue order is call order.** `ImageThumbnails` lists its folder
+  once, on first use, into the set of thumbnails it has; every call waits on that one listing, so
+  jobs queue in the order they were asked for. Pass 1 checked the disk per call, so under load
+  jobs queued in whatever order those checks returned.
+- **Tests clean up after the queue.** `settled()` resolves when the work `prepare` started is
+  done; tests that store pictures under a fixture HOME wait for it before removing the folder.
+
+### Pass 2 measured
+
+The same 30-screenshot session. Server figures from a scratch profile that reads the transcript
+through `ClaudeSessionsProvider.fetchHistory` (code paths warmed on a tiny transcript first; heap
+after a full GC); browser figures from the pass 1 harness, with a reload and layout-shift
+observer added, run against builds of both passes.
+
+| | pass 1 | pass 2 |
+|---|---|---|
+| server heap held after a history read | 26.1–28.5 MB | 1.2–5.9 MB (code and GC noise; the rows hold no picture data) |
+| history read, server restarted, files on disk | 117–123 ms | 99–117 ms |
+| of which inside the image store | 40 ms | 24 ms |
+| all 30 thumbnails on disk, first read of the session | only the 20 asked for, as they were asked | 0.7 s after the read began, none asked for |
+| layout shift caused by pictures, on open | 0.055 | 0 |
+| layout shift of the whole page, on open | 0.058 | 0.003 |
+| open to pictures drawn | 1.58 s | 1.25 s |
+| reload: thumbnails downloaded | 0.44 MB, 20 requests | 0 MB, 20 from the browser cache |
+| reload to pictures drawn | 1.03 s | 0.90 s |
+| history payload | 19 kB, no base64 | 19 kB, no base64 |
+
+Unchanged, as expected: what opening one picture costs (0.37 MB, sharp after 0.22 s), what
+scrolling costs (nothing past the first open), and decoded bitmaps (12 MB).
+
 ## Scope
 
 - Claude sessions, history and live. Codex, Cursor and OpenCode keep their current rendering;
@@ -104,19 +199,26 @@ the first pictures show, once per picture ever.
   route) and do not change.
 - No cleanup in v1: the files and their thumbnails are a cache of what the transcripts hold. If
   the folder grows past a size worth caring about, an LRU sweep by access time can follow.
-- Your own attachments on your bubble still load the full file for their 112px tile; they can
-  use the same thumbnail route when that matters.
+- A picture you have just attached loads whole on your bubble until the session is read back from
+  its transcript; from then on it is a stored name and draws its thumbnail.
 
 ## Verification
 
-- Unit (done): the store writes once per hash and rejects unknown media types
-  (`server/shared/tests/tool-images.test.ts`); a Claude transcript with an image result reaches
-  the client as a stored name with no base64 (`claude-tool-images.test.ts`); thumbnails fit the
-  box, are made once, never enlarge, and refuse bad names, missing and broken files
-  (`thumbnails.service.test.ts`); the transcript loads only thumbnails, the full file on open,
-  "+N" folding, the shared URL cache's eviction, and the hidden empty row (`toolImages.test.tsx`);
-  a run's pictures in order and each once (`transcriptTurns.test.ts`).
-- Sandbox (done): a synthetic transcript with a `Read` of a PNG and an MCP screenshot result,
-  opened at 466×678 and desktop: collapsed run, opened run, lightbox.
+- Unit (done): the store names files by hash, writes each once, reads sizes from PNG, JPEG, GIF
+  and WebP headers, replaces pictures in prompts, tool results and MCP `tool_use_result`s, and
+  hands back an untouched row as the same object (`server/shared/tests/transcript-images.test.ts`);
+  the row cache decides what to keep of a row once, as it reads it (`append-only-jsonl.test.ts`);
+  a Claude transcript's pictures, a tool's or yours, reach the client as stored names with sizes,
+  the rows kept for the next read hold no base64, and a stored picture's thumbnail is made without
+  being asked for (`claude-tool-images.test.ts`, `provider-attachment-history.test.ts`);
+  thumbnails fit the box, are made once, never enlarge, say missing or broken, queue a waited-for
+  picture first, and a disk error fails a request but is only logged ahead of time
+  (`image-thumbnails.test.ts`); hashed names are kept for good, everything else and every error
+  is not (`assets.routes.test.ts`); tiles take their width from the size before loading, your
+  bubble draws stored pictures from thumbnails, and the transcript loads the full file only on
+  open, folds with "+N", evicts from the shared URL cache, and hides the empty row
+  (`toolImages.test.tsx`); a run's pictures in order and each once (`transcriptTurns.test.ts`).
+- Sandbox (done): a synthetic transcript with your picture on a prompt, a `Read` of a PNG and an
+  MCP screenshot result, opened at 466×678 and desktop: collapsed run, opened run, lightbox.
 - Live (not yet): the live stream goes through the same `normalizeMessage`, but no test replays
   a running turn with an image result; check it on the first real screenshot after deploy.

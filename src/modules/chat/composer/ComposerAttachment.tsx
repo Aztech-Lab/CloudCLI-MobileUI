@@ -3,7 +3,7 @@ import type { MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FileIcon, RotateCwIcon, XIcon } from 'lucide-react';
 
-import { ImageLightbox } from '@/modules/chat/transcript/ChatMessageImages';
+import ImageLightbox from '@/modules/chat/transcript/ImageLightbox';
 import UploadRing from '@/modules/chat/attachments/UploadRing';
 import type { AttachmentUploads } from '@/modules/chat/attachments/attachmentUploads';
 import { useAttachmentUpload } from '@/modules/chat/attachments/useAttachmentUploads';

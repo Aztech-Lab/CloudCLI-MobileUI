@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react';
 
 import { api } from '@/shared/api';
+import type { ChatImage } from '@/shared/types';
 
 /**
- * Thumbnails of the pictures tools returned, loaded once per page and shared
- * (docs/fork/TOOL_IMAGES.md).
+ * Thumbnails of the pictures in a transcript, yours and the tools', decoded
+ * into object URLs once per page and shared (docs/fork/TOOL_IMAGES.md).
  *
- * Every API request is `cache: 'no-store'` (shared/api.ts), so the browser
- * cache cannot keep a picture between a row unmounting and mounting again; a
- * scroll back through a session would download every picture once more. A
- * tool picture's name is its content's hash, so its bytes never change and one
- * object URL can serve every row that shows it. The most recently used
- * `capacity` are kept (about 25 KB each); older ones are let go.
+ * Their bytes come through the browser cache (`fetchImmutable`): a picture's
+ * name is its content's hash, so a reload costs no download. This layer sits
+ * above that: a row scrolled away and back draws its picture in its very first
+ * frame, with no fetch and no blob read at all, since one object URL serves
+ * every row that shows the picture. The most recently used `capacity` are kept
+ * (about 25 KB each); older ones are let go.
  */
 export class ThumbnailUrls {
   /** Insertion order is recency: a hit moves to the end, eviction takes the front. */
@@ -72,8 +73,15 @@ export const thumbnailUrls = new ThumbnailUrls(200, fetchThumbnail);
 /** `undefined` while loading, `null` when it could not be loaded. */
 type Loaded = { name: string; src: string | null | undefined };
 
+/**
+ * True for a picture stored from a transcript: its path is a bare name in the assets folder, so it
+ * has a thumbnail. One you just attached has an absolute path and loads as it always did.
+ */
+export const isStoredImage = (image: ChatImage): image is ChatImage & { path: string } =>
+  typeof image.path === 'string' && image.path.length > 0 && !/[\\/]/.test(image.path);
+
 /** The thumbnail's object URL for a stored picture name, and whether it could not be loaded. */
-export function useToolThumbnail(name: string): { src: string | null; failed: boolean } {
+export function useImageThumbnail(name: string): { src: string | null; failed: boolean } {
   const [loaded, setLoaded] = useState<Loaded>(() => ({ name, src: thumbnailUrls.peek(name) }));
 
   useEffect(() => {

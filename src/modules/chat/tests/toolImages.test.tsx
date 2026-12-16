@@ -4,8 +4,9 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, test, vi } from 'vitest';
 
 import '@/modules/i18n';
-import { ThumbnailUrls } from '@/modules/chat/hooks/useToolThumbnail';
+import { ThumbnailUrls } from '@/modules/chat/hooks/useImageThumbnail';
 import { shouldHideToolResult } from '@/modules/chat/tools/configs/toolConfigs';
+import ChatMessageImages from '@/modules/chat/transcript/ChatMessageImages';
 import ToolImages from '@/modules/chat/transcript/ToolImages';
 
 const image = vi.fn();
@@ -15,9 +16,9 @@ vi.mock('@/shared/api', () => ({
 }));
 
 /**
- * A picture a tool returned shows as the server's small copy, keeps its height while it loads,
- * and fetches the full file only when opened. A collapsed run of many pictures folds the rest
- * behind "+N" (docs/fork/TOOL_IMAGES.md).
+ * A picture stored from the transcript, a tool's or one you attached, shows as the server's small
+ * copy in a tile already sized from the picture's dimensions, and fetches the full file only when
+ * opened. A collapsed run of many pictures folds the rest behind "+N" (docs/fork/TOOL_IMAGES.md).
  */
 
 // jsdom has no object URLs; stubbed for the whole file, as in markdownImage.test.tsx.
@@ -55,6 +56,37 @@ test('a picture the server no longer has says so in place of the thumbnail', asy
 
   await waitFor(() => assert.equal(container.querySelector('[data-slot="tool-image"]')?.getAttribute('data-state'), 'failed'));
   assert.equal(screen.queryByRole('img'), null);
+});
+
+test('a tile takes its final width from the size of the picture before any byte arrives', async () => {
+  let land: (value: ReturnType<typeof ok>) => void = () => {};
+  thumbnail.mockReturnValue(new Promise((resolve) => { land = resolve; }));
+  const wide = { path: 'img-wide.png', width: 1600, height: 400 };
+  const { container, rerender } = render(<ToolImages images={[wide]} />);
+
+  const tile = () => container.querySelector('[data-slot="tool-image"]') as HTMLElement;
+  assert.equal(tile().getAttribute('data-state'), 'loading');
+  assert.equal(tile().style.width, '480px', '120px tall at 4:1');
+  land(ok());
+  await screen.findByRole('img');
+  assert.equal(tile().style.width, '480px', 'the loaded tile keeps it');
+
+  rerender(<ToolImages images={[wide]} layout="strip" />);
+  assert.equal(tile().style.width, '104px', 'a collapsed strip caps a wide one');
+});
+
+test('your own picture read back from the transcript draws the small copy; one just attached loads whole', async () => {
+  thumbnail.mockResolvedValue(ok());
+  image.mockResolvedValue(ok());
+  const { container } = render(
+    <ChatMessageImages images={[{ path: 'img-mine.png', width: 800, height: 600, name: 'mine.png' }, { data: 'data:image/png;base64,QUJD', name: 'new.png' }]} />,
+  );
+
+  await waitFor(() => assert.equal(screen.getAllByRole('img').length, 2));
+  const stored = container.querySelector('[data-slot="message-image"]') as HTMLElement;
+  assert.equal(stored.style.width, '112px', 'a square tile');
+  assert.deepEqual(thumbnail.mock.calls.map(([name]) => name), ['img-mine.png']);
+  assert.equal(image.mock.calls.length, 0);
 });
 
 test('a run of more pictures than the limit shows the first ones and "+N", which opens the run', async () => {
