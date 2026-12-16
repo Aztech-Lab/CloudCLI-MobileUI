@@ -112,6 +112,30 @@ describe('a turn end', () => {
     fireEvent.click(files[1]);
     expect(onFileOpen).toHaveBeenCalledWith('/w/app/src/export/csv.large.test.ts', { old_string: '', new_string: 'one\ntwo\n' });
   });
+
+  it('never shows an absolute path: files outside the project read relative to the folder they share', () => {
+    const outside = (path: string, added: number) => ({ path, kind: 'edit' as const, added, removed: 1, diff: { old_string: 'a', new_string: 'b' } });
+    const item = {
+      ...end,
+      files: [
+        outside('/home/me/code/app-wip/src/chat/Turn.tsx', 3),
+        outside('/home/me/code/app-wip/docs/LAYOUT.md', 2),
+        outside('/w/app/README.md', 1),
+      ],
+      totals: { added: 6, removed: 3 },
+    };
+    const { container } = render(
+      <UiPreferencesProvider>
+        <TurnEnd item={item} provider="claude" selectedProject={{ projectId: 'p', displayName: 'app', fullPath: '/w/app' }} />
+      </UiPreferencesProvider>,
+    );
+
+    const rows = [...container.querySelectorAll('[data-slot="turn-file-path"]')].map((row) => row.textContent);
+    expect(rows).toEqual(['src/chat/Turn.tsx', 'docs/LAYOUT.md', 'README.md']);
+    expect(container.querySelector('[data-slot="turn-file"]')?.getAttribute('title')).toBe('/home/me/code/app-wip/src/chat/Turn.tsx');
+    expect(container.querySelector('[data-slot="turn-files-header"] [data-slot="diff-added"]')?.textContent).toBe('+6');
+    expect(container.querySelector('[data-slot="turn-files-header"] [data-slot="diff-removed"]')?.textContent).toBe('-3');
+  });
 });
 
 describe('your bubble', () => {
