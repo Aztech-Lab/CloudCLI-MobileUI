@@ -29,7 +29,7 @@ The audit used one synthetic agent turn: a request, a thought, four reads and a 
 
 | Region | Its one job | What lives there |
 | --- | --- | --- |
-| **Header** | Which session this is | Menu, title and project. On the right: context meter, session menu (Export, quick settings), view tabs |
+| **Header** | Which session this is | Menu, title and project. On the right: context meter, Export, view tabs (icons only on a phone) |
 | **Transcript** | What happened | Turns, in one reading column. Nothing floats over it except the ↓ button |
 | **Dock** | What is happening now, and what you say next | Background tasks, run tray (step, time, tokens, checklist), composer |
 | **Sidebar** | Where else you can go | Unchanged in structure |
@@ -43,6 +43,7 @@ Rules that follow from it:
 2. **Regions are separated by one divider, and nothing inside a region uses one.** The divider is `--n-divider`, 1 CSS px. Inside a region, spacing and surfaces do the separating.
 3. **One reading column.** The transcript and the dock share one column width and one left edge: 760px max on the desktop, the full width less 12px gutters on the phone. The header spans the main area.
 4. **No feature is removed.** Everything listed in the audit is still reachable, in the region where it belongs.
+5. **Quick settings keeps its edge handle.** It is app-wide, not about the session, and the user drags it to where they want it, so it is not moved into the header.
 
 ## Transcript grammar
 
@@ -93,7 +94,7 @@ From the top down: background tasks strip, run tray, composer.
 
 | Before | After |
 | --- | --- |
-| Context meter, Export: floating over the transcript, top right | Header, right side (Export inside the session menu) |
+| Context meter, Export: floating over the transcript, top right | Header, right side, through a session-tools slot (`shared/context/HeaderToolsContext.ts`) |
 | Checklist capsule: floating, top right | Dock, run tray |
 | Background tasks strip: sticky, top left of the transcript | Dock, above the run tray |
 | Activity tab above the composer | Run tray header |
