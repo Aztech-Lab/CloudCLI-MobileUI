@@ -31,7 +31,9 @@ export default defineConfig(({ mode }) => {
     },
     resolve: {
       alias: {
-        '@': fileURLToPath(new URL('./src', import.meta.url))
+        '@': fileURLToPath(new URL('./src', import.meta.url)),
+        // Modules shared with the server (tsconfig.json).
+        '@shared': fileURLToPath(new URL('./shared', import.meta.url))
       }
     },
     server: {

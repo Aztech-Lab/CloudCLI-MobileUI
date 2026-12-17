@@ -9,6 +9,8 @@
 
 import { useCallback, useMemo, useRef, useState } from 'react';
 
+import { readChecklistTodos } from '@shared/checklist';
+import type { ChecklistEntry } from '@shared/checklist';
 import { api } from '@/shared/api';
 import type { LLMProvider, NormalizedMessage } from '@/shared/types';
 import { sideQuestionStore } from '@/modules/chat/hooks/useSideQuestions';
@@ -51,6 +53,20 @@ export type SessionSlot = {
   hasMore: boolean;
   offset: number;
   tokenUsage: unknown;
+  /**
+   * The newest checklist snapshot in the whole transcript, as the latest page reported it: on a
+   * long run its row is often older than the loaded pages (utils/taskChecklist.ts).
+   */
+  checklist: ChecklistSnapshot | null;
+};
+
+export type ChecklistSnapshot = { rowId: string; todos: ChecklistEntry[] };
+
+/** The server's checklist snapshot, checked: it is the provider's data, relayed. */
+const readChecklistSnapshot = (value: unknown): ChecklistSnapshot | null => {
+  if (!value || typeof value !== 'object') return null;
+  const { rowId, todos } = value as { rowId?: unknown; todos?: unknown };
+  return typeof rowId === 'string' ? { rowId, todos: readChecklistTodos({ todos }) } : null;
 };
 
 const EMPTY: NormalizedMessage[] = [];
@@ -75,6 +91,7 @@ function createEmptySlot(): SessionSlot {
     // history refresh overwrote the value fetched from the token-usage
     // endpoint with it.
     tokenUsage: undefined,
+    checklist: null,
     _historyMutationQueue: Promise.resolve(),
   };
 }
@@ -84,6 +101,7 @@ type SessionHistoryPage = {
   total: number;
   hasMore: boolean;
   tokenUsage?: unknown;
+  checklist: ChecklistSnapshot | null;
 };
 
 function enqueueHistoryMutation<T>(
@@ -122,6 +140,7 @@ async function requestSessionHistoryPage(
     messages,
     total: typeof data.total === 'number' ? data.total : messages.length,
     hasMore: Boolean(data.hasMore),
+    checklist: readChecklistSnapshot(data.checklist),
     ...(
       data && typeof data === 'object' && 'tokenUsage' in data
         ? { tokenUsage: data.tokenUsage }
@@ -546,6 +565,7 @@ async function refreshLatestSlotFromServer(
   slot.total = latestPage.total;
   slot.offset = nextServerMessages.length;
   slot.hasMore = nextHasMore;
+  slot.checklist = latestPage.checklist;
   slot.fetchedAt = Date.now();
   slot.realtimeMessages = pruneRealtimeSupersededByServer(
     slot.serverMessages,
@@ -622,6 +642,7 @@ export function useSessionStore() {
         slot.total = data.total;
         slot.hasMore = data.hasMore;
         slot.offset = (requestOptions.offset ?? 0) + data.messages.length;
+        slot.checklist = data.checklist;
         slot.fetchedAt = Date.now();
         slot.status = 'idle';
         slot.realtimeMessages = pruneRealtimeSupersededByServer(

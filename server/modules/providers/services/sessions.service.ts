@@ -21,6 +21,8 @@ import type {
 } from '@/shared/index.js';
 import { AppError, createNormalizedMessage, sliceTailPage } from '@/shared/index.js';
 
+import { CHECKLIST_TOOL, readChecklistTodos } from '../../../../shared/checklist.js';
+
 /**
  * One session the running-sessions poll reports as busy.
  *
@@ -222,6 +224,21 @@ async function readClearedContextSegment(
 }
 
 /**
+ * The newest checklist snapshot in a whole transcript (history rows are already rewritten onto
+ * `TodoWrite` snapshots), sent with every page for the checklist panel: on a long run the last
+ * checklist call is often older than the page the client holds.
+ */
+function latestChecklist(messages: NormalizedMessage[]): FetchHistoryResult['checklist'] {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (message.kind === 'tool_use' && message.toolName === CHECKLIST_TOOL) {
+      return { rowId: message.id, todos: readChecklistTodos(message.toolInput) };
+    }
+  }
+  return undefined;
+}
+
+/**
  * Reads a page of the transcript a session is running on now — its whole
  * history, unless its context was cleared, in which case only what has run
  * since the last clear.
@@ -288,6 +305,7 @@ async function readCurrentContextHistory(
       hasMore,
       offset: requestedOffset,
       limit: requestedLimit,
+      checklist: latestChecklist(messages),
     };
   } else if (transcriptNotes.has(sessionId, providerSessionId)) {
     // [local] Notes are placed by time across the whole transcript, so the
@@ -307,6 +325,7 @@ async function readCurrentContextHistory(
       hasMore,
       offset: requestedOffset,
       limit: requestedLimit,
+      checklist: latestChecklist(messages),
     };
   } else {
     result = await providerSessions.fetchHistory(sessionId, {
@@ -835,6 +854,7 @@ export const sessionsService = {
         offset: requestedOffset,
         limit: requestedLimit,
         tokenUsage,
+        checklist: latestChecklist(withNotices),
       };
     }
 

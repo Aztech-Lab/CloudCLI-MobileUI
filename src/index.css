@@ -615,6 +615,101 @@
     clip-path: inset(-8px -8px 0 -8px);
   }
 
+  /* The task checklist above the composer (composer/TaskChecklistPanel.tsx). A row shows or folds
+     by its grid row, the body likewise; a step's mark is a ring that spins while it is the current
+     one and closes with a drawn tick when it is done, and a done step's text is struck through by
+     a sweep. Transform, opacity and grid rows only. */
+  [data-slot="task-checklist-step"],
+  [data-slot="task-checklist-body"] {
+    grid-template-rows: 1fr;
+    transition: grid-template-rows 360ms cubic-bezier(0.32, 0.72, 0, 1), opacity 280ms ease;
+  }
+  [data-slot="task-checklist-step"][data-visible="false"],
+  [data-slot="task-checklist-body"][data-open="false"] {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  [data-slot="task-checklist-mark"] [data-part="ring"] {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-dasharray: 2.1 2.4;
+    transform-origin: center;
+    opacity: 0.6;
+  }
+  [data-slot="task-checklist-mark"] [data-part="tick"] {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 10;
+    stroke-dashoffset: 10;
+    transition: stroke-dashoffset 300ms ease-out 60ms;
+  }
+  [data-slot="task-checklist-step"][data-status="current"] [data-part="ring"] {
+    stroke-dasharray: 27 14;
+    stroke-width: 1.8;
+    opacity: 1;
+    animation: task-checklist-spin 1s linear infinite;
+  }
+  [data-slot="task-checklist-step"]:is([data-status="current"], [data-status="next"]) {
+    font-weight: 500;
+  }
+  [data-slot="task-checklist-step"][data-status="current"] [data-slot="task-checklist-mark"],
+  [data-slot="task-checklist-step"][data-fresh] [data-slot="task-checklist-mark"] {
+    color: hsl(var(--primary));
+  }
+  [data-slot="task-checklist-step"][data-status="completed"] {
+    color: hsl(var(--muted-foreground));
+  }
+  :is([data-slot="task-checklist-step"][data-status="completed"], [data-slot="task-checklist-done"]) [data-part="ring"] {
+    stroke-dasharray: none;
+  }
+  :is([data-slot="task-checklist-step"][data-status="completed"], [data-slot="task-checklist-done"]) [data-part="tick"] {
+    stroke-dashoffset: 0;
+  }
+  [data-slot="task-checklist-step-text"] {
+    position: relative;
+  }
+  [data-slot="task-checklist-step-text"]::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: 54%;
+    height: 1px;
+    background: currentColor;
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 340ms ease 120ms;
+  }
+  [data-slot="task-checklist-step"][data-status="completed"] [data-slot="task-checklist-step-text"]::after {
+    transform: scaleX(1);
+  }
+  [data-slot="task-checklist-done-count"] {
+    display: inline-block;
+    animation: task-checklist-bump 400ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  [data-slot="task-checklist-progress"] {
+    height: 2px;
+    margin: 4px 12px 10px;
+    border-radius: 2px;
+    background: hsl(var(--muted));
+    overflow: hidden;
+  }
+  [data-slot="task-checklist-progress"] > i {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+    background: hsl(var(--primary));
+    transition: width 600ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  @keyframes task-checklist-spin { to { transform: rotate(360deg); } }
+  @keyframes task-checklist-bump { 40% { transform: translateY(-3px); } }
+  @media (prefers-reduced-motion: reduce) {
+    [data-slot="task-checklist"] *, [data-slot="task-checklist"] *::after { animation: none !important; transition: none !important; }
+  }
+
   .chat-message {
     contain: layout style paint;
     content-visibility: auto;

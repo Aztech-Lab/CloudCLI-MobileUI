@@ -689,12 +689,18 @@ function matchesToolPermission(entry: string, toolName: string, input: unknown) 
  * CLAUDE_CODE_ARTIFACT is set, so a session continued from this UI would lose them.
  * Default it on; a host value (e.g. CLAUDE_CODE_ARTIFACT=0) still wins.
  *
+ * Likewise the CLI's own checklist tools (TaskCreate, TaskUpdate, TaskList, TaskGet): off by
+ * default in a non-interactive run, so an agent driven from here never kept a list and the
+ * checklist panel stayed empty, while the desktop app gives its agents a plan tool of its own.
+ * CLAUDE_CODE_ENABLE_TODO_TOOLS turns them on; a host value still wins.
+ *
  * @param {NodeJS.ProcessEnv} [hostEnv] - Environment to forward, `process.env` by default
  * @returns {NodeJS.ProcessEnv} Environment for the spawned CLI
  */
 export function buildClaudeSdkEnv(hostEnv: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   return {
     CLAUDE_CODE_ARTIFACT: '1',
+    CLAUDE_CODE_ENABLE_TODO_TOOLS: 'true',
     CLAUDE_CODE_ENTRYPOINT: 'claudecodeui',
     ...hostEnv,
     // [local] The long bound, not the idle ceiling: see resolveBackgroundMaxHoldMs.
@@ -702,7 +708,23 @@ export function buildClaudeSdkEnv(hostEnv: NodeJS.ProcessEnv = process.env): Nod
   };
 }
 
-function mapCliOptionsToSDK(options: AnyRecord = {}) {
+/**
+ * Appended to Claude Code's own system prompt on every run from this UI, so the agent keeps the
+ * task list the checklist panel draws, as the desktop app has its agents keep a plan. Without it
+ * the agent all but never loaded the task tools: they are deferred, and the CLI only nudges.
+ * Measured against the real CLI on small multi-step tasks and plain questions: lists on every
+ * multi-step task, closed out as the work finished, and none for questions or one-line edits.
+ * The close-out sentence is what made the agent tick its last tasks off; it left them open before.
+ */
+export const TASK_LIST_PROMPT = `# Task list\n${[
+  'The user watches your progress in a checklist panel that this app draws from your task tools, so keep one whenever a request has two or more distinct parts or will take more than a few tool calls (a fix plus tests, a feature, a change across files, an investigation then a fix, a run of experiments).',
+  'Before your first other tool call, load the tools with ToolSearch (query "select:TaskCreate,TaskUpdate") and create one task per part.',
+  'Mark each task in_progress when you start it and completed the moment it is done, and add tasks you discover.',
+  'Before your final reply, every task you finished must be marked completed: a list left unfinished tells the user work is still pending.',
+  'Only skip the list for a pure question or a single one-line edit.',
+].join(' ')}`;
+
+export function mapCliOptionsToSDK(options: AnyRecord = {}) {
   const { providerSessionId, cwd, toolsSettings, permissionMode, effort, resumeAnchorId, resumeFromScratch } = options;
 
   const sdkOptions: AnyRecord = {};
@@ -766,7 +788,8 @@ function mapCliOptionsToSDK(options: AnyRecord = {}) {
 
   sdkOptions.systemPrompt = {
     type: 'preset',
-    preset: 'claude_code'
+    preset: 'claude_code',
+    append: TASK_LIST_PROMPT,
   };
 
   sdkOptions.settingSources = ['project', 'user', 'local'];
