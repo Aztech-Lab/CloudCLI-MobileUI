@@ -310,10 +310,16 @@ export type ChatAttachment = {
   size?: number;
 };
 
-/** A chat attachment that is an image, extending ChatAttachment with the inline base64 data URL that Claude history uses when no stored path is available. */
+/**
+ * A chat attachment that is an image. A picture from a Claude transcript (yours or a tool's) has
+ * `path` set to a bare stored name (`img-<sha1>.<ext>`) and the size its
+ * header gave; one you just attached has an absolute path; `data` is an inline data URL.
+ */
 export type ChatImage = {
-  /** Inline data URL (Claude history stores image attachments as base64). */
+  /** Inline data URL. */
   data?: string;
+  width?: number;
+  height?: number;
 } & ChatAttachment;
 
 /** One stored memory an assistant reply drew on, naming the file and line range read plus what was taken from it, shown as a footnote under the reply so a memory-derived claim stays traceable. */
@@ -508,6 +514,8 @@ export type ToolResult = {
   isError?: boolean;
   timestamp?: string | number | Date;
   toolUseResult?: unknown;
+  /** [local] Pictures the tool returned (a Read of a screenshot), as stored asset names. */
+  images?: ChatImage[];
   [key: string]: unknown;
 };
 
@@ -634,12 +642,12 @@ export type NormalizedMessage = {
   compact?: CompactionInfo;
   /** Set by the server on the row marking where the session's context was cleared. */
   contextCleared?: boolean;
-  images?: Array<{ path?: string; data?: string; name?: string }>;
+  images?: ChatImage[];
   files?: Array<{ path?: string; name?: string; mimeType?: string; size?: number }>;
   toolName?: string;
   toolInput?: unknown;
   toolId?: string;
-  toolResult?: { content: string; isError: boolean; toolUseResult?: unknown } | null;
+  toolResult?: { content: string; isError: boolean; toolUseResult?: unknown; images?: ChatImage[] } | null;
   /** A `tool_result` row's structured output — a launch acknowledgement's task id and metadata, a search's file list. */
   toolUseResult?: unknown;
   isError?: boolean;

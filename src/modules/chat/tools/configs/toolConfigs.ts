@@ -835,13 +835,15 @@ export function getToolConfig(toolName: string): ToolDisplayConfig {
  * Check if a tool result should be hidden
  */
 export function shouldHideToolResult(toolName: string, toolResult: any): boolean {
+  // Errors stay visible so failed tool calls are diagnosable.
+  if (toolResult?.isError) return false;
+
+  // A result that was only pictures has no text; ToolImages shows the pictures.
+  if (toolResult?.images?.length && !toolResult.content) return true;
+
   const config = getToolConfig(toolName);
 
   if (!config.result) return false;
-
-  // Hidden/success-only configs suppress noisy successful output, but errors
-  // still need to be visible so failed tool calls are diagnosable.
-  if (toolResult?.isError) return false;
 
   // Always hidden
   if (config.result.hidden) return true;

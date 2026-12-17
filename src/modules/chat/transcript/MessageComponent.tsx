@@ -9,6 +9,7 @@ import { LLMProviderLogo, Shimmer } from '@/shared/ui';
 import { Reasoning, ReasoningContent, ReasoningTrigger } from '@/modules/chat/transcript/Reasoning';
 import ChatMessageImages from '@/modules/chat/transcript/ChatMessageImages';
 import ChatMessageFiles from '@/modules/chat/transcript/ChatMessageFiles';
+import ToolImages from '@/modules/chat/transcript/ToolImages';
 import { Markdown } from '@/modules/chat/transcript/Markdown';
 import StreamingMarkdown from '@/modules/chat/transcript/StreamingMarkdown';
 import MessageCopyControl from '@/modules/chat/transcript/MessageCopyControl';
@@ -455,6 +456,9 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
                     </div>
                   )
                 )}
+
+                {/* Pictures the tool returned, whether or not its text result shows (Read hides it). */}
+                {message.toolResult?.images?.length ? <ToolImages images={message.toolResult.images} /> : null}
               </>
             ) : message.isThinking ? (
               /* Thinking messages — Reasoning component (ai-elements pattern) */

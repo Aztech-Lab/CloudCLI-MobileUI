@@ -20,6 +20,7 @@ import type {
 } from '@/shared/types.js';
 import { parseFilesInputTag } from '@/shared/image-attachments.js';
 import { prepareTranscriptMessages, truncateNestedOutput } from '@/shared/message-unification.js';
+import { transcriptImageStore } from '@/shared/transcript-images.js';
 import {
   createNormalizedMessage,
   generateMessageId,
@@ -475,6 +476,9 @@ function replaceLaunchToolResultContent(message: AnyRecord, replacement: string)
  * The file is append-only and every row names its predecessor in `parentUuid`,
  * so a conversation is a path through it rather than the whole file. Editing a
  * sent message makes a second path appear alongside the first.
+ *
+ * [local] A row's pictures are stored as files as it is read, so the rows
+ * returned hold their names, never their base64 (shared/transcript-images.ts).
  */
 async function readTranscriptRows(jsonlPath: string, providerSessionId: string): Promise<AnyRecord[]> {
   const rows: AnyRecord[] = [];
@@ -488,7 +492,7 @@ async function readTranscriptRows(jsonlPath: string, providerSessionId: string):
     try {
       const entry = JSON.parse(line) as AnyRecord;
       if (entry.sessionId === providerSessionId && !isClaudeNonTurnMessageRow(entry)) {
-        rows.push(entry);
+        rows.push(transcriptImageStore().withStoredImages(entry));
       }
     } catch {
       // A row can be half-written while the CLI is streaming into the file.
@@ -1241,7 +1245,10 @@ export class ClaudeSessionsProvider implements IProviderSessions {
    * of them would show up as a message the user silently cannot edit.
    */
   normalizeMessage(rawMessage: unknown, sessionId: string | null): NormalizedMessage[] {
-    const messages = this.normalizeMessageRows(rawMessage, sessionId);
+    // A live row's pictures become stored names here; a history row's already
+    // did as it was read (transcriptRows), and passes through unchanged.
+    const record = readObjectRecord(rawMessage);
+    const messages = this.normalizeMessageRows(record ? transcriptImageStore().withStoredImages(record) : rawMessage, sessionId);
     // Show the text that was pasted, not the wrapper tags Claude Code stores it in.
     for (const message of messages) {
       if (message.role === 'user' && message.kind === 'text' && typeof message.content === 'string') {
@@ -1406,22 +1413,18 @@ export class ClaudeSessionsProvider implements IProviderSessions {
 
     if (raw.message?.role === 'user' && raw.message?.content && raw.isMeta !== true) {
       if (Array.isArray(raw.message.content)) {
-        // Image attachments sent through the SDK are persisted as base64
-        // `image` blocks next to the prompt text. Collect them so the UI can
-        // render them on the user bubble.
-        const imageAttachments: Array<{ data: string }> = [];
-        for (const part of raw.message.content) {
-          if (part?.type === 'image' && part.source?.type === 'base64' && typeof part.source.data === 'string') {
-            const mediaType = typeof part.source.media_type === 'string' ? part.source.media_type : 'image/png';
-            imageAttachments.push({ data: `data:${mediaType};base64,${part.source.data}` });
-          }
-        }
+        // Image attachments sent through the SDK are persisted as `image`
+        // blocks next to the prompt text, stored as files by now. Collect their
+        // names so the UI can render them on the user bubble.
+        const imageAttachments = transcriptImageStore().imagesOf(raw.message.content);
         let imagesAttached = false;
         let filesAttached = false;
 
         for (let partIndex = 0; partIndex < raw.message.content.length; partIndex++) {
           const part = raw.message.content[partIndex];
           if (part.type === 'tool_result') {
+            // A picture the tool returned travels as its stored name, never as base64.
+            const result = transcriptImageStore().split(part.content);
             messages.push(createNormalizedMessage({
               id: `${baseId}_tr_${part.tool_use_id}`,
               sessionId,
@@ -1429,7 +1432,8 @@ export class ClaudeSessionsProvider implements IProviderSessions {
               provider: PROVIDER,
               kind: 'tool_result',
               toolId: part.tool_use_id,
-              content: typeof part.content === 'string' ? part.content : JSON.stringify(part.content),
+              content: result.content,
+              ...(result.images.length > 0 ? { images: result.images } : {}),
               isError: Boolean(part.is_error),
               // `toolUseResult` on disk, `tool_use_result` on the live SDK
               // stream. Reading only the transcript key meant a live agent
@@ -1871,12 +1875,13 @@ export class ClaudeSessionsProvider implements IProviderSessions {
           continue;
         }
 
+        // Read from the cached rows, so its pictures are stored names already.
+        const { content, images } = transcriptImageStore().split(toolResult.content);
         msg.toolResult = {
-          content: typeof toolResult.content === 'string'
-            ? toolResult.content
-            : JSON.stringify(toolResult.content),
+          content,
           isError: toolResult.isError,
           toolUseResult: toolResult.toolUseResult,
+          ...(images.length > 0 ? { images } : {}),
         };
         msg.subagentTools = toolResult.subagentTools;
         msg.subagent = toolResult.subagent;
