@@ -443,7 +443,7 @@ function SidebarProjectItem({
             ) : (
               <>
                 <div
-                  className={cn(rowActionClass, 'hover:bg-accent')}
+                  className={cn(rowActionClass, 'text-muted-foreground hover:bg-accent hover:text-foreground')}
                   onClick={(event) => {
                     event.stopPropagation();
                     onStartEditingProject(project);
@@ -453,14 +453,19 @@ function SidebarProjectItem({
                   <Edit3 className="h-3 w-3" />
                 </div>
                 <div
-                  className={cn(rowActionClass, 'hover:bg-red-50 dark:hover:bg-red-900/20')}
+                  // [local] Quiet until pointed at or pressed: a red trash on the selected row of a
+                  // touch screen, where it always shows, was the loudest thing in the sidebar.
+                  className={cn(
+                    rowActionClass,
+                    'text-muted-foreground hover:bg-red-50 hover:text-red-600 active:text-red-600 dark:hover:bg-red-900/20 dark:hover:text-red-400 dark:active:text-red-400',
+                  )}
                   onClick={(event) => {
                     event.stopPropagation();
                     onDeleteProject(project);
                   }}
                   title={t('tooltips.deleteProject')}
                 >
-                  <Trash2 className="h-3 w-3 text-red-600 dark:text-red-400" />
+                  <Trash2 className="h-3 w-3" />
                 </div>
                 {isExpanded ? (
                   <ChevronDown className="h-4 w-4 text-muted-foreground transition-colors group-hover:text-foreground" />
