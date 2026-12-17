@@ -1043,9 +1043,9 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-sl
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"],
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-send"] { flex-shrink: 0 !important; }
 /* plan usage is a meter, not a menu: no capsule and no chevron, but a ring of the used share as
-   tall as the capsules beside it (28px), with the percent inside, like the Surface Duo's battery;
-   the countdown follows in plain muted text, without the " · " (the user, 2026-12-17: no
-   background, the number in a bigger ring). The ring is a conic fill on the percent's box, cut to
+   tall as the capsules beside it (28px), with the bare number inside, like the Surface Duo's
+   battery; " · 4h04m" follows exactly as the capsule had it: the pills' mono type, the usage
+   colour (the user, 2026-12-17: no background, the number in a bigger ring, the rest unchanged). The ring is a conic fill on the percent's box, cut to
    a 2.5px band by a radial mask; it reads the fill through --u, since --plan-usage-fill is
    registered without inheritance and the pseudo-element would see only its initial 0%.
    Ring and number take one colour, which deepens every 5% along the ramp --n-usage-0…4: --q is
@@ -1070,7 +1070,7 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-sl
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="plan-usage-percent"] {
   position: relative; display: inline-flex; align-items: center; justify-content: center;
   width: 28px; height: 28px; flex-shrink: 0;
-  font-size: 9.5px; font-weight: 600;
+  font-size: 11px; font-weight: 600;
 }
 /* The number's ink sits at the ring's centre: its line box is trimmed to the cap height above the
    baseline, so the flex centring above centres the digits themselves. Centring the untrimmed line
@@ -1085,9 +1085,7 @@ html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-sl
   -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
   mask: radial-gradient(closest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
 }
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="plan-usage-unit"] { font-size: 0.7em; }
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="plan-usage-separator"] { display: none; }
-html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-plan-usage-pill"] [data-slot="plan-usage-countdown"] { color: var(--n-text-2) !important; }
+html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="plan-usage-unit"] { display: none; }   /* the ring already says "share of"; the label keeps the % */
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-model-pill"]:active,
 html.dark:where([data-skin-family="night"]) .chat-composer-shell form > [data-slot="prompt-input-footer"] [data-slot="composer-mode-pill"]:active { background: color-mix(in srgb, currentColor 26%, transparent) !important; }
 

@@ -65,10 +65,12 @@ fill the pill from the left; the night family draws a ring with the percent insi
   `plan-usage-number`, whose `plan-usage-unit` is the `%`), `plan-usage-separator` (` · `) and `plan-usage-countdown`; a
   phone-narrow composer renders the percent alone.
 - **Night family (2026-12-17):** no capsule and no chevron, like the Surface Duo's battery: a 28px
-  ring, as tall as the model and mode capsules beside it, with the percent inside it (9.5px mono, the
-  `%` at 0.7em, so `100%` clears the band; the number's line box is trimmed to cap height and
-  baseline with `text-box`, so the digits themselves, not the font's taller ascent, sit at the
-  centre), then the countdown in muted mono text, without the separator. The ring is a
+  ring, as tall as the model and mode capsules beside it, with the bare number inside it (11px
+  mono, no `%`: the ring already reads as a share, and the button's label keeps the percent; the
+  number's line box is trimmed to cap height and baseline with `text-box`, so the digits
+  themselves, not the font's taller ascent, sit at the centre), then ` · 4h04m` exactly as the
+  capsule had it: the status pills' 12px mono, in the usage colour (the user asked that this part
+  not change). The ring is a
   conic fill of the used share on a 14% track on the percent's own box, cut to a 2.5px band by a
   radial mask. Ring and number take one colour that deepens every 5%: the fill is rounded down
   to its 5% step (`--q`) and mixed along the theme's five-stop ramp `--n-usage-0…4` (at 0, 15,
@@ -76,7 +78,8 @@ fill the pill from the left; the night family draws a ring with the percent insi
   default is white, the accent, red. The ring reads the fill through `--u` on the pill, since the
   registered property does not inherit into `::before`.
 - History, 2026-12-17: a capsule washed 16% in the usage colour, a 16px ring and `2% · 4h50m`
-  inside it. The user dropped the capsule and asked for the number inside a bigger ring.
+  inside it. The user dropped the capsule and asked for the number inside a bigger ring; then,
+  the same day, dropped the `%` in the ring (it was 0.7em, and `100%` crowded the band).
 - History, 2026-12-16: muted white up to 80% and the accent above. Dropped the same day: at 18%
   the pill showed no colour at all, and the user asked for colour from 5% on, deeper every 5%.
   The bare ring with no capsule went the same day: on the black composer the three status pills
