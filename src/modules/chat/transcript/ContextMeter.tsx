@@ -112,6 +112,15 @@ export const ContextMeter = memo(({ budget }: ContextMeterProps) => {
             {t('contextMeter.usedOfTotal', { used: formatTokenCount(view.used), total: formatTokenCount(view.total) })}
             <span className="ml-2 text-muted-foreground">{t('contextMeter.left', { left: formatTokenCount(view.left) })}</span>
           </p>
+          {/* [local] 100% is where the CLI compacts, which can sit well inside the model's window. */}
+          {view.compaction && (
+            <p data-slot="context-meter-compaction" className="mt-1 tabular-nums text-muted-foreground">
+              {t('contextMeter.compactsAt', {
+                at: formatTokenCount(view.compaction.at),
+                window: formatTokenCount(view.compaction.window),
+              })}
+            </p>
+          )}
           {view.parts.length > 0 && (
             <dl className="mt-2 space-y-1 border-t border-border pt-2">
               {view.parts.map((part) => (

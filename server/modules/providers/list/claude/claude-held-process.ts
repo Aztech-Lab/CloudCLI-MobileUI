@@ -30,17 +30,22 @@ import {
   type ClaudeSdkOptions,
 } from '@/modules/providers/list/claude/claude-sdk-options.js';
 import {
+  contextLimitOfModelWindow,
   extractCumulativeTokenBudget,
   extractTokenBudget,
   isSameTokenBudget,
+  limitReadings,
+  mergeContextLimit,
+  readCliContextUsage,
   readReportedContextWindow,
+  type ContextLimit,
   type TokenBudget,
 } from '@/modules/providers/list/claude/claude-token-budget.js';
 import * as notifications from '@/modules/notifications/index.js';
 import { sessionHistoryCache } from '@/modules/providers/services/session-history-cache.service.js';
 import {
-  getReportedClaudeContextWindow,
-  rememberClaudeContextWindow
+  getReportedClaudeContextLimit,
+  rememberClaudeContextLimit,
 } from '@/modules/providers/services/provider-token-usage.service.js';
 import {
   createCompleteMessage,
@@ -311,6 +316,17 @@ function taskEndedFrames(tasks: BackgroundTaskSummary[], sessionId: string | nul
 /** [local] While a process is retiring, only its task status still reaches the client. */
 const isTaskStatus = (message: NormalizedMessage) => message.kind === 'task_status';
 
+// [local] A CLI that cannot state its context usage says so on every turn; the
+// server logs it once, and the meter keeps measuring against the model's window.
+let contextUsageWarned = false;
+function warnContextUsageOnce(reason: string): void {
+  if (contextUsageWarned) {
+    return;
+  }
+  contextUsageWarned = true;
+  console.warn(`[Claude SDK] Context usage unavailable, the meter measures against the model's window: ${reason}`);
+}
+
 /**
  * One live Claude CLI process and everything that happens in it: the run's
  * own turn, the hold for background work after it, steered messages, relay
@@ -410,11 +426,11 @@ export class HeldClaudeProcess {
   // Set once a turn publishes a budget read from an assistant message, so the
   // turn-ending `result` is only mined for usage when nothing better arrived.
   private assistantBudgetSent = false;
-  // The window the SDK reported for this session's model (a resumed session
-  // starts from the one its last run reported), the model the main thread's
-  // assistant rows name, and the budget last published — re-sent with the
-  // right total when the turn's `result` is the first to state the window.
-  private reportedContextWindow: number | null;
+  // Where this session's context fills up (a resumed session starts from what
+  // its last run reported), the model the main thread's assistant rows name,
+  // and the budget last published — re-sent with the right total when the
+  // turn's `result`, then the CLI, state where the context fills up.
+  private contextLimit: ContextLimit | null;
   private mainThreadModel: string | null = null;
   private lastSentTokenBudget: TokenBudget | null = null;
   // [local] The turn's and each running agent's output tokens, published as
@@ -475,7 +491,7 @@ export class HeldClaudeProcess {
     this.sessionSummary = options.sessionSummary;
     this.providerSessionId = context.resolveProviderSessionId(options.sessionId);
     this.capturedSessionId = this.providerSessionId;
-    this.reportedContextWindow = getReportedClaudeContextWindow(this.providerSessionId) ?? null;
+    this.contextLimit = getReportedClaudeContextLimit(this.providerSessionId) ?? null;
     this.adoptable = options.adoptable === true && !options.unattended;
   }
 
@@ -1678,43 +1694,88 @@ export class HeldClaudeProcess {
     }
 
     // Only a turn's `result` states the window of the model that served it.
+    // [local] What the CLI states after the turn (measureContext) outranks it.
     const turnContextWindow = readReportedContextWindow(message, this.mainThreadModel);
-    const contextWindowChanged = Boolean(turnContextWindow) && turnContextWindow !== this.reportedContextWindow;
-    if (turnContextWindow) {
-      this.reportedContextWindow = turnContextWindow;
-      rememberClaudeContextWindow(message.session_id || this.capturedSessionId, turnContextWindow);
-      if (contextWindowChanged && this.sessionKey()) {
-        // A history page cached before this turn ended carries the old total.
-        sessionHistoryCache.invalidate(this.sessionKey()!);
-      }
-    }
+    const limitChanged = turnContextWindow !== null
+      && this.adoptContextLimit(contextLimitOfModelWindow(turnContextWindow), message.session_id);
 
     // Extract and send token budget updates from assistant usage payloads,
     // falling back to the turn's cumulative bill only for SDK builds that
     // report no per-assistant usage at all.
-    let tokenBudgetData = extractTokenBudget(message, this.reportedContextWindow)
-      || (this.assistantBudgetSent ? null : extractCumulativeTokenBudget(message, this.reportedContextWindow));
-    if (
-      !tokenBudgetData
-      && turnContextWindow
-      && this.lastSentTokenBudget
-      && this.lastSentTokenBudget.total !== turnContextWindow
-    ) {
-      // The reading stands; only the window it is measured against was wrong.
-      tokenBudgetData = { ...this.lastSentTokenBudget, total: turnContextWindow };
+    let tokenBudgetData = extractTokenBudget(message, this.contextLimit)
+      || (this.assistantBudgetSent ? null : extractCumulativeTokenBudget(message, this.contextLimit));
+    if (!tokenBudgetData && limitChanged && this.lastSentTokenBudget) {
+      // The reading stands; only what it is measured against was wrong.
+      tokenBudgetData = { ...this.lastSentTokenBudget, ...limitReadings(this.contextLimit) };
     }
     // [local] ...and none of a stopped message's budget readings.
-    if (tokenBudgetData && !this.doomedTurnActive) {
+    if (this.doomedTurnActive) {
+      return;
+    }
+    if (tokenBudgetData) {
       if (message.type === 'assistant') {
         this.assistantBudgetSent = true;
       }
-      // A reading the client already has is not sent again: every frame
-      // replaces the client's budget state.
-      if (isSameTokenBudget(this.lastSentTokenBudget, tokenBudgetData)) {
-        return;
-      }
-      this.lastSentTokenBudget = tokenBudgetData;
-      this.writer.send(createNormalizedMessage({ kind: 'status', text: 'token_budget', tokenBudget: tokenBudgetData, sessionId: this.eventSessionId(), provider: 'claude' }));
+      this.sendTokenBudget(tokenBudgetData);
+    }
+    if (message.type === 'result' && !message.parent_tool_use_id) {
+      void this.measureContext();
+    }
+  }
+
+  /** Publishes a budget, unless the client already has that reading: every frame replaces its state. */
+  private sendTokenBudget(budget: TokenBudget): void {
+    if (isSameTokenBudget(this.lastSentTokenBudget, budget)) {
+      return;
+    }
+    this.lastSentTokenBudget = budget;
+    this.writer.send(createNormalizedMessage({ kind: 'status', text: 'token_budget', tokenBudget: budget, sessionId: this.eventSessionId(), provider: 'claude' }));
+  }
+
+  /**
+   * Records where the session's context fills up, for this process and the
+   * session's later runs and history. Returns whether what the meter measures
+   * against changed; a history page cached before then carries the old total.
+   */
+  private adoptContextLimit(limit: ContextLimit, nativeSessionId?: string): boolean {
+    const previous = limitReadings(this.contextLimit);
+    this.contextLimit = rememberClaudeContextLimit(
+      nativeSessionId || this.capturedSessionId || '',
+      mergeContextLimit(this.contextLimit, limit),
+    );
+    const next = limitReadings(this.contextLimit);
+    const changed = previous.total !== next.total || previous.window !== next.window || previous.compactsAt !== next.compactsAt;
+    if (changed && this.sessionKey()) {
+      sessionHistoryCache.invalidate(this.sessionKey()!);
+    }
+    return changed;
+  }
+
+  /**
+   * [local] After a main-thread turn, asks the CLI what the session holds and
+   * where it compacts (docs/fork/CONTEXT_METER.md), and re-sends the budget
+   * measured against that: 100% on the meter is where the CLI compacts.
+   */
+  private async measureContext(): Promise<void> {
+    const query = this.liveQuery();
+    if (!query?.getContextUsage) {
+      return;
+    }
+    let reply: unknown;
+    try {
+      reply = await query.getContextUsage({ detail: 'summary' });
+    } catch (error) {
+      warnContextUsageOnce(`the CLI did not answer: ${errorMessage(error)}`);
+      return;
+    }
+    const reading = readCliContextUsage(reply);
+    if (!reading) {
+      warnContextUsageOnce('the CLI answered without a usable window');
+      return;
+    }
+    this.adoptContextLimit(reading.limit);
+    if (this.lastSentTokenBudget && !this.doomedTurnActive) {
+      this.sendTokenBudget({ ...this.lastSentTokenBudget, used: reading.used, ...limitReadings(this.contextLimit) });
     }
   }
 

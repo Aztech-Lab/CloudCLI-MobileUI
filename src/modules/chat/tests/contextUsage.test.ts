@@ -13,6 +13,7 @@ describe('the context meter reading', () => {
       used: 84_200,
       total: 200_000,
       left: 115_800,
+      compaction: null,
       parts: [
         { key: 'cacheRead', tokens: 80_100 },
         { key: 'cacheWrite', tokens: 1_800 },
@@ -28,6 +29,15 @@ describe('the context meter reading', () => {
     expect(readContextUsage({ used: 159_000, total: 200_000 })?.level).toBe('high');
     expect(readContextUsage({ used: 160_000, total: 200_000 })?.level).toBe('high');
     expect(readContextUsage({ used: 230_000, total: 200_000 })).toMatchObject({ percent: 100, left: 0 });
+  });
+
+  it('reads 100% where the CLI compacts, not at the end of the model\'s window', () => {
+    // haiku-4-5: a 200K window the CLI compacts at 167K. Half of 167K is 50%, not 42%.
+    const view = readContextUsage({ used: 83_500, total: 167_000, window: 200_000, compactsAt: 167_000 });
+    expect(view).toMatchObject({ percent: 50, left: 83_500, compaction: { at: 167_000, window: 200_000 } });
+    // A threshold outside its window, or only one of the two, names no compaction point.
+    expect(readContextUsage({ used: 1, total: 167_000, window: 100_000, compactsAt: 167_000 })?.compaction).toBeNull();
+    expect(readContextUsage({ used: 1, total: 200_000, window: 200_000 })?.compaction).toBeNull();
   });
 
   it('lists only the parts the provider reported', () => {

@@ -7,11 +7,16 @@ import type { AnyRecord } from '@/shared/types.js';
  */
 
 /**
- * A context-window reading. `used` is what the window holds; `total` is its size.
+ * A context-window reading. `used` is what the window holds; `total` is what
+ * the meter measures it against: where Claude Code compacts when the CLI said
+ * so, else the window (docs/fork/CONTEXT_METER.md). `window` and `compactsAt`
+ * are present only when the CLI stated them.
  */
 export type TokenBudget = {
   used: number;
   total: number;
+  window?: number;
+  compactsAt?: number;
   inputTokens: number;
   outputTokens: number;
   cacheReadTokens?: number;
@@ -21,7 +26,71 @@ export type TokenBudget = {
 };
 
 // Every reading a budget carries; `breakdown` restates two of them.
-const BUDGET_READINGS = ['used', 'total', 'inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheCreationTokens', 'cacheTokens'] as const;
+const BUDGET_READINGS = [
+  'used', 'total', 'window', 'compactsAt', 'inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheCreationTokens', 'cacheTokens',
+] as const;
+
+/**
+ * [local] Where a Claude session's context fills up. `window` is the window
+ * Claude Code compacts in, `compactsAt` the count that triggers auto-compaction
+ * (null when it is off or unknown). `measuredBy` says who stated it: the CLI's
+ * own context usage, or a model's window from a turn's `result.modelUsage`,
+ * which is the model's limit and not where the CLI compacts.
+ */
+export type ContextLimit = {
+  window: number;
+  compactsAt: number | null;
+  measuredBy: 'cli' | 'model';
+};
+
+/** A model's window as a limit, for when the CLI has not stated its own. */
+export const contextLimitOfModelWindow = (window: number): ContextLimit => ({ window, compactsAt: null, measuredBy: 'model' });
+
+/** The newer limit, except that a model's window never replaces what the CLI stated. */
+export function mergeContextLimit(previous: ContextLimit | null | undefined, next: ContextLimit): ContextLimit {
+  return previous?.measuredBy === 'cli' && next.measuredBy === 'model' ? previous : next;
+}
+
+/** What the CLI said about the session's context after a turn. */
+export type CliContextUsage = { used: number; limit: ContextLimit };
+
+const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+
+/**
+ * Checks the CLI's answer to `getContextUsage` (external input) and keeps
+ * what the meter needs. Null for an answer that is not one: no positive
+ * window, no count, or a threshold outside the window.
+ */
+export function readCliContextUsage(reply: unknown): CliContextUsage | null {
+  if (!reply || typeof reply !== 'object') {
+    return null;
+  }
+  const { totalTokens, rawMaxTokens, autoCompactThreshold, isAutoCompactEnabled } = reply as AnyRecord;
+  if (!isCount(totalTokens) || !isCount(rawMaxTokens) || rawMaxTokens === 0 || typeof isAutoCompactEnabled !== 'boolean') {
+    return null;
+  }
+  const hasThreshold = isAutoCompactEnabled && isCount(autoCompactThreshold) && autoCompactThreshold > 0;
+  if (hasThreshold && autoCompactThreshold > rawMaxTokens) {
+    return null;
+  }
+  return {
+    used: totalTokens,
+    limit: { window: rawMaxTokens, compactsAt: hasThreshold ? autoCompactThreshold : null, measuredBy: 'cli' },
+  };
+}
+
+/** The fields a budget takes from a limit: what the ring measures against, and what the CLI stated. */
+export function limitReadings(limit: ContextLimit | null | undefined): Pick<TokenBudget, 'total' | 'window' | 'compactsAt'> {
+  if (!limit) {
+    return { total: fallbackContextWindow() };
+  }
+  if (limit.measuredBy === 'model') {
+    return { total: limit.window };
+  }
+  return limit.compactsAt === null
+    ? { total: limit.window, window: limit.window }
+    : { total: limit.compactsAt, window: limit.window, compactsAt: limit.compactsAt };
+}
 
 /**
  * Whether two budgets say the same. The CLI sends one assistant message per
@@ -37,16 +106,8 @@ function readNumber(value: unknown) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-/**
- * The window a budget is measured against: the one the SDK reported for the
- * session's model when known, else the server-wide CONTEXT_WINDOW setting.
- * @param {number|null|undefined} reportedContextWindow - SDK-reported window
- * @returns {number} Context window in tokens
- */
-function resolveContextWindow(reportedContextWindow?: number | null): number {
-  if (typeof reportedContextWindow === 'number' && Number.isFinite(reportedContextWindow) && reportedContextWindow > 0) {
-    return reportedContextWindow;
-  }
+/** The window a session nobody has measured yet is read against: the server-wide CONTEXT_WINDOW setting. */
+function fallbackContextWindow(): number {
   return parseInt(process.env.CONTEXT_WINDOW ?? '', 10) || 160000;
 }
 
@@ -87,21 +148,20 @@ export function readReportedContextWindow(sdkMessage: AnyRecord, mainModel: stri
  * `input_tokens + cache_read + cache_creation` is one request's whole prompt,
  * which is exactly what the context window holds at that moment.
  * @param {Object} messageUsage - Anthropic usage payload
- * @param {number|null} [reportedContextWindow] - SDK-reported window for the session's model
+ * @param {ContextLimit|null} [limit] - Where the session's context fills up, when known
  * @returns {TokenBudget} Token budget object
  */
-function buildTokenBudget(messageUsage: AnyRecord, reportedContextWindow?: number | null): TokenBudget {
+function buildTokenBudget(messageUsage: AnyRecord, limit?: ContextLimit | null): TokenBudget {
   const directInputTokens = readNumber(messageUsage.input_tokens ?? messageUsage.inputTokens);
   const cacheCreationTokens = readNumber(messageUsage.cache_creation_input_tokens ?? messageUsage.cacheCreationInputTokens ?? messageUsage.cacheCreationTokens);
   const cacheReadTokens = readNumber(messageUsage.cache_read_input_tokens ?? messageUsage.cacheReadInputTokens ?? messageUsage.cacheReadTokens);
   const cacheTokens = cacheCreationTokens + cacheReadTokens;
   const inputTokens = directInputTokens + cacheTokens;
   const outputTokens = readNumber(messageUsage.output_tokens ?? messageUsage.outputTokens);
-  const contextWindow = resolveContextWindow(reportedContextWindow);
 
   return {
     used: inputTokens + outputTokens,
-    total: contextWindow,
+    ...limitReadings(limit),
     inputTokens,
     outputTokens,
     cacheReadTokens,
@@ -121,10 +181,10 @@ function buildTokenBudget(messageUsage: AnyRecord, reportedContextWindow?: numbe
  * prompt its own request carried. The turn-ending `result` is deliberately not
  * a source here — see `extractCumulativeTokenBudget`.
  * @param {Object} sdkMessage - SDK stream message
- * @param {number|null} [reportedContextWindow] - SDK-reported window for the session's model
+ * @param {ContextLimit|null} [limit] - Where the session's context fills up, when known
  * @returns {TokenBudget|null} Token budget object or null
  */
-export function extractTokenBudget(sdkMessage: unknown, reportedContextWindow?: number | null): TokenBudget | null {
+export function extractTokenBudget(sdkMessage: unknown, limit?: ContextLimit | null): TokenBudget | null {
   if (!sdkMessage || typeof sdkMessage !== 'object') {
     return null;
   }
@@ -150,7 +210,7 @@ export function extractTokenBudget(sdkMessage: unknown, reportedContextWindow?: 
     return null;
   }
 
-  return buildTokenBudget(messageUsage, reportedContextWindow);
+  return buildTokenBudget(messageUsage, limit);
 }
 
 /**
@@ -167,17 +227,17 @@ export function extractTokenBudget(sdkMessage: unknown, reportedContextWindow?: 
  * message ever emits, so it stays available for the caller to use when a turn
  * produced no assistant budget at all.
  * @param {Object} sdkMessage - SDK stream message
- * @param {number|null} [reportedContextWindow] - SDK-reported window for the session's model
+ * @param {ContextLimit|null} [limit] - Where the session's context fills up, when known
  * @returns {TokenBudget|null} Token budget object or null
  */
-export function extractCumulativeTokenBudget(rawMessage: unknown, reportedContextWindow?: number | null): TokenBudget | null {
+export function extractCumulativeTokenBudget(rawMessage: unknown, limit?: ContextLimit | null): TokenBudget | null {
   const sdkMessage = rawMessage as AnyRecord | null;
   if (!sdkMessage || typeof sdkMessage !== 'object' || sdkMessage.type !== 'result') {
     return null;
   }
 
   if (sdkMessage.usage && typeof sdkMessage.usage === 'object') {
-    return buildTokenBudget(sdkMessage.usage, reportedContextWindow);
+    return buildTokenBudget(sdkMessage.usage, limit);
   }
 
   if (!sdkMessage.modelUsage || typeof sdkMessage.modelUsage !== 'object') {
@@ -195,11 +255,10 @@ export function extractCumulativeTokenBudget(rawMessage: unknown, reportedContex
   const inputTokens = readNumber(modelData.cumulativeInputTokens ?? modelData.inputTokens);
   const outputTokens = readNumber(modelData.cumulativeOutputTokens ?? modelData.outputTokens);
   const totalUsed = inputTokens + outputTokens;
-  const contextWindow = resolveContextWindow(reportedContextWindow);
 
   return {
     used: totalUsed,
-    total: contextWindow,
+    ...limitReadings(limit),
     inputTokens,
     outputTokens,
     breakdown: {

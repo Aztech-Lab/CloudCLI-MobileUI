@@ -35,7 +35,7 @@ import {
 import { sessionsDb } from '@/modules/database/index.js';
 import { getClaudeSDKSessionStartTime } from '@/modules/providers/list/claude/claude-runtime.provider.js';
 import {
-  getReportedClaudeContextWindow,
+  getReportedClaudeContextLimit,
   summarizeClaudeTokenUsage,
 } from '@/modules/providers/services/provider-token-usage.service.js';
 
@@ -1931,7 +1931,7 @@ export class ClaudeSessionsProvider implements IProviderSessions {
       tokenUsage: summarizeClaudeTokenUsage(
         rawMessages,
         undefined,
-        getReportedClaudeContextWindow(providerSessionId),
+        getReportedClaudeContextLimit(providerSessionId),
       ),
     };
   }

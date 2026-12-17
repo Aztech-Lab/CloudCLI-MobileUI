@@ -619,10 +619,11 @@
     "thinking": "思考中"
   },
   "contextMeter": {
-    "label": "上下文：已用窗口的 {{percent}}%",
+    "label": "上下文：已用 {{percent}}%",
     "heading": "上下文 · 已用 {{percent}}%",
     "usedOfTotal": "{{used}} / {{total}}",
     "left": "剩余 {{left}}",
+    "compactsAt": "到 {{at}} 自动压缩 · 窗口 {{window}}",
     "parts": {
       "cacheRead": "缓存读取",
       "cacheWrite": "缓存写入",

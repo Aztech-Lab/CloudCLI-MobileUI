@@ -619,10 +619,11 @@
     "thinking": "Thinking"
   },
   "contextMeter": {
-    "label": "Context: {{percent}}% of the window used",
+    "label": "Context: {{percent}}% used",
     "heading": "Context · {{percent}}% used",
     "usedOfTotal": "{{used}} / {{total}}",
     "left": "{{left}} left",
+    "compactsAt": "Auto-compacts at {{at}} · window {{window}}",
     "parts": {
       "cacheRead": "Cached",
       "cacheWrite": "Cache write",

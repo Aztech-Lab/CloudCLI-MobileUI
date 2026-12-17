@@ -46,4 +46,16 @@ describe('the context meter', () => {
     render(<ContextMeter budget={{ used: 172_000, total: 200_000 }} />);
     expect(screen.getByRole('button', { name: /86%/ }).getAttribute('data-level')).toBe('high');
   });
+
+  it('says where the session auto-compacts when the CLI stated it, and nothing of it otherwise', () => {
+    const { container } = render(<ContextMeter budget={{ used: 83_500, total: 167_000, window: 200_000, compactsAt: 167_000 }} />);
+    fireEvent.click(screen.getByRole('button', { name: /50%/ }));
+    expect(container.querySelector('[data-slot="context-meter-compaction"]')?.textContent).toBe('Auto-compacts at 167k · window 200k');
+  });
+
+  it('names no compaction point for a provider that states none', () => {
+    const { container } = render(<ContextMeter budget={budget} />);
+    fireEvent.click(screen.getByRole('button', { name: /42%/ }));
+    expect(container.querySelector('[data-slot="context-meter-compaction"]')).toBeNull();
+  });
 });

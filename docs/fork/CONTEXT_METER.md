@@ -21,10 +21,51 @@ for Codex). It carries:
 
 | Field | Meaning |
 |---|---|
-| `used` | What the window holds now: the last main-thread request's input, cache reads and cache writes |
-| `total` | The window's size: the one the SDK reported for the model, else the server's `CONTEXT_WINDOW` |
+| `used` | What the window holds now: the last main-thread request's input, cache reads and cache writes; after a Claude turn, the CLI's own count |
+| `total` | What the ring measures against: where Claude Code compacts (`compactsAt`), else the window |
+| `window` | Claude only, when known: the window Claude Code compacts in (below) |
+| `compactsAt` | Claude only, when the CLI reported it and auto-compact is on: the token count that triggers auto-compaction |
 | `inputTokens`, `cacheReadTokens`, `cacheCreationTokens` | The parts of `used` (fields a provider does not report are absent) |
 | `outputTokens` | The last reply's output, shown for reference; it enters the window with the next request |
+
+### Measured against the compaction point (2026-12-17)
+
+The meter used to divide by the model's window from `result.modelUsage[model].contextWindow`.
+Claude Code does not compact at that number. It compacts against its own autocompact window,
+which can be smaller than the model's limit (a configured value, or the 200K policy window on a
+1M model). Within that window it keeps a reserve buffer and fires at `autoCompactThreshold`. So
+the ring could read well under 100% when the session compacted. The user reported "用了一半就开始
+压缩".
+
+The CLI states its own numbers. `Query.getContextUsage({ detail: 'summary' })` answers from the
+last response's usage and local estimates, so it makes no API call. One ephemeral probe
+(`persistSession: false`, on this account, CLI from SDK 0.3.333) returned:
+
+| Model | `rawMaxTokens` (window) | `maxTokens` | `autoCompactThreshold` | buffer row |
+|---|---|---|---|---|
+| claude-haiku-4-5 | 200,000 | 200,000 | 167,000 | none listed |
+| claude-opus-5-5, claude-sonnet-5-5 | 1,000,000 | 1,000,000 | 967,000 | `autocompact_buffer` 33,000 |
+
+The same turn's `result.modelUsage` also listed a background `claude-haiku-5-5` call with a 1M
+window. The meter now works as follows:
+
+- **After each main-thread turn** (`result`), the held process asks the CLI for its context usage
+  and reads `{ totalTokens, rawMaxTokens, autoCompactThreshold, isAutoCompactEnabled }`
+  (`readCliContextUsage`, which checks the reply at this boundary). It then re-sends the budget
+  with:
+  - `used` = the CLI's `totalTokens`;
+  - `window` = `rawMaxTokens`;
+  - `compactsAt` = the threshold (absent when auto-compact is off);
+  - `total` = `compactsAt ?? window`.
+
+  So 100% on the ring is where the CLI compacts, and "half" means halfway to compaction.
+- **The limit is remembered per provider session** (`rememberClaudeContextLimit`, process memory).
+  The next turn's live readings and the history payload on session open use the same
+  `total`. A reading from the CLI is never replaced by the `modelUsage` window
+  (`mergeContextLimit`). The `modelUsage` window still serves when no CLI reading exists yet:
+  a session's first turn before its `result`, a server restart, or a CLI too old to answer.
+- **A failed or malformed reply** leaves the previous budget in place and is logged once per
+  server. Nothing else changes.
 
 **What it shows:**
 
@@ -34,7 +75,8 @@ for Codex). It carries:
   sign: at 28px a `%` only crowds it, and the panel spells it out.
 - **Panel:**
   - a heading line: "Context · 42% used";
-  - `84.2k / 200k` and "115.8k left";
+  - `84.2k / 200k` and "115.8k left" (left until compaction when `compactsAt` is known);
+  - when `compactsAt` is known: "Auto-compacts at 167k · window 200k";
   - one row per part: cached (read), cache write, new input, last output.
 
   Token counts read like the activity tab's (`17k`, `1.2M`).

@@ -485,10 +485,11 @@
     "thinking": "思考中"
   },
   "contextMeter": {
-    "label": "上下文：已用視窗的 {{percent}}%",
+    "label": "上下文：已用 {{percent}}%",
     "heading": "上下文 · 已用 {{percent}}%",
     "usedOfTotal": "{{used}} / {{total}}",
     "left": "剩餘 {{left}}",
+    "compactsAt": "到 {{at}} 自動壓縮 · 視窗 {{window}}",
     "parts": {
       "cacheRead": "快取讀取",
       "cacheWrite": "快取寫入",

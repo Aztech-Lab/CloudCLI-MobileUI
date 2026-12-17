@@ -8,7 +8,7 @@ import { ClaudeSessionsProvider } from '@/modules/providers/list/claude/claude-s
 import { CLAUDE_PREDEFINED_MODELS } from '@/modules/providers/list/claude/claude-models.provider.js';
 import { queryClaudeSDK } from '@/modules/providers/list/claude/claude-runtime.provider.js';
 import { createProviderTokenUsageService } from '@/modules/providers/services/provider-token-usage.service.js';
-import type { NormalizedMessage, ProviderRuntimeContext } from '@/shared/types.js';
+import type { ClaudeQueryControls, NormalizedMessage, ProviderRuntimeContext } from '@/shared/types.js';
 import { idleQueryControls } from '@/modules/providers/tests/fixtures/claude-query-controls.js';
 
 /**
@@ -26,6 +26,7 @@ async function runScripted(
   appSessionId: string,
   stream: Emitted[],
   resumeProviderSessionId: string | null = null,
+  controls: Partial<ClaudeQueryControls> = {},
 ): Promise<NormalizedMessage[]> {
   const cwd = await mkdtemp(path.join(os.tmpdir(), 'claude-context-window-'));
   const sent: NormalizedMessage[] = [];
@@ -41,7 +42,7 @@ async function runScripted(
       // Drain the held prompt like the CLI would read its stdin.
       void (async () => { for await (const _message of prompt) { /* read */ } })();
       const iterator = (async function* () { yield* stream; })();
-      return Object.assign(iterator, idleQueryControls(), { interrupt: async () => {} }) as never;
+      return Object.assign(iterator, idleQueryControls(), { interrupt: async () => {} }, controls) as never;
     },
   };
 
@@ -262,5 +263,96 @@ test('a reading the client already has is not sent again', async () => {
       [42_912, 160_000],
       [42_912, 1_000_000],
     ]);
+  });
+});
+
+// [local] Where Claude Code compacts (docs/fork/CONTEXT_METER.md). The answers
+// are shaped like the CLI's getContextUsage({ detail: 'summary' }).
+const contextUsage = (totalTokens: number, rawMaxTokens: number, autoCompactThreshold: number) => ({
+  totalTokens, maxTokens: rawMaxTokens, rawMaxTokens, autoCompactThreshold, isAutoCompactEnabled: true, percentage: 0, categories: [],
+});
+
+/** Lets the after-turn context request, which the run does not wait for, settle. */
+const settle = () => new Promise((resolve) => { setTimeout(resolve, 20); });
+
+test('after a turn the meter measures what the CLI holds against where it compacts', async () => {
+  await withContextWindowEnv(undefined, async () => {
+    const nativeId = 'native-compacts';
+    const asked: unknown[] = [];
+    const sent = await runScripted('app-compacts', [
+      { type: 'system', subtype: 'init', session_id: nativeId },
+      assistant(nativeId, 'claude-haiku-4-5'),
+      result(nativeId, { 'claude-haiku-4-5': modelUsageEntry(200_000) }),
+    ], null, {
+      getContextUsage: async (opts) => {
+        asked.push(opts);
+        return contextUsage(43_100, 200_000, 167_000);
+      },
+    });
+    await settle();
+
+    // Summary only: answered from the last response's usage, no API call.
+    assert.deepEqual(asked, [{ detail: 'summary' }]);
+    const last = tokenBudgets(sent).at(-1) as Record<string, number>;
+    assert.equal(last.used, 43_100);
+    assert.equal(last.total, 167_000);
+    assert.equal(last.window, 200_000);
+    assert.equal(last.compactsAt, 167_000);
+  });
+});
+
+test('the next run and the history keep the CLI\'s compaction point over the model\'s window', async () => {
+  await withContextWindowEnv(undefined, async () => {
+    const nativeId = 'native-1m-policy';
+    // A 1M model the CLI compacts in a 200K window.
+    const policy = { getContextUsage: async () => contextUsage(43_100, 200_000, 167_000) };
+    await runScripted('app-1m-policy', [
+      { type: 'system', subtype: 'init', session_id: nativeId },
+      assistant(nativeId, 'claude-opus-5-5'),
+      result(nativeId, { 'claude-opus-5-5': modelUsageEntry(1_000_000) }),
+    ], null, policy);
+    await settle();
+
+    const resumed = await runScripted('app-1m-policy', [
+      { type: 'system', subtype: 'init', session_id: nativeId },
+      assistant(nativeId, 'claude-opus-5-5'),
+      result(nativeId, { 'claude-opus-5-5': modelUsageEntry(1_000_000) }),
+    ], nativeId);
+    assert.ok(tokenBudgets(resumed).every((budget) => budget.total === 167_000));
+
+    const tempDirectory = await mkdtemp(path.join(os.tmpdir(), 'claude-context-window-policy-'));
+    const transcriptPath = path.join(tempDirectory, `${nativeId}.jsonl`);
+    try {
+      await writeFile(transcriptPath, `${JSON.stringify({ type: 'assistant', message: { model: 'claude-opus-5-5', usage } })}\n`);
+      const service = createProviderTokenUsageService({
+        getSessionById: () => ({
+          session_id: 'app-1m-policy', provider: 'claude', provider_session_id: nativeId, jsonl_path: transcriptPath,
+        }) as never,
+        isProviderSessionSuperseded: () => false,
+      });
+      const reloaded = await service.getSessionTokenUsage('app-1m-policy');
+      assert.equal(reloaded.total, 167_000);
+      assert.equal(reloaded.compactsAt, 167_000);
+      assert.equal(reloaded.window, 200_000);
+    } finally {
+      await rm(tempDirectory, { recursive: true, force: true });
+    }
+  });
+});
+
+test('a CLI that cannot state its context leaves the model\'s window in place', async () => {
+  await withContextWindowEnv(undefined, async () => {
+    const nativeId = 'native-old-cli';
+    const sent = await runScripted('app-old-cli', [
+      { type: 'system', subtype: 'init', session_id: nativeId },
+      assistant(nativeId, 'claude-haiku-4-5'),
+      result(nativeId, { 'claude-haiku-4-5': modelUsageEntry(200_000) }),
+    ], null, { getContextUsage: async () => { throw new Error('Unsupported control request'); } });
+    await settle();
+
+    const last = tokenBudgets(sent).at(-1) as Record<string, number>;
+    assert.equal(last.total, 200_000);
+    assert.equal(last.used, 42_512);
+    assert.equal(last.compactsAt, undefined);
   });
 });

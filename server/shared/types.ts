@@ -935,6 +935,13 @@ export type ClaudeQueryControls = {
    * validated where it is read (claude-plan-usage.ts).
    */
   usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET?(opts?: { skipBehaviors?: boolean }): Promise<unknown>;
+  /**
+   * [local] The CLI's /context: what the session holds, the window it compacts
+   * in and where it compacts. Optional (a CLI too old to answer, a stand-in
+   * that scripts none) and read as `unknown`: it is validated where it is read
+   * (`readCliContextUsage`, docs/fork/CONTEXT_METER.md). `summary` makes no API call.
+   */
+  getContextUsage?(opts?: { detail?: 'summary' | 'full' }): Promise<unknown>;
 };
 
 /** [local] The providers whose plan usage the composer shows (docs/fork/PLAN_USAGE.md). */

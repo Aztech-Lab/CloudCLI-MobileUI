@@ -6,6 +6,11 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 
 import { sessionsDb } from '@/modules/database/index.js';
+import {
+  limitReadings,
+  mergeContextLimit,
+  type ContextLimit,
+} from '@/modules/providers/list/claude/claude-token-budget.js';
 import type { AnyRecord } from '@/shared/types.js';
 import { AppError, getOpenCodeDatabasePath } from '@/shared/utils.js';
 
@@ -26,7 +31,7 @@ type ProviderTokenUsageServiceDependencies = {
   readTextFile: (filePath: string) => Promise<string>;
   readTextFileTail: (filePath: string, maxBytes: number) => Promise<FileTail>;
   getClaudeContextWindow: () => string | undefined;
-  getReportedClaudeContextWindow: (providerSessionId: string) => number | undefined;
+  getReportedClaudeContextLimit: (providerSessionId: string) => ContextLimit | undefined;
   isProviderSessionSuperseded: (providerSessionId: string, provider: string) => boolean;
   /** Whether the session has earlier parts its context was cleared off. */
   hasClearedContext: (sessionId: string) => boolean;
@@ -35,6 +40,8 @@ type ProviderTokenUsageServiceDependencies = {
 type TokenUsageResult = {
   used: number;
   total?: number;
+  window?: number;
+  compactsAt?: number;
   inputTokens: number;
   outputTokens: number;
   cacheReadTokens?: number;
@@ -95,56 +102,60 @@ const defaultDependencies: ProviderTokenUsageServiceDependencies = {
     }
   },
   getClaudeContextWindow: () => process.env.CONTEXT_WINDOW,
-  getReportedClaudeContextWindow: (providerSessionId) => getReportedClaudeContextWindow(providerSessionId),
+  getReportedClaudeContextLimit: (providerSessionId) => getReportedClaudeContextLimit(providerSessionId),
   isProviderSessionSuperseded: (providerSessionId, provider) =>
     sessionsDb.isProviderSessionSuperseded(providerSessionId, provider),
   hasClearedContext: (sessionId) => sessionsDb.getClearedContextSegments(sessionId).length > 0,
 };
 
 /**
- * Context windows the Claude SDK reported per provider session id.
+ * Where each Claude session's context fills up, per provider session id
+ * (docs/fork/CONTEXT_METER.md).
  *
- * The SDK states the real window of the model that served a turn only in the
- * turn's `result.modelUsage[model].contextWindow`; the transcript records the
- * model id at most, and an id cannot tell a 200K from a 1M variant, nor what a
- * self-hosted model behind ANTHROPIC_BASE_URL allows. Remembering the reported
- * value lets the history-derived usage show the same window the live counter
- * did. It is process memory on purpose: after a restart the counter falls back
- * to CONTEXT_WINDOW until the session's next turn reports again.
+ * The CLI states its autocompact window and threshold when asked after a turn;
+ * before that, a turn's `result.modelUsage[model].contextWindow` gives the
+ * model's window. The transcript records the model id at most, and an id
+ * cannot tell a 200K from a 1M variant, nor what a self-hosted model behind
+ * ANTHROPIC_BASE_URL allows. Remembering the limit lets the history-derived
+ * usage show the same total the live counter did. It is process memory on
+ * purpose: after a restart the counter falls back to CONTEXT_WINDOW until the
+ * session's next turn reports again.
  */
-const reportedClaudeContextWindows = new Map<string, number>();
+const reportedClaudeContextLimits = new Map<string, ContextLimit>();
 
-/** One number per session; the cap only bounds a long-lived server's memory. */
-const MAX_REPORTED_CLAUDE_CONTEXT_WINDOWS = 1000;
+/** One limit per session; the cap only bounds a long-lived server's memory. */
+const MAX_REPORTED_CLAUDE_CONTEXT_LIMITS = 1000;
 
 /**
- * Used by the Claude runtime provider to record the window the SDK reported for
- * a session's turn. Non-positive or non-numeric values are ignored so a build
- * that reports no window never overwrites one that did.
+ * Used by the Claude runtime provider to record a session's limit. What the
+ * CLI stated is never replaced by a model's window (`mergeContextLimit`).
+ * Returns the limit now remembered.
  */
-export function rememberClaudeContextWindow(providerSessionId: string, contextWindow: number): void {
-  if (!providerSessionId || !Number.isFinite(contextWindow) || contextWindow <= 0) {
-    return;
+export function rememberClaudeContextLimit(providerSessionId: string, limit: ContextLimit): ContextLimit {
+  const remembered = mergeContextLimit(reportedClaudeContextLimits.get(providerSessionId), limit);
+  if (!providerSessionId) {
+    return remembered;
   }
 
   // Re-insert so the most recently reported sessions are the last evicted.
-  reportedClaudeContextWindows.delete(providerSessionId);
-  reportedClaudeContextWindows.set(providerSessionId, contextWindow);
-  if (reportedClaudeContextWindows.size > MAX_REPORTED_CLAUDE_CONTEXT_WINDOWS) {
-    const oldestSessionId = reportedClaudeContextWindows.keys().next().value;
+  reportedClaudeContextLimits.delete(providerSessionId);
+  reportedClaudeContextLimits.set(providerSessionId, remembered);
+  if (reportedClaudeContextLimits.size > MAX_REPORTED_CLAUDE_CONTEXT_LIMITS) {
+    const oldestSessionId = reportedClaudeContextLimits.keys().next().value;
     if (oldestSessionId !== undefined) {
-      reportedClaudeContextWindows.delete(oldestSessionId);
+      reportedClaudeContextLimits.delete(oldestSessionId);
     }
   }
+  return remembered;
 }
 
 /**
- * Used by the Claude runtime provider (a resumed run starts from the window its
+ * Used by the Claude runtime provider (a resumed run starts from the limit its
  * session last reported), the Claude history reader, and this service's usage
- * lookup. Returns undefined when no run has reported a window for the session.
+ * lookup. Returns undefined when no run has reported one for the session.
  */
-export function getReportedClaudeContextWindow(providerSessionId: string | null | undefined): number | undefined {
-  return providerSessionId ? reportedClaudeContextWindows.get(providerSessionId) : undefined;
+export function getReportedClaudeContextLimit(providerSessionId: string | null | undefined): ContextLimit | undefined {
+  return providerSessionId ? reportedClaudeContextLimits.get(providerSessionId) : undefined;
 }
 
 function readUsageNumber(value: unknown): number {
@@ -245,13 +256,14 @@ function emptyCodexTokenUsage(): TokenUsageResult {
  * window currently holds. Summing turns would count the same cached prefix
  * once per turn.
  *
- * The total is the window the SDK reported for the session when there is one,
- * and the CONTEXT_WINDOW setting otherwise.
+ * The total is where the session's context fills up when a run reported it
+ * (the CLI's compaction point, else the model's window), and the
+ * CONTEXT_WINDOW setting otherwise.
  */
 export function summarizeClaudeTokenUsage(
   entries: AnyRecord[],
   configuredContextWindow: string | undefined = process.env.CONTEXT_WINDOW,
-  reportedContextWindow?: number,
+  reportedLimit?: ContextLimit,
 ): TokenUsageResult {
   let inputTokens = 0;
   let outputTokens = 0;
@@ -301,14 +313,11 @@ export function summarizeClaudeTokenUsage(
 
   const parsedContextWindow = Number.parseInt(configuredContextWindow ?? '', 10);
   const configuredOrDefaultContextWindow = Number.isFinite(parsedContextWindow) ? parsedContextWindow : 160_000;
-  const contextWindow = reportedContextWindow && reportedContextWindow > 0
-    ? reportedContextWindow
-    : configuredOrDefaultContextWindow;
   const cacheTokens = cacheReadTokens + cacheCreationTokens;
 
   return {
     used: inputTokens + outputTokens,
-    total: contextWindow,
+    ...(reportedLimit ? limitReadings(reportedLimit) : { total: configuredOrDefaultContextWindow }),
     inputTokens,
     outputTokens,
     cacheReadTokens,
@@ -539,7 +548,7 @@ export function createProviderTokenUsageService(
       return summarizeClaudeTokenUsage(
         entries,
         dependencies.getClaudeContextWindow(),
-        dependencies.getReportedClaudeContextWindow(providerSessionId),
+        dependencies.getReportedClaudeContextLimit(providerSessionId),
       );
     },
   };
