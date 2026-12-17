@@ -1037,6 +1037,20 @@ export function useChatSessionState({
     }
   }, [chatMessages.length, isActive, isLoadingMoreMessages, isUserScrolledUp, scrollToBottom]);
 
+  // The pane shrinks when something above the input grows (the checklist panel opening as a turn
+  // starts): a reader following the end of the transcript keeps following it, instead of the
+  // newest rows sliding out of view under the composer.
+  const hasMessages = chatMessages.length > 0;
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!isActive || !container || !hasMessages) return undefined;
+    const observer = new ResizeObserver(() => {
+      if (!isUserScrolledUpRef.current) container.scrollTop = container.scrollHeight;
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [hasMessages, isActive]);
+
   useEffect(() => {
     const container = scrollContainerRef.current;
     if (!container) return;

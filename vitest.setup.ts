@@ -21,3 +21,13 @@ if (typeof window.matchMedia !== 'function') {
     dispatchEvent: () => false,
   })) as typeof window.matchMedia;
 }
+
+// jsdom ships no `ResizeObserver` either, and it lays nothing out, so nothing would ever resize:
+// an observer that never reports is exactly what it would be.
+if (typeof window.ResizeObserver !== 'function') {
+  window.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+}
