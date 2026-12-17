@@ -1,3 +1,5 @@
+import path from 'node:path';
+
 import express from 'express';
 import multer from 'multer';
 
@@ -8,7 +10,10 @@ import {
   ensureImageAssetsDir,
   isAllowedImageMimeType,
   openStoredAttachmentAsset,
+  resolveImageAssetFile,
 } from '@/modules/assets/services/image-assets.service.js';
+import { canThumbnail, imageThumbnails } from '@/shared/image-thumbnails.js';
+import { asyncHandler } from '@/shared/utils.js';
 
 const router = express.Router();
 const IMAGE_UPLOAD_LIMITS = { fileSize: 5 * 1024 * 1024, files: 5 };
@@ -78,11 +83,25 @@ router.post('/files', createAssetUploadMiddleware(attachmentUpload.array('files'
 });
 
 /**
+ * A transcript picture's name is its content's hash (shared/transcript-images.ts),
+ * so the file under that name never changes and the browser may keep it for
+ * good: a reload draws it with no request. The client fetches these through
+ * `fetchImmutable`, which reads no auth headers from the response, so a cached
+ * one can never replay a stale token. Anything else, and every error, is not
+ * kept.
+ */
+const CONTENT_ADDRESSED = /^img-[0-9a-f]{40}\.[a-z]+$/;
+const setCaching = (res: express.Response, filename: string, found: boolean) => {
+  res.setHeader('Cache-Control', found && CONTENT_ADDRESSED.test(filename) ? 'private, max-age=31536000, immutable' : 'no-store');
+};
+
+/**
  * Serves one stored image asset by filename. Only files directly inside the
  * global assets folder are reachable; traversal attempts resolve to null.
  */
 router.get('/images/:filename', async (req, res) => {
   const asset = await openStoredAttachmentAsset(req.params.filename);
+  setCaching(res, req.params.filename, asset.status === 'found');
   if (asset.status === 'invalid') {
     return res.status(400).json({ error: 'Invalid asset filename' });
   }
@@ -108,6 +127,37 @@ router.get('/images/:filename', async (req, res) => {
     }
   });
 });
+
+const THUMBNAIL_ERRORS = {
+  missing: [404, 'Asset not found'],
+  unreadable: [415, 'Asset is not a readable image'],
+} as const;
+
+/**
+ * Serves a small WebP copy of one stored raster image (shared/image-thumbnails.ts):
+ * usually made already, when the picture was stored; otherwise made now, ahead
+ * of queued work. The transcript draws these; the full file is fetched only
+ * when a picture is opened. A disk error while making one is a 500.
+ */
+router.get('/thumbnails/:filename', asyncHandler(async (req, res) => {
+  // One path segment; asyncHandler's untyped request widens it to string | string[].
+  const filename = String(req.params.filename);
+  const source = resolveImageAssetFile(filename);
+  if (!source || !canThumbnail(filename)) {
+    setCaching(res, filename, false);
+    return res.status(400).json({ error: 'Invalid asset filename' });
+  }
+  const name = path.basename(source);
+  const state = await imageThumbnails().ensure(name, source, true);
+  setCaching(res, filename, state === 'ready');
+  if (state !== 'ready') {
+    const [status, error] = THUMBNAIL_ERRORS[state];
+    return res.status(status).json({ error });
+  }
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  // The assets folder sits under ~/.cloudcli, which send() would refuse as a dot-folder.
+  res.type('image/webp').sendFile(imageThumbnails().fileFor(name), { dotfiles: 'allow' });
+}));
 
 /**
  * Downloads one stored non-image attachment. Content-Disposition prevents
