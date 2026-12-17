@@ -180,8 +180,9 @@ function RunTraySteps({ view, live }: { view: TaskChecklistView; live: boolean }
  * The run tray above the composer (docs/fork/LAYOUT.md, "Dock"): what is happening now. Its header
  * names the step in progress, the elapsed time, the turn's live output tokens and Stop; under it
  * the checklist ticks steps off as the agent completes them: done ones fold into a count, the
- * current one spins, the next two wait. With no turn running it stays only while a checklist has
- * steps left, folded to one line. A tap on the header folds or unfolds the steps.
+ * current one spins, the next two wait. While only background work runs, a list with steps left
+ * stays open under the background header. With nothing running it stays only while a checklist
+ * has steps left, folded to one line. A tap on the header folds or unfolds the steps.
  *
  * It keeps the last content it showed while it animates out, and is in the composer's flow, so it
  * pushes the transcript up instead of covering it.
@@ -208,7 +209,12 @@ export default function RunTray({ activity, sessionId = null, checklist = null, 
   if (!content) return null;
 
   const { label, detail } = HEADLINES[content.mode](content, t, elapsedSeconds);
-  const steps = content.mode === 'background' ? null : content.checklist;
+  // Under background work too, while the list has steps left: a turn that ends with agents still
+  // running leaves the tray in background mode, and its list was hidden exactly while the agents
+  // were working through it. A finished list is not kept up by background work.
+  const steps = content.mode === 'background' && content.checklist && content.checklist.done === content.checklist.total
+    ? null
+    : content.checklist;
   // Open while a turn works through its steps; one line once nothing runs, until asked.
   const folded = foldedByUser ?? content.mode === 'checklist';
   const showsTime = content.mode !== 'checklist';
@@ -269,7 +275,7 @@ export default function RunTray({ activity, sessionId = null, checklist = null, 
         {steps && (
           <div data-slot="run-tray-body" data-open={!folded} className="grid">
             <div className="min-h-0 overflow-hidden">
-              <RunTraySteps view={steps} live={content.mode === 'turn'} />
+              <RunTraySteps view={steps} live={content.mode !== 'checklist'} />
             </div>
           </div>
         )}

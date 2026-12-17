@@ -91,6 +91,11 @@ steps only.
     sweeps across. The row stays for 0.9 s, then folds into the count, and the next step starts
     spinning.
   - At most four rows, about 150px. A tap on the header folds the tray to its one line.
+  - When the turn ends with background work still running (agents, shells), the tray names that
+    work, and a list with steps left stays open under it, its current step still spinning: the
+    agents are often the ones working through it. A finished list is not kept up by background
+    work. (Fixed 2026-12-17: background mode hid the list, so it vanished exactly while the
+    agents worked through it.)
   - After the turn, a list with steps left stays as one folded line, `Checklist 3/5 · Next: …`,
     and a tap opens it. A finished list leaves with the turn.
   - It is in the composer's flow, so it pushes the transcript up instead of covering it.

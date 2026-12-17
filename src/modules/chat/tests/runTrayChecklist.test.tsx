@@ -71,6 +71,25 @@ it('with no turn running, an unfinished list is one folded line that a tap opens
   expect(header.getAttribute('aria-expanded')).toBe('true');
 });
 
+it('while background work runs, a list with steps left stays open under it', () => {
+  const background: SessionActivity = { statusText: '', canInterrupt: false, startedAt: Date.now(), background: true, tasks: [] };
+  const { container } = render(<RunTray activity={background} checklist={view(['completed', 'in_progress', 'pending', 'pending', 'pending'])} />);
+  expect(container.querySelector('[data-slot="run-tray"]')?.getAttribute('data-mode')).toBe('background');
+  expect(container.querySelector('[data-slot="run-tray-header"]')?.getAttribute('aria-expanded')).toBe('true');
+  expect(shown(container)).toEqual([
+    ['Write the design', 'current'],
+    ['Build the tray', 'pending'],
+    ['Test it', 'pending'],
+  ]);
+});
+
+it('background work does not keep a finished list up', () => {
+  const background: SessionActivity = { statusText: '', canInterrupt: false, startedAt: Date.now(), background: true, tasks: [] };
+  const { container } = render(<RunTray activity={background} checklist={view(['completed', 'completed', 'completed', 'completed', 'completed'])} />);
+  expect(container.querySelector('[data-slot="run-tray"]')?.getAttribute('data-mode')).toBe('background');
+  expect(container.querySelector('[data-slot="run-tray-body"]')).toBeNull();
+});
+
 it('a finished list leaves once the turn ends', () => {
   const { container, rerender } = render(<RunTray activity={turn} checklist={view(['completed', 'completed', 'completed', 'completed', 'completed'])} />);
   expect(container.querySelector('[data-slot="run-tray"]')).not.toBeNull();
