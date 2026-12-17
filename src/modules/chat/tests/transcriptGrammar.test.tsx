@@ -52,7 +52,7 @@ describe('an activity', () => {
   it('reads as one line, the files it changed listed under it', () => {
     const { container } = render(<ActivityBlock item={activity} createDiff={createDiff} provider="claude" />);
 
-    expect(screen.getByRole('button', { expanded: false }).textContent).toContain('Read 2 files · Searched 1');
+    expect(screen.getByRole('button', { expanded: false }).textContent).toContain('Read 2 files · Searched 1 time');
     const edits = [...container.querySelectorAll('[data-slot="activity-edit"]')];
     expect(edits.map((edit) => edit.getAttribute('data-kind'))).toEqual(['edit', 'new']);
     expect(edits.map((edit) => edit.querySelector('[data-slot="activity-edit-name"]')?.textContent)).toEqual(['csv.ts', 'csv.large.test.ts']);

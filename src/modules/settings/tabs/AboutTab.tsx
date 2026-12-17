@@ -201,7 +201,7 @@ export default function AboutTab() {
           {t('about.upstreamCredit')}
           <ExternalLink className="h-3 w-3" />
         </a>
-        <p className="text-xs text-muted-foreground/60">
+        <p className="text-xs text-muted-foreground">
           {t('about.licensed')}
         </p>
       </div>

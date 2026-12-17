@@ -301,7 +301,7 @@
     "manageModels": "Manage models",
     "noModelsFound": "No models found.",
     "loadingModels": "Loading models…",
-    "clickToChange": "Click to change model"
+    "clickToChange": "Change model"
   },
   "session": {
     "continue": {
@@ -656,7 +656,8 @@
     },
     "searched": {
       "call": "Searched",
-      "count": "Searched {{count}}",
+      "count_one": "Searched {{count}} time",
+      "count_other": "Searched {{count}} times",
       "now": "Searching"
     },
     "fetched": {

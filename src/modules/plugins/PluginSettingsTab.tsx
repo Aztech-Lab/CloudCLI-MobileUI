@@ -276,7 +276,7 @@ function PluginCard({
               )}
               <div className="mt-1 flex items-center gap-3">
                 {plugin.author && (
-                  <span className="text-xs text-muted-foreground/60">
+                  <span className="text-xs text-muted-foreground">
                     {plugin.author}
                   </span>
                 )}
@@ -285,7 +285,7 @@ function PluginCard({
                     href={plugin.repoUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-xs text-muted-foreground/60 transition-colors hover:text-foreground"
+                    className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
                   >
                     <GitBranch className="h-3 w-3" />
                     <span className="max-w-[200px] truncate">
@@ -380,7 +380,7 @@ function RecommendationSection({
         <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           {title}
         </h4>
-        <p className="mt-0.5 text-xs text-muted-foreground/70">
+        <p className="mt-0.5 text-xs text-muted-foreground">
           {description}
         </p>
       </div>
@@ -435,7 +435,7 @@ function PluginRecommendationCard({
                 href={recommendation.repoUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-1 inline-flex items-center gap-1 text-xs text-muted-foreground/60 transition-colors hover:text-foreground"
+                className="mt-1 inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
               >
                 <GitBranch className="h-3 w-3" />
                 {repoSlug(recommendation.repoUrl)}
@@ -609,7 +609,7 @@ export default function PluginSettingsTab() {
         <p className="-mt-4 text-sm text-red-500">{installError}</p>
       )}
 
-      <p className="-mt-4 flex items-start gap-1.5 text-xs leading-snug text-muted-foreground/50">
+      <p className="-mt-4 flex items-start gap-1.5 text-xs leading-snug text-muted-foreground">
         <ShieldAlert className="mt-px h-3 w-3 flex-shrink-0" />
         <span>
           {t('pluginSettings.securityWarning')}

@@ -344,7 +344,7 @@ test('the model picker says which providers list only your models', () => {
         setInput={() => {}}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: /Click to change model/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Change model/ }));
     return view;
   };
   const codex: ProviderModelsDefinition = {

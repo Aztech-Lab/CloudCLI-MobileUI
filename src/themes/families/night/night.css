@@ -812,6 +812,11 @@ html.dark:where([data-skin-family="night"]) [data-slot="code-block-body"] pre {
   border: 0 !important;
   border-radius: 0 !important;
 }
+/* The block's code at the block's size: prose-sm's 0.857em on the code element shrank it to 10.7px,
+   below inline code (13px) and the prose (15px). */
+html.dark:where([data-skin-family="night"]) [data-slot="code-block-body"] pre code { font-size: inherit !important; line-height: inherit !important; }
+/* Comments in the muted ink (5.0:1 on the block); one-dark's grey read at 2.8:1. */
+html.dark:where([data-skin-family="night"]) [data-slot="code-block-body"] .token:is(.comment, .prolog, .doctype, .cdata) { color: var(--n-text-3) !important; }
 html.dark:where([data-skin-family="night"]) .prose th,
 html.dark:where([data-skin-family="night"]) .prose td { border-color: var(--n-line) !important; }
 html.dark:where([data-skin-family="night"]) .prose thead { background: var(--n-1); }

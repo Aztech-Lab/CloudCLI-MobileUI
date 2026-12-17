@@ -220,7 +220,7 @@ export default function ProviderSelectionEmptyState({
                     </div>
                     <p className="mt-0.5 text-[11px] text-muted-foreground">
                       {t("providerSelection.clickToChange", {
-                        defaultValue: "Click to change model",
+                        defaultValue: "Change model",
                       })}
                     </p>
                   </div>
@@ -314,20 +314,21 @@ export default function ProviderSelectionEmptyState({
             </DialogContent>
           </Dialog>
 
-          <p data-slot="new-session-ready" className="mt-4 text-center text-sm text-muted-foreground/70">
+          {/* [local] Names the model as the card above does: the raw id read "with default." */}
+          <p data-slot="new-session-ready" className="mt-4 text-center text-sm text-muted-foreground">
             {
               {
                 claude: t("providerSelection.readyPrompt.claude", {
-                  model: providerModels.claude,
+                  model: currentModelLabel,
                 }),
                 cursor: t("providerSelection.readyPrompt.cursor", {
-                  model: providerModels.cursor,
+                  model: currentModelLabel,
                 }),
                 codex: t("providerSelection.readyPrompt.codex", {
-                  model: providerModels.codex,
+                  model: currentModelLabel,
                 }),
                 opencode: t("providerSelection.readyPrompt.opencode", {
-                  model: providerModels.opencode,
+                  model: currentModelLabel,
                   defaultValue: "Ready with OpenCode {{model}}",
                 }),
               }[provider]

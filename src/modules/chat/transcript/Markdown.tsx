@@ -92,6 +92,16 @@ const childrenToText = (children: React.ReactNode): string => {
 // so this one probe covers both notations.
 const MATH_DELIMITER = /\$\$/;
 
+// [local] How a code block's header names its language when capitalizing the fence tag reads wrong
+// ("Ts", "Json", "Sh"). Any other tag is capitalized.
+const LANGUAGE_LABELS: Record<string, string> = {
+  ts: 'TS', tsx: 'TSX', js: 'JS', jsx: 'JSX', mjs: 'JS', cjs: 'JS',
+  json: 'JSON', jsonl: 'JSONL', html: 'HTML', css: 'CSS', scss: 'SCSS', sql: 'SQL',
+  yaml: 'YAML', yml: 'YAML', xml: 'XML', toml: 'TOML', csv: 'CSV', ini: 'INI',
+  sh: 'Shell', shell: 'Shell', zsh: 'Zsh', ps1: 'PowerShell', md: 'Markdown',
+  py: 'Python', rb: 'Ruby', rs: 'Rust', cpp: 'C++', cs: 'C#', kt: 'Kotlin', objc: 'Objective-C',
+};
+
 const EMPTY_PLUGINS: never[] = [];
 
 // Only parser-recognized, attribute-free HTML breaks inside table cells are safe
@@ -149,7 +159,7 @@ const CodeBlock = ({ node: _node, className, children, forceBlock, ...props }: C
 
   const match = /language-(\w+)/.exec(className || '');
   const language = match ? match[1] : 'text';
-  const languageLabel = language.charAt(0).toUpperCase() + language.slice(1);
+  const languageLabel = LANGUAGE_LABELS[language.toLowerCase()] ?? language.charAt(0).toUpperCase() + language.slice(1);
 
   if (language === 'mermaid') {
     return <MermaidDiagram code={raw} />;

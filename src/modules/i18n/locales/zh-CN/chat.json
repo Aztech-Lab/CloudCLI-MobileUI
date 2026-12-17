@@ -301,7 +301,7 @@
     "manageModels": "管理模型",
     "noModelsFound": "未找到模型。",
     "loadingModels": "正在加载模型…",
-    "clickToChange": "点击切换模型"
+    "clickToChange": "切换模型"
   },
   "session": {
     "continue": {
