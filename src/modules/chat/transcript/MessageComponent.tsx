@@ -7,6 +7,7 @@ import { formatUsageLimitText, stripProposedPlanEnvelope } from '@/modules/chat/
 import { ToolRenderer, ToolErrorDisplay, SubagentPanel, WorkflowPanel, shouldHideToolResult } from '@/modules/chat/tools';
 import { LLMProviderLogo, Shimmer } from '@/shared/ui';
 import { Reasoning, ReasoningContent, ReasoningTrigger } from '@/modules/chat/transcript/Reasoning';
+import { firstThinkingLine, thinkingSeconds } from '@/modules/chat/utils/thinking';
 import ChatMessageImages from '@/modules/chat/transcript/ChatMessageImages';
 import ChatMessageFiles from '@/modules/chat/transcript/ChatMessageFiles';
 import { Markdown } from '@/modules/chat/transcript/Markdown';
@@ -375,6 +376,7 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
                   onFileOpen={onFileOpen}
                   createDiff={createDiff}
                   selectedProject={selectedProject}
+                  toolId={message.toolId}
                 />
               </div>
             ) : message.isSubagentContainer ? (
@@ -390,6 +392,7 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
                   onFileOpen={onFileOpen}
                   createDiff={createDiff}
                   selectedProject={selectedProject}
+                  toolId={message.toolId}
                 />
                 {/* [local] A foreground agent the reply is waiting on. */}
                 {isRunningForegroundCall(message) && <MoveToBackgroundButton toolId={message.toolId!} />}
@@ -459,8 +462,13 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
             ) : message.isThinking ? (
               /* Thinking messages — Reasoning component (ai-elements pattern) */
               // [local] autoOpen: the auto-expand thinking preference.
-              <Reasoning defaultOpen={isExporting} autoOpen={isExporting || Boolean(autoExpandThinking)}>
-                <ReasoningTrigger />
+              <Reasoning
+                defaultOpen={isExporting}
+                autoOpen={isExporting || Boolean(autoExpandThinking)}
+                duration={thinkingSeconds(message, prevMessage)}
+                disclosureKey={`thinking:${String(message.timestamp)}`}
+              >
+                <ReasoningTrigger summary={firstThinkingLine(String(message.content || ''))} />
                 <ReasoningContent>
                   <Markdown className="prose prose-sm prose-gray max-w-none font-serif dark:prose-invert">
                     {message.content}
@@ -476,8 +484,13 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
               <div dir="auto" className="text-sm text-gray-700 dark:text-gray-300">
                 {/* Reasoning accordion ([local] autoOpen: the auto-expand thinking preference) */}
                 {showThinking && message.reasoning && (
-                  <Reasoning className="mb-3" defaultOpen={false} autoOpen={Boolean(autoExpandThinking)}>
-                    <ReasoningTrigger />
+                  <Reasoning
+                    className="mb-3"
+                    defaultOpen={false}
+                    autoOpen={Boolean(autoExpandThinking)}
+                    disclosureKey={`reasoning:${String(message.timestamp)}`}
+                  >
+                    <ReasoningTrigger summary={firstThinkingLine(message.reasoning)} />
                     <ReasoningContent>
                       <div className="whitespace-pre-wrap">
                         {message.reasoning}

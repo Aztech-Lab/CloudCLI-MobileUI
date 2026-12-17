@@ -2,7 +2,8 @@
   "codeBlock": {
     "copy": "複製",
     "copied": "已複製",
-    "copyCode": "複製程式碼"
+    "copyCode": "複製程式碼",
+    "expand": "展開"
   },
   "copyMessage": {
     "copy": "複製訊息",
@@ -461,5 +462,9 @@
       "aborted": "自動審查已中止：{{action}}",
       "other": "自動審查：{{action}}"
     }
+  },
+  "reasoning": {
+    "thought": "思考",
+    "thinking": "思考中"
   }
 }

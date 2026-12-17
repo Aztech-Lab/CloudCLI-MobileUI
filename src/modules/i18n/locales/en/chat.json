@@ -2,7 +2,8 @@
   "codeBlock": {
     "copy": "Copy",
     "copied": "Copied",
-    "copyCode": "Copy code"
+    "copyCode": "Copy code",
+    "expand": "Expand"
   },
   "copyMessage": {
     "copy": "Copy message",
@@ -578,5 +579,9 @@
       "aborted": "Auto-review stopped: {{action}}",
       "other": "Auto-review: {{action}}"
     }
+  },
+  "reasoning": {
+    "thought": "Thought",
+    "thinking": "Thinking"
   }
 }
