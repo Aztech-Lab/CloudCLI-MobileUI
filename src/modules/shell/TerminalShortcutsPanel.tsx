@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import type { Terminal } from '@xterm/xterm';
 
 import { sendSocketMessage } from '@/modules/shell/utils/socket';
+import { useScrollStrip } from '@/shared/hooks/useScrollStrip';
 
 type Shortcut =
   | { type: 'key'; id: string; label: string; sequence: string }
@@ -63,6 +64,7 @@ export default function TerminalShortcutsPanel({
   const { t } = useTranslation('settings');
   const [ctrlActive, setCtrlActive] = useState(false);
   const [altActive, setAltActive] = useState(false);
+  const strip = useScrollStrip<HTMLDivElement>();
 
   const sendInput = useCallback(
     (data: string) => {
@@ -111,83 +113,91 @@ export default function TerminalShortcutsPanel({
 
   return (
     <div className={`pointer-events-none fixed inset-x-0 ${bottomOffset} z-20 px-2 md:hidden`}>
-      <div className="pointer-events-auto flex items-center gap-1 overflow-x-auto rounded-lg border border-border bg-card/95 px-1.5 py-1.5 shadow-lg backdrop-blur-sm [-webkit-overflow-scrolling:touch] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <button
-          type="button"
-          onPointerDown={preventFocusSteal}
-          onClick={() => {
-            void pasteFromClipboard();
-          }}
-          disabled={!isConnected}
-          className={ICON_BTN}
-          title={t('terminalShortcuts.paste', { defaultValue: 'Paste' })}
-          aria-label={t('terminalShortcuts.paste', { defaultValue: 'Paste' })}
+      {/* [local] The card holds a scroller of its own, so the edge fade (useScrollStrip) dims the
+          keys at the edge without dissolving the card's border. */}
+      <div className="pointer-events-auto rounded-lg border border-border bg-card/95 shadow-lg backdrop-blur-sm">
+        <div
+          ref={strip}
+          data-scroll-strip
+          className="flex items-center gap-1 overflow-x-auto px-1.5 py-1.5 [-webkit-overflow-scrolling:touch] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-          <Clipboard className="h-4 w-4" />
-        </button>
+          <button
+            type="button"
+            onPointerDown={preventFocusSteal}
+            onClick={() => {
+              void pasteFromClipboard();
+            }}
+            disabled={!isConnected}
+            className={ICON_BTN}
+            title={t('terminalShortcuts.paste', { defaultValue: 'Paste' })}
+            aria-label={t('terminalShortcuts.paste', { defaultValue: 'Paste' })}
+          >
+            <Clipboard className="h-4 w-4" />
+          </button>
 
-        {MOBILE_KEYS.map((key) => {
-          if (key.type === 'modifier') {
-            const isActive = key.modifier === 'ctrl' ? ctrlActive : altActive;
-            const toggle =
-              key.modifier === 'ctrl'
-                ? () => setCtrlActive((v) => !v)
-                : () => setAltActive((v) => !v);
+          {MOBILE_KEYS.map((key) => {
+            if (key.type === 'modifier') {
+              const isActive = key.modifier === 'ctrl' ? ctrlActive : altActive;
+              const toggle =
+                key.modifier === 'ctrl'
+                  ? () => setCtrlActive((v) => !v)
+                  : () => setAltActive((v) => !v);
+              return (
+                <button
+                  type="button"
+                  key={key.id}
+                  onPointerDown={preventFocusSteal}
+                  onClick={toggle}
+                  disabled={!isConnected}
+                  className={isActive ? KEY_BTN_ACTIVE : KEY_BTN}
+                >
+                  {key.label}
+                </button>
+              );
+            }
+
+            if (key.type === 'arrow') {
+              const Icon = ARROW_ICONS[key.icon];
+              return (
+                <button
+                  type="button"
+                  key={key.id}
+                  onPointerDown={preventFocusSteal}
+                  onClick={() => sendInput(key.sequence)}
+                  disabled={!isConnected}
+                  className={ICON_BTN}
+                >
+                  <Icon className="h-4 w-4" />
+                </button>
+              );
+            }
+
             return (
               <button
                 type="button"
                 key={key.id}
                 onPointerDown={preventFocusSteal}
-                onClick={toggle}
+                onClick={() => handleKeyPress(key.sequence)}
                 disabled={!isConnected}
-                className={isActive ? KEY_BTN_ACTIVE : KEY_BTN}
+                className={KEY_BTN}
               >
                 {key.label}
               </button>
             );
-          }
+          })}
 
-          if (key.type === 'arrow') {
-            const Icon = ARROW_ICONS[key.icon];
-            return (
-              <button
-                type="button"
-                key={key.id}
-                onPointerDown={preventFocusSteal}
-                onClick={() => sendInput(key.sequence)}
-                disabled={!isConnected}
-                className={ICON_BTN}
-              >
-                <Icon className="h-4 w-4" />
-              </button>
-            );
-          }
-
-          return (
-            <button
-              type="button"
-              key={key.id}
-              onPointerDown={preventFocusSteal}
-              onClick={() => handleKeyPress(key.sequence)}
-              disabled={!isConnected}
-              className={KEY_BTN}
-            >
-              {key.label}
-            </button>
-          );
-        })}
-
-        <button
-          type="button"
-          onPointerDown={preventFocusSteal}
-          onClick={scrollToBottom}
-          disabled={!isConnected}
-          className={ICON_BTN}
-          title={t('terminalShortcuts.scrollDown')}
-          aria-label={t('terminalShortcuts.scrollDown')}
-        >
-          <ArrowDownToLine className="h-4 w-4" />
-        </button>
+          <button
+            type="button"
+            onPointerDown={preventFocusSteal}
+            onClick={scrollToBottom}
+            disabled={!isConnected}
+            className={ICON_BTN}
+            title={t('terminalShortcuts.scrollDown')}
+            aria-label={t('terminalShortcuts.scrollDown')}
+          >
+            <ArrowDownToLine className="h-4 w-4" />
+          </button>
+        </div>
       </div>
     </div>
   );

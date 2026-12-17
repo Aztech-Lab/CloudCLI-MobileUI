@@ -1,6 +1,7 @@
 import { FileText, GitBranch, GitCompare, GitFork, History } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { useScrollStrip } from '@/shared/hooks/useScrollStrip';
 import type { GitPanelView } from '@/shared/types';
 
 type GitViewTabsProps = {
@@ -21,6 +22,7 @@ const TABS: { id: GitPanelView; labelKey: string; Icon: typeof FileText }[] = [
 /** Rendered by GitPanel to switch between its changes, compare, commits, branches and worktrees views. */
 export default function GitViewTabs({ activeView, isHidden, changeCount, onChange }: GitViewTabsProps) {
   const { t } = useTranslation();
+  const strip = useScrollStrip<HTMLDivElement>(activeView);
   return (
     <div
       className={`border-b border-border/60 transition-all duration-300 ease-in-out ${
@@ -28,6 +30,8 @@ export default function GitViewTabs({ activeView, isHidden, changeCount, onChang
       }`}
     >
       <div
+        ref={strip}
+        data-scroll-strip
         className="scrollbar-hide flex w-full snap-x overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]"
         role="tablist"
         aria-label={t('git:tabs.ariaLabel')}

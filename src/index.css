@@ -991,6 +991,21 @@
   .scrollbar-hide::-webkit-scrollbar {
     display: none;
   }
+
+  /* [local] A scrolling strip of tabs or keys (useScrollStrip) fades the edge that hides more, so a
+     tab cut off at the screen's edge reads as "scroll for more" rather than as clipped. */
+  [data-scroll-strip][data-fade-end]:not([data-fade-start]) {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  }
+  [data-scroll-strip][data-fade-start]:not([data-fade-end]) {
+    -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent);
+    mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent);
+  }
+  [data-scroll-strip][data-fade-start][data-fade-end] {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  }
 }
 
 /* Hide markdown backticks in prose content */

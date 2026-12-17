@@ -1,6 +1,7 @@
 import { Bell, Bot, GitBranch, Info, Key, ListChecks, Mic, MonitorPlay, Palette, Puzzle, Server, Smartphone } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { useScrollStrip } from '@/shared/hooks/useScrollStrip';
 import { cn } from '@/shared/utils';
 import { PillBar, Pill } from '@/shared/ui';
 import type { SettingsMainTab } from '@/shared/types';
@@ -37,6 +38,7 @@ const NAV_ITEMS: NavItem[] = [
 export default function SettingsSidebar({ activeTab, onChange, hiddenTabs }: SettingsSidebarProps) {
   const { t } = useTranslation('settings');
   const navItems = hiddenTabs?.length ? NAV_ITEMS.filter((item) => !hiddenTabs.includes(item.id)) : NAV_ITEMS;
+  const strip = useScrollStrip<HTMLDivElement>(activeTab);
 
   return (
     <>
@@ -68,7 +70,7 @@ export default function SettingsSidebar({ activeTab, onChange, hiddenTabs }: Set
 
       {/* Mobile horizontal nav — pill bar */}
       <div className="flex-shrink-0 border-b border-border px-3 py-2 md:hidden">
-        <PillBar className="scrollbar-hide w-full overflow-x-auto">
+        <PillBar ref={strip} data-scroll-strip className="scrollbar-hide w-full overflow-x-auto">
           {navItems.map((item) => {
             const Icon = item.icon;
 
