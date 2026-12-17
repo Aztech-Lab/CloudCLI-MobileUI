@@ -12,22 +12,22 @@ export type ApiRequestOptions = Omit<RequestInit, 'headers'> & {
   headers?: Record<string, string>;
 };
 
+/** The bearer header for the stored token, when there is one and this is not the hosted platform. */
+const authorizationHeaders = (): Record<string, string> => {
+  const token = getStoredAuthToken();
+  return !IS_PLATFORM && token ? { Authorization: `Bearer ${token}` } : {};
+};
+
 // Utility function for authenticated API calls
 export const authenticatedFetch = (
   url: string,
   options: ApiRequestOptions = {},
 ): Promise<Response> => {
-  const token = getStoredAuthToken();
-
-  const defaultHeaders: Record<string, string> = {};
+  const defaultHeaders: Record<string, string> = { ...authorizationHeaders() };
 
   // Only set Content-Type for non-FormData requests
   if (!(options.body instanceof FormData)) {
     defaultHeaders['Content-Type'] = 'application/json';
-  }
-
-  if (!IS_PLATFORM && token) {
-    defaultHeaders['Authorization'] = `Bearer ${token}`;
   }
 
   return fetch(url, {
@@ -57,6 +57,17 @@ export const authenticatedFetch = (
     return response;
   });
 };
+
+/**
+ * A stored picture, through the browser cache. A transcript picture's name is
+ * its content's hash, so the server marks it immutable and a reload draws it
+ * with no request; other names the server marks
+ * `no-store`. The response's auth headers are not read: a response from the
+ * cache replays the headers it was stored with, which is why every other
+ * request here is `no-store`. Session upkeep is left to those requests.
+ */
+const fetchImmutable = (url: string, options: ApiRequestOptions = {}): Promise<Response> =>
+  fetch(url, { ...options, headers: { ...authorizationHeaders(), ...options.headers } });
 
 // ─── Request helpers ────────────────────────────────────────────────────────
 // Every endpoint below goes through these so verb, JSON encoding and query
@@ -534,7 +545,9 @@ export const api = {
       }),
     file: (storedName: string) => get(`/api/assets/files/${encodeURIComponent(storedName)}`),
     image: (filename: string, options: ApiRequestOptions = {}) =>
-      get(`/api/assets/images/${encodeURIComponent(filename)}`, options),
+      fetchImmutable(`/api/assets/images/${encodeURIComponent(filename)}`, options),
+    // A small WebP copy of a stored raster image, for drawing it in the transcript.
+    thumbnail: (filename: string) => fetchImmutable(`/api/assets/thumbnails/${encodeURIComponent(filename)}`),
   },
 
   // TaskMaster endpoints — all addressed by DB projectId post-migration.

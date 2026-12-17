@@ -578,5 +578,10 @@
       "aborted": "Auto-review stopped: {{action}}",
       "other": "Auto-review: {{action}}"
     }
+  },
+  "toolImages": {
+    "alt": "Image a tool returned",
+    "unavailable": "Image unavailable",
+    "more": "Show all {{count}} images"
   }
 }
