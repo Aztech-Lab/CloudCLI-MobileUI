@@ -57,19 +57,26 @@ status pills' type (mono) and the panel the menus' surface.
 ## Plan-usage ring
 
 The plan-usage pill keeps its text (`38% · 2h14m`) and shows the used share as a fill. Plain themes
-fill the pill from the left; the night family draws a small ring before the text.
+fill the pill from the left; the night family draws a ring with the percent inside it.
 
-- The pill sets one custom property, `--plan-usage-fill: <percent>%`. The theme draws the fill; the
-  markup gains no element for it. `--plan-usage-fill` is a registered `<percentage>`, so a change
-  slides over 0.6s instead of jumping.
-- **Night family:** a capsule like its neighbours, washed 16% in its own colour, with no chevron.
-  A 16px ring (a conic fill of the used share on a 14% track, cut by a radial mask, like the
-  context meter's) and the number in the pills' mono type. Ring, text and wash
-  take one colour that deepens every 5%: the fill is rounded down to its 5% step (`--q`) and mixed
-  along the theme's five-stop ramp `--n-usage-0…4` (at 0, 15, 35, 60 and 90%). BP Night runs white,
-  藕荷 mauve, its pink, 粉红 hot pink, 大红 red; the family default is white, the accent, red.
-  The ring reads the fill through `--u` on the pill, since the registered property does not
-  inherit into `::before`.
+- The pill sets one custom property, `--plan-usage-fill: <percent>%`. The theme draws the fill.
+  `--plan-usage-fill` is a registered `<percentage>`, so a change slides over 0.6s instead of
+  jumping. The text sits in slots a theme can place apart: `plan-usage-percent` (a box holding
+  `plan-usage-number`, whose `plan-usage-unit` is the `%`), `plan-usage-separator` (` · `) and `plan-usage-countdown`; a
+  phone-narrow composer renders the percent alone.
+- **Night family (2026-12-17):** no capsule and no chevron, like the Surface Duo's battery: a 28px
+  ring, as tall as the model and mode capsules beside it, with the percent inside it (9.5px mono, the
+  `%` at 0.7em, so `100%` clears the band; the number's line box is trimmed to cap height and
+  baseline with `text-box`, so the digits themselves, not the font's taller ascent, sit at the
+  centre), then the countdown in muted mono text, without the separator. The ring is a
+  conic fill of the used share on a 14% track on the percent's own box, cut to a 2.5px band by a
+  radial mask. Ring and number take one colour that deepens every 5%: the fill is rounded down
+  to its 5% step (`--q`) and mixed along the theme's five-stop ramp `--n-usage-0…4` (at 0, 15,
+  35, 60 and 90%). BP Night runs white, 藕荷 mauve, its pink, 粉红 hot pink, 大红 red; the family
+  default is white, the accent, red. The ring reads the fill through `--u` on the pill, since the
+  registered property does not inherit into `::before`.
+- History, 2026-12-17: a capsule washed 16% in the usage colour, a 16px ring and `2% · 4h50m`
+  inside it. The user dropped the capsule and asked for the number inside a bigger ring.
 - History, 2026-12-16: muted white up to 80% and the accent above. Dropped the same day: at 18%
   the pill showed no colour at all, and the user asked for colour from 5% on, deeper every 5%.
   The bare ring with no capsule went the same day: on the black composer the three status pills

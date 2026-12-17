@@ -34,8 +34,6 @@ export type PlanUsagePillView = {
   percent: number;
   /** Time until the window resets: `2h14m`, `1h05m`, `42m`. */
   countdown: string;
-  /** What the pill reads where there is room. */
-  text: string;
   /** When the window resets (epoch ms), for the panel's clock time. */
   resetsAt: number;
 };
@@ -70,19 +68,16 @@ export function formatCountdown(msLeft: number): string {
  */
 export const wholePercent = (utilization: number): number => Math.min(100, Math.round(utilization));
 
-/** `38% · 2h14m`; at the limit `100% · 1h05m`. */
+/** The pill's reading, `38%` and `2h14m`; at the limit `100%`. */
 export function planUsagePill(usage: PlanUsageSnapshot | null, now: number): PlanUsagePillView | null {
   const window = currentWindow(usage, now);
   if (!window) {
     return null;
   }
-  const percent = wholePercent(window.utilization);
-  const countdown = formatCountdown(window.resetsAt - now);
   return {
     level: usageLevel(window),
-    percent,
-    countdown,
-    text: `${percent}% · ${countdown}`,
+    percent: wholePercent(window.utilization),
+    countdown: formatCountdown(window.resetsAt - now),
     resetsAt: window.resetsAt,
   };
 }

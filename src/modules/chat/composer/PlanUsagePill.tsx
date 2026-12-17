@@ -89,7 +89,22 @@ function PlanUsageReadout({ view }: { view: NonNullable<ReturnType<typeof planUs
           LEVEL_CLASS[view.level],
         )}
       >
-        <span data-slot="plan-usage" aria-hidden="true">{narrow ? `${view.percent}%` : view.text}</span>
+        {/* Percent and countdown in their own slots, so a theme can set the number inside its ring:
+            plan-usage-percent is the ring's box, plan-usage-number the text centred in it. */}
+        <span data-slot="plan-usage" aria-hidden="true">
+          <span data-slot="plan-usage-percent">
+            <span data-slot="plan-usage-number">
+              {view.percent}
+              <span data-slot="plan-usage-unit">%</span>
+            </span>
+          </span>
+          {!narrow && (
+            <>
+              <span data-slot="plan-usage-separator"> · </span>
+              <span data-slot="plan-usage-countdown">{view.countdown}</span>
+            </>
+          )}
+        </span>
       </button>
       {open && anchor && createPortal(
         <div

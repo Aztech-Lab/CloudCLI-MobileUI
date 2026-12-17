@@ -615,8 +615,8 @@ ratios are WCAG contrast on the canvas, then on a card.
   open session, links, the caret and the selection, the focus ring and glow, and a few key
   accents (the thinking label, card icons, list markers, the progress bar).
 - **States differ by pink intensity and white, not by hue.** Running and the current step
-  breathe pink, background work breathes white; the composer's three status pills are quiet capsules (mono type,
-  no outline, a 16% wash of their own colour): model in its family's hue with the effort green to red after it, mode pink, both with a chevron; plan usage a ring of the used share and the number, deepening every 5% from white through 藕荷, pink and 粉红 to 大红; a link is pink text, inline code is white on a pink-edged chip.
+  breathe pink, background work breathes white; the composer's two menu pills are quiet capsules (mono type,
+  no outline, a 16% wash of their own colour): model in its family's hue with the effort green to red after it, mode pink, both with a chevron; plan usage has no capsule, a 28px ring of the used share with the percent inside and the countdown beside it, deepening every 5% from white through 藕荷, pink and 粉红 to 大红; a link is pink text, inline code is white on a pink-edged chip.
 - **Type with attitude.** Prose is SF Pro. Small labels (CLAUDE, THOUGHT, task kinds, card and
   section captions, every non-mono `uppercase` caption) are poster type: SF Pro, bold,
   uppercase, tracked 0.12em, at the size each already had. Machine information (times,
@@ -762,7 +762,7 @@ accents. Ratios are WCAG contrast on the canvas / on the raised surface.
 - **Surfaces in two steps.** The canvas is nearly pixels-off; what floats on it sits one step up
   in olive grey with a lime hairline, so cards and menus read as objects without grey slabs.
 - **States by lime intensity and white**, as in BP Night: model pill in its family's hue with the effort green to red, mode pill lime,
-  plan usage a capsule with a ring of the used share and the number, deepening every 5% from white through lime to red; running dots breathe lime, background work breathes white.
+  plan usage a ring of the used share with the percent inside (no capsule), deepening every 5% from white through lime to red; running dots breathe lime, background work breathes white.
 - **Diffs** are pale lime on a lime wash with a lime `+`, pale red on a red wash with a red `-`.
 - **Looping motion is compositor-only**: the slash and the dots move by transform and opacity,
   the shimmer's colours change but its motion stays the shared transform sweep. Under reduced

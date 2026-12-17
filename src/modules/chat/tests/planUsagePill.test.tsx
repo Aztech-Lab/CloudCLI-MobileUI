@@ -89,6 +89,15 @@ test('reads percent and countdown, and ticks down on its own', () => {
   expect(pill(container)?.textContent).toContain('38% · 2h13m');
 });
 
+test('percent and countdown sit in their own slots, for a theme that rings the number', () => {
+  const { container } = render(<PlanUsagePill provider="claude" />);
+  push({ utilization: 38, resetsAt: NOW + 2 * 60 * MIN + 14 * MIN });
+  const slot = (name: string) => pill(container)?.querySelector(`[data-slot="${name}"]`)?.textContent;
+  expect(slot('plan-usage-percent')).toBe('38%');
+  expect(slot('plan-usage-unit')).toBe('%');
+  expect(slot('plan-usage-countdown')).toBe('2h14m');
+});
+
 test('takes the accent above 80%, the limit reading like any other value', () => {
   const { container } = render(<PlanUsagePill provider="claude" />);
   push({ utilization: 80, resetsAt: NOW + 42 * MIN });
