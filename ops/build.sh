@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build this repository's branch bp-night-theme (BP Night built in), smoke-check it,
+# Build this repository's branch beta (BP Night built in), smoke-check it,
 # install it as the global `cloudcli`, and restart the service through ops/supervise.sh, which
 # rolls the install back if the new build fails its checked start (ops/SUPERVISOR.md).
 #
@@ -18,7 +18,7 @@ trap 'echo "ops/build.sh stopped at line $LINENO: $BASH_COMMAND" >&2' ERR
 
 HERE="$(cd "$(dirname "$0")" && pwd)"   # ops/
 SRC="$(dirname "$HERE")"                  # the repository this script lives in
-BRANCH=bp-night-theme
+BRANCH=beta
 ROLLBACK="$HOME/.cloudcli/rollback"
 
 export NVM_DIR="$HOME/.nvm"
