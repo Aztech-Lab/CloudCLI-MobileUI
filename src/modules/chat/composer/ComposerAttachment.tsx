@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { FileIcon, XIcon } from 'lucide-react';
 
+import { attachmentThumbnail, thumbnailEdge } from '@/modules/chat/attachments/attachmentThumbnail';
+import { useObjectUrl } from '@/modules/chat/hooks/useObjectUrl';
 import { ImageLightbox } from '@/modules/chat/transcript/ChatMessageImages';
 
 type ComposerAttachmentProps = {
@@ -19,18 +21,27 @@ const formatFileSize = (size: number) => {
  * thumbnail or file chip and remove control.
  */
 const ComposerAttachment = ({ file, onRemove }: ComposerAttachmentProps) => {
-  const [preview, setPreview] = useState<string | undefined>(undefined);
+  // [local] What the chip shows: a copy drawn at its size, or the file itself when that is
+  // shown as it is. Never the original photo: repainting that on every keystroke made the chip
+  // blink in Safari (attachmentThumbnail).
+  const [shown, setShown] = useState<{ file: File; blob: Blob } | null>(null);
   const [expanded, setExpanded] = useState(false);
   const isImage = file.type.startsWith('image/');
+  const preview = useObjectUrl(isImage && shown?.file === file ? shown.blob : null);
+  // The original, only while the lightbox shows it.
+  const full = useObjectUrl(expanded ? file : null);
 
   useEffect(() => {
     if (!isImage) {
-      setPreview(undefined);
       return;
     }
-    const url = URL.createObjectURL(file);
-    setPreview(url);
-    return () => URL.revokeObjectURL(url);
+    let live = true;
+    void attachmentThumbnail(file, thumbnailEdge(window.devicePixelRatio)).then((thumbnail) => {
+      if (live) setShown({ file, blob: thumbnail ?? file });
+    });
+    return () => {
+      live = false;
+    };
   }, [file, isImage]);
 
   return (
@@ -65,8 +76,8 @@ const ComposerAttachment = ({ file, onRemove }: ComposerAttachmentProps) => {
       >
         <XIcon className="h-3 w-3" aria-hidden />
       </button>
-      {expanded && preview && (
-        <ImageLightbox src={preview} alt={file.name} onClose={() => setExpanded(false)} />
+      {full && (
+        <ImageLightbox src={full} alt={file.name} onClose={() => setExpanded(false)} />
       )}
     </div>
   );
