@@ -1142,7 +1142,7 @@ html.dark:where([data-skin-family="night"]) [data-slot="run-tray-done"] { color:
 html.dark:where([data-skin-family="night"]) [data-slot="run-tray-more"] { font-family: var(--n-mono); font-size: 11px; color: var(--n-text-3); }
 html.dark:where([data-skin-family="night"]) [data-slot="run-tray-progress"] { background: rgb(var(--n-white-rgb) / 0.08); }
 html.dark:where([data-skin-family="night"]) [data-slot="run-tray-progress"] > i { background: var(--n-accent); }
-html.dark:where([data-skin-family="night"]) [data-slot="run-tray-header"]:not(:disabled):active { background: rgb(var(--n-white-rgb) / 0.03); }
+html.dark:where([data-skin-family="night"]) :is([data-slot="run-tray-header"], [data-slot="run-tray-done"]):not(:disabled):active { background: rgb(var(--n-white-rgb) / 0.03); }
 /* the elapsed time and token count: solid --n-text-3 (AA), not the stock 60% grey (4.0:1 on black) */
 html.dark:where([data-skin-family="night"]) .chat-activity-tab .tabular-nums { font-family: var(--n-mono) !important; font-weight: 500; letter-spacing: 0.02em; text-transform: none; color: var(--n-text-3) !important; }
 /* the live output tokens stand out from the elapsed time: the theme's name colour (BP Night's pale
@@ -1283,9 +1283,12 @@ html.dark:where([data-skin-family="night"]) .focus\:ring-blue-400:focus { --tw-r
 /* Press feedback everywhere, with a tiny overshoot on release */
 html.dark:where([data-skin-family="night"]) button:not(:disabled) { transition: transform 0.28s var(--n-pop), background-color 0.18s var(--n-ease), box-shadow 0.18s var(--n-ease), color 0.18s var(--n-ease); }
 /* Scale only compact controls. Rows a finger lands on to start a scroll (tool calls, sessions,
-   thinking toggles) must not shrink and spring back: they highlight instead, like iOS lists. */
+   thinking toggles) must not shrink and spring back: they highlight instead, like iOS lists.
+   The run tray's header and done row are rows too: scaled by 0.96, the 676px header's right end
+   drew 13px in under the finger, so a press on its chevron was released outside the button and
+   never toggled the tray (the user, 2026-12-17). */
 html.dark:where([data-skin-family="night"]) header.pwa-header-safe button:not(:disabled):active,
-html.dark:where([data-skin-family="night"]) .chat-composer-shell button:not(:disabled):active,
+html.dark:where([data-skin-family="night"]) .chat-composer-shell button:not(:disabled):not([data-slot="run-tray-header"], [data-slot="run-tray-done"]):active,
 html.dark:where([data-skin-family="night"]) [data-slot="sidebar-header"] button:not(:disabled):active { transform: translateY(1px) scale(0.96); transition-duration: 0.08s; }
 
 /* Segmented controls: selected thumb settles with a spring */
