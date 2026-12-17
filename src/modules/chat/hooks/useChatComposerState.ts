@@ -1926,6 +1926,27 @@ export function useChatComposerState({
     resizeTextarea(textareaRef.current);
   }, [input, resizeTextarea]);
 
+  // [local] A draft's height depends on the textarea's width. One restored while the composer was
+  // hidden (the page opened on Files, Source Control or Shell) measured 0 and stayed one line tall
+  // once Chat was shown, clipping the draft; a rotation rewraps it too. So resize whenever the
+  // width changes. The height this sets changes no width, so it cannot loop.
+  useEffect(() => {
+    const textarea = textareaRef.current;
+    if (!textarea) {
+      return;
+    }
+    let width = textarea.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (textarea.clientWidth === width) {
+        return;
+      }
+      width = textarea.clientWidth;
+      resizeTextarea(textarea);
+    });
+    observer.observe(textarea);
+    return () => observer.disconnect();
+  }, [resizeTextarea]);
+
   useEffect(() => {
     if (!textareaRef.current || input.trim()) {
       return;

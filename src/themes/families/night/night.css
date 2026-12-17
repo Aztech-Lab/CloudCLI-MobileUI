@@ -1175,8 +1175,9 @@ html.dark:where([data-skin-family="night"]) [data-slot="dock-background-tasks"] 
    faint hairline track, white like the plan pill and the accent from 80%; the percent in the status
    pills' mono. Its panel is a menu surface (below). */
 html.dark:where([data-skin-family="night"]) [data-slot="context-meter"] { color: var(--n-text) !important; }
-/* the session tools are quiet header buttons, the view tabs' size: no chip of their own */
-html.dark:where([data-skin-family="night"]) [data-slot="header-session-tools"] :is([data-slot="context-meter"], [data-slot="transcript-export"] button) {
+/* the session tools are quiet header buttons, the view tabs' size: no chip of their own. Only the
+   export trigger: its menu's items are buttons too, and 32px squeezed them into one column. */
+html.dark:where([data-skin-family="night"]) [data-slot="header-session-tools"] :is([data-slot="context-meter"], [data-slot="transcript-export"] button[aria-haspopup="menu"]) {
   width: 32px !important; height: 32px !important;
   background: transparent !important; border: 0 !important; box-shadow: none !important;
   border-radius: var(--n-r-inner) !important;

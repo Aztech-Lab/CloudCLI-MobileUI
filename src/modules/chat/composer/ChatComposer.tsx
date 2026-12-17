@@ -381,6 +381,7 @@ function ChatComposer({
       <PromptInputButton
         tooltip={{ content: t('input.showAllCommands') }}
         onClick={onToggleCommandMenu}
+        aria-label={t('input.showAllCommands')}
         className="relative"
       >
         <MessageSquareIcon />
