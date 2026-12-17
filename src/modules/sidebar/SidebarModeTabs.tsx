@@ -82,7 +82,9 @@ export default function SidebarModeTabs({
         className={cn(
           'flex min-w-0 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-normal transition-all',
           tab.mode === 'archived' && 'px-2.5',
-          canGrow && tab.showLabel && 'flex-1',
+          // [local] Grown from each label's own width, not shared out equally: equal
+          // shares cut "Conversations" short while "Projects" had room to spare.
+          canGrow && tab.showLabel && 'flex-auto',
           isActive
             ? 'bg-background text-foreground shadow-sm'
             : 'text-muted-foreground hover:text-foreground',

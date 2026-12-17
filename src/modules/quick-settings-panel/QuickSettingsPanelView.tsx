@@ -180,14 +180,16 @@ function QuickSettingsPanelView({ selectedProject, onInsertCommand }: QuickSetti
       {/* Docked: a layout column while open, gone while collapsed via the handle (the pin is kept). */}
       {isPinned ? (
         isOpen && (
-          <div data-surface="quick-settings" className="relative h-full w-64 flex-shrink-0 border-l border-border bg-background">
+          // [local] w-72 (288px), not w-64: at 256px the title wrapped to "Quick / Settings"
+          // and the Language select was cramped. QuickSettingsHandle sits at right-72 to match.
+          <div data-surface="quick-settings" className="relative h-full w-72 flex-shrink-0 border-l border-border bg-background">
             {panelBody}
           </div>
         )
       ) : (
         <div
           data-surface="quick-settings"
-          className={`fixed right-0 top-0 z-[9999] h-full w-64 transform border-l border-border bg-background shadow-xl transition-transform duration-150 ease-out ${isOpen ? 'translate-x-0' : 'translate-x-full'} ${isMobile ? 'h-screen' : ''}`}
+          className={`fixed right-0 top-0 z-[9999] h-full w-72 transform border-l border-border bg-background shadow-xl transition-transform duration-150 ease-out ${isOpen ? 'translate-x-0' : 'translate-x-full'} ${isMobile ? 'h-screen' : ''}`}
         >
           {panelBody}
         </div>

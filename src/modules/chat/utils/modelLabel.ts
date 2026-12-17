@@ -22,6 +22,25 @@ export const modelFamilyOf = (model: string | undefined): ModelFamily | null => 
   return MODEL_FAMILY_LABELS.find(([token]) => normalized.includes(token))?.[0] ?? null;
 };
 
+/** `claude-<family>-<major>[-<minor>][-<yyyymmdd>][[1m]]`, the shape of a pinned Claude id. */
+const PINNED_CLAUDE_ID = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(\[1m\])?$/i;
+
+/**
+ * [local] The name a model menu shows for a model id it has no option for: a
+ * session resumed on `claude-opus-4-5` reads "Opus 4.5" like the menu's own
+ * entries, `claude-sonnet-5-5[1m]` "Sonnet 5.5 1M". An id of any other shape
+ * is shown verbatim, so an unknown model still reports itself honestly.
+ */
+export const formatModelName = (model: string): string => {
+  const match = PINNED_CLAUDE_ID.exec(model.trim());
+  const family = match && MODEL_FAMILY_LABELS.find(([token]) => token === match[1].toLowerCase());
+  if (!match || !family) {
+    return model;
+  }
+  const [, , major, minor, oneMillion] = match;
+  return [family[1], minor ? `${major}.${minor}` : major, oneMillion && '1M'].filter(Boolean).join(' ');
+};
+
 /**
  * Shortens a reported model id to the label shown under a reply, or `null`
  * when there is nothing to show. Used by chat's MessageModelLabel.

@@ -196,10 +196,6 @@ export default function Shell({
     () => (selectedSession ? getSessionTitle(selectedSession) : null),
     [selectedSession],
   );
-  const sessionDisplayNameShort = useMemo(
-    () => (sessionDisplayName ? sessionDisplayName.slice(0, 30) : null),
-    [sessionDisplayName],
-  );
   const sessionDisplayNameLong = useMemo(
     () => (sessionDisplayName ? sessionDisplayName.slice(0, 50) : null),
     [sessionDisplayName],
@@ -303,7 +299,7 @@ export default function Shell({
         isInitialized={isInitialized}
         isRestarting={isRestarting}
         hasSession={Boolean(selectedSession)}
-        sessionDisplayNameShort={sessionDisplayNameShort}
+        sessionDisplayName={sessionDisplayName}
         onDisconnect={handleDisconnectShell}
         onRestart={handleRestartShell}
         statusNewSessionText={t('shell.status.newSession')}

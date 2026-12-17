@@ -6,7 +6,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { ProviderModelOption } from '@/shared/types';
 import { DEFAULT_EFFORT_VALUE } from '@/shared/constants';
 import { useComposerMenuAnchor } from '@/modules/chat/hooks/useComposerMenuAnchor';
-import { modelFamilyOf } from '@/modules/chat/utils/modelLabel';
+import { formatModelName, modelFamilyOf } from '@/modules/chat/utils/modelLabel';
 import { useComposerCompact } from '@/modules/chat/composer/composerFit';
 import {
   ComposerMenuHeading,
@@ -60,7 +60,9 @@ function ComposerModelMenu({
     () => modelOptions.find((option) => option.value === model) ?? null,
     [model, modelOptions],
   );
-  const modelLabel = selectedModelOption?.label || model;
+  // [local] A label that is a bare id (a model outside the catalog, or a catalog
+  // entry without a display name) reads like the menu's own names.
+  const modelLabel = formatModelName(selectedModelOption?.label || model);
   // What the turn actually runs at: Default is the model's own default level,
   // the one Claude Code would pick, so the trigger names that instead of "Default".
   const activeEffort = effort === DEFAULT_EFFORT_VALUE ? selectedModelOption?.effort?.default : effort;

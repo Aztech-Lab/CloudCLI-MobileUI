@@ -7,7 +7,7 @@ import { describe, expect, it, test } from 'vitest';
 import '@/modules/i18n';
 import { normalizedToChatMessages } from '@/modules/chat/hooks/useChatMessages';
 import { TranscriptItemView } from '@/modules/chat/transcript/TranscriptItemView';
-import { formatAnsweringModelLabel, modelFamilyOf } from '@/modules/chat/utils/modelLabel';
+import { formatAnsweringModelLabel, formatModelName, modelFamilyOf } from '@/modules/chat/utils/modelLabel';
 import { projectTranscript } from '@/modules/chat/utils/transcriptTurns';
 import { UiPreferencesProvider } from '@/shared/context/UiPreferencesProvider';
 import type { ChatMessage, NormalizedMessage } from '@/shared/types';
@@ -49,6 +49,22 @@ describe('the family a model belongs to', () => {
     expect(modelFamilyOf('claude-haiku-4-5-20251001')).toBe('haiku');
     expect(modelFamilyOf('gpt-5.5')).toBeNull();
     expect(modelFamilyOf(undefined)).toBeNull();
+  });
+});
+
+describe('the name the model menu shows for a bare id', () => {
+  it('reads a pinned Claude id as family and version', () => {
+    expect(formatModelName('claude-opus-4-5')).toBe('Opus 4.5');
+    expect(formatModelName('claude-haiku-4-5-20251001')).toBe('Haiku 4.5');
+    expect(formatModelName('claude-opus-5')).toBe('Opus 5');
+    expect(formatModelName('claude-sonnet-5-5[1m]')).toBe('Sonnet 5.5 1M');
+  });
+
+  it('leaves a display name, an alias and another vendor\'s id as they are', () => {
+    expect(formatModelName('Opus 5.5')).toBe('Opus 5.5');
+    expect(formatModelName('Default (recommended)')).toBe('Default (recommended)');
+    expect(formatModelName('opus[1m]')).toBe('opus[1m]');
+    expect(formatModelName('gpt-5.5')).toBe('gpt-5.5');
   });
 });
 

@@ -15,28 +15,28 @@ type WorkspaceTitleProps = {
   onRenameSession: (sessionId: string, summary: string) => Promise<boolean>;
 };
 
+/**
+ * [local] A tab's title is the name on its tab (Files, Source Control, Shell),
+ * so every panel is titled the same way; Shell used to fall through to "Project".
+ */
+const TAB_TITLE_KEYS: Partial<Record<AppTab, string>> = {
+  files: 'tabs.files',
+  git: 'tabs.git',
+  shell: 'tabs.shell',
+  browser: 'tabs.browser',
+};
+
 function getTabTitle(activeTab: AppTab, shouldShowTasksTab: boolean, t: (key: string) => string, pluginDisplayName?: string) {
   if (activeTab.startsWith('plugin:') && pluginDisplayName) {
     return pluginDisplayName;
-  }
-
-  if (activeTab === 'files') {
-    return t('mainContent.projectFiles');
-  }
-
-  if (activeTab === 'git') {
-    return t('tabs.git');
   }
 
   if (activeTab === 'tasks' && shouldShowTasksTab) {
     return 'TaskMaster';
   }
 
-  if (activeTab === 'browser') {
-    return t('tabs.browser');
-  }
-
-  return t('misc.projectFallback');
+  const key = TAB_TITLE_KEYS[activeTab];
+  return key ? t(key) : t('misc.projectFallback');
 }
 
 /**
