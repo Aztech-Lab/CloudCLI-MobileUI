@@ -6,7 +6,7 @@ import { calculateDiff, parseToolPayload, summarizeDiff } from '@/modules/chat/u
 import { firstThinkingLine, thinkingSeconds } from '@/modules/chat/utils/thinking';
 
 /*
- * The transcript's row model (docs/fork/LAYOUT.md, "Transcript grammar"). A transcript is a list
+ * The transcript's row model. A transcript is a list
  * of turns: a user message and everything the agent did until the next one. Within a turn, prose
  * and the other messages are rows of their own; every run of tool calls, thinking and checklist
  * updates between them is one activity; a finished turn closes with a turn end. The projection

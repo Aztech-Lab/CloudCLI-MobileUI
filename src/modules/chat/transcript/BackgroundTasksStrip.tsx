@@ -87,8 +87,7 @@ function BackgroundTasksToggle({ count, expanded, controls, onToggle }: Backgrou
  * ToolCardActionsContext, like the agent and workflow cards' own.
  *
  * One task is shown as it is. Two or more collapse to the newest, with a
- * "3 running" toggle that opens a vertical list of the others below it
- * (docs/fork/background-tasks-strip.md).
+ * "3 running" toggle that opens a vertical list of the others below it.
  *
  * [local] Stop (the composer's) ends only the current reply and leaves this
  * work running, so the strip also offers "Stop all background work", which

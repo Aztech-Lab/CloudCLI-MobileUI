@@ -136,7 +136,7 @@ function ChatMessagesPane({
 }: ChatMessagesPaneProps) {
   const { t } = useTranslation('chat');
   const lazyRows = useLazyRowObserver(scrollContainerRef);
-  // The rows as turns (docs/fork/LAYOUT.md, "Transcript grammar"): every item keeps its identity
+  // The rows as turns (transcriptTurns.ts): every item keeps its identity
   // while its rows are unchanged, so a stream tick re-renders only the row it changed.
   const transcriptItems = useMemo(
     () => projectTranscript(visibleMessages, { showThinking: Boolean(showThinking), isProcessing }),

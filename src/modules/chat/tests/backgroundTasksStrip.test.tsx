@@ -539,7 +539,7 @@ describe('stop all background work', () => {
 });
 
 // Two or more tasks collapse to the newest, with a "3 running" toggle that
-// opens the others as a vertical list (docs/fork/background-tasks-strip.md).
+// opens the others as a vertical list.
 describe('the background tasks strip, with several tasks running', () => {
   const agentAt = (toolId: string, taskId: string, description: string, timestamp: string) => toolRow({
     toolName: 'Agent',

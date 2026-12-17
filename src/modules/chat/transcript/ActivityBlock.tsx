@@ -103,7 +103,7 @@ function rowKeys(rows: ChatMessage[]): string[] {
 }
 
 /**
- * One activity of a turn (docs/fork/LAYOUT.md, "Activity"): a run of tool calls, thinking and
+ * One activity of a turn (transcriptTurns.ts): a run of tool calls, thinking and
  * checklist updates between two prose segments, drawn as one muted line. Collapsed, the line
  * says what was done and the files the run changed stay listed under it, each opening its diff;
  * expanded, the run's calls are their own rows again, each opening to its detail. While the run

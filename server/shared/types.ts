@@ -237,7 +237,7 @@ export type MessageKind =
   | 'turn_started'
   // [local] The live output-token counts: the turn's and each running agent's
   // (`turnOutputTokens`, `agentOutputTokens`). A snapshot: only the latest
-  // matters, and it is never a transcript row (docs/fork/LIVE_TOKENS.md).
+  // matters, and it is never a transcript row (claude-output-tokens.ts).
   | 'live_tokens';
 
 /**

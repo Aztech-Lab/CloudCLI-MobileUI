@@ -796,7 +796,7 @@ type MessageKind =
   | 'task_status'
   // [local] A turn the provider started on its own (background work reporting in).
   | 'turn_started'
-  // [local] The live output-token counts of the turn and its running agents (docs/fork/LIVE_TOKENS.md).
+  // [local] The live output-token counts of the turn and its running agents (useLiveTokens.ts).
   | 'live_tokens';
 
 // ---------------------------

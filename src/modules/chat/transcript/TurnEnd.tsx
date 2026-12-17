@@ -127,7 +127,7 @@ function TurnFiles({ files, totals, disclosureKey, root, onFileOpen }: TurnFiles
 }
 
 /**
- * The end of a finished turn (docs/fork/LAYOUT.md, "Turn end"): one muted line with the time
+ * The end of a finished turn (transcriptTurns.ts): one muted line with the time
  * the turn ended, the model that answered and the turn's prose to copy or hear, once per turn
  * instead of under every reply; then, when the turn changed files, the files card.
  */

@@ -9,7 +9,6 @@ import { formatElapsed, formatOutputTokens } from '@/modules/chat/utils/liveMetr
 /**
  * [local] A spawned agent's time and output tokens, as its card and its row in
  * the background-tasks strip show them ("1m 12s · ↓ 2.3k").
- * See docs/fork/LIVE_TOKENS.md.
  *
  * Time: while it runs, counted up from its launch row; once it has ended, the
  * duration its transcript (a history load) or its task notification (live)

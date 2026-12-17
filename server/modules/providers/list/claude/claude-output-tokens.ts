@@ -4,7 +4,6 @@ import type { AnyRecord } from '@/shared/types.js';
  * [local] Live output-token counts read off a Claude CLI's stream: the
  * current turn's, for the activity tab ("ANALYZING… 10s · ↓ 1.4k"), and each
  * running subagent's, for its card and its row in the background-tasks strip.
- * See docs/fork/LIVE_TOKENS.md.
  *
  * What the stream offers (SDK 0.3.x, measured):
  *  - An assistant message carries the usage of its request as it stood at

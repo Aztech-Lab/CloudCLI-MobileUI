@@ -1040,7 +1040,7 @@
      flashed square on a tap. Instead the header and the body carry the card's own
      radius: the header all four corners while closed, its top two once open; the
      body its bottom two. The header has no press wash and the body no reveal
-     animation (bp-night.css, TranscriptCard.tsx): nothing extra to layer. */
+     animation (skins/night.css, TranscriptCard.tsx): nothing extra to layer. */
   :is([data-slot="transcript-card"][data-placement="card"], [data-slot="transcript-card"][data-placement="inset"]) > [data-slot="transcript-card-header"] {
     border-radius: inherit;
   }

@@ -14,7 +14,7 @@ import { formatTokenCount } from '@/modules/chat/utils/liveMetrics';
 import type { ChatMessage, LiveTaskStatus, SessionActivity, SubagentInfo, ToolResult } from '@/shared/types';
 
 /**
- * [local] The live output-token counts (docs/fork/LIVE_TOKENS.md): the turn's
+ * [local] The live output-token counts (useLiveTokens.ts): the turn's
  * beside the activity tab's time, and each agent's on its card and its strip
  * chip, with the agent's time on its card.
  */

@@ -8,7 +8,7 @@ import { projectTranscript } from '@/modules/chat/utils/transcriptTurns';
 import type { ActivityItem, MessageItem, TranscriptItem, TurnEndItem } from '@/modules/chat/utils/transcriptTurns';
 
 /*
- * The transcript's row model (docs/fork/LAYOUT.md, "Transcript grammar"): prose and other
+ * The transcript's row model (transcriptTurns.ts): prose and other
  * messages stand alone, each run of tool calls, thinking and checklist updates between them
  * is one activity, and a finished turn closes with a turn end. Rows are built the way
  * useChatMessages builds them: tool inputs as JSON strings, a result once the call is back.

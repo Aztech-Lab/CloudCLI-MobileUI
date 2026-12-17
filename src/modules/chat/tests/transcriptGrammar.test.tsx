@@ -12,7 +12,7 @@ import { UiPreferencesProvider } from '@/shared/context/UiPreferencesContext';
 import type { ChatMessage } from '@/shared/types';
 
 /*
- * The transcript grammar as drawn (docs/fork/LAYOUT.md): an activity is one muted line with the
+ * The transcript grammar as drawn (transcriptTurns.ts): an activity is one muted line with the
  * files it changed under it, a turn end carries the turn's time, model and copy and its files
  * card, and your bubble's meta row waits for a hover or a tap.
  */

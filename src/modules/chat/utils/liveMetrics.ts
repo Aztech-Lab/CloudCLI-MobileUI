@@ -3,7 +3,7 @@ import type { TFunction } from 'i18next';
 /**
  * [local] How the activity tab, the agent cards and the background-tasks strip
  * write a running thing's time and output tokens, so all three read alike
- * ("1m 12s · ↓ 2.3k"). See docs/fork/LIVE_TOKENS.md.
+ * ("1m 12s · ↓ 2.3k").
  */
 
 /** Above this a count is written in the next unit: 999.5k would round to "1000k". */

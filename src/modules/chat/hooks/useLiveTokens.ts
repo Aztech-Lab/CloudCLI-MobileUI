@@ -1,7 +1,7 @@
 /**
  * [local] The live output-token counts the server publishes as `live_tokens`
  * frames: each session's current turn, and each of its agents by the tool call
- * that launched it. See docs/fork/LIVE_TOKENS.md.
+ * that launched it. The server side is claude-output-tokens.ts.
  *
  * Module-level and keyed by session, like the side-question store: the
  * realtime handler writes it, and the activity tab, the agent cards and the

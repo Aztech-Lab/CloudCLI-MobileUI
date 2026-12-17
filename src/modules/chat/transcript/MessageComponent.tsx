@@ -65,7 +65,7 @@ function SideQuestionDismissButton({ label, onDismiss }: { label: string; onDism
 
 /**
  * Your bubble's meta row (time, copy, edit, branch), folded away until it is asked for
- * (docs/fork/LAYOUT.md, "Transcript grammar"): with a mouse it opens while the pointer is over
+ * (transcriptTurns.ts): with a mouse it opens while the pointer is over
  * the bubble or focus is inside it, on a touch screen on a tap of the bubble (the bubble's
  * `data-meta`). The fold is a grid-rows collapse, so the buttons stay in the tab order and a
  * keyboard reaches them. An export has nothing to hover or tap, so its meta row is always shown.

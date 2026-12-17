@@ -4,7 +4,7 @@ import { ChevronRight } from 'lucide-react';
 import { cn } from '@/shared/utils';
 
 /**
- * Where a card sits, which decides its frame (docs/fork/TRANSCRIPT.md, "Cards"):
+ * Where a card sits, which decides its frame:
  *
  * - `card`: in the transcript — a framed card exactly as wide as the prose column;
  * - `inset`: in another card's body — a smaller framed box;
