@@ -50,6 +50,11 @@ type ChatRun = {
    */
   origin: 'user' | 'background';
   events: NormalizedMessage[];
+  /**
+   * [local] The latest frame of each snapshot kind (see `SNAPSHOT_FRAME_KINDS`),
+   * kept beside the event log instead of in it.
+   */
+  snapshots: Map<string, NormalizedMessage>;
   writer: ChatSessionWriter;
   startedAt: number;
   completedAt: number | null;
@@ -69,6 +74,14 @@ const COMPLETED_RUN_RETENTION_MS = 5 * 60 * 1000;
  * REST history refresh, which is always the authoritative source.
  */
 const MAX_BUFFERED_EVENTS_PER_RUN = 5000;
+
+/**
+ * [local] Frame kinds that each restate the whole of what they report, so only
+ * the latest is worth replaying. `live_tokens` comes twice a second while a
+ * turn streams; logged like a row it would push a long run's rows out of the
+ * replay buffer.
+ */
+const SNAPSHOT_FRAME_KINDS: ReadonlySet<string> = new Set(['live_tokens']);
 
 /**
  * Active and recently-completed runs keyed by app session id.
@@ -171,6 +184,11 @@ function decorateAndRecordEvent(run: ChatRun, message: NormalizedMessage): Norma
     run.replayFloor = run.lastSeq;
     evictRunLater(run);
     notifyRunSettled(run.appSessionId);
+  }
+
+  if (SNAPSHOT_FRAME_KINDS.has(message.kind)) {
+    run.snapshots.set(message.kind, outbound);
+    return outbound;
   }
 
   run.events.push(outbound);
@@ -299,6 +317,7 @@ export const chatRunRegistry = {
       replayFloor: startSeq,
       origin: 'user',
       events: [],
+      snapshots: new Map(),
       writer: null as unknown as ChatSessionWriter,
       startedAt: Date.now(),
       completedAt: null,
@@ -393,7 +412,10 @@ export const chatRunRegistry = {
       return [];
     }
 
-    return run.events.filter((event) => typeof event.seq === 'number' && event.seq > afterSeq);
+    // [local] The latest snapshot of each kind joins the log at its own place.
+    return [...run.events, ...run.snapshots.values()]
+      .filter((event) => typeof event.seq === 'number' && event.seq > afterSeq)
+      .sort((left, right) => (left.seq as number) - (right.seq as number));
   },
 
   /**

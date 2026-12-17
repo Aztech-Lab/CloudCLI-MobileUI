@@ -1,19 +1,13 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { TFunction } from 'i18next';
-import { Square, X } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 
 import type { BackgroundTaskSummary, ChatMessage } from '@/shared/types';
-import {
-  describeWorkflowAgent,
-  findCurrentWorkflowAgent,
-  listRunningBackgroundLaunches,
-  ownBackgroundTasks,
-  readBackgroundTaskId,
-  readBackgroundTaskStatus,
-} from '@/modules/chat/utils/backgroundTasks';
-import { parseToolPayload } from '@/modules/chat/utils/messageTransforms';
-import { parseWorkflowMeta } from '@/modules/chat/utils/workflowScriptMeta';
+import { cn } from '@/shared/utils';
+import { useToolCardActions } from '@/modules/chat/context/ToolCardActionsContext';
+import { describeRunningCount, listStripTasks } from '@/modules/chat/utils/backgroundTasksStrip';
+import { BackgroundTaskRow } from '@/modules/chat/transcript/BackgroundTaskRow';
+import { StopAllBackgroundButton } from '@/modules/chat/transcript/StopAllBackgroundButton';
 
 type BackgroundTasksStripProps = {
   /** Every loaded row of the session, not the visible window: a task launched pages ago is still running. */
@@ -25,10 +19,8 @@ type BackgroundTasksStripProps = {
    * row to draw from and is listed from here, so it can still be stopped.
    */
   tasks?: BackgroundTaskSummary[];
-  /** The session the tasks belong to, which `chat.stop-task` names; null before one exists. */
+  /** The session the tasks belong to, which the list's expansion belongs to; null before one exists. */
   sessionId: string | null;
-  /** The chat websocket's send, for stopping a task. */
-  sendMessage: (message: unknown) => void;
   /**
    * Brings a row into view. Owned by the pane's session state because the
    * row may sit outside the visible window or in an unmounted lazy row, so
@@ -39,224 +31,129 @@ type BackgroundTasksStripProps = {
   onLoadAll: () => void;
 };
 
-/** The one-line description the launch was given, as the card reads it. */
-function readLaunchDescription(message: ChatMessage): string {
-  if (message.workflow?.description) {
-    return message.workflow.description;
-  }
-  const input = parseToolPayload(message.toolInput);
-  const { description, script } = input && typeof input === 'object'
-    ? (input as { description?: unknown; script?: unknown })
-    : { description: undefined, script: undefined };
-  if (typeof description === 'string' && description) {
-    return description;
-  }
-  // The CLI sets a workflow's description in the script's `meta` header, not
-  // in the tool input, and reports it back as the run's first summary.
-  return typeof script === 'string' ? parseWorkflowMeta(script).description ?? '' : '';
-}
-
-/** What one running task's chip says: its kind, its name, and how far it has got. */
-function describeTask(message: ChatMessage, t: TFunction) {
-  const live = message.taskStatus;
-  const name = message.toolName === 'Workflow'
-    ? message.workflow?.name || live?.workflowName || ''
-    : message.subagent?.description || live?.description || '';
-  const kind = message.toolName === 'Workflow'
-    ? t('workflow.title', 'Workflow')
-    : message.toolName === 'Bash'
-      ? t('workflow.backgroundCommand', 'Command')
-      : message.toolName === 'Monitor'
-        ? t('workflow.backgroundMonitor', 'Monitor')
-        : t('workflow.backgroundAgent', 'Agent');
-
-  // A workflow reports on each agent it spawned — "2/6 agents · audit:sidebar"
-  // says how many have finished and the one it is on. Short of that, its own
-  // summary, unless it merely restates the launch's description (a workflow's
-  // progress opens with it) or the chip's name — that says nothing new and it
-  // is long. An agent reports only what it has spent. The history-loaded agent
-  // counts stand in for a workflow the live stream has not described yet.
-  let agentsProgress = '';
-  if (live?.agents?.length) {
-    const finished = live.agents.filter((agent) => agent.state === 'done' || agent.state === 'failed').length;
-    const current = findCurrentWorkflowAgent(live.agents);
-    agentsProgress = t('workflow.agentsProgress', { finished, count: live.agents.length, defaultValue_one: '{{finished}}/{{count}} agent', defaultValue_other: '{{finished}}/{{count}} agents' });
-    if (current) {
-      agentsProgress += ` · ${describeWorkflowAgent(current)}`;
-    }
-  }
-  const description = readLaunchDescription(message);
-  const summary = live?.summary && live.summary !== description && live.summary !== name ? live.summary : '';
-  const progress = agentsProgress
-    || summary
-    || (live?.usage ? `${live.usage.toolUses} ${live.usage.toolUses === 1 ? 'tool' : 'tools'}` : '')
-    || (message.workflow && message.workflow.agentCounts.total > 0
-      ? `${message.workflow.agentCounts.completed + message.workflow.agentCounts.failed}/${message.workflow.agentCounts.total}`
-      : '');
-
-  return { kind, name, progress };
-}
-
-// [local] How long the "Stop all background work" button waits for its confirming second tap.
-const STOP_ALL_CONFIRM_MS = 4000;
+const FRAME = 'max-w-full rounded-md border border-border/60 bg-background/95 px-2 py-1 text-[11px] text-muted-foreground shadow-sm backdrop-blur';
 
 /**
- * Rendered by chat's ChatMessagesPane above the transcript: one chip per
- * background task — workflow, agent or command — that is still running, each
- * scrolling to its card when clicked and stoppable from its ✕. Renders
- * nothing while nothing runs, which is most of the time.
+ * Whether the multi-task strip is open. It belongs to the session it was
+ * opened in, and closes for good once fewer than two tasks remain, so a
+ * second task starting later finds it collapsed.
+ */
+function useStripExpansion(sessionId: string | null, taskCount: number) {
+  const [openIn, setOpenIn] = useState<{ sessionId: string | null } | null>(null);
+  const expanded = taskCount > 1 && openIn?.sessionId === sessionId;
+  if (openIn && !expanded) {
+    setOpenIn(null);
+  }
+  return { expanded, toggle: () => setOpenIn(expanded ? null : { sessionId }) };
+}
+
+type BackgroundTasksToggleProps = {
+  count: number;
+  expanded: boolean;
+  /** The id of the list it opens. */
+  controls: string;
+  onToggle: () => void;
+};
+
+/** "3 running" and a chevron, at the far right of the multi-task strip: opens and closes the list. */
+function BackgroundTasksToggle({ count, expanded, controls, onToggle }: BackgroundTasksToggleProps) {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      data-slot="bg-tasks-toggle"
+      aria-expanded={expanded}
+      aria-controls={controls}
+      onClick={onToggle}
+      title={expanded
+        ? t('workflow.hideRunningTasks', 'Hide running tasks')
+        : t('workflow.showAllRunningTasks', 'Show all running tasks')}
+      className="touch-target ml-auto flex flex-shrink-0 items-center justify-center gap-1 rounded px-1.5 py-0.5 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <span data-slot="bg-tasks-count" className="tabular-nums">{describeRunningCount(count, t)}</span>
+      <ChevronDown
+        aria-hidden="true"
+        className={cn('h-3 w-3 transition-transform duration-200 motion-reduce:transition-none', expanded && 'rotate-180')}
+      />
+    </button>
+  );
+}
+
+/**
+ * Rendered by chat's ChatMessagesPane above the transcript: the background
+ * tasks — workflow, agent or command — that are still running, each scrolling
+ * to its card when clicked and stoppable from its ✕. Renders nothing while
+ * nothing runs, which is most of the time. Its stops go through
+ * ToolCardActionsContext, like the agent and workflow cards' own.
+ *
+ * One task is shown as it is. Two or more collapse to the newest, with a
+ * "3 running" toggle that opens a vertical list of the others below it.
  *
  * [local] Stop (the composer's) ends only the current reply and leaves this
  * work running, so the strip also offers "Stop all background work", which
- * takes a second tap to confirm.
+ * takes a second tap to confirm; with several tasks it sits at the foot of
+ * the list.
  *
  * [local] A task the provider cannot stop (`stoppable: false`, a Codex
  * subagent) is listed without a ✕, and then the button says it stops the
  * background commands only.
  */
-export const BackgroundTasksStrip = memo(({ messages, tasks, sessionId, sendMessage, onReveal, onLoadAll }: BackgroundTasksStripProps) => {
+export const BackgroundTasksStrip = memo(({ messages, tasks, sessionId, onReveal, onLoadAll }: BackgroundTasksStripProps) => {
   const { t } = useTranslation();
-  const [confirmingStopAll, setConfirmingStopAll] = useState(false);
-  useEffect(() => {
-    if (!confirmingStopAll) {
-      return undefined;
-    }
-    const timer = setTimeout(() => setConfirmingStopAll(false), STOP_ALL_CONFIRM_MS);
-    return () => clearTimeout(timer);
-  }, [confirmingStopAll]);
-  const running = listRunningBackgroundLaunches(messages);
-  // A loaded row that has a word on its task — settled or not — is the word;
-  // a task whose row is not loaded, or is loaded without one (a backgrounded
-  // command's launch row from history says nothing until the poll does), is
-  // drawn from the map.
-  const settledToolIds = new Set(
-    messages.filter((message) => readBackgroundTaskStatus(message) !== undefined).map((message) => message.toolId),
-  );
-  const fromMap = ownBackgroundTasks(tasks ?? []).filter((task) => !settledToolIds.has(task.toolUseId));
+  const { stopAllBackground } = useToolCardActions();
+  const listId = useId();
+  const entries = listStripTasks(messages, tasks ?? []);
+  const { expanded, toggle } = useStripExpansion(sessionId, entries.length);
 
-  if (running.length === 0 && fromMap.length === 0) {
+  if (entries.length === 0) {
     return null;
   }
-  // [local] Offered when at least one task can be stopped from here.
-  const canStopAll = Boolean(sessionId) && (
-    fromMap.some((task) => task.stoppable !== false)
-    || running.some((message) => Boolean(readBackgroundTaskId(message)))
-  );
-  // [local] Some of the work cannot be stopped from here: the button stops the rest.
-  const leavesWorkRunning = (tasks ?? []).some((task) => task.stoppable === false);
-  const stopAll = () => {
-    if (!confirmingStopAll) {
-      setConfirmingStopAll(true);
-      return;
-    }
-    setConfirmingStopAll(false);
-    sendMessage({ type: 'chat.stop-all-background', sessionId });
-  };
+  const [lead, ...rest] = entries;
+  const rowProps = { sessionId, onReveal, onLoadAll };
+  // [local] Offered, at the foot of the list, when at least one task can be stopped from here.
+  const stopAll = stopAllBackground && entries.some((entry) => entry.stopTaskId)
+    ? { stopAllBackground, leavesWorkRunning: (tasks ?? []).some((task) => task.stoppable === false) }
+    : undefined;
+  const status = { role: 'status', 'aria-label': t('workflow.backgroundTasks', 'Background tasks'), 'data-slot': 'bg-tasks' };
 
+  // One task: its own ✕ already stops everything there is, so "Stop all"
+  // would only repeat it (and on a phone push the pill onto a second line).
+  if (rest.length === 0) {
+    return (
+      <div {...status} className={cn('flex flex-wrap items-center gap-1.5', FRAME)}>
+        <BackgroundTaskRow entry={lead} touchSized={false} {...rowProps} />
+      </div>
+    );
+  }
   return (
-    <div
-      role="status"
-      aria-label={t('workflow.backgroundTasks', 'Background tasks')}
-      data-slot="bg-tasks"
-      className="flex max-w-full flex-wrap items-center gap-1.5 rounded-md border border-border/60 bg-background/95 px-2 py-1 text-[11px] text-muted-foreground shadow-sm backdrop-blur"
-    >
-      {running.map((message) => {
-        const { kind, name, progress } = describeTask(message, t);
-        const taskId = readBackgroundTaskId(message);
-        const title = [kind, name, progress].filter(Boolean).join(' · ');
-        return (
-          <span key={message.toolId} className="flex min-w-0 max-w-full items-center">
-            <button
-              type="button"
-              onClick={() => onReveal(message)}
-              title={title}
-              className="flex min-w-0 max-w-xs items-center gap-1.5 rounded px-1.5 py-0.5 hover:bg-muted hover:text-foreground"
-            >
-              <span className="h-1.5 w-1.5 flex-shrink-0 animate-pulse rounded-full bg-purple-500 dark:bg-purple-400" />
-              <span data-slot="bg-task-kind" className="flex-shrink-0 font-medium text-foreground">{kind}</span>
-              {name && <span className="min-w-0 truncate">{name}</span>}
-              {progress && <span className="min-w-0 truncate text-muted-foreground/70">· {progress}</span>}
-            </button>
-            {sessionId && taskId && (
-              <button
-                type="button"
-                onClick={() => sendMessage({ type: 'chat.stop-task', sessionId, taskId })}
-                aria-label={t('workflow.stopTask', 'Stop')}
-                title={t('workflow.stopTask', 'Stop')}
-                className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded text-muted-foreground/60 hover:bg-muted hover:text-destructive"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            )}
-          </span>
-        );
-      })}
-      {fromMap.map((task) => {
-        const kind = task.taskType === 'local_workflow'
-          ? t('workflow.title', 'Workflow')
-          : task.taskType === 'local_bash'
-            ? t('workflow.backgroundCommand', 'Command')
-            : t('workflow.backgroundAgent', 'Agent');
-        const name = task.workflowName ?? task.description;
-        const label = (
-          <>
-            <span className="h-1.5 w-1.5 flex-shrink-0 animate-pulse rounded-full bg-purple-500 dark:bg-purple-400" />
-            <span data-slot="bg-task-kind" className="flex-shrink-0 font-medium text-foreground">{kind}</span>
-            {name && <span className="min-w-0 truncate">{name}</span>}
-          </>
-        );
-        return (
-          <span key={task.taskId} className="flex min-w-0 max-w-full items-center">
-            {task.nested ? (
-              // Launched by one of the session's agents: its row is in that
-              // agent's transcript, so no page of this one will ever hold it.
-              <span
-                title={`${[kind, name].filter(Boolean).join(' · ')} · ${t('workflow.taskOfAgent', 'Launched by one of this session\'s agents')}`}
-                className="flex min-w-0 max-w-xs items-center gap-1.5 rounded px-1.5 py-0.5"
-              >
-                {label}
-              </span>
-            ) : (
-              <button
-                type="button"
-                onClick={onLoadAll}
-                title={`${[kind, name].filter(Boolean).join(' · ')} · ${t('workflow.taskRowNotLoaded', 'Launched earlier in this conversation; click to load it')}`}
-                className="flex min-w-0 max-w-xs items-center gap-1.5 rounded px-1.5 py-0.5 hover:bg-muted hover:text-foreground"
-              >
-                {label}
-              </button>
-            )}
-            {sessionId && task.stoppable !== false && (
-              <button
-                type="button"
-                onClick={() => sendMessage({ type: 'chat.stop-task', sessionId, taskId: task.taskId })}
-                aria-label={t('workflow.stopTask', 'Stop')}
-                title={t('workflow.stopTask', 'Stop')}
-                className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded text-muted-foreground/60 hover:bg-muted hover:text-destructive"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            )}
-          </span>
-        );
-      })}
-      {canStopAll && (
-        <button
-          type="button"
-          onClick={stopAll}
-          title={leavesWorkRunning
-            ? t('workflow.stopAllBackgroundCommandsHint', 'Stops every background command of this session. Agents keep running: they cannot be stopped from here. Stop only ends the current reply.')
-            : t('workflow.stopAllBackgroundHint', 'Stops every background agent and command of this session. Stop only ends the current reply.')}
-          className={`ml-auto flex flex-shrink-0 items-center gap-1 rounded px-1.5 py-0.5 font-medium ${confirmingStopAll ? 'bg-destructive text-destructive-foreground' : 'text-destructive hover:bg-destructive/10'}`}
-        >
-          <Square className="h-2.5 w-2.5 fill-current" />
-          {confirmingStopAll
-            ? t('workflow.stopAllBackgroundConfirm', 'Tap again to stop all')
-            : leavesWorkRunning
-              ? t('workflow.stopAllBackgroundCommands', 'Stop all background commands')
-              : t('workflow.stopAllBackground', 'Stop all background work')}
-        </button>
-      )}
+    <div {...status} className={cn('flex flex-col', FRAME)}>
+      <div className="flex min-w-0 items-center gap-1.5">
+        <BackgroundTaskRow entry={lead} touchSized {...rowProps} />
+        <BackgroundTasksToggle count={entries.length} expanded={expanded} controls={listId} onToggle={toggle} />
+      </div>
+      {/* In the flow, so opening it pushes what follows down; closed, it is out of the focus order and the accessibility tree. */}
+      <div
+        id={listId}
+        data-slot="bg-tasks-list"
+        data-state={expanded ? 'open' : 'closed'}
+        aria-hidden={!expanded}
+        className="grid transition-[grid-template-rows,opacity,visibility] duration-200 ease-out data-[state=closed]:invisible data-[state=closed]:grid-rows-[0fr] data-[state=open]:grid-rows-[1fr] data-[state=closed]:opacity-0 motion-reduce:transition-none"
+      >
+        <div className="min-h-0 overflow-hidden">
+          <ul className="flex max-h-[40vh] flex-col items-start gap-1.5 overflow-y-auto overscroll-contain pt-1.5 [@media(pointer:coarse)]:gap-3">
+            {rest.map((entry) => (
+              <li key={entry.key} className="flex max-w-full">
+                <BackgroundTaskRow entry={entry} touchSized {...rowProps} />
+              </li>
+            ))}
+          </ul>
+          {stopAll && (
+            <div className="mt-1.5 flex border-t border-border/60 pt-1.5">
+              <StopAllBackgroundButton {...stopAll} className="touch-target ml-auto" />
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 });

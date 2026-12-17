@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 
 import { i18n } from '@/modules/i18n';
 import { normalizedToChatMessages } from '@/modules/chat/hooks/useChatMessages';
-import { BackgroundTasksStrip } from '@/modules/chat/transcript/BackgroundTasksStrip';
+import { StripInSession } from '@/modules/chat/tests/fixtures/StripInSession';
 import {
   collectRunningBackgroundTasks,
   listRunningBackgroundLaunches,
@@ -113,7 +113,7 @@ describe('Codex background work on the client', () => {
       { taskId: 'agent:child-1', toolUseId: 's1', taskType: 'local_agent', description: 'Count Files', startedAt: 1, stoppable: false },
     ];
     render(
-      <BackgroundTasksStrip
+      <StripInSession
         sessionId="s1"
         sendMessage={sendMessage}
         onReveal={() => {}}
@@ -127,6 +127,9 @@ describe('Codex background work on the client', () => {
         tasks={tasks}
       />,
     );
+
+    // Two tasks: the strip shows the newest (the agent) until its list is opened.
+    fireEvent.click(screen.getByRole('button', { name: '2 running' }));
 
     // One ✕: the command's.
     const stops = screen.getAllByRole('button', { name: 'Stop' });
@@ -143,7 +146,7 @@ describe('Codex background work on the client', () => {
 
   it('a session whose only work cannot be stopped shows it without any stop button', () => {
     render(
-      <BackgroundTasksStrip
+      <StripInSession
         sessionId="s1"
         sendMessage={() => {}}
         onReveal={() => {}}

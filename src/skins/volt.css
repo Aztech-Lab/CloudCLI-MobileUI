@@ -54,6 +54,7 @@ html.dark:where([data-skin="volt"]) {
   /* Red, for errors only: warm (hue 3) against the lime (hue 72); 6.6:1 / 6.3:1 */
   --n-red-rgb: 255 90 82;
   --v-red-pale: #ffc9c4;                    /* removed lines in a diff: 12:1 on their wash */
+  --n-green-rgb: var(--n-accent-rgb);       /* a diff's added count: the lime, as its diffs' + sign */
   --n-scroll-thumb: rgb(var(--n-accent-rgb) / 0.45);
   --n-selection: rgb(var(--n-accent-rgb) / 0.35);     /* white on it: 7.5:1 */
   /* The lime glow: the send key gets a lit top edge, the halo and the aura; your bubble's

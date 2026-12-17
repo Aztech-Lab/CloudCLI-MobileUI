@@ -365,6 +365,10 @@ export type SubagentInfo = {
   model?: string;
   /** Total entries the agent recorded, which exceeds the received timeline when a long run was truncated for transport. */
   activityCount?: number;
+  /** [local] Output tokens of the agent's requests, from its transcript (exact; so far, for one still running). */
+  outputTokens?: number;
+  /** [local] How long the agent ran, from its transcript; only for one that has ended. */
+  durationMs?: number;
 };
 
 /** One rendered entry in a chat transcript — user turn, assistant turn, tool call and result, local command output, or subagent container — and the shape the chat message list and message components consume. */
@@ -791,7 +795,9 @@ type MessageKind =
   | 'task_notification'
   | 'task_status'
   // [local] A turn the provider started on its own (background work reporting in).
-  | 'turn_started';
+  | 'turn_started'
+  // [local] The live output-token counts of the turn and its running agents (useLiveTokens.ts).
+  | 'live_tokens';
 
 // ---------------------------
 
@@ -985,19 +991,6 @@ export type QueuedSendOptions = Record<string, unknown>;
 
 /** Function that turns an old/new string pair into rendered diff lines; the chat session state supplies one memoized, caching instance so each file diff is computed only once. */
 export type DiffCalculator = (oldStr: string, newStr: string) => DiffLine[];
-
-/** A synthetic transcript entry standing for a run of consecutive calls to the same tool, produced by the message grouping pass and identified by its `_isGroup` flag so the message list can collapse the run into one expandable block. */
-export type ToolGroupItem = {
-  _isGroup: true;
-  toolName: string;
-  messages: ChatMessage[];
-  timestamp: ChatMessage['timestamp'];
-  /**
-   * Summary line for the collapsed group, built while grouping so the tool-input
-   * JSON parsing it needs never runs during render.
-   */
-  preview: string;
-};
 
 /** One line of a rendered file diff, marked 'added' or 'removed', with its text and line number. */
 export type DiffLine = {

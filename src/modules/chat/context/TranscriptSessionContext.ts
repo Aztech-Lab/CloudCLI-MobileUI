@@ -7,7 +7,7 @@ import type { Dispatch, SetStateAction } from 'react';
  *
  * A workflow card fetches an agent's timeline on demand, and that request is
  * addressed by session. The card is rendered several components deep — a
- * message row, or a tool group inside one — and none of those know which
+ * message row, or an activity inside one — and none of those know which
  * session they draw; ChatInterface provides it once, beside the markdown
  * workspace. Null outside a session (an exported document, a bare render),
  * where there is nothing to fetch from.

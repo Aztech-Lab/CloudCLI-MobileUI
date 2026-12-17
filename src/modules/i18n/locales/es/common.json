@@ -444,6 +444,9 @@
     "backgroundCommand": "Comando",
     "backgroundMonitor": "Monitor",
     "stopTask": "Detener",
+    "runningCount": "{{count}} en curso",
+    "showAllRunningTasks": "Mostrar todas las tareas en curso",
+    "hideRunningTasks": "Ocultar las tareas en curso",
     "taskRowNotLoaded": "Se lanzó antes en esta conversación; haz clic para cargarla",
     "taskOfAgent": "Lanzada por uno de los agentes de esta sesión"
   },

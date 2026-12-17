@@ -39,8 +39,10 @@ html.dark:where([data-skin="bp-night"]) {
   --n-accent-ink: #1a0b11;                  /* near-black ink on a pink fill: 10:1 */
   --n-name-rgb: 246 213 224;                /* #f6d5e0, a pale blush for names: the model pill, agent card labels; 15:1 */
   --n-background-work-rgb: 190 176 240;     /* #beb0f0, a soft lavender: background work's status dot, apart from the pink reply */
-  /* Red, for errors only: warmer than the pink (hue 3), same weight; 6.8:1 on black */
+  /* Red, for errors and a diff's removed count: warmer than the pink (hue 3), same weight; 6.8:1 on black */
   --n-red-rgb: 255 90 82;
+  /* Green, for a diff's added count only: a muted sage beside the red, not a candy green; 9.6:1 */
+  --n-green-rgb: 98 201 138;
   --n-scroll-thumb: rgb(var(--n-accent-rgb) / 0.55);
   --n-selection: rgb(var(--n-accent-rgb) / 0.45);     /* white on it: 9.8:1 */
   /* The pink glows: a soft drop glow under the send key, a neon-sign edge on your bubble (the

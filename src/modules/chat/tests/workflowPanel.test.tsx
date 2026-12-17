@@ -22,6 +22,9 @@ const { agentActivityByAgentId, workflowAgentActivity } = vi.hoisted(() => {
 });
 // Only the endpoint is stubbed; `readApiJson` stays real so a 404 turns into
 // the same error the card sees in the app.
+// A running workflow's card carries a stop button, which talks to the socket.
+vi.mock('@/shared/context/WebSocketContext', () => ({ useWebSocket: () => ({ sendMessage: vi.fn() }) }));
+
 vi.mock('@/shared/api', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   api: { workflowAgentActivity },
@@ -85,7 +88,7 @@ const renderPanel = (
 const openCard = () => fireEvent.click(screen.getByRole('button', { expanded: false }));
 
 /** The rows of the card's agent list, as text. */
-const agentRows = () => [...(screen.getByText('Agents').parentElement?.parentElement?.querySelectorAll('li') ?? [])];
+const agentRows = () => [...(screen.getByText('Agents').closest('[data-slot="transcript-card-inset"]')?.querySelectorAll('li') ?? [])];
 
 /** The stream's word on the three agents partway through the run: one done, one working, one queued. */
 const liveAgents: WorkflowAgentProgress[] = [

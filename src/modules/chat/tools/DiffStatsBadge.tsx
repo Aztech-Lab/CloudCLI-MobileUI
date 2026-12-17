@@ -8,11 +8,12 @@ type DiffStatsBadgeProps = {
 
 /**
  * `+12 -3` for a file edit, in the green/red pair the git panel already uses
- * for commit stats.
+ * for commit stats. Each sign carries its role (`data-slot="diff-added"`, `"diff-removed"`), so a
+ * theme that maps the stock's green to "success" can still paint an added line green.
  *
  * Rendered by chat's ToolRenderer in the collapsible header of every Edit,
  * Write and ApplyPatch, by BashEditDiff for each file a Bash command changed,
- * and by ToolGroupContainer as the total for a collapsed run of edits — so the
+ * and by ActivityBlock and TurnEnd for the files a run or a turn changed — so the
  * size of a change is readable without expanding it.
  *
  * A side with no lines is omitted rather than shown as `+0`: a new file reads
@@ -32,8 +33,8 @@ export function DiffStatsBadge({ stats, className }: DiffStatsBadgeProps) {
       className={cn('inline-flex items-center gap-1 font-mono text-[10px] tabular-nums', className)}
       aria-label={`${added} lines added, ${removed} removed`}
     >
-      {added > 0 && <span className="text-green-600 dark:text-green-400">+{added}</span>}
-      {removed > 0 && <span className="text-red-600 dark:text-red-400">-{removed}</span>}
+      {added > 0 && <span data-slot="diff-added" className="text-green-600 dark:text-green-400">+{added}</span>}
+      {removed > 0 && <span data-slot="diff-removed" className="text-red-600 dark:text-red-400">-{removed}</span>}
     </span>
   );
 }

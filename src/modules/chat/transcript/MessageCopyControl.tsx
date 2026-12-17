@@ -40,8 +40,9 @@ const convertMarkdownToPlainText = (markdown: string): string => {
 };
 
 /**
- * Rendered by chat's MessageComponent to copy a turn to the clipboard, with a
- * markdown/plain-text format picker on assistant turns.
+ * Rendered by chat's MessageComponent (your message) and TurnEnd (the agent's
+ * turn) to copy it to the clipboard, with a markdown/plain-text format picker
+ * on assistant turns.
  */
 const MessageCopyControl = ({
   content,

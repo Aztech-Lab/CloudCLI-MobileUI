@@ -6,6 +6,7 @@ import { showCompletionTitleIndicator } from '@/modules/chat/utils/pageTitleNoti
 import { playChatCompletionSound, playNotificationSound } from '@/shared/utils';
 import type { SessionStore } from '@/modules/chat/hooks/useSessionStore';
 import { normalizedToChatMessages } from '@/modules/chat/hooks/useChatMessages';
+import { liveTokensStore } from '@/modules/chat/hooks/useLiveTokens';
 import { sideQuestionStore } from '@/modules/chat/hooks/useSideQuestions';
 import { collectRunningBackgroundTasks, listRunningBackgroundLaunches, readBackgroundTaskId, readBackgroundTaskStatus } from '@/modules/chat/utils/backgroundTasks';
 
@@ -338,6 +339,15 @@ export function useChatRealtimeHandlers({
           return;
         }
 
+        // [local] The live output-token counts, for the activity tab and the
+        // agent cards. A snapshot, never a transcript row.
+        case 'live_tokens': {
+          if (sid) {
+            liveTokensStore.apply(sid, msg);
+          }
+          return;
+        }
+
         // Sidebar/global events — owned by useProjectsState.
         case 'session_upserted':
         case 'loading_progress':
@@ -421,6 +431,10 @@ export function useChatRealtimeHandlers({
             sessionStore.finalizeStreaming(sid);
           }
           accumulatedStreamRef.current = '';
+          // [local] The turn's count goes with it, so the next turn starts hidden.
+          if (sid) {
+            liveTokensStore.endTurn(sid);
+          }
 
           // `complete` is the unified terminal event — every provider run ends
           // with exactly one, regardless of success, failure, or abort. The
