@@ -466,6 +466,9 @@ html.dark:where([data-skin-family="night"]) [data-slot="quick-settings-handle"][
 html.dark:where([data-skin-family="night"]) [data-slot="quick-settings-handle"][data-state="closed"]::before { content: ""; position: absolute; inset: 0 0 0 -26px; }
 html.dark:where([data-skin-family="night"]) [data-slot="quick-settings-handle"][data-state="closed"] svg { width: 12px !important; height: 12px !important; }
 html.dark:where([data-skin-family="night"]) .chat-messages-pane { padding-right: 8px; }
+/* Files, Git, Shell and the other tabs end where the handle begins, so it never sits on a
+   status badge or a row's last control. The chat keeps its 8px: its bubbles leave the rest. */
+html.dark:where([data-skin-family="night"]) [data-slot="workspace-pane"] { padding-right: 18px; }
 
 /* ============ Sidebar ============
  * Keyed on the sidebar's hooks: data-surface="sidebar" (the panel, docked or in the drawer),

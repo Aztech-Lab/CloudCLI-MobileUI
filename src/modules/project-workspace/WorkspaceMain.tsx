@@ -214,8 +214,10 @@ function WorkspaceMain({
             </WorkspaceErrorBoundary>
           </div>
 
+          {/* [local] workspace-pane: a tab whose content a theme keeps clear of the
+              quick-settings handle on the right edge (night.css, "Edge handles"). */}
           {activeTab === 'files' && (
-            <div className="h-full overflow-hidden">
+            <div data-slot="workspace-pane" className="h-full overflow-hidden">
               <FileTree
                 selectedProject={selectedProject}
                 selectedSession={selectedSession}
@@ -226,7 +228,7 @@ function WorkspaceMain({
           )}
 
           {activeTab === 'shell' && (
-            <div className="h-full w-full overflow-hidden">
+            <div data-slot="workspace-pane" className="h-full w-full overflow-hidden">
               <StandaloneShell
                 project={selectedProject}
                 session={selectedSession}
@@ -237,7 +239,7 @@ function WorkspaceMain({
           )}
 
           {activeTab === 'git' && (
-            <div className="h-full overflow-hidden">
+            <div data-slot="workspace-pane" className="h-full overflow-hidden">
               <GitPanel
                 selectedProject={selectedProject}
                 isMobile={isMobile}
@@ -251,13 +253,13 @@ function WorkspaceMain({
           {shouldShowTasksTab && <TaskMasterPanel isVisible={activeTab === 'tasks'} />}
 
           {shouldShowBrowserTab && activeTab === 'browser' && (
-            <div className="h-full overflow-hidden">
+            <div data-slot="workspace-pane" className="h-full overflow-hidden">
               <BrowserUsePanel isVisible={activeTab === 'browser'} onShowSettings={onShowSettings} />
             </div>
           )}
 
           {activeTab.startsWith('plugin:') && (
-            <div className="h-full overflow-hidden">
+            <div data-slot="workspace-pane" className="h-full overflow-hidden">
               <PluginTabContent
                 pluginName={activeTab.replace('plugin:', '')}
                 selectedProject={selectedProject}

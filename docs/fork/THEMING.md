@@ -364,6 +364,7 @@ applying in zh-CN (`registry.test.ts` checks every theme for it). A control a th
 | `copy-message`, `copy-format` | a message's copy control |
 | `copy-format-tag` | the copy control's format tag (MD, TXT) |
 | `header-tabs` | the workspace tabs (Chat, Files, …) |
+| `workspace-pane` | the box around a non-chat tab's content (Files, Shell, Git, browser, plugins); the night family pads it clear of the quick-settings handle |
 | `setup-notice`, `setup-notice-icon`, `setup-notice-title`, `setup-notice-body`, `setup-notice-command` | Settings › Tasks while TaskMaster is missing: the install notice, its icon tile, title, text and the install command |
 | `account-card` (`data-provider`), `account-row-title`, `account-row-detail` | Settings › Agents › Account: an agent's sign-in card and the title and detail of each of its rows (status, CLI, login) |
 | `new-session-empty`, `new-session-ready`, `continue-session-empty` | the empty transcript's states: a new session (its ready line under the model card), or a session with nothing loaded yet |
