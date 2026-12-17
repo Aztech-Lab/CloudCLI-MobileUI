@@ -134,6 +134,18 @@ photo over the VPN wastes most of its bytes. `prepareAttachment`:
 
 2048 px leaves headroom above the API's 1568 px, so the API still does the final resize.
 
+### The composer's thumbnail
+
+The 80 px chip used to show the attached file itself. Safari then repainted the chip from the
+full picture (a 12 MP photo, a Retina screenshot) every time the composer repainted, which is on
+every keystroke, and WebKit decodes a large picture asynchronously: the frame painted meanwhile
+had no picture, so the chip blinked with each letter typed. `attachmentThumbnail` draws the chip's
+picture once instead: the centred square that `object-cover` shows, at the chip's size in device
+pixels (80 × devicePixelRatio, capped at 3x), as a PNG of a few dozen KB. `decodeImage` is shared
+with the downscale above, so the thumbnail is upright too. A GIF (it may be animated), an SVG, a
+picture no bigger than the chip and a format the browser cannot decode are shown as they are. The
+original gets an object URL only while the lightbox shows it.
+
 ### What it looks like
 
 No new colours. The ring is drawn in `currentColor`: the send key's ink on its fill (BP Night's

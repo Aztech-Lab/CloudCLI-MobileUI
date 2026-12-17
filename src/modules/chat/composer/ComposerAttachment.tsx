@@ -5,8 +5,10 @@ import { FileIcon, RotateCwIcon, XIcon } from 'lucide-react';
 
 import ImageLightbox from '@/modules/chat/transcript/ImageLightbox';
 import UploadRing from '@/modules/chat/attachments/UploadRing';
+import { attachmentThumbnail, thumbnailEdge } from '@/modules/chat/attachments/attachmentThumbnail';
 import type { AttachmentUploads } from '@/modules/chat/attachments/attachmentUploads';
 import { useAttachmentUpload } from '@/modules/chat/attachments/useAttachmentUploads';
+import { useObjectUrl } from '@/modules/chat/hooks/useObjectUrl';
 import { cn } from '@/shared/utils';
 
 type ComposerAttachmentProps = {
@@ -33,21 +35,29 @@ const keepFocus = (event: MouseEvent) => event.preventDefault();
  */
 const ComposerAttachment = ({ file, uploads, onRemove }: ComposerAttachmentProps) => {
   const { t } = useTranslation('chat');
-  const [objectUrl, setObjectUrl] = useState<{ file: File; url: string } | null>(null);
+  // [local] What the chip shows: a copy drawn at its size, or the file itself when that is
+  // shown as it is. Never the original photo: repainting that on every keystroke made the chip
+  // blink on a Mac (attachmentThumbnail).
+  const [shown, setShown] = useState<{ file: File; blob: Blob } | null>(null);
   const [expanded, setExpanded] = useState(false);
   const upload = useAttachmentUpload(uploads, file);
   const isImage = file.type.startsWith('image/');
-  const preview = isImage && objectUrl?.file === file ? objectUrl.url : undefined;
+  const preview = useObjectUrl(isImage && shown?.file === file ? shown.blob : null);
+  // The original, only while the lightbox shows it.
+  const full = useObjectUrl(expanded ? file : null);
   const failed = upload?.status === 'failed';
 
   useEffect(() => {
     if (!isImage) {
       return;
     }
-    const url = URL.createObjectURL(file);
-    // oxlint-disable-next-line react/set-state-in-effect -- the object URL is an external resource, created and revoked with this effect
-    setObjectUrl({ file, url });
-    return () => URL.revokeObjectURL(url);
+    let live = true;
+    void attachmentThumbnail(file, thumbnailEdge(window.devicePixelRatio)).then((thumbnail) => {
+      if (live) setShown({ file, blob: thumbnail ?? file });
+    });
+    return () => {
+      live = false;
+    };
   }, [file, isImage]);
 
   // Over the thumbnail or the file icon, fading in only if the upload is still
@@ -125,8 +135,8 @@ const ComposerAttachment = ({ file, uploads, onRemove }: ComposerAttachmentProps
       >
         <XIcon className="h-3 w-3" aria-hidden />
       </button>
-      {expanded && preview && (
-        <ImageLightbox src={preview} alt={file.name} onClose={() => setExpanded(false)} />
+      {full && (
+        <ImageLightbox src={full} alt={file.name} onClose={() => setExpanded(false)} />
       )}
     </div>
   );

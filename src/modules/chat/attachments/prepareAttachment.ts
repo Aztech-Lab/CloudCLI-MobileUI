@@ -5,6 +5,8 @@
  * docs/fork/ATTACHMENT_UPLOADS.md.
  */
 
+import { decodeImage } from '@/modules/chat/attachments/decodeImage';
+
 export const DOWNSCALE = {
   /** The long edge a downscaled image gets; headroom above the API's 1568 px. */
   maxEdge: 2048,
@@ -49,20 +51,6 @@ const hasTransparentPixel = (pixels: Uint8ClampedArray): boolean => {
     }
   }
   return false;
-};
-
-/**
- * Decodes through an <img>: it applies the EXIF orientation (Safari 13.1+,
- * Chrome 81+), so what gets drawn is already upright, and Safari decodes HEIC
- * there. Null when the browser cannot decode the file.
- */
-const decodeImage = async (file: File): Promise<HTMLImageElement | null> => {
-  const url = URL.createObjectURL(file);
-  const image = new Image();
-  image.src = url;
-  const decoded = await image.decode().then(() => true, () => false);
-  URL.revokeObjectURL(url);
-  return decoded ? image : null;
 };
 
 const encode = (canvas: HTMLCanvasElement, type: string): Promise<Blob | null> => (
