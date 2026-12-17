@@ -63,6 +63,32 @@ That is the control's own behaviour, so it stays on the control, and one placeme
 enough. If a theme ever needs a different row on the phone, the layout can grow a `phone`
 override then.
 
+### Two densities, chosen by room
+
+The controls' labels have two densities (`composer/composerFit.ts`):
+
+| | Full | Compact |
+|---|---|---|
+| Model | `Opus 5.5 · High` | `Opus 5.5` |
+| Mode | `Auto Mode` | `Auto` (`codex.modesShort`, never another language's) |
+| Plan usage | `37% · 4h04m` | `37%` (the ring alone in the night family) |
+
+`useComposerFit` measures the footer, not the viewport. A Duo spanned across both screens is
+890px wide with a 594px composer, and a laptop with the editor docked leaves less than a phone.
+The toolbar is compact when the tools and actions as rendered, plus any text cut off with an
+ellipsis, are wider than the footer's content box. It returns to full only when the full
+toolbar fits with 36px to spare, the width the clear button adds on the first keystroke, so
+typing never flips it. The compact toolbar can't measure the full labels, so the hook keeps the
+difference it saw when it went compact. That difference is keyed by model, effort and mode: a
+change to any of them while compact discards it, and full is tried again. Every decision is
+made in a layout effect or a ResizeObserver callback, before paint, so a wrong guess is never
+seen.
+
+`ChatComposer` provides the result through `ComposerCompactContext`; the three pills read it
+with `useComposerCompact()`. The mode is always named. An earlier upstream rule hid the name
+behind the icon when it did not fit, but the night family hides that icon, which left an empty
+chevron. Now the model name takes the ellipsis instead.
+
 ## Rendering
 
 `ChatComposer` builds a dispatch table, `controls: Record<ComposerAction, ReactNode>`. Each entry is

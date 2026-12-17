@@ -63,7 +63,7 @@ fill the pill from the left; the night family draws a ring with the percent insi
   `--plan-usage-fill` is a registered `<percentage>`, so a change slides over 0.6s instead of
   jumping. The text sits in slots a theme can place apart: `plan-usage-percent` (a box holding
   `plan-usage-number`, whose `plan-usage-unit` is the `%`), `plan-usage-separator` (` · `) and `plan-usage-countdown`; a
-  phone-narrow composer renders the percent alone.
+  compact composer toolbar renders the percent alone.
 - **Night family (2026-12-17):** no capsule and no chevron, like the Surface Duo's battery: a 28px
   ring, as tall as the model and mode capsules beside it, with the bare number inside it (11px
   mono, no `%`: the ring already reads as a share, and the button's label keeps the percent; the

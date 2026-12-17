@@ -46,6 +46,7 @@ import { ScheduleMessagePopover, ScheduleTimes } from '@/modules/chat/composer/S
 import { ScheduledMessageList } from '@/modules/chat/composer/ScheduledMessageList';
 import ComposerModelMenu from '@/modules/chat/composer/ComposerModelMenu';
 import ComposerPermissionMenu from '@/modules/chat/composer/ComposerPermissionMenu';
+import { ComposerCompactContext, useComposerFit } from '@/modules/chat/composer/composerFit';
 import ComposerSendMenu from '@/modules/chat/composer/ComposerSendMenu';
 import { SendKeyWithMenu, type SendKeyMenuEntry } from '@/modules/chat/composer/SendKeyMenu';
 import type { ComposerAction, ComposerLayout, SendMenuAction } from '@/themes/composerLayout';
@@ -261,6 +262,10 @@ function ChatComposer({
   const { t } = useTranslation('chat');
   const fileDropdownRef = useRef<HTMLDivElement | null>(null);
   const selectedFileRef = useRef<HTMLDivElement | null>(null);
+  // [local] The toolbar drops effort, the mode's long name and the usage countdown
+  // when it has no room for them on one row (composerFit.ts).
+  const footerRef = useRef<HTMLDivElement | null>(null);
+  const isToolbarCompact = useComposerFit(footerRef, `${model}|${effort}|${permissionMode}`);
   // The menu anchors to the textarea, measured as it opens, before paint.
   const [openCommandMenuPosition, setOpenCommandMenuPosition] = useState(CLOSED_COMMAND_MENU_POSITION);
   useLayoutEffect(() => {
@@ -653,7 +658,8 @@ function ChatComposer({
             />
         </PromptInputBody>
 
-        <PromptInputFooter className="flex-wrap gap-y-1">
+        <ComposerCompactContext.Provider value={isToolbarCompact}>
+        <PromptInputFooter ref={footerRef} className="flex-wrap gap-y-1">
           <PromptInputTools className="min-w-0">
             {placeControls(layout.start)}
           </PromptInputTools>
@@ -756,6 +762,7 @@ function ChatComposer({
             </div>
           )}
         </PromptInputFooter>
+        </ComposerCompactContext.Provider>
       </PromptInput>
       </div>}
     </div>

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { cn } from '@/shared/utils';
 import { useComposerMenuAnchor } from '@/modules/chat/hooks/useComposerMenuAnchor';
-import { useNarrowComposer } from '@/modules/chat/hooks/useNarrowComposer';
+import { useComposerCompact } from '@/modules/chat/composer/composerFit';
 import { usePlanUsage } from '@/modules/chat/hooks/usePlanUsage';
 import { msUntilPillChanges, planUsagePill, type PlanUsageLevel, type PlanUsageProvider } from '@/modules/chat/utils/planUsage';
 import { ContinuousCorners } from '@/shared/ui/ContinuousCorners';
@@ -27,9 +27,9 @@ type PlanUsagePillProps = {
  * the value is unknown or stale. It re-renders when its text next changes,
  * never on a polling beat.
  *
- * [local] On a phone-narrow composer it reads the percent alone (`38%`): the
- * fill already shows how full the window is, and the countdown was
- * what crowded the model and mode names into ellipses on a 466px screen. A tap
+ * [local] In a compact toolbar (composerFit.ts) it reads the percent alone
+ * (`38%`): the fill already shows how full the window is, and the countdown
+ * would crowd the model and mode names into ellipses. A tap
  * opens a small panel with the percent, the countdown and the reset's clock
  * time, at every width (docs/fork/PLAN_USAGE.md).
  */
@@ -57,7 +57,7 @@ function PlanUsagePill({ provider }: PlanUsagePillProps) {
 
 function PlanUsageReadout({ view }: { view: NonNullable<ReturnType<typeof planUsagePill>> }) {
   const { t, i18n } = useTranslation('chat');
-  const narrow = useNarrowComposer();
+  const isToolbarCompact = useComposerCompact();
   const panelId = useId();
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
@@ -98,7 +98,7 @@ function PlanUsageReadout({ view }: { view: NonNullable<ReturnType<typeof planUs
               <span data-slot="plan-usage-unit">%</span>
             </span>
           </span>
-          {!narrow && (
+          {!isToolbarCompact && (
             <>
               <span data-slot="plan-usage-separator"> · </span>
               <span data-slot="plan-usage-countdown">{view.countdown}</span>

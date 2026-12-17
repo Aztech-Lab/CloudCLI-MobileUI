@@ -14,8 +14,7 @@ import {
 
 import type { PermissionMode } from '@/shared/types';
 import { useComposerMenuAnchor } from '@/modules/chat/hooks/useComposerMenuAnchor';
-import { usePermissionNameFit } from '@/modules/chat/hooks/usePermissionNameFit';
-import { useNarrowComposer } from '@/modules/chat/hooks/useNarrowComposer';
+import { useComposerCompact } from '@/modules/chat/composer/composerFit';
 import {
   ComposerMenuHeading,
   ComposerMenuItem,
@@ -113,21 +112,12 @@ function ComposerPermissionMenu({
   const modeLabel = (mode: PermissionMode) =>
     t(`codex.modes.${mode}`, { defaultValue: getAppearance(mode).label || mode });
   const activeModeLabel = modeLabel(permissionMode);
-  // [local] A phone's toolbar shows the short name ("Ask" for "Default
-  // Mode") where the language has one; never another language's.
-  const isNarrow = useNarrowComposer();
-  const triggerName = isNarrow
+  // [local] A compact toolbar (composerFit.ts) shows the short name ("Auto" for
+  // "Auto Mode") where the language has one; never another language's.
+  const isToolbarCompact = useComposerCompact();
+  const triggerName = isToolbarCompact
     ? t(`codex.modesShort.${permissionMode}`, { fallbackLng: false, defaultValue: activeModeLabel })
     : activeModeLabel;
-  // The name is shown only where the composer has room for it, so it never
-  // pushes the model menu and the send button onto a second row. Plan mode,
-  // the one that changes nothing, keeps its name wherever it fits inside the
-  // composer, even when that gives the controls a row of their own.
-  const isNameShown = usePermissionNameFit(
-    triggerRef,
-    permissionModes.length > 0 ? triggerName : null,
-    permissionMode === 'plan',
-  );
 
   if (permissionModes.length === 0) {
     return null;
@@ -149,7 +139,7 @@ function ComposerPermissionMenu({
           updateAnchor();
           setIsOpen((current) => !current);
         }}
-        className={`flex h-8 min-w-8 max-w-40 shrink-0 items-center justify-center gap-1.5 rounded-lg border text-xs font-medium transition-colors sm:max-w-48 ${isNameShown ? 'px-2' : 'w-8'} ${activeAppearance.trigger}`}
+        className={`flex h-8 min-w-8 max-w-40 shrink-0 items-center justify-center gap-1.5 rounded-lg border px-2 text-xs font-medium transition-colors sm:max-w-48 ${activeAppearance.trigger}`}
         aria-haspopup="menu"
         aria-expanded={isOpen}
         // The mode name leads the accessible name, so what a screen reader
@@ -164,7 +154,7 @@ function ComposerPermissionMenu({
       >
         <ActiveIcon className="h-4 w-4 shrink-0" />
         {/* Named, not just drawn: the mode decides what the next message may change. */}
-        {isNameShown && <span className="truncate">{triggerName}</span>}
+        <span className="truncate">{triggerName}</span>
       </button>
 
       {isOpen && anchor && createPortal(

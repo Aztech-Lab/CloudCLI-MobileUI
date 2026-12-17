@@ -7,6 +7,7 @@ import type { ProviderModelOption } from '@/shared/types';
 import { DEFAULT_EFFORT_VALUE } from '@/shared/constants';
 import { useComposerMenuAnchor } from '@/modules/chat/hooks/useComposerMenuAnchor';
 import { modelFamilyOf } from '@/modules/chat/utils/modelLabel';
+import { useComposerCompact } from '@/modules/chat/composer/composerFit';
 import {
   ComposerMenuHeading,
   ComposerMenuItem,
@@ -42,6 +43,7 @@ function ComposerModelMenu({
   modelsLoading,
 }: ComposerModelMenuProps) {
   const { t } = useTranslation('chat');
+  const isToolbarCompact = useComposerCompact();
   const [isOpen, setIsOpen] = useState(false);
   const [isModelSectionOpen, setIsModelSectionOpen] = useState(false);
   const close = useCallback(() => setIsOpen(false), []);
@@ -98,7 +100,8 @@ function ComposerModelMenu({
         title={ariaLabel}
       >
         <span className="truncate">{triggerLabel}</span>
-        {hasModelSection && hasEffortSection && activeEffort && (
+        {/* [local] A compact toolbar names the model alone; the effort is in the menu. */}
+        {hasModelSection && hasEffortSection && activeEffort && !isToolbarCompact && (
           <span data-slot="composer-effort" data-effort={activeEffort} className="shrink-0 capitalize text-muted-foreground">
             · {activeEffort}
           </span>
