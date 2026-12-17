@@ -196,6 +196,42 @@ test('history pages are sliced from the cached full transcript and see appended 
   }
 });
 
+test('every history page carries the newest checklist, even when its call is older than the page', { concurrency: false }, async () => {
+  const transcriptDirectory = await mkdtemp(path.join(os.tmpdir(), 'sessions-service-checklist-'));
+  const sessionId = 'claude-checklist-seed-session';
+  const transcriptPath = path.join(transcriptDirectory, `${sessionId}.jsonl`);
+  const at = (ordinal: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, ordinal)).toISOString();
+
+  try {
+    await withIsolatedDatabase(async () => {
+      const rows = [
+        claudeTextRow(sessionId, 'user', 'plan it', 0),
+        {
+          type: 'assistant', uuid: 'row-1', parentUuid: 'row-0', timestamp: at(1), sessionId,
+          message: { role: 'assistant', content: [{ type: 'tool_use', id: 'call-1', name: 'TaskCreate', input: { subject: 'Read the hooks', activeForm: 'Reading the hooks' } }] },
+        },
+        {
+          type: 'user', uuid: 'row-2', parentUuid: 'row-1', timestamp: at(2), sessionId,
+          message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'call-1', content: 'Task #1 created' }] },
+          toolUseResult: { task: { id: '1', subject: 'Read the hooks' } },
+        },
+        claudeTextRow(sessionId, 'assistant', 'working', 3),
+        claudeTextRow(sessionId, 'assistant', 'still working', 4),
+      ];
+      await writeFile(transcriptPath, `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`, 'utf8');
+      sessionsDb.createSession(sessionId, 'claude', '/tmp/checklist-seed-project', 'Checklist seed', at(0), at(4), transcriptPath);
+
+      const page = await sessionsService.fetchHistory(sessionId, { limit: 2, offset: 0 });
+      assert.deepEqual(page.messages.map((message) => message.content), ['working', 'still working']);
+      assert.deepEqual(page.checklist?.todos, [
+        { id: '1', content: 'Read the hooks', status: 'pending', activeForm: 'Reading the hooks' },
+      ]);
+    });
+  } finally {
+    await rm(transcriptDirectory, { recursive: true, force: true });
+  }
+});
+
 /**
  * Stands in for the provider registry with one provider per id, each with the
  * runtime given — the seam through which a runtime's background work reaches

@@ -1,6 +1,8 @@
 import type { AnyRecord, NormalizedMessage } from '@/shared/types.js';
 import { readObjectRecord } from '@/shared/utils.js';
 
+import { CHECKLIST_TOOL, ChecklistState, readTaskStatus, readToolPayload, startsRound, TASK_TOOLS } from '../../shared/checklist.js';
+
 /**
  * Cross-provider unification of the two interaction surfaces that Claude and
  * Codex both have but spell differently: the running checklist and the
@@ -20,8 +22,8 @@ import { readObjectRecord } from '@/shared/utils.js';
 
 //----------------- CANONICAL TOOL NAMES ------------
 
-/** The one tool name every provider's checklist is rewritten onto. */
-const CHECKLIST_TOOL = 'TodoWrite';
+// The checklist's tool names and its replay live in /shared/checklist.ts, which the client's
+// checklist panel reads too.
 
 /** The one tool name every provider's user-question call is rewritten onto. */
 const ASK_TOOL = 'AskUserQuestion';
@@ -29,34 +31,7 @@ const ASK_TOOL = 'AskUserQuestion';
 /** Provider spellings of the ask-the-user tool. Codex calls it `request_user_input`. */
 const ASK_TOOL_ALIASES = new Set([ASK_TOOL, 'request_user_input']);
 
-/**
- * Claude's incremental task tracker. Each call mutates one entry of a list the
- * transcript never states in full, so the list is rebuilt here and every call
- * is replaced by the resulting snapshot.
- */
-const TASK_TOOLS = new Set(['TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet']);
-
 //----------------- SHARED PAYLOAD READERS ------------
-
-/**
- * Reads a tool payload that providers store either as an object (Claude) or as
- * the raw JSON string it arrived as (Codex).
- */
-function readToolPayload(value: unknown): AnyRecord | null {
-  if (typeof value === 'string') {
-    const trimmed = value.trim();
-    if (!trimmed.startsWith('{')) {
-      return null;
-    }
-    try {
-      return readObjectRecord(JSON.parse(trimmed));
-    } catch {
-      return null;
-    }
-  }
-
-  return readObjectRecord(value);
-}
 
 function readNonEmptyString(value: unknown): string {
   return typeof value === 'string' && value.trim() ? value : '';
@@ -179,96 +154,6 @@ function unifyAskCall(message: NormalizedMessage): void {
 
 //----------------- RUNNING CHECKLIST ------------
 
-type ChecklistEntry = {
-  id: string;
-  content: string;
-  status: string;
-  activeForm?: string;
-};
-
-/** Claude's task statuses already match the todo vocabulary; anything else is pending. */
-function readTaskStatus(value: unknown): string {
-  const status = readNonEmptyString(value);
-  return status === 'in_progress' || status === 'completed' ? status : 'pending';
-}
-
-/**
- * Replays Claude's task-tracker calls into the list they describe.
- *
- * `TaskCreate` returns the id the tracker assigned, so entries are keyed by it
- * and later `TaskUpdate` calls land on the right row. A create whose result has
- * not arrived yet is keyed by its tool call id, which is unique for the same
- * reason an assigned id would be.
- */
-class ChecklistState {
-  private readonly entries = new Map<string, ChecklistEntry>();
-
-  applyTaskCall(message: NormalizedMessage): void {
-    const input = readToolPayload(message.toolInput) ?? {};
-    const result = readObjectRecord(message.toolResult?.toolUseResult);
-
-    // A listing restates the whole tracker, which is the most reliable source
-    // there is — adopt it wholesale. It omits the present-tense wording each
-    // task was created with, so that is carried over from what is already known.
-    const listed = result?.tasks;
-    if (Array.isArray(listed)) {
-      const known = new Map(this.entries);
-      this.entries.clear();
-      for (const entry of listed) {
-        const task = readObjectRecord(entry);
-        const activeForm = known.get(readNonEmptyString(task?.id))?.activeForm ?? '';
-        this.upsertTask(task, { content: '', activeForm });
-      }
-      return;
-    }
-
-    const single = readObjectRecord(result?.task);
-    if (single) {
-      this.upsertTask(single, {
-        content: readNonEmptyString(input.subject),
-        activeForm: readNonEmptyString(input.activeForm),
-      });
-      return;
-    }
-
-    const id = readNonEmptyString(input.taskId) || readNonEmptyString(message.toolId);
-    if (!id) {
-      return;
-    }
-
-    const existing = this.entries.get(id);
-    this.entries.set(id, {
-      id,
-      content: readNonEmptyString(input.subject) || existing?.content || id,
-      status: input.status === undefined ? existing?.status ?? 'pending' : readTaskStatus(input.status),
-      activeForm: readNonEmptyString(input.activeForm) || existing?.activeForm,
-    });
-  }
-
-  private upsertTask(task: AnyRecord | null, defaults: { content: string; activeForm: string } = { content: '', activeForm: '' }): void {
-    if (!task) {
-      return;
-    }
-
-    const id = readNonEmptyString(task.id);
-    if (!id) {
-      return;
-    }
-
-    const existing = this.entries.get(id);
-    this.entries.set(id, {
-      id,
-      content: readNonEmptyString(task.subject) || defaults.content || existing?.content || id,
-      status: task.status === undefined ? existing?.status ?? 'pending' : readTaskStatus(task.status),
-      activeForm: defaults.activeForm || existing?.activeForm,
-    });
-  }
-
-  snapshot(): ChecklistEntry[] {
-    return [...this.entries.values()].map((entry) => ({ ...entry }));
-  }
-}
-
 /** True for a tool row that already carries a whole checklist in its input. */
 function isChecklistSnapshot(message: NormalizedMessage): boolean {
   return message.kind === 'tool_use' && message.toolName === CHECKLIST_TOOL;
@@ -386,6 +271,11 @@ export function prepareTranscriptMessages(messages: NormalizedMessage[]): Normal
   const checklist = new ChecklistState();
 
   for (const message of messages) {
+    // A message of the user's starts a new round of the checklist (ChecklistState).
+    if (startsRound(message)) {
+      checklist.startRound();
+      continue;
+    }
     if (message.kind !== 'tool_use' || !message.toolName) {
       continue;
     }

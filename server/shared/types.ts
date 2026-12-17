@@ -1,6 +1,8 @@
 import type { IncomingMessage } from 'node:http';
 import type { Readable } from 'node:stream';
 
+import type { ChecklistEntry } from '../../shared/checklist.js';
+
 //----------------- HTTP RESPONSE SHAPES ------------
 /**
  * Canonical success envelope used by backend APIs that return a structured payload.
@@ -946,6 +948,11 @@ export type FetchHistoryResult = {
   offset: number;
   limit: number | null;
   tokenUsage?: unknown;
+  /**
+   * The newest checklist snapshot in the whole transcript and the row it came from, for the
+   * checklist panel: on a long run the last checklist call is often older than the page.
+   */
+  checklist?: { rowId: string; todos: ChecklistEntry[] };
 };
 
 // ---------------------------
