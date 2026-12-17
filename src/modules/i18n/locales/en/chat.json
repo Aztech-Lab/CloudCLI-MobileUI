@@ -1,4 +1,14 @@
 {
+  "taskChecklist": {
+    "tray": "Checklist {{done}}/{{total}}",
+    "next": "Next: {{step}}",
+    "doneCount": "{{count}} done",
+    "status": {
+      "pending": "to do",
+      "in_progress": "in progress",
+      "completed": "done"
+    }
+  },
   "codeBlock": {
     "copy": "Copy",
     "copied": "Copied",

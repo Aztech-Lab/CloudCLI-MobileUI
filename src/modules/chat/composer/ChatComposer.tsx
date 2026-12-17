@@ -28,6 +28,9 @@ import {
 } from '@/modules/chat/composer/PromptInput';
 import CommandMenu from '@/modules/chat/composer/CommandMenu';
 import ActivityIndicator from '@/modules/chat/composer/ActivityIndicator';
+import TaskChecklistPanel from '@/modules/chat/composer/TaskChecklistPanel';
+import { checklistPanelMode } from '@/modules/chat/utils/taskChecklist';
+import type { TaskChecklistView } from '@/modules/chat/utils/taskChecklist';
 import ComposerAttachment from '@/modules/chat/composer/ComposerAttachment';
 import AttachmentRejectionNotice from '@/modules/chat/composer/AttachmentRejectionNotice';
 import VoiceInputButton from '@/modules/chat/composer/VoiceInputButton';
@@ -64,6 +67,10 @@ type ChatComposerProps = {
   ) => void;
   handleGrantToolPermission: (suggestion: { entry: string; toolName: string }) => { success: boolean };
   activity: SessionActivity | null;
+  /** The session's current task checklist, drawn as a panel above the input. */
+  taskChecklist?: TaskChecklistView | null;
+  /** The session shown: the checklist panel starts afresh for each one. */
+  sessionId?: string | null;
   isLoading: boolean;
   onAbortSession: () => void;
   /** Whether the viewed session can currently be interrupted; threaded to the send menu's Stop row, which otherwise looks actionable while `onAbortSession` already no-ops. Defaults to true so existing callers and tests, which never had a non-interruptible turn, keep working. */
@@ -166,6 +173,8 @@ export default function ChatComposer({
   handlePermissionDecision,
   handleGrantToolPermission,
   activity,
+  taskChecklist = null,
+  sessionId = null,
   isLoading,
   onAbortSession,
   canAbortSession = true,
@@ -312,6 +321,8 @@ export default function ChatComposer({
   // Hide the thinking/status bar while any permission request is pending
   const hasPendingPermissions = pendingPermissionRequests.length > 0;
   const hasActivityIndicator = Boolean(activity && !hasPendingPermissions);
+  // The checklist panel is the shell's first row, so the activity tab sits on it, not on the input.
+  const hasChecklistPanel = checklistPanelMode(activity, taskChecklist) !== null;
 
   const hasQueuedDraft = Boolean(queuedDraft);
   const hasAnyInput = Boolean(input.trim() || attachedFiles.length > 0);
@@ -339,6 +350,13 @@ export default function ChatComposer({
           <ActivityIndicator activity={activity} onAbort={onAbortSession} isInputFocused={isInputFocused} />
         </div>
       )}
+
+      <TaskChecklistPanel
+        key={sessionId ?? undefined}
+        checklist={taskChecklist}
+        activity={activity}
+        underActivityTab={hasActivityIndicator}
+      />
 
       {pendingPermissionRequests.length > 0 && (
         <div className="mx-auto mb-3 chat-content-width">
@@ -457,7 +475,7 @@ export default function ChatComposer({
           status={isLoading ? 'streaming' : 'ready'}
           className={[
             isTextareaExpanded ? 'chat-input-expanded' : '',
-            hasActivityIndicator ? 'rounded-t-none' : '',
+            hasActivityIndicator && !hasChecklistPanel ? 'rounded-t-none' : '',
           ].filter(Boolean).join(' ')}
           {...getRootProps()}
         >

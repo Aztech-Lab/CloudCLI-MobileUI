@@ -148,6 +148,7 @@ function ChatInterface({
 
   const {
     chatMessages,
+    taskChecklist,
     addMessage,
     sessionActivity,
     isProcessing,
@@ -645,6 +646,8 @@ function ChatInterface({
           handlePermissionDecision={handlePermissionDecision}
           handleGrantToolPermission={handleGrantToolPermission}
           activity={sessionActivity}
+          taskChecklist={taskChecklist}
+          sessionId={currentSessionId}
           isLoading={isProcessing}
           onAbortSession={handleAbortSession}
           canAbortSession={canAbortSession}

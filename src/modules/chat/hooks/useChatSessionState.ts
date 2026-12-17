@@ -14,6 +14,7 @@ import { readSelectedProvider } from '@/shared/selectedProvider';
 import type { SearchTarget } from '@/modules/chat/utils/searchTargetLocator';
 import { sideQuestionStore, useSideQuestions } from '@/modules/chat/hooks/useSideQuestions';
 import { mergeSideQuestions } from '@/modules/chat/utils/sideQuestions';
+import { readTaskChecklistView } from '@/modules/chat/utils/taskChecklist';
 
 const INITIAL_VISIBLE_MESSAGES = 100;
 
@@ -419,6 +420,10 @@ export function useChatSessionState({
   }, [activeSessionId, pendingUserMessage, sessionStore]);
 
   const storeMessages = activeSessionId ? sessionStore.getMessages(activeSessionId) : NO_MESSAGES;
+  // The session's current checklist: its loaded rows, from the newest snapshot in the whole
+  // transcript when that row is older than the loaded pages.
+  const checklistSeed = (activeSessionId && sessionStore.getSessionSlot(activeSessionId)?.checklist) || null;
+  const taskChecklist = useMemo(() => readTaskChecklistView(storeMessages, checklistSeed), [storeMessages, checklistSeed]);
   const sideQuestions = useSideQuestions(activeSessionId);
 
   const chatMessages = useMemo(() => {
@@ -1168,6 +1173,7 @@ export function useChatSessionState({
 
   return {
     chatMessages,
+    taskChecklist,
     addMessage,
     sessionActivity,
     isProcessing,

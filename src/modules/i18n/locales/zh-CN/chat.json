@@ -1,4 +1,14 @@
 {
+  "taskChecklist": {
+    "tray": "清单 {{done}}/{{total}}",
+    "next": "下一步：{{step}}",
+    "doneCount": "已完成 {{count}} 项",
+    "status": {
+      "pending": "待办",
+      "in_progress": "进行中",
+      "completed": "已完成"
+    }
+  },
   "codeBlock": {
     "copy": "复制",
     "copied": "已复制",

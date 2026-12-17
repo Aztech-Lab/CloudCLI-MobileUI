@@ -711,6 +711,31 @@ html.dark:where([data-skin-family="night"]) .chat-activity-tab .tabular-nums { f
    blush, Volt's pale lime), the one the model pill uses */
 html.dark:where([data-skin-family="night"]) .chat-activity-tab [data-slot="activity-tokens"] { color: var(--n-name) !important; }
 
+/* task checklist above the composer (composer/TaskChecklistPanel.tsx): a card drawn like the
+   activity tab, the same surface and hairline; its corner under the tab is square. The header
+   reads as a sentence, the same size as the steps under it. */
+html.dark:where([data-skin-family="night"]) [data-slot="task-checklist"] {
+  background: var(--n-1) !important;
+  border: var(--n-frame-hair) solid var(--n-frame-line) !important;
+  border-radius: var(--n-r-card) !important;
+  box-shadow: none !important;
+  font-family: var(--n-font);
+}
+html.dark:where([data-skin-family="night"]) [data-slot="task-checklist"][data-under-tab] { border-top-left-radius: 0 !important; }
+html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-header"] { font-size: 12.5px; color: var(--n-text); }
+html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-header"] .tabular-nums { font-family: var(--n-mono); font-size: 11px; letter-spacing: 0.02em; }
+html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-steps"] { font-size: 12.5px; color: var(--n-text-2); }
+html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-step"]:is([data-status="current"], [data-status="next"]) { color: var(--n-text); font-weight: 560; }
+html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-step"][data-status="current"] [data-slot="task-checklist-mark"],
+html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-step"][data-fresh] [data-slot="task-checklist-mark"] { color: var(--n-accent); }
+html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-step"][data-status="completed"],
+html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-done"] { color: var(--n-text-3); }
+html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-more"] { font-family: var(--n-mono); font-size: 11px; color: var(--n-text-3); }
+html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-progress"] { background: rgb(var(--n-white-rgb) / 0.08); }
+html.dark:where([data-skin-family="night"]) [data-slot="task-checklist-progress"] > i { background: var(--n-accent); }
+/* rows: a 3% highlight while pressed instead of the composer's press scale (below) */
+html.dark:where([data-skin-family="night"]) :is([data-slot="task-checklist-header"], [data-slot="task-checklist-done"]):active { background: rgb(var(--n-white-rgb) / 0.03); }
+
 /* background tasks strip, pinned at the top of the transcript: one chip per
    running task (tap = jump to its card, ✕ = stop that task only) */
 html.dark:where([data-skin-family="night"]) .chat-messages-pane [data-slot="bg-tasks"] {
@@ -813,9 +838,12 @@ html.dark:where([data-skin-family="night"]) .focus\:ring-blue-400:focus { --tw-r
 /* Press feedback everywhere, with a tiny overshoot on release */
 html.dark:where([data-skin-family="night"]) button:not(:disabled) { transition: transform 0.28s var(--n-pop), background-color 0.18s var(--n-ease), box-shadow 0.18s var(--n-ease), color 0.18s var(--n-ease); }
 /* Scale only compact controls. Rows a finger lands on to start a scroll (tool calls, sessions,
-   thinking toggles) must not shrink and spring back: they highlight instead, like iOS lists. */
+   thinking toggles) must not shrink and spring back: they highlight instead, like iOS lists.
+   The task checklist's header and done row are full-width rows too: scaled by 0.96, a wide
+   header's right end draws in under the finger, so a press on its chevron is released outside
+   the button and never toggles the panel. */
 html.dark:where([data-skin-family="night"]) header.pwa-header-safe button:not(:disabled):active,
-html.dark:where([data-skin-family="night"]) .chat-composer-shell button:not(:disabled):active,
+html.dark:where([data-skin-family="night"]) .chat-composer-shell button:not(:disabled):not([data-slot="task-checklist-header"], [data-slot="task-checklist-done"]):active,
 html.dark:where([data-skin-family="night"]) [data-slot="sidebar-header"] button:not(:disabled):active { transform: translateY(1px) scale(0.96); transition-duration: 0.08s; }
 
 /* Segmented controls: selected thumb settles with a spring */
