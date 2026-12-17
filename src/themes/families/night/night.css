@@ -191,8 +191,10 @@ html.dark:where([data-skin-family="night"]) [data-slot="dialog-content"] {
   clip-path: var(--corner-clip);
   box-shadow: none !important;
 }
+/* One fill for the whole block, the code's own (28 28 31): the body paints none, so nothing
+   reaches past the frame's hairline at the right and bottom corner as the body's box did. */
 html.dark:where([data-skin-family="night"]) [data-slot="code-block"] {
-  --corner-fill: rgb(24 24 27); --corner-line: hsl(var(--border));
+  --corner-fill: rgb(28 28 31); --corner-line: hsl(var(--border));
 }
 
 /* ============ No backdrop blur ============
@@ -508,8 +510,6 @@ html.dark:where([data-skin-family="night"]) [data-slot="app-mark"] > svg { displ
    is the open one (the row's wash and title say that), so the agent always reads the same. */
 html.dark:where([data-skin-family="night"]) svg[aria-label="Claude"] > path:first-child { fill: rgb(var(--n-claude-rgb) / 0.14); }
 html.dark:where([data-skin-family="night"]) svg[aria-label="Claude"] > path:nth-child(2) { fill: rgb(var(--n-claude-rgb)); }
-html.dark:where([data-skin-family="night"]) [data-slot="provider-tile"][data-provider="claude"] { background: rgb(var(--n-claude-rgb) / 0.14) !important; }
-html.dark:where([data-skin-family="night"]) [data-slot="provider-tile"][data-provider="claude"] svg[aria-label="Claude"] > path:first-child { fill: transparent; }
 html.dark:where([data-skin-family="night"]) [data-slot="provider-tile"][data-provider="codex"] {
   background: rgb(var(--n-codex-rgb) / 0.14) !important; color: rgb(var(--n-codex-rgb)) !important;
 }
@@ -530,22 +530,22 @@ html.dark:where([data-skin-family="night"]) [data-slot="auth-card"] {
   box-shadow: none !important; --tw-ring-shadow: 0 0 #0000 !important;
 }
 
-/* A Claude session's icon in the project list, the session sheet and the header: a terminal
-   prompt instead of the Claude mark, in Claude's gold on its faint gold tile (the Conversations,
-   search and archive lists keep the mark, in the same gold). */
-html.dark:where([data-skin-family="night"]) [data-slot="project-list"] [data-slot="provider-tile"][data-provider="claude"],
-html.dark:where([data-skin-family="night"]) [data-slot="sheet-content"] [data-slot="provider-tile"][data-provider="claude"],
-html.dark:where([data-skin-family="night"]) header.pwa-header-safe [data-slot="provider-tile"][data-provider="claude"] {
-  width: 20px !important; height: 20px !important; border-radius: var(--n-r-chip) !important;
+/* A Claude session's icon, wherever a session is listed (project list, Conversations, search,
+   archive, the session sheet, the header): a terminal prompt instead of the Claude mark, in
+   Claude's gold on its faint gold tile. One icon for one kind of session; each list keeps its
+   own tile size, and the project list, sheet and header set theirs to 20px. */
+html.dark:where([data-skin-family="night"]) [data-slot="provider-tile"][data-provider="claude"] {
+  border-radius: var(--n-r-chip) !important;
   background: rgb(var(--n-claude-rgb) / 0.14) !important;
   border: 0; box-shadow: none;
 }
-html.dark:where([data-skin-family="night"]) [data-slot="project-list"] [data-slot="provider-tile"][data-provider="claude"] > svg,
-html.dark:where([data-skin-family="night"]) [data-slot="sheet-content"] [data-slot="provider-tile"][data-provider="claude"] > svg,
-html.dark:where([data-skin-family="night"]) header.pwa-header-safe [data-slot="provider-tile"][data-provider="claude"] > svg { display: none; }
-html.dark:where([data-skin-family="night"]) [data-slot="project-list"] [data-slot="provider-tile"][data-provider="claude"]::before,
-html.dark:where([data-skin-family="night"]) [data-slot="sheet-content"] [data-slot="provider-tile"][data-provider="claude"]::before,
-html.dark:where([data-skin-family="night"]) header.pwa-header-safe [data-slot="provider-tile"][data-provider="claude"]::before {
+html.dark:where([data-skin-family="night"]) [data-slot="project-list"] [data-slot="provider-tile"][data-provider="claude"],
+html.dark:where([data-skin-family="night"]) [data-slot="sheet-content"] [data-slot="provider-tile"][data-provider="claude"],
+html.dark:where([data-skin-family="night"]) header.pwa-header-safe [data-slot="provider-tile"][data-provider="claude"] {
+  width: 20px !important; height: 20px !important;
+}
+html.dark:where([data-skin-family="night"]) [data-slot="provider-tile"][data-provider="claude"] > svg { display: none; }
+html.dark:where([data-skin-family="night"]) [data-slot="provider-tile"][data-provider="claude"]::before {
   content: "›_";
   font-family: var(--n-mono); font-size: 10.5px; font-weight: 600; line-height: 1; letter-spacing: -0.04em;
   color: rgb(var(--n-claude-rgb));
@@ -814,6 +814,7 @@ html.dark:where([data-skin-family="night"]) .prose pre {
 html.dark:where([data-skin-family="night"]) [data-slot="code-block-body"] pre {
   border: 0 !important;
   border-radius: 0 !important;
+  background: transparent !important;
 }
 /* The block's code at the block's size: prose-sm's 0.857em on the code element shrank it to 10.7px,
    below inline code (13px) and the prose (15px). */
@@ -1423,6 +1424,18 @@ html.dark:where([data-skin-family="night"]) header .pwa-menu-button::after { con
    nothing moves (rule at "Workspace views") */
 /* the settings handle on the right edge: reach further into the page */
 html.dark:where([data-skin-family="night"]) [data-slot="quick-settings-handle"][data-state="closed"]::after { content: ""; position: absolute; inset: 0 0 0 -14px; }
+/* the transcript's 32px tools (context ring, export), the 28px usage ring, a message's edit and
+   fork, and a background task's small stop square: each reaches 44px where it has room */
+html.dark:where([data-skin-family="night"]) [data-slot="context-meter"],
+html.dark:where([data-skin-family="night"]) [data-slot="transcript-export"] button[aria-haspopup="menu"],
+html.dark:where([data-skin-family="night"]) [data-slot="composer-plan-usage-pill"],
+html.dark:where([data-skin-family="night"]) .chat-messages-pane :is([data-slot="message-edit"], [data-slot="message-fork"]),
+html.dark:where([data-skin-family="night"]) [data-slot="stop-task"] { position: relative; }
+html.dark:where([data-skin-family="night"]) [data-slot="context-meter"]::after,
+html.dark:where([data-skin-family="night"]) [data-slot="transcript-export"] button[aria-haspopup="menu"]::after,
+html.dark:where([data-skin-family="night"]) [data-slot="composer-plan-usage-pill"]::after { content: ""; position: absolute; inset: -6px -4px; }
+html.dark:where([data-skin-family="night"]) .chat-messages-pane :is([data-slot="message-edit"], [data-slot="message-fork"])::after { content: ""; position: absolute; inset: -12px -2px; }
+html.dark:where([data-skin-family="night"]) [data-slot="stop-task"]::after { content: ""; position: absolute; inset: -12px -8px; }
 
 /* ============ Settings: an agent's account card ============
  * The stock tints each agent's card in its brand hue (blue for Claude, purple for Cursor) with
