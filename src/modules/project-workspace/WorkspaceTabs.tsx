@@ -14,6 +14,14 @@ type WorkspaceTabsProps = {
   shouldShowBrowserTab: boolean;
 };
 
+/** The tab a key moves to (WAI-ARIA tabs): its index from the current index and the tab count. */
+const TAB_KEY_TARGETS = new Map<string, (index: number, count: number) => number>([
+  ['ArrowRight', (index, count) => (index + 1) % count],
+  ['ArrowLeft', (index, count) => (index - 1 + count) % count],
+  ['Home', () => 0],
+  ['End', (_index, count) => count - 1],
+]);
+
 /** Rendered by WorkspaceHeader to show the built-in workspace tabs plus any enabled plugin tabs. */
 export default function WorkspaceTabs({
   activeTab,
@@ -29,16 +37,11 @@ export default function WorkspaceTabs({
     const tabList = event.currentTarget.closest('[role="tablist"]');
     if (!tabList) return;
 
+    const target = TAB_KEY_TARGETS.get(event.key);
+    if (!target) return;
+
     const tabButtons = Array.from(tabList.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-    const currentIndex = tabButtons.indexOf(event.currentTarget);
-    let nextIndex: number;
-
-    if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % tabButtons.length;
-    else if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + tabButtons.length) % tabButtons.length;
-    else if (event.key === 'Home') nextIndex = 0;
-    else if (event.key === 'End') nextIndex = tabButtons.length - 1;
-    else return;
-
+    const nextIndex = target(tabButtons.indexOf(event.currentTarget), tabButtons.length);
     event.preventDefault();
     tabButtons[nextIndex]?.focus();
     tabButtons[nextIndex]?.click();

@@ -22,6 +22,16 @@ type UseMcpServerFormArgs = {
   onSubmit: (formData: McpFormState, editingServer: ProviderMcpServer | null) => Promise<void>;
 };
 
+type JsonServerDefinition = { type?: unknown; transport?: unknown; command?: unknown; url?: unknown };
+
+/** The field a pasted JSON definition must fill for each transport, and the message when it does not. */
+const REQUIRED_JSON_FIELD: Record<McpTransport, 'command' | 'url'> = { stdio: 'command', http: 'url', sse: 'url' };
+const REQUIRED_FIELD_MESSAGE: Record<McpTransport, string> = {
+  stdio: 'mcpForm.validation.stdioRequiresCommand',
+  http: 'mcpForm.validation.httpRequiresUrl',
+  sse: 'mcpForm.validation.httpRequiresUrl',
+};
+
 type MultilineFieldText = {
   args: string;
   env: string;
@@ -166,32 +176,26 @@ export function useMcpServerForm({
     setFormData((prev) => ({ ...prev, transport: normalizeTransport(supportedTransports, transport) }));
   };
 
-  const validateJsonInput = (value: string) => {
-    if (!value.trim()) {
-      setJsonValidationError('');
-      return;
-    }
+  /** What is wrong with a pasted JSON server definition, or '' when nothing is. */
+  const jsonInputError = (value: string): string => {
+    if (!value.trim()) return '';
 
+    let parsed: JsonServerDefinition;
+    let transport: unknown;
     try {
-      const parsed = JSON.parse(value) as { type?: unknown; transport?: unknown; command?: unknown; url?: unknown };
-      const transportInput = parsed.transport || parsed.type;
-      if (!isMcpTransport(transportInput)) {
-        setJsonValidationError(t('mcpForm.validation.missingType'));
-      } else if (!supportedTransports.includes(transportInput)) {
-        setJsonValidationError(
-          unsupportedTransportMessage?.(transportInput) ?? `${provider} does not support ${transportInput} MCP servers`,
-        );
-      } else if (transportInput === 'stdio' && !parsed.command) {
-        setJsonValidationError(t('mcpForm.validation.stdioRequiresCommand'));
-      } else if ((transportInput === 'http' || transportInput === 'sse') && !parsed.url) {
-        setJsonValidationError(t('mcpForm.validation.httpRequiresUrl', { type: transportInput }));
-      } else {
-        setJsonValidationError('');
-      }
+      parsed = JSON.parse(value) as JsonServerDefinition;
+      transport = parsed.transport || parsed.type; // throws on a JSON null, like a parse error
     } catch {
-      setJsonValidationError(t('mcpForm.validation.invalidJson'));
+      return t('mcpForm.validation.invalidJson');
     }
+    if (!isMcpTransport(transport)) return t('mcpForm.validation.missingType');
+    if (!supportedTransports.includes(transport)) {
+      return unsupportedTransportMessage?.(transport) ?? `${provider} does not support ${transport} MCP servers`;
+    }
+    return parsed[REQUIRED_JSON_FIELD[transport]] ? '' : t(REQUIRED_FIELD_MESSAGE[transport], { type: transport });
   };
+
+  const validateJsonInput = (value: string) => setJsonValidationError(jsonInputError(value));
 
   const updateJsonInput = (value: string) => {
     setFormData((prev) => ({ ...prev, jsonInput: value }));

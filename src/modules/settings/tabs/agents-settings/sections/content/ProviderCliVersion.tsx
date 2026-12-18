@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { Download, Loader2, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -19,31 +20,32 @@ type UpdateResultProps = {
   latestVersion: string | null;
 };
 
+type CliFailure = NonNullable<ProviderCliUpdateResult['failure']>;
+
+/** What a failed update run says, by how it failed. */
+const FAILURE_MESSAGE: Record<CliFailure, (result: ProviderCliUpdateResult, t: TFunction) => string> = {
+  permission_denied: ({ command }, t) => t('agents.cli.result.permissionDenied', { command }),
+  timed_out: ({ command }, t) => t('agents.cli.result.timedOut', { command }),
+  // OpenCode's updater reports a failed upgrade and still exits 0.
+  failed: ({ exitCode }, t) => {
+    if (exitCode === null) return t('agents.cli.result.notStarted');
+    return exitCode === 0 ? t('agents.cli.result.failedQuietly') : t('agents.cli.result.failed', { exitCode });
+  },
+};
+
+/** What a run that did not fail says: the new version, that there was nothing to update, or the version it left. */
+function outcomeMessage({ installedVersion }: ProviderCliUpdateResult, changed: boolean, latestVersion: string | null, t: TFunction): string {
+  if (changed) return t('agents.cli.result.updated', { version: installedVersion });
+  if (installedVersion && installedVersion === latestVersion) return t('agents.cli.result.alreadyUpToDate', { version: installedVersion });
+  return installedVersion ? t('agents.cli.result.unchanged', { version: installedVersion }) : t('agents.cli.result.unchangedUnknown');
+}
+
 function UpdateResult({ result, latestVersion }: UpdateResultProps) {
   const { t } = useTranslation('settings');
   const changed = result.installedVersion !== null && result.installedVersion !== result.previousVersion;
-
-  let message: string;
-  if (result.failure === 'permission_denied') {
-    message = t('agents.cli.result.permissionDenied', { command: result.command });
-  } else if (result.failure === 'timed_out') {
-    message = t('agents.cli.result.timedOut', { command: result.command });
-  } else if (result.failure === 'failed') {
-    // OpenCode's updater reports a failed upgrade and still exits 0.
-    message = result.exitCode === null
-      ? t('agents.cli.result.notStarted')
-      : result.exitCode === 0
-        ? t('agents.cli.result.failedQuietly')
-        : t('agents.cli.result.failed', { exitCode: result.exitCode });
-  } else if (changed) {
-    message = t('agents.cli.result.updated', { version: result.installedVersion });
-  } else if (result.installedVersion && result.installedVersion === latestVersion) {
-    message = t('agents.cli.result.alreadyUpToDate', { version: result.installedVersion });
-  } else {
-    message = result.installedVersion
-      ? t('agents.cli.result.unchanged', { version: result.installedVersion })
-      : t('agents.cli.result.unchangedUnknown');
-  }
+  const message = result.failure
+    ? FAILURE_MESSAGE[result.failure](result, t)
+    : outcomeMessage(result, changed, latestVersion, t);
 
   const tone = result.failure
     ? 'text-red-600 dark:text-red-400'
@@ -99,10 +101,8 @@ export default function ProviderCliVersion({ agent, installedVersion, textClass,
   }
 
   let detail: string | null = null;
-  if (status?.updateUnavailableReason === 'bundled') {
-    detail = t('agents.cli.bundled');
-  } else if (status?.updateUnavailableReason === 'platform') {
-    detail = t('agents.cli.platform');
+  if (status?.updateUnavailableReason) {
+    detail = t(`agents.cli.${status.updateUnavailableReason}`);
   } else if (status?.updateAvailable && status.latestVersion) {
     detail = t('agents.cli.updateAvailable', { version: status.latestVersion });
   } else if (status?.latestVersion && version) {

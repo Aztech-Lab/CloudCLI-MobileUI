@@ -17,6 +17,22 @@ type SteeredMessageCardProps = {
   sendNowInterruptsTurn?: boolean;
 };
 
+type SteerStatusText = { key: string; defaultValue: string };
+
+const WILL_READ: SteerStatusText = { key: 'input.steer.willRead', defaultValue: '{{provider}} reads it at its next tool call' };
+
+/**
+ * [local] The card's status line, first matching rule wins: in flight, then whether it can
+ * still be taken back, then when the agent will read it. Delivery removes the card.
+ */
+const STEER_STATUS_RULES: ReadonlyArray<SteerStatusText & { applies: (steer: PendingSteer, sendNowInterruptsTurn: boolean) => boolean }> = [
+  { applies: (steer) => steer.status === 'sending', key: 'input.steer.sending', defaultValue: 'Sending…' },
+  { applies: (steer) => steer.status === 'withdrawing', key: 'input.steer.withdrawing', defaultValue: 'Withdrawing…' },
+  { applies: (steer) => Boolean(steer.withdrawFailed), key: 'input.steer.withdrawTooLate', defaultValue: 'Too late to withdraw: {{provider}} is already reading it' },
+  { applies: (steer, interrupts) => Boolean(steer.urgent) && interrupts, key: 'input.steer.willReadNowInterrupts', defaultValue: '{{provider}} stops the current step and reads it' },
+  { applies: (steer) => Boolean(steer.urgent), key: 'input.steer.willReadNow', defaultValue: '{{provider}} reads it right away' },
+];
+
 /**
  * Rendered by chat's ChatComposer for a message sent into the running turn
  * that the agent has not read yet. There is no edit: the message is already
@@ -30,21 +46,8 @@ export default function SteeredMessageCard({ steer, providerLabel, onWithdraw, s
   const flightPad = useSendFlightPad(steer.messageId);
   const attachmentCount = steer.uploadedAttachments.length || steer.attachments.length;
 
-  // [local] Pending, in the words of when it will be read; delivery removes the card.
-  let status: string;
-  if (steer.status === 'sending') {
-    status = t('input.steer.sending', { defaultValue: 'Sending…' });
-  } else if (steer.status === 'withdrawing') {
-    status = t('input.steer.withdrawing', { defaultValue: 'Withdrawing…' });
-  } else if (steer.withdrawFailed) {
-    status = t('input.steer.withdrawTooLate', { provider: providerLabel, defaultValue: 'Too late to withdraw: {{provider}} is already reading it' });
-  } else if (steer.urgent && sendNowInterruptsTurn) {
-    status = t('input.steer.willReadNowInterrupts', { provider: providerLabel, defaultValue: '{{provider}} stops the current step and reads it' });
-  } else if (steer.urgent) {
-    status = t('input.steer.willReadNow', { provider: providerLabel, defaultValue: '{{provider}} reads it right away' });
-  } else {
-    status = t('input.steer.willRead', { provider: providerLabel, defaultValue: '{{provider}} reads it at its next tool call' });
-  }
+  const { key, defaultValue } = STEER_STATUS_RULES.find((rule) => rule.applies(steer, sendNowInterruptsTurn)) ?? WILL_READ;
+  const status = t(key, { provider: providerLabel, defaultValue });
   const canWithdraw = Boolean(onWithdraw) && steer.status === 'accepted' && !steer.withdrawFailed;
   const withdrawLabel = t('input.steer.withdraw', { defaultValue: 'Withdraw' });
 
