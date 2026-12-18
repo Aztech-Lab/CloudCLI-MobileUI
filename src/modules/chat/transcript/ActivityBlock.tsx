@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
-import type { ChatMessage, ClaudePermissionSuggestion, DiffLine, LLMProvider, PermissionGrantResult, Project } from '@/shared/types';
+import type { ChatMessage, DiffLine, LLMProvider, Project } from '@/shared/types';
 import { useIsExportingTranscript } from '@/modules/chat/context/TranscriptRenderContext';
 import { useDisclosure } from '@/modules/chat/context/TranscriptSessionContext';
 import { DiffStatsBadge } from '@/modules/chat/tools/DiffStatsBadge';
@@ -36,7 +36,6 @@ type ActivityBlockProps = {
   createDiff: (oldStr: string, newStr: string) => DiffLine[];
   onFileOpen?: (filePath: string, diffInfo?: unknown) => void;
   onShowSettings?: () => void;
-  onGrantToolPermission?: (suggestion: ClaudePermissionSuggestion) => PermissionGrantResult | null | undefined;
   showRawParameters?: boolean;
   showThinking?: boolean;
   /** [local] Thinking blocks start open (the autoExpandThinking preference). */
@@ -119,7 +118,6 @@ function ActivityBlock({
   createDiff,
   onFileOpen,
   onShowSettings,
-  onGrantToolPermission,
   showRawParameters,
   showThinking,
   autoExpandThinking,
@@ -214,7 +212,6 @@ function ActivityBlock({
                   createDiff={createDiff}
                   onFileOpen={onFileOpen}
                   onShowSettings={onShowSettings}
-                  onGrantToolPermission={onGrantToolPermission}
                   showRawParameters={showRawParameters}
                   showThinking={showThinking}
                   // A block of one thinking opens straight to the thought.

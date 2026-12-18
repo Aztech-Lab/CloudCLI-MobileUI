@@ -81,7 +81,6 @@ type ChatMessagesPaneProps = {
   createDiff: any;
   onFileOpen?: (filePath: string, diffInfo?: unknown) => void;
   onShowSettings?: () => void;
-  onGrantToolPermission: (suggestion: { entry: string; toolName: string }) => { success: boolean };
   showRawParameters?: boolean;
   showThinking?: boolean;
   /** [local] Thinking blocks start open (the autoExpandThinking preference). */
@@ -139,7 +138,6 @@ function ChatMessagesPane({
   onLoadFullTranscript,
   onFileOpen,
   onShowSettings,
-  onGrantToolPermission,
   showRawParameters,
   showThinking,
   autoExpandThinking,
@@ -161,7 +159,6 @@ function ChatMessagesPane({
     createDiff,
     onFileOpen,
     onShowSettings,
-    onGrantToolPermission,
     showRawParameters,
     showThinking,
     autoExpandThinking,

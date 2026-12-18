@@ -636,7 +636,6 @@ function ChatInterface({
               createDiff={createDiff}
               onFileOpen={onFileOpen}
               onShowSettings={onShowSettings}
-              onGrantToolPermission={handleGrantToolPermission}
               showRawParameters={showRawParameters}
               showThinking={showThinking}
               autoExpandThinking={autoExpandThinking}

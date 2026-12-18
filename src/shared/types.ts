@@ -471,13 +471,6 @@ export type ClaudeSettings = {
   [key: string]: unknown;
 };
 
-/** A proposed Claude tool-permission rule derived from a denied tool call, offered to the user so that tool can be added to the stored allow list in one click. */
-export type ClaudePermissionSuggestion = {
-  toolName: string;
-  entry: string;
-  isAllowed: boolean;
-};
-
 /** Outcome of writing a tool-permission rule into the stored Claude settings, reporting whether it succeeded, whether the rule was already allowed, and the resulting settings. */
 export type PermissionGrantResult = {
   success: boolean;

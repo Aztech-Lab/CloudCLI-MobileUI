@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import type { ChatMessage, ClaudePermissionSuggestion, DiffLine, LLMProvider, PermissionGrantResult, Project } from '@/shared/types';
+import type { ChatMessage, DiffLine, LLMProvider, Project } from '@/shared/types';
 import ActivityBlock from '@/modules/chat/transcript/ActivityBlock';
 import MessageComponent from '@/modules/chat/transcript/MessageComponent';
 import TurnEnd from '@/modules/chat/transcript/TurnEnd';
@@ -12,7 +12,6 @@ export type TranscriptItemViewProps = {
   createDiff: (oldStr: string, newStr: string) => DiffLine[];
   onFileOpen?: (filePath: string, diffInfo?: unknown) => void;
   onShowSettings?: () => void;
-  onGrantToolPermission?: (suggestion: ClaudePermissionSuggestion) => PermissionGrantResult | null | undefined;
   showRawParameters?: boolean;
   showThinking?: boolean;
   /** [local] Thinking blocks start open (the autoExpandThinking preference). */
