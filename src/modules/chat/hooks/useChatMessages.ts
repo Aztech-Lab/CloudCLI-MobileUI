@@ -3,7 +3,7 @@
  * Converts NormalizedMessage[] from the session store into ChatMessage[] for the UI.
  */
 
-import type { ChatMessage, LiveTaskStatus, NormalizedMessage, SubagentActivity } from '@/shared/types';
+import type { ChatMessage, LiveTaskStatus, MessageKind, NormalizedMessage, SubagentActivity } from '@/shared/types';
 import { formatUsageLimitText } from '@/modules/chat/utils/chatFormatting';
 
 function formatToolResultContent(content: unknown): string {
@@ -20,15 +20,24 @@ type ParsedTaskNotification = {
 
 type ToolResultSource = NormalizedMessage['toolResult'] | NormalizedMessage | null;
 
-type CachedMessageProjection = {
+/** The rows besides its own that a message's projection was drawn from. */
+type ProjectionSources = {
   /** A tool-use row also depends on a separately received tool-result row. */
   toolResultSource: ToolResultSource;
   /** A live subagent container also depends on the newest row folded into its timeline. */
   subagentActivitySource: NormalizedMessage | null;
   /** A background launch also depends on the newest `task_status` event folded onto it. */
   taskStatusSource: NormalizedMessage | null;
-  messages: ChatMessage[];
 };
+
+const NO_SOURCES: ProjectionSources = { toolResultSource: null, subagentActivitySource: null, taskStatusSource: null };
+
+const SOURCE_KEYS = Object.keys(NO_SOURCES) as Array<keyof ProjectionSources>;
+
+const sameSources = (a: ProjectionSources, b: ProjectionSources): boolean =>
+  SOURCE_KEYS.every((key) => a[key] === b[key]);
+
+type CachedMessageProjection = { sources: ProjectionSources; messages: ChatMessage[] };
 
 // Normalized messages are immutable store records. Reuse the UI objects made
 // from records that survived a store update so memoized message rows can skip
@@ -72,14 +81,6 @@ function parseTaskNotification(content: string): ParsedTaskNotification | null {
   };
 }
 
-/**
- * Convert NormalizedMessage[] from the session store into ChatMessage[]
- * that the existing UI components expect.
- *
- * Truly internal/system content is already filtered server-side. Some Claude
- * transcript artifacts such as local slash commands and compact summaries are
- * intentionally preserved and annotated so they can render like normal chat.
- */
 /** The CLI acknowledges a compaction in the stream with the bare word. */
 const COMPACTION_NOTICE = /^Compacted\.?$/;
 
@@ -193,12 +194,8 @@ function appendCompactionRow(
  * remembered from the first event that paired it with its tool call; an event
  * that cannot be tied to a call — an ambient task — has no card and is dropped.
  */
-function foldTaskStatus(
-  msg: NormalizedMessage,
-  liveTasksByToolUseId: Map<string, LiveTaskStatus>,
-  toolUseIdByTaskId: Map<string, string>,
-  lastTaskSourceByToolUseId: Map<string, NormalizedMessage>,
-): void {
+function foldTaskStatus(msg: NormalizedMessage, index: SessionIndex): void {
+  const { liveTasksByToolUseId, toolUseIdByTaskId, lastTaskSourceByToolUseId } = index;
   if (msg.taskId && msg.toolUseId) {
     toolUseIdByTaskId.set(msg.taskId, msg.toolUseId);
   }
@@ -230,404 +227,399 @@ function foldTaskStatus(
   lastTaskSourceByToolUseId.set(toolUseId, msg);
 }
 
-export function normalizedToChatMessages(messages: NormalizedMessage[]): ChatMessage[] {
-  const converted: ChatMessage[] = [];
-
-  // First pass: collect tool results for attachment, and fold live subagent
-  // rows into their spawning tool call's timeline. A running subagent's rows
-  // stream in stamped with `parentToolUseId`; rendered top-level they read as
-  // the session's own tool calls, only to jump inside the container on the
-  // next history load, which ships the same timeline as `subagentTools`.
-  const toolResultMap = new Map<string, NormalizedMessage>();
-  const toolUseIds = new Set<string>();
-  const liveSubagentActivity = new Map<string, SubagentActivity[]>();
-  const liveSubagentToolsById = new Map<string, SubagentActivity>();
-  /** Newest folded row per container, so its cached projection knows to rebuild. */
-  const lastSubagentSourceByParent = new Map<string, NormalizedMessage>();
-  // The latest live word on each background task, keyed by the tool call that
-  // launched it. Built here, beside the subagent fold, because both answer the
-  // same question — what has this call's work done since it launched — from
-  // rows the store keeps at top level.
-  const liveTasksByToolUseId = new Map<string, LiveTaskStatus>();
-  /** `task_updated` names only the task; the start event says which call that is. */
-  const toolUseIdByTaskId = new Map<string, string>();
-  /** Newest event folded per launch, so its cached projection knows to rebuild. */
-  const lastTaskSourceByToolUseId = new Map<string, NormalizedMessage>();
+/**
+ * What the first pass learns about the loaded rows, read by the second.
+ *
+ * A running subagent's rows stream in stamped with `parentToolUseId`; rendered
+ * top-level they read as the session's own tool calls, only to jump inside the
+ * container on the next history load, which ships the same timeline as
+ * `subagentTools`. So they are folded into their spawning call's timeline here.
+ */
+type SessionIndex = {
+  /** Tool results by the call they answer, for attachment to its card. */
+  toolResultMap: Map<string, NormalizedMessage>;
   /**
    * [local] The newest row of each tool call. A provider that reports a call
    * again under the same id as it progresses (Codex: a command's start and
    * end, a subagent's card as its status changes) means one card, not one
    * per report.
    */
-  const latestToolUseById = new Map<string, NormalizedMessage>();
+  latestToolUseById: Map<string, NormalizedMessage>;
+  liveSubagentActivity: Map<string, SubagentActivity[]>;
+  liveSubagentToolsById: Map<string, SubagentActivity>;
+  /** Newest folded row per container, so its cached projection knows to rebuild. */
+  lastSubagentSourceByParent: Map<string, NormalizedMessage>;
+  /**
+   * The latest live word on each background task, keyed by the tool call that
+   * launched it. Built here, beside the subagent fold, because both answer the
+   * same question — what has this call's work done since it launched — from
+   * rows the store keeps at top level.
+   */
+  liveTasksByToolUseId: Map<string, LiveTaskStatus>;
+  /** `task_updated` names only the task; the start event says which call that is. */
+  toolUseIdByTaskId: Map<string, string>;
+  /** Newest event folded per launch, so its cached projection knows to rebuild. */
+  lastTaskSourceByToolUseId: Map<string, NormalizedMessage>;
+};
+
+function pushSubagentActivity(index: SessionIndex, parentId: string, msg: NormalizedMessage, entry: SubagentActivity): void {
+  const activity = index.liveSubagentActivity.get(parentId) ?? [];
+  index.liveSubagentActivity.set(parentId, activity);
+  activity.push(entry);
+  index.lastSubagentSourceByParent.set(parentId, msg);
+}
+
+type SubagentFold = (msg: NormalizedMessage, parentId: string, index: SessionIndex) => void;
+
+/**
+ * How a live subagent row joins its container's timeline. Assistant prose and
+ * reasoning only, matching the timeline the server builds from the subagent's
+ * transcript — user-role rows there are tool results and the echoed task
+ * prompt. Other kinds stay out of the timeline.
+ */
+const SUBAGENT_FOLDS = new Map<MessageKind, SubagentFold>([
+  ['tool_use', (msg, parentId, index) => {
+    const tool: SubagentActivity = {
+      kind: 'tool',
+      toolId: msg.toolId,
+      toolName: msg.toolName || 'Tool',
+      toolInput: msg.toolInput,
+      timestamp: msg.timestamp,
+    };
+    if (msg.toolId) {
+      index.liveSubagentToolsById.set(msg.toolId, tool);
+    }
+    pushSubagentActivity(index, parentId, msg, tool);
+  }],
+  ['tool_result', (msg, parentId, index) => {
+    const tool = msg.toolId ? index.liveSubagentToolsById.get(msg.toolId) : undefined;
+    if (!tool) {
+      return;
+    }
+    tool.toolResult = {
+      content: formatToolResultContent(msg.content ?? ''),
+      isError: Boolean(msg.isError),
+    };
+    index.lastSubagentSourceByParent.set(parentId, msg);
+  }],
+  ['text', (msg, parentId, index) => {
+    if (msg.role === 'assistant' && msg.content?.trim()) {
+      pushSubagentActivity(index, parentId, msg, { kind: 'text', content: msg.content, timestamp: msg.timestamp });
+    }
+  }],
+  ['thinking', (msg, parentId, index) => {
+    if (msg.content?.trim()) {
+      pushSubagentActivity(index, parentId, msg, { kind: 'thinking', content: msg.content, timestamp: msg.timestamp });
+    }
+  }],
+]);
+
+/** What the session's own rows add to the index; other kinds add nothing. */
+const SESSION_FOLDS = new Map<MessageKind, (msg: NormalizedMessage, index: SessionIndex) => void>([
+  ['tool_use', (msg, index) => {
+    if (msg.toolId) {
+      index.latestToolUseById.set(msg.toolId, msg);
+    }
+  }],
+  ['tool_result', (msg, index) => {
+    if (!msg.toolId) {
+      return;
+    }
+    index.toolResultMap.set(msg.toolId, msg);
+    // A launch acknowledgement names its task, so an `updated` event for a
+    // task launched before this page loaded — which carries no tool-use id
+    // and follows no `started` event here — still finds its call.
+    const launchedTaskId = msg.toolUseResult?.taskId;
+    if (launchedTaskId) {
+      index.toolUseIdByTaskId.set(launchedTaskId, msg.toolId);
+    }
+  }],
+]);
+
+/** First pass: index tool results and fold live subagent rows and task events. */
+function indexSession(messages: NormalizedMessage[]): SessionIndex {
+  const index: SessionIndex = {
+    toolResultMap: new Map(),
+    latestToolUseById: new Map(),
+    liveSubagentActivity: new Map(),
+    liveSubagentToolsById: new Map(),
+    lastSubagentSourceByParent: new Map(),
+    liveTasksByToolUseId: new Map(),
+    toolUseIdByTaskId: new Map(),
+    lastTaskSourceByToolUseId: new Map(),
+  };
   for (const msg of messages) {
+    // A task event lands on its launch wherever the event itself sits.
     if (msg.kind === 'task_status') {
-      foldTaskStatus(msg, liveTasksByToolUseId, toolUseIdByTaskId, lastTaskSourceByToolUseId);
-      continue;
-    }
-
-    if (msg.parentToolUseId) {
-      const parentId = msg.parentToolUseId;
-      let activity = liveSubagentActivity.get(parentId);
-      if (!activity) {
-        activity = [];
-        liveSubagentActivity.set(parentId, activity);
-      }
-
-      switch (msg.kind) {
-        case 'tool_use': {
-          const tool: SubagentActivity = {
-            kind: 'tool',
-            toolId: msg.toolId,
-            toolName: msg.toolName || 'Tool',
-            toolInput: msg.toolInput,
-            timestamp: msg.timestamp,
-          };
-          activity.push(tool);
-          if (msg.toolId) {
-            liveSubagentToolsById.set(msg.toolId, tool);
-          }
-          lastSubagentSourceByParent.set(parentId, msg);
-          break;
-        }
-        case 'tool_result': {
-          const tool = msg.toolId ? liveSubagentToolsById.get(msg.toolId) : undefined;
-          if (tool) {
-            tool.toolResult = {
-              content: formatToolResultContent(msg.content ?? ''),
-              isError: Boolean(msg.isError),
-            };
-            lastSubagentSourceByParent.set(parentId, msg);
-          }
-          break;
-        }
-        case 'text':
-        case 'thinking': {
-          // Assistant prose and reasoning only, matching the timeline the
-          // server builds from the subagent's transcript — user-role rows
-          // there are tool results and the echoed task prompt.
-          if ((msg.kind === 'thinking' || msg.role === 'assistant') && msg.content?.trim()) {
-            activity.push({
-              kind: msg.kind === 'thinking' ? 'thinking' : 'text',
-              content: msg.content,
-              timestamp: msg.timestamp,
-            });
-            lastSubagentSourceByParent.set(parentId, msg);
-          }
-          break;
-        }
-        default:
-          break;
-      }
-      continue;
-    }
-
-    if (msg.kind === 'tool_use' && msg.toolId) {
-      toolUseIds.add(msg.toolId);
-      latestToolUseById.set(msg.toolId, msg);
-    }
-
-    if (msg.kind === 'tool_result' && msg.toolId) {
-      toolResultMap.set(msg.toolId, msg);
-      // A launch acknowledgement names its task, so an `updated` event for a
-      // task launched before this page loaded — which carries no tool-use id
-      // and follows no `started` event here — still finds its call.
-      const launchedTaskId = msg.toolUseResult?.taskId;
-      if (launchedTaskId) {
-        toolUseIdByTaskId.set(launchedTaskId, msg.toolId);
-      }
+      foldTaskStatus(msg, index);
+    } else if (msg.parentToolUseId) {
+      SUBAGENT_FOLDS.get(msg.kind)?.(msg, msg.parentToolUseId, index);
+    } else {
+      SESSION_FOLDS.get(msg.kind)?.(msg, index);
     }
   }
+  return index;
+}
 
-  // Whether any row describes a compaction at all. Used only to suppress the
-  // CLI's own one-word acknowledgement, which says strictly less than the row
-  // beside it — but is all there is when no such row exists.
-  const hasCompactionRow = messages.some((msg) => msg.compact);
-  // Summary text already folded into a compaction row: the CLI writes the
-  // summary twice, once as the flagged row that carries it into the next turn
-  // and once into the live stream, and only one copy is flagged.
-  const foldedSummaries = new Set<string>();
+/**
+ * [local] One card per tool call: where it first appeared, with what was last
+ * reported about it. Null for a later report of a call already drawn.
+ */
+function latestReport(msg: NormalizedMessage, index: SessionIndex, drawnToolUseIds: Set<string>): NormalizedMessage | null {
+  if (msg.kind !== 'tool_use' || !msg.toolId) {
+    return msg;
+  }
+  if (drawnToolUseIds.has(msg.toolId)) {
+    return null;
+  }
+  drawnToolUseIds.add(msg.toolId);
+  return index.latestToolUseById.get(msg.toolId) ?? msg;
+}
 
+function sourcesOf(msg: NormalizedMessage, index: SessionIndex): ProjectionSources {
+  if (msg.kind !== 'tool_use') {
+    return NO_SOURCES;
+  }
+  const { toolId } = msg;
+  return {
+    toolResultSource: msg.toolResult || (toolId ? index.toolResultMap.get(toolId) : null) || null,
+    subagentActivitySource: toolId ? index.lastSubagentSourceByParent.get(toolId) ?? null : null,
+    taskStatusSource: toolId ? index.lastTaskSourceByToolUseId.get(toolId) ?? null : null,
+  };
+}
+
+function sharedMetadataOf(msg: NormalizedMessage) {
+  return {
+    displayText: msg.displayText,
+    commandName: msg.commandName,
+    commandMessage: msg.commandMessage,
+    commandArgs: msg.commandArgs,
+    isLocalCommand: msg.isLocalCommand,
+    isLocalCommandStdout: msg.isLocalCommandStdout,
+    isCompactSummary: msg.isCompactSummary,
+    // Carried through so a rendered user bubble can address its own
+    // transcript row when the user edits or forks from it.
+    transcriptAnchorId: msg.transcriptAnchorId,
+    compact: msg.compact,
+    contextCleared: msg.contextCleared,
+    // Set by the provider only on an assistant reply, and only when it knows
+    // which model produced it, so every other row simply carries undefined.
+    model: msg.model,
+  };
+}
+
+type RowContext = {
+  shared: ReturnType<typeof sharedMetadataOf>;
+  sources: ProjectionSources;
+  index: SessionIndex;
+};
+
+type RowBuilder = (msg: NormalizedMessage, context: RowContext) => ChatMessage[];
+
+const nonEmpty = <T>(list: T[] | undefined): T[] | undefined =>
+  (Array.isArray(list) && list.length > 0 ? list : undefined);
+
+const textRows: RowBuilder = (msg, { shared }) => {
+  const content = msg.content || '';
+  const images = nonEmpty(msg.images);
+  const files = nonEmpty(msg.files);
+  if (!content.trim() && !images && !files) {
+    return [];
+  }
+  if (msg.role !== 'user') {
+    return [{
+      type: 'assistant',
+      content: formatUsageLimitText(content),
+      timestamp: msg.timestamp,
+      memoryCitations: msg.memoryCitations,
+      ...shared,
+    }];
+  }
+
+  const taskNotif = parseTaskNotification(content);
+  if (!taskNotif) {
+    return [{
+      type: 'user',
+      content,
+      timestamp: msg.timestamp,
+      images,
+      files,
+      // [local] Lets the bubble land the flight its send launched.
+      rowId: msg.id,
+      ...shared,
+    }];
+  }
+  const notice: ChatMessage = {
+    type: 'assistant',
+    content: taskNotif.summary,
+    timestamp: msg.timestamp,
+    isTaskNotification: true,
+    taskNotificationStatus: taskNotif.status,
+    ...shared,
+  };
+  // Render the agent's result as a normal assistant message so its markdown
+  // displays correctly instead of leaking raw XML.
+  return taskNotif.result
+    ? [notice, { type: 'assistant', content: formatUsageLimitText(taskNotif.result), timestamp: msg.timestamp, ...shared }]
+    : [notice];
+};
+
+const toolUseRows: RowBuilder = (msg, { shared, sources, index }) => {
+  const tr = sources.toolResultSource;
+  // A row is a subagent container when the backend attached agent
+  // metadata to it. Both providers normalize to that, so no provider or
+  // tool-name special-casing is needed here; the name check only covers
+  // a live spawn whose metadata has not been indexed yet.
+  const isSubagentContainer = Boolean(msg.subagent)
+    || msg.toolName === 'Task'
+    || msg.toolName === 'Agent';
+
+  // `images` sits on an attached result and on a live result row alike (docs/fork/TOOL_IMAGES.md).
+  const toolResult = tr
+    ? {
+        content: formatToolResultContent(tr.content),
+        isError: Boolean(tr.isError),
+        toolUseResult: tr.toolUseResult,
+        ...(tr.images?.length ? { images: tr.images } : {}),
+      }
+    : null;
+
+  // The server-indexed timeline arrives on a history load; the live fold
+  // covers the run in progress. A mid-run refresh can attach a partial
+  // server timeline while newer live rows keep streaming, so the longer
+  // list is the fresher one.
+  const serverActivity = Array.isArray(msg.subagentTools) ? msg.subagentTools : undefined;
+  const liveActivity = msg.toolId ? index.liveSubagentActivity.get(msg.toolId) : undefined;
+  const subagentActivity = liveActivity && liveActivity.length > (serverActivity?.length ?? 0)
+    ? liveActivity
+    : serverActivity;
+
+  return [{
+    type: 'assistant',
+    content: '',
+    timestamp: msg.timestamp,
+    isToolUse: true,
+    toolName: msg.toolName,
+    toolInput: typeof msg.toolInput === 'string' ? msg.toolInput : JSON.stringify(msg.toolInput ?? '', null, 2),
+    toolId: msg.toolId,
+    toolResult,
+    toolStatus: typeof msg.status === 'string' ? msg.status : undefined,
+    isSubagentContainer,
+    subagent: msg.subagent,
+    subagentActivity,
+    workflow: msg.workflow,
+    taskStatus: msg.toolId ? index.liveTasksByToolUseId.get(msg.toolId) : undefined,
+    memoryCitations: msg.memoryCitations,
+    ...shared,
+  }];
+};
+
+/**
+ * A tool result is drawn on the call it answers. One with a toolId but no
+ * matching tool_use in the loaded set is almost always a tool_use/tool_result
+ * pair split across a pagination boundary (older page not loaded yet).
+ * Rendering its raw content here produces an unstyled dump that "fixes itself"
+ * once the older page loads; skip it and let it attach to its tool_use when
+ * that arrives. Only a result with no toolId at all is drawn on its own.
+ */
+const unpairedToolResultRows: RowBuilder = (msg, { shared }) => {
+  if (msg.toolId) {
+    return [];
+  }
+  const content = formatToolResultContent(msg.content || '');
+  return content.trim()
+    ? [{ type: msg.isError ? 'error' : 'assistant', content, timestamp: msg.timestamp, toolId: msg.toolId, ...shared }]
+    : [];
+};
+
+/**
+ * The rows each kind draws. A kind with no entry draws nothing: stream_end,
+ * complete, status, permission_* and session_created are control events
+ * handled by useChatRealtimeHandlers, and task_status was folded onto its
+ * launching tool call in the first pass.
+ */
+const ROW_BUILDERS = new Map<MessageKind, RowBuilder>([
+  ['text', textRows],
+  ['tool_use', toolUseRows],
+  ['tool_result', unpairedToolResultRows],
+  ['thinking', (msg, { shared }) => (msg.content?.trim()
+    ? [{ type: 'assistant', content: msg.content, timestamp: msg.timestamp, isThinking: true, ...shared }]
+    : [])],
+  ['error', (msg, { shared }) => [{
+    type: 'error',
+    content: msg.content || 'Unknown error',
+    errorCode: msg.errorCode,
+    errorParams: msg.errorParams,
+    timestamp: msg.timestamp,
+    ...shared,
+  }]],
+  ['task_notification', (msg, { shared }) => [{
+    type: 'assistant',
+    content: msg.summary || 'Background task update',
+    timestamp: msg.timestamp,
+    isTaskNotification: true,
+    taskNotificationStatus: msg.status || 'completed',
+    // [local] Translated where the client knows the code.
+    ...(msg.notice ? { taskNotificationNotice: msg.notice } : {}),
+    ...shared,
+  }]],
+  ['stream_delta', (msg, { shared }) => (msg.content
+    ? [{ type: 'assistant', content: msg.content, timestamp: msg.timestamp, isStreaming: true, ...shared }]
+    : [])],
+]);
+
+/**
+ * Convert NormalizedMessage[] from the session store into ChatMessage[]
+ * that the existing UI components expect.
+ *
+ * Truly internal/system content is already filtered server-side. Some Claude
+ * transcript artifacts such as local slash commands and compact summaries are
+ * intentionally preserved and annotated so they can render like normal chat.
+ */
+export function normalizedToChatMessages(messages: NormalizedMessage[]): ChatMessage[] {
+  const index = indexSession(messages);
+  const compaction = {
+    // Whether any row describes a compaction at all. Used only to suppress the
+    // CLI's own one-word acknowledgement, which says strictly less than the row
+    // beside it — but is all there is when no such row exists.
+    hasCompactionRow: messages.some((msg) => msg.compact),
+    // Summary text already folded into a compaction row: the CLI writes the
+    // summary twice, once as the flagged row that carries it into the next turn
+    // and once into the live stream, and only one copy is flagged.
+    foldedSummaries: new Set<string>(),
+  };
   /** [local] Tool calls already drawn: a repeated report of one is not drawn again. */
   const drawnToolUseIds = new Set<string>();
+  const converted: ChatMessage[] = [];
 
-  for (const listedMsg of messages) {
-    // Subagent rows were folded into their container's timeline above.
-    if (listedMsg.parentToolUseId) {
+  // Subagent rows were folded into their container's timeline above.
+  for (const listedMsg of messages.filter((msg) => !msg.parentToolUseId)) {
+    const msg = latestReport(listedMsg, index, drawnToolUseIds);
+    if (!msg) {
       continue;
     }
-    // [local] One card per tool call: where it first appeared, with what was
-    // last reported about it.
-    let msg = listedMsg;
-    if (msg.kind === 'tool_use' && msg.toolId) {
-      if (drawnToolUseIds.has(msg.toolId)) {
-        continue;
-      }
-      drawnToolUseIds.add(msg.toolId);
-      msg = latestToolUseById.get(msg.toolId) ?? msg;
-    }
-
-    const toolResultSource: ToolResultSource = msg.kind === 'tool_use'
-      ? msg.toolResult || (msg.toolId ? toolResultMap.get(msg.toolId) : null) || null
-      : null;
-    const subagentActivitySource = msg.kind === 'tool_use' && msg.toolId
-      ? lastSubagentSourceByParent.get(msg.toolId) ?? null
-      : null;
-    const taskStatusSource = msg.kind === 'tool_use' && msg.toolId
-      ? lastTaskSourceByToolUseId.get(msg.toolId) ?? null
-      : null;
-    const cachedProjection = projectionCache.get(msg);
 
     // A tool-use projection must be rebuilt when a matching result arrives,
     // even though the original tool-use record itself is unchanged. The same
     // holds for a subagent container when its live timeline grows, and for a
     // background launch when a newer task event lands on it.
-    if (
-      cachedProjection?.toolResultSource === toolResultSource
-      && cachedProjection.subagentActivitySource === subagentActivitySource
-      && cachedProjection.taskStatusSource === taskStatusSource
-    ) {
+    const sources = sourcesOf(msg, index);
+    const cachedProjection = projectionCache.get(msg);
+    if (cachedProjection && sameSources(cachedProjection.sources, sources)) {
       converted.push(...cachedProjection.messages);
       continue;
     }
 
-    const convertedStart = converted.length;
-    const sharedMetadata = {
-      displayText: msg.displayText,
-      commandName: msg.commandName,
-      commandMessage: msg.commandMessage,
-      commandArgs: msg.commandArgs,
-      isLocalCommand: msg.isLocalCommand,
-      isLocalCommandStdout: msg.isLocalCommandStdout,
-      isCompactSummary: msg.isCompactSummary,
-      // Carried through so a rendered user bubble can address its own
-      // transcript row when the user edits or forks from it.
-      transcriptAnchorId: msg.transcriptAnchorId,
-      compact: msg.compact,
-      contextCleared: msg.contextCleared,
-      // Set by the provider only on an assistant reply, and only when it knows
-      // which model produced it, so every other row simply carries undefined.
-      model: msg.model,
-    };
-
-    if (appendCompactionRow(msg, converted, sharedMetadata, {
-      hasCompactionRow,
-      foldedSummaries,
-    })) {
+    const shared = sharedMetadataOf(msg);
+    if (appendCompactionRow(msg, converted, shared, compaction)) {
       continue;
     }
 
-    switch (msg.kind) {
-      case 'text': {
-        const content = msg.content || '';
-        const images = Array.isArray(msg.images) && msg.images.length > 0 ? msg.images : undefined;
-        const files = Array.isArray(msg.files) && msg.files.length > 0 ? msg.files : undefined;
-        if (!content.trim() && !images && !files) break;
-
-        if (msg.role === 'user') {
-          // Parse task notifications
-          const taskNotif = parseTaskNotification(content);
-          if (taskNotif) {
-            converted.push({
-              type: 'assistant',
-              content: taskNotif.summary,
-              timestamp: msg.timestamp,
-              isTaskNotification: true,
-              taskNotificationStatus: taskNotif.status,
-              ...sharedMetadata,
-            });
-            // Render the agent's result as a normal assistant message so its
-            // markdown displays correctly instead of leaking raw XML.
-            if (taskNotif.result) {
-              converted.push({
-                type: 'assistant',
-                content: formatUsageLimitText(taskNotif.result),
-                timestamp: msg.timestamp,
-                ...sharedMetadata,
-              });
-            }
-          } else {
-            converted.push({
-              type: 'user',
-              content,
-              timestamp: msg.timestamp,
-              images,
-              files,
-              // [local] Lets the bubble land the flight its send launched.
-              rowId: msg.id,
-              ...sharedMetadata,
-            });
-          }
-        } else {
-          const text = formatUsageLimitText(content);
-          converted.push({
-            type: 'assistant',
-            content: text,
-            timestamp: msg.timestamp,
-            memoryCitations: msg.memoryCitations,
-            ...sharedMetadata,
-          });
-        }
-        break;
-      }
-
-      case 'tool_use': {
-        const tr = toolResultSource;
-        // A row is a subagent container when the backend attached agent
-        // metadata to it. Both providers normalize to that, so no provider or
-        // tool-name special-casing is needed here; the name check only covers
-        // a live spawn whose metadata has not been indexed yet.
-        const isSubagentContainer = Boolean(msg.subagent)
-          || msg.toolName === 'Task'
-          || msg.toolName === 'Agent';
-
-        // `images` sits on an attached result and on a live result row alike (docs/fork/TOOL_IMAGES.md).
-        const toolResult = tr
-          ? {
-              content: formatToolResultContent(tr.content),
-              isError: Boolean(tr.isError),
-              toolUseResult: tr.toolUseResult,
-              ...(tr.images?.length ? { images: tr.images } : {}),
-            }
-          : null;
-
-        // The server-indexed timeline arrives on a history load; the live fold
-        // covers the run in progress. A mid-run refresh can attach a partial
-        // server timeline while newer live rows keep streaming, so the longer
-        // list is the fresher one.
-        const serverActivity = Array.isArray(msg.subagentTools) ? msg.subagentTools : undefined;
-        const liveActivity = msg.toolId ? liveSubagentActivity.get(msg.toolId) : undefined;
-        const subagentActivity = liveActivity && liveActivity.length > (serverActivity?.length ?? 0)
-          ? liveActivity
-          : serverActivity;
-
-        converted.push({
-          type: 'assistant',
-          content: '',
-          timestamp: msg.timestamp,
-          isToolUse: true,
-          toolName: msg.toolName,
-          toolInput: typeof msg.toolInput === 'string' ? msg.toolInput : JSON.stringify(msg.toolInput ?? '', null, 2),
-          toolId: msg.toolId,
-          toolResult,
-          toolStatus: typeof msg.status === 'string' ? msg.status : undefined,
-          isSubagentContainer,
-          subagent: msg.subagent,
-          subagentActivity,
-          workflow: msg.workflow,
-          taskStatus: msg.toolId ? liveTasksByToolUseId.get(msg.toolId) : undefined,
-          memoryCitations: msg.memoryCitations,
-          ...sharedMetadata,
-        });
-        break;
-      }
-
-      case 'thinking':
-        if (msg.content?.trim()) {
-          converted.push({
-            type: 'assistant',
-            content: msg.content,
-            timestamp: msg.timestamp,
-            isThinking: true,
-            ...sharedMetadata,
-          });
-        }
-        break;
-
-      case 'error':
-        converted.push({
-          type: 'error',
-          content: msg.content || 'Unknown error',
-          errorCode: msg.errorCode,
-          errorParams: msg.errorParams,
-          timestamp: msg.timestamp,
-          ...sharedMetadata,
-        });
-        break;
-
-      case 'task_notification':
-        converted.push({
-          type: 'assistant',
-          content: msg.summary || 'Background task update',
-          timestamp: msg.timestamp,
-          isTaskNotification: true,
-          taskNotificationStatus: msg.status || 'completed',
-          // [local] Translated where the client knows the code.
-          ...(msg.notice ? { taskNotificationNotice: msg.notice } : {}),
-          ...sharedMetadata,
-        });
-        break;
-
-      case 'stream_delta':
-        if (msg.content) {
-          converted.push({
-            type: 'assistant',
-            content: msg.content,
-            timestamp: msg.timestamp,
-            isStreaming: true,
-            ...sharedMetadata,
-          });
-        }
-        break;
-
-      // stream_end, complete, status, permission_*, session_created
-      // are control events — not rendered as messages
-      case 'stream_end':
-      case 'complete':
-      case 'status':
-      case 'permission_request':
-      case 'permission_resolved':
-      case 'permission_cancelled':
-      case 'session_created':
-        // Skip — these are handled by useChatRealtimeHandlers
-        break;
-
-      // Folded onto the launching tool call in the first pass.
-      case 'task_status':
-        break;
-
-      // tool_result is handled via attachment to tool_use above
-      case 'tool_result': {
-        if (msg.toolId && toolUseIds.has(msg.toolId)) {
-          break;
-        }
-
-        // A result with a toolId but no matching tool_use in the loaded set is
-        // almost always a tool_use/tool_result pair split across a pagination
-        // boundary (older page not loaded yet). Rendering its raw content here
-        // produces an unstyled dump that "fixes itself" once the older page
-        // loads; skip it and let it attach to its tool_use when that arrives.
-        if (msg.toolId) {
-          break;
-        }
-
-        const content = formatToolResultContent(msg.content || '');
-        if (!content.trim()) {
-          break;
-        }
-
-        converted.push({
-          type: msg.isError ? 'error' : 'assistant',
-          content,
-          timestamp: msg.timestamp,
-          toolId: msg.toolId,
-          ...sharedMetadata,
-        });
-        break;
-      }
-
-      default:
-        break;
-    }
-
-    projectionCache.set(msg, {
-      toolResultSource,
-      subagentActivitySource,
-      taskStatusSource,
-      // One source record can produce zero, one, or two UI messages (task
-      // notifications with a result produce two), so cache the whole slice.
-      messages: converted.slice(convertedStart),
-    });
+    const rows = ROW_BUILDERS.get(msg.kind)?.(msg, { shared, sources, index }) ?? [];
+    converted.push(...rows);
+    // One source record can produce zero, one, or two UI messages (task
+    // notifications with a result produce two), so cache the whole slice.
+    projectionCache.set(msg, { sources, messages: rows });
   }
 
   return converted;
