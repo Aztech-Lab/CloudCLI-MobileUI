@@ -94,14 +94,150 @@ function summarizeToolInput(input: unknown): string {
   return keys.length > 0 ? keys.slice(0, 3).join(', ') : 'Parameters';
 }
 
+/** The text blocks of an MCP-style content array (`[{ type: 'text', text }]`). */
+const textBlocks = (blocks: any[]): string[] =>
+  blocks.filter((block) => block.type === 'text' && block.text).map((block) => block.text);
+
 /**
- * Turns a namespaced MCP tool id into something readable.
- *
- * Providers name MCP tools `mcp__<server>__<tool>`, which is accurate and
- * unreadable. The tool part is the action; the server is context.
- *
- * Used by chat's ToolRenderer to label every tool row.
+ * A generic tool result as readable text: an MCP content array (or its JSON string) becomes
+ * its text blocks; any other object is pretty-printed JSON; a plain string stays as it is.
  */
+function resultText(content: unknown): string {
+  if (typeof content === 'string') {
+    try {
+      const parsed = JSON.parse(content);
+      const parts = Array.isArray(parsed) ? textBlocks(parsed) : [];
+      return parts.length > 0 ? parts.join('\n') : content;
+    } catch {
+      return content; // not JSON: the output itself
+    }
+  }
+  if (Array.isArray(content)) {
+    const parts = textBlocks(content);
+    return parts.length > 0 ? parts.join('\n') : JSON.stringify(content, null, 2);
+  }
+  return typeof content === 'object' && content !== null ? JSON.stringify(content, null, 2) : String(content);
+}
+
+/** A tool result shown as plain text under a collapsible header. */
+const plainTextResult = (title: string): ToolDisplayConfig['result'] => ({
+  type: 'collapsible',
+  title,
+  defaultOpen: false,
+  contentType: 'text',
+  getContentProps: (result) => ({ content: String(result?.content || ''), format: 'plain' }),
+});
+
+// Bash and Claude's Windows PowerShell tool are the same interaction: one command row.
+const SHELL_TOOL: ToolDisplayConfig = {
+  input: {
+    type: 'one-line',
+    icon: 'terminal',
+    getValue: (input) => input.command,
+    getSecondary: (input) => input.description,
+    action: 'copy',
+    style: 'terminal',
+    wrapText: true,
+    colorScheme: {
+      primary: 'text-green-400 font-mono',
+      secondary: 'text-gray-400',
+      background: '',
+      border: 'border-green-500 dark:border-green-400',
+      icon: 'text-green-500 dark:text-green-400'
+    }
+  },
+  result: {
+    hideOnSuccess: true,
+    type: 'special'
+  }
+};
+
+const WEB_COLORS = {
+  primary: 'text-gray-700 dark:text-gray-300',
+  border: 'border-sky-400 dark:border-sky-500',
+  icon: 'text-sky-500 dark:text-sky-400'
+};
+
+/** WebSearch and WebFetch: the query or URL on one line, the page text under it. */
+const webTool = (label: string, inputKey: 'query' | 'url', resultTitle: string): ToolDisplayConfig => ({
+  input: {
+    type: 'one-line',
+    label,
+    getValue: (input) => input[inputKey] || '',
+    action: 'none',
+    colorScheme: WEB_COLORS
+  },
+  result: plainTextResult(resultTitle)
+});
+
+type FileDiff = { oldContent: string | undefined; newContent: string | undefined; badge: string; badgeColor: string };
+
+/** Edit, Write and ApplyPatch: a collapsed diff titled by the file's name. */
+const fileDiffTool = (diffOf: (input: any) => FileDiff): ToolDisplayConfig => ({
+  input: {
+    type: 'collapsible',
+    title: (input) => input.file_path?.split('/').pop() || input.file_path || 'file',
+    defaultOpen: false,
+    contentType: 'diff',
+    actionButton: 'none',
+    getContentProps: (input) => ({ ...diffOf(input), filePath: input.file_path })
+  },
+  result: {
+    hideOnSuccess: true
+  }
+});
+
+/** Grep and Glob: the pattern and where, then the files they matched. */
+const searchTool = (label: string): ToolDisplayConfig => ({
+  input: {
+    type: 'one-line',
+    label,
+    getValue: (input) => input.pattern,
+    getSecondary: (input) => input.path ? `in ${input.path}` : undefined,
+    action: 'jump-to-results',
+    colorScheme: {
+      primary: 'text-gray-700 dark:text-gray-300',
+      secondary: 'text-gray-500 dark:text-gray-400',
+      background: '',
+      border: 'border-gray-400 dark:border-gray-500',
+      icon: 'text-gray-500 dark:text-gray-400'
+    }
+  },
+  result: SEARCH_RESULT
+});
+
+const TASK_COLORS = {
+  border: 'border-violet-400 dark:border-violet-500',
+  icon: 'text-violet-500 dark:text-violet-400'
+};
+const TASK_TEXT = 'text-gray-700 dark:text-gray-300';
+const TASK_MUTED = 'text-gray-500 dark:text-gray-400';
+
+/** TaskList and TaskGet: the tracker's answer as a task card. */
+const taskCardResult = (title: string): ToolDisplayConfig['result'] => ({
+  type: 'collapsible',
+  defaultOpen: true,
+  title,
+  contentType: 'task',
+  getContentProps: (result) => ({ content: String(result?.content || '') })
+});
+
+// Claude calls the plan tool ExitPlanMode; older transcripts say exit_plan_mode.
+const PLAN_TOOL: ToolDisplayConfig = {
+  input: {
+    type: 'plan',
+    title: 'Implementation plan',
+    defaultOpen: true,
+    contentType: 'markdown',
+    getContentProps: (input) => ({
+      content: input.plan?.replace(/\\n/g, '\n') || input.plan
+    })
+  },
+  result: {
+    hidden: true
+  }
+};
+
 /**
  * Headers for the surfaces every provider is normalized onto.
  *
@@ -116,6 +252,14 @@ const UNIFIED_TOOL_LABELS: Record<string, string> = {
   CodexAutoReview: 'Auto-review',
 };
 
+/**
+ * Turns a namespaced MCP tool id into something readable.
+ *
+ * Providers name MCP tools `mcp__<server>__<tool>`, which is accurate and
+ * unreadable. The tool part is the action; the server is context.
+ *
+ * Used by chat's ToolRenderer to label every tool row.
+ */
 export function formatToolDisplayName(toolName: string): string {
   const unifiedLabel = UNIFIED_TOOL_LABELS[toolName];
   if (unifiedLabel) {
@@ -134,100 +278,15 @@ export const TOOL_CONFIGS: Record<string, ToolDisplayConfig> = {
   // COMMAND TOOLS
   // ============================================================================
 
-  Bash: {
-    input: {
-      type: 'one-line',
-      icon: 'terminal',
-      getValue: (input) => input.command,
-      getSecondary: (input) => input.description,
-      action: 'copy',
-      style: 'terminal',
-      wrapText: true,
-      colorScheme: {
-        primary: 'text-green-400 font-mono',
-        secondary: 'text-gray-400',
-        background: '',
-        border: 'border-green-500 dark:border-green-400',
-        icon: 'text-green-500 dark:text-green-400'
-      }
-    },
-    result: {
-      hideOnSuccess: true,
-      type: 'special'
-    }
-  },
-
-  // Claude exposes a separate PowerShell tool on Windows. It is the same
-  // interaction as Bash, so it gets the same command row rather than falling
-  // through to the generic parameter dump.
-  PowerShell: {
-    input: {
-      type: 'one-line',
-      icon: 'terminal',
-      getValue: (input) => input.command,
-      getSecondary: (input) => input.description,
-      action: 'copy',
-      style: 'terminal',
-      wrapText: true,
-      colorScheme: {
-        primary: 'text-green-400 font-mono',
-        secondary: 'text-gray-400',
-        background: '',
-        border: 'border-green-500 dark:border-green-400',
-        icon: 'text-green-500 dark:text-green-400'
-      }
-    },
-    result: {
-      hideOnSuccess: true,
-      type: 'special'
-    }
-  },
+  Bash: SHELL_TOOL,
+  PowerShell: SHELL_TOOL,
 
   // ============================================================================
   // WEB TOOLS
   // ============================================================================
 
-  WebSearch: {
-    input: {
-      type: 'one-line',
-      label: 'Search',
-      getValue: (input) => input.query || '',
-      action: 'none',
-      colorScheme: {
-        primary: 'text-gray-700 dark:text-gray-300',
-        border: 'border-sky-400 dark:border-sky-500',
-        icon: 'text-sky-500 dark:text-sky-400'
-      }
-    },
-    result: {
-      type: 'collapsible',
-      title: 'Search results',
-      defaultOpen: false,
-      contentType: 'text',
-      getContentProps: (result) => ({ content: String(result?.content || ''), format: 'plain' })
-    }
-  },
-
-  WebFetch: {
-    input: {
-      type: 'one-line',
-      label: 'Fetch',
-      getValue: (input) => input.url || '',
-      action: 'none',
-      colorScheme: {
-        primary: 'text-gray-700 dark:text-gray-300',
-        border: 'border-sky-400 dark:border-sky-500',
-        icon: 'text-sky-500 dark:text-sky-400'
-      }
-    },
-    result: {
-      type: 'collapsible',
-      title: 'Fetched page',
-      defaultOpen: false,
-      contentType: 'text',
-      getContentProps: (result) => ({ content: String(result?.content || ''), format: 'plain' })
-    }
-  },
+  WebSearch: webTool('Search', 'query', 'Search results'),
+  WebFetch: webTool('Fetch', 'url', 'Fetched page'),
 
   // ============================================================================
   // FILE OPERATION TOOLS
@@ -251,114 +310,16 @@ export const TOOL_CONFIGS: Record<string, ToolDisplayConfig> = {
     }
   },
 
-  Edit: {
-    input: {
-      type: 'collapsible',
-      title: (input) => {
-        const filename = input.file_path?.split('/').pop() || input.file_path || 'file';
-        return `${filename}`;
-      },
-      defaultOpen: false,
-      contentType: 'diff',
-      actionButton: 'none',
-      getContentProps: (input) => ({
-        oldContent: input.old_string,
-        newContent: input.new_string,
-        filePath: input.file_path,
-        badge: 'Edit',
-        badgeColor: 'gray'
-      })
-    },
-    result: {
-      hideOnSuccess: true
-    }
-  },
-
-  Write: {
-    input: {
-      type: 'collapsible',
-      title: (input) => {
-        const filename = input.file_path?.split('/').pop() || input.file_path || 'file';
-        return `${filename}`;
-      },
-      defaultOpen: false,
-      contentType: 'diff',
-      actionButton: 'none',
-      getContentProps: (input) => ({
-        oldContent: '',
-        newContent: input.content,
-        filePath: input.file_path,
-        badge: 'New',
-        badgeColor: 'green'
-      })
-    },
-    result: {
-      hideOnSuccess: true
-    }
-  },
-
-  ApplyPatch: {
-    input: {
-      type: 'collapsible',
-      title: (input) => {
-        const filename = input.file_path?.split('/').pop() || input.file_path || 'file';
-        return `${filename}`;
-      },
-      defaultOpen: false,
-      contentType: 'diff',
-      actionButton: 'none',
-      getContentProps: (input) => ({
-        oldContent: input.old_string,
-        newContent: input.new_string,
-        filePath: input.file_path,
-        badge: 'Patch',
-        badgeColor: 'gray'
-      })
-    },
-    result: {
-      hideOnSuccess: true
-    }
-  },
+  Edit: fileDiffTool((input) => ({ oldContent: input.old_string, newContent: input.new_string, badge: 'Edit', badgeColor: 'gray' })),
+  Write: fileDiffTool((input) => ({ oldContent: '', newContent: input.content, badge: 'New', badgeColor: 'green' })),
+  ApplyPatch: fileDiffTool((input) => ({ oldContent: input.old_string, newContent: input.new_string, badge: 'Patch', badgeColor: 'gray' })),
 
   // ============================================================================
   // SEARCH TOOLS
   // ============================================================================
 
-  Grep: {
-    input: {
-      type: 'one-line',
-      label: 'Grep',
-      getValue: (input) => input.pattern,
-      getSecondary: (input) => input.path ? `in ${input.path}` : undefined,
-      action: 'jump-to-results',
-      colorScheme: {
-        primary: 'text-gray-700 dark:text-gray-300',
-        secondary: 'text-gray-500 dark:text-gray-400',
-        background: '',
-        border: 'border-gray-400 dark:border-gray-500',
-        icon: 'text-gray-500 dark:text-gray-400'
-      }
-    },
-    result: SEARCH_RESULT
-  },
-
-  Glob: {
-    input: {
-      type: 'one-line',
-      label: 'Glob',
-      getValue: (input) => input.pattern,
-      getSecondary: (input) => input.path ? `in ${input.path}` : undefined,
-      action: 'jump-to-results',
-      colorScheme: {
-        primary: 'text-gray-700 dark:text-gray-300',
-        secondary: 'text-gray-500 dark:text-gray-400',
-        background: '',
-        border: 'border-gray-400 dark:border-gray-500',
-        icon: 'text-gray-500 dark:text-gray-400'
-      }
-    },
-    result: SEARCH_RESULT
-  },
+  Grep: searchTool('Grep'),
+  Glob: searchTool('Glob'),
 
   // ============================================================================
   // TODO TOOLS
@@ -407,8 +368,8 @@ export const TOOL_CONFIGS: Record<string, ToolDisplayConfig> = {
       getValue: () => 'reading list',
       action: 'none',
       colorScheme: {
-        primary: 'text-gray-500 dark:text-gray-400',
-        border: 'border-violet-400 dark:border-violet-500'
+        primary: TASK_MUTED,
+        border: TASK_COLORS.border
       }
     },
     result: {
@@ -441,11 +402,7 @@ export const TOOL_CONFIGS: Record<string, ToolDisplayConfig> = {
       getValue: (input) => input.subject || 'Creating task',
       getSecondary: (input) => input.status || undefined,
       action: 'none',
-      colorScheme: {
-        primary: 'text-gray-700 dark:text-gray-300',
-        border: 'border-violet-400 dark:border-violet-500',
-        icon: 'text-violet-500 dark:text-violet-400'
-      }
+      colorScheme: { primary: TASK_TEXT, ...TASK_COLORS }
     },
     result: {
       hideOnSuccess: true
@@ -456,19 +413,13 @@ export const TOOL_CONFIGS: Record<string, ToolDisplayConfig> = {
     input: {
       type: 'one-line',
       label: 'Task',
-      getValue: (input) => {
-        const parts = [];
-        if (input.taskId) parts.push(`#${input.taskId}`);
-        if (input.status) parts.push(input.status);
-        if (input.subject) parts.push(`"${input.subject}"`);
-        return parts.join(' → ') || 'updating';
-      },
+      getValue: (input) => [
+        input.taskId && `#${input.taskId}`,
+        input.status,
+        input.subject && `"${input.subject}"`,
+      ].filter(Boolean).join(' → ') || 'updating',
       action: 'none',
-      colorScheme: {
-        primary: 'text-gray-700 dark:text-gray-300',
-        border: 'border-violet-400 dark:border-violet-500',
-        icon: 'text-violet-500 dark:text-violet-400'
-      }
+      colorScheme: { primary: TASK_TEXT, ...TASK_COLORS }
     },
     result: {
       hideOnSuccess: true
@@ -481,21 +432,9 @@ export const TOOL_CONFIGS: Record<string, ToolDisplayConfig> = {
       label: 'Tasks',
       getValue: () => 'listing tasks',
       action: 'none',
-      colorScheme: {
-        primary: 'text-gray-500 dark:text-gray-400',
-        border: 'border-violet-400 dark:border-violet-500',
-        icon: 'text-violet-500 dark:text-violet-400'
-      }
+      colorScheme: { primary: TASK_MUTED, ...TASK_COLORS }
     },
-    result: {
-      type: 'collapsible',
-      defaultOpen: true,
-      title: 'Task list',
-      contentType: 'task',
-      getContentProps: (result) => ({
-        content: String(result?.content || '')
-      })
-    }
+    result: taskCardResult('Task list')
   },
 
   TaskGet: {
@@ -504,21 +443,9 @@ export const TOOL_CONFIGS: Record<string, ToolDisplayConfig> = {
       label: 'Task',
       getValue: (input) => input.taskId ? `#${input.taskId}` : 'fetching',
       action: 'none',
-      colorScheme: {
-        primary: 'text-gray-700 dark:text-gray-300',
-        border: 'border-violet-400 dark:border-violet-500',
-        icon: 'text-violet-500 dark:text-violet-400'
-      }
+      colorScheme: { primary: TASK_TEXT, ...TASK_COLORS }
     },
-    result: {
-      type: 'collapsible',
-      defaultOpen: true,
-      title: 'Task details',
-      contentType: 'task',
-      getContentProps: (result) => ({
-        content: String(result?.content || '')
-      })
-    }
+    result: taskCardResult('Task details')
   },
 
   // ============================================================================
@@ -696,36 +623,8 @@ export const TOOL_CONFIGS: Record<string, ToolDisplayConfig> = {
   // PLAN TOOLS
   // ============================================================================
 
-  exit_plan_mode: {
-    input: {
-      type: 'plan',
-      title: 'Implementation plan',
-      defaultOpen: true,
-      contentType: 'markdown',
-      getContentProps: (input) => ({
-        content: input.plan?.replace(/\\n/g, '\n') || input.plan
-      })
-    },
-    result: {
-      hidden: true
-    }
-  },
-
-  // Also register as ExitPlanMode (the actual tool name used by Claude)
-  ExitPlanMode: {
-    input: {
-      type: 'plan',
-      title: 'Implementation plan',
-      defaultOpen: true,
-      contentType: 'markdown',
-      getContentProps: (input) => ({
-        content: input.plan?.replace(/\\n/g, '\n') || input.plan
-      })
-    },
-    result: {
-      hidden: true
-    }
-  },
+  exit_plan_mode: PLAN_TOOL,
+  ExitPlanMode: PLAN_TOOL,
 
   // An `exec` row only survives translation when nothing in the script was
   // recognized, so show the script as code instead of pretending it is a
@@ -771,42 +670,7 @@ export const TOOL_CONFIGS: Record<string, ToolDisplayConfig> = {
       type: 'collapsible',
       title: 'Output',
       contentType: 'text',
-      getContentProps: (result) => {
-        let content = result?.content || '';
-
-        // Handle MCP format: array of objects with type and text fields
-        if (typeof content === 'string') {
-          try {
-            const parsed = JSON.parse(content);
-            if (Array.isArray(parsed)) {
-              const textParts = parsed
-                .filter((p: any) => p.type === 'text' && p.text)
-                .map((p: any) => p.text);
-              if (textParts.length > 0) {
-                content = textParts.join('\n');
-              }
-            }
-          } catch {
-            // Not JSON or not MCP format, use as-is
-          }
-        } else if (Array.isArray(content)) {
-          const textParts = content
-            .filter((p: any) => p.type === 'text' && p.text)
-            .map((p: any) => p.text);
-          if (textParts.length > 0) {
-            content = textParts.join('\n');
-          } else {
-            content = JSON.stringify(content, null, 2);
-          }
-        } else if (typeof content === 'object' && content !== null) {
-          content = JSON.stringify(content, null, 2);
-        }
-
-        return {
-          content: String(content),
-          format: 'plain'
-        };
-      }
+      getContentProps: (result) => ({ content: resultText(result?.content || ''), format: 'plain' })
     }
   }
 };
