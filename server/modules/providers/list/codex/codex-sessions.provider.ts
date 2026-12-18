@@ -137,20 +137,8 @@ function createCodexTurnTracker() {
  */
 async function readCodexLiveTurnIds(filePath: string): Promise<string[]> {
   const turns = createCodexTurnTracker();
-  for await (const line of readCodexRolloutLines(filePath)) {
-    if (!line.trim()) {
-      continue;
-    }
-    let entry: AnyRecord;
-    try {
-      entry = JSON.parse(line) as AnyRecord;
-    } catch {
-      continue;
-    }
-    const payload = readObjectRecord(entry.payload);
-    if (payload) {
-      turns.observe(entry.type, payload);
-    }
+  for await (const { entry, payload } of readCodexRolloutRows(readCodexRolloutLines(filePath))) {
+    turns.observe(entry.type, payload);
   }
 
   return turns.getLiveTurnIds();
@@ -257,6 +245,32 @@ async function* readCodexRolloutLines(
       }
     }
     yield line;
+  }
+}
+
+/** One rollout row whose line parsed and whose payload is an object. */
+type CodexRolloutRow = { entry: AnyRecord; payload: AnyRecord };
+
+/**
+ * Parses rollout lines into rows. The JSONL is written by another program, so
+ * this is the one place it is checked: blank and malformed lines, and rows
+ * without an object payload, are skipped.
+ */
+async function* readCodexRolloutRows(lines: AsyncIterable<string>): AsyncGenerator<CodexRolloutRow> {
+  for await (const line of lines) {
+    if (!line.trim()) {
+      continue;
+    }
+    let entry: AnyRecord;
+    try {
+      entry = JSON.parse(line) as AnyRecord;
+    } catch {
+      continue;
+    }
+    const payload = readObjectRecord(entry.payload);
+    if (payload) {
+      yield { entry, payload };
+    }
   }
 }
 
@@ -1080,23 +1094,7 @@ async function readCodexSubagentTranscript(filePath: string): Promise<CodexSubag
   const transcript: CodexSubagentTranscript = { activity };
   const pendingResults = new Map<string, SubagentActivity>();
 
-  for await (const line of readFileLines(filePath)) {
-    if (!line.trim()) {
-      continue;
-    }
-
-    let entry: AnyRecord;
-    try {
-      entry = JSON.parse(line) as AnyRecord;
-    } catch {
-      continue;
-    }
-
-    const payload = readObjectRecord(entry.payload);
-    if (!payload) {
-      continue;
-    }
-
+  for await (const { entry, payload } of readCodexRolloutRows(readFileLines(filePath))) {
     if (entry.type === 'session_meta') {
       // A resumed rollout writes a second, sparser session_meta; assigning
       // unconditionally would erase the identity the first one carried.
@@ -1333,22 +1331,7 @@ async function getCodexSessionMessages(sessionId: string): Promise<CodexHistoryR
     messages.push({ type: 'tool_result', timestamp, toolCallId: callId, output, isError });
   };
 
-  for await (const line of readCodexRolloutLines(sessionFilePath)) {
-    if (!line.trim()) {
-      continue;
-    }
-
-    let entry: AnyRecord;
-    try {
-      entry = JSON.parse(line) as AnyRecord;
-    } catch {
-      continue;
-    }
-
-    const payload = readObjectRecord(entry.payload);
-    if (!payload) {
-      continue;
-    }
+  for await (const { entry, payload } of readCodexRolloutRows(readCodexRolloutLines(sessionFilePath))) {
     const timestamp = typeof entry.timestamp === 'string' ? entry.timestamp : new Date().toISOString();
     // Before the type-specific branches: a turn is opened and closed by rows
     // that produce no transcript entry of their own, and each of those
