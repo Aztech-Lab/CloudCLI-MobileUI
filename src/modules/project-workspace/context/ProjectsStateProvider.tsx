@@ -3,14 +3,12 @@ import type { ReactNode } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 
 import {
-  ProjectActiveSessionContext,
   ProjectCommandContext,
   ProjectEffectsContext,
   ProjectMainContext,
   ProjectSidebarContext,
 } from '@/modules/project-workspace/context/ProjectsStateContext';
 import type {
-  ProjectActiveSessionState,
   ProjectCommandState,
   ProjectEffectsState,
   ProjectMainState,
@@ -110,19 +108,12 @@ export function ProjectsStateProvider({
     ],
   );
 
-  const activeSessionState = useMemo<ProjectActiveSessionState>(
-    () => ({ activeSessionId: state.selectedSession?.id ?? sessionId ?? null }),
-    [sessionId, state.selectedSession?.id],
-  );
-
   return (
     <ProjectEffectsContext.Provider value={effectsState}>
       <ProjectCommandContext.Provider value={commandState}>
         <ProjectMainContext.Provider value={mainState}>
           <ProjectSidebarContext.Provider value={sidebarState}>
-            <ProjectActiveSessionContext.Provider value={activeSessionState}>
-              {children}
-            </ProjectActiveSessionContext.Provider>
+            {children}
           </ProjectSidebarContext.Provider>
         </ProjectMainContext.Provider>
       </ProjectCommandContext.Provider>

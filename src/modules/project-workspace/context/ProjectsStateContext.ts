@@ -35,15 +35,10 @@ export type ProjectEffectsState = Pick<
   'openSettings' | 'refreshProjectsSilently' | 'setActiveTab' | 'setSidebarOpen'
 >;
 
-export type ProjectActiveSessionState = {
-  activeSessionId: string | null;
-};
-
 export const ProjectSidebarContext = createContext<ProjectSidebarState | null>(null);
 export const ProjectMainContext = createContext<ProjectMainState | null>(null);
 export const ProjectCommandContext = createContext<ProjectCommandState | null>(null);
 export const ProjectEffectsContext = createContext<ProjectEffectsState | null>(null);
-export const ProjectActiveSessionContext = createContext<ProjectActiveSessionState | null>(null);
 
 function useRequiredProjectContext<T>(value: T | null, hookName: string): T {
   if (!value) {
@@ -66,11 +61,4 @@ export function useProjectCommandState(): ProjectCommandState {
 
 export function useProjectEffectsState(): ProjectEffectsState {
   return useRequiredProjectContext(useContext(ProjectEffectsContext), 'useProjectEffectsState');
-}
-
-export function useProjectActiveSessionState(): ProjectActiveSessionState {
-  return useRequiredProjectContext(
-    useContext(ProjectActiveSessionContext),
-    'useProjectActiveSessionState',
-  );
 }

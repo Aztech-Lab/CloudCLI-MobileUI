@@ -133,14 +133,6 @@ export function getConnection(): Database.Database {
 }
 
 /**
- * Returns the resolved database file path without opening a connection.
- * Useful for diagnostics and CLI status commands.
- */
-export function getDatabasePath(): string {
-  return resolveDatabasePath();
-}
-
-/**
  * Closes the database connection and clears the singleton.
  * Primarily used for graceful shutdown or testing.
  */

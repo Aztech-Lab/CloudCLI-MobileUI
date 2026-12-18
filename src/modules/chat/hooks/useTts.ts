@@ -3,8 +3,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { voicePlayer, voiceId } from '@/modules/chat/utils/voicePlayer';
 import type { VoiceSnapshot } from '@/shared/types';
 
-export type TtsState = VoiceSnapshot['state'];
-
 /**
  * Thin adapter over the app-level voicePlayer. Playback lives outside React (see
  * lib/voicePlayer), so switching chats or re-rendering a message no longer cuts the

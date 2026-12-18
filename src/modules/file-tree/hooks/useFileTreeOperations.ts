@@ -11,11 +11,6 @@ import type { WorkspaceRootScope } from '@/modules/file-tree/hooks/useWorkspaceR
 const INVALID_FILENAME_CHARS = /[<>:"/\\|?*\x00-\x1f]/;
 const RESERVED_NAMES = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
 
-export type ToastMessage = {
-  message: string;
-  type: 'success' | 'error';
-};
-
 export type DeleteConfirmation = {
   isOpen: boolean;
   item: FileTreeNode | null;
