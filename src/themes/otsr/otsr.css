@@ -31,13 +31,6 @@
   --input: 67 7% 77%;
   --ring: 30 51% 48%;
 
-  --nav-glass-bg: 60 12% 95% / 0.86;
-  --nav-glass-blur: 14px;
-  --nav-glass-saturate: 1.2;
-  --nav-tab-glow: 31 51% 48% / 0.18;
-  --nav-tab-ring: 31 51% 48% / 0.12;
-  --nav-float-shadow: 45 14% 10% / 0.14;
-  --nav-float-ring: 67 7% 77% / 0.6;
   --nav-divider-color: 67 7% 77% / 0.6;
   --nav-input-bg: 60 6% 88% / 0.5;
   --nav-input-focus-ring: 31 51% 48% / 0.22;
@@ -120,11 +113,6 @@
   --input: 168 5% 18%;
   --ring: 33 62% 61%;
 
-  --nav-glass-bg: 180 6% 9% / 0.86;
-  --nav-tab-glow: 33 62% 61% / 0.25;
-  --nav-tab-ring: 33 62% 61% / 0.15;
-  --nav-float-shadow: 0 0% 0% / 0.5;
-  --nav-float-ring: 168 5% 18% / 0.4;
   --nav-divider-color: 168 5% 18% / 0.6;
   --nav-input-bg: 195 9% 9% / 0.5;
   --nav-input-focus-ring: 33 62% 61% / 0.25;

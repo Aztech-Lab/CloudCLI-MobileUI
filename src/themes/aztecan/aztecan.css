@@ -37,13 +37,6 @@
   --input: 236 4% 56%;              /* #8a8a94: input, toggle and composer edges >= 3:1 */
   --ring: 198 88% 33%;              /* #0a6f9c: cyan, text-safe */
 
-  --nav-glass-bg: 0 0% 100% / 0.72;
-  --nav-glass-blur: 24px;           /* .topbar: blur(24px) saturate(140%) */
-  --nav-glass-saturate: 1.4;
-  --nav-tab-glow: 198 88% 33% / 0.14;
-  --nav-tab-ring: 198 88% 33% / 0.1;
-  --nav-float-shadow: 240 25% 10% / 0.1;
-  --nav-float-ring: 240 9% 87% / 0.7;
   --nav-divider-color: 240 9% 87% / 0.7;
   --nav-input-bg: 240 11% 93% / 0.6;
   --nav-input-focus-ring: 198 88% 33% / 0.2;
@@ -157,11 +150,6 @@
   --input: 236 4% 56%;              /* #8a8a94: input, toggle and composer edges >= 3:1 on the glass (was 1.6:1) */
   --ring: 197 100% 73%;             /* --cyan: the site's focus outline */
 
-  --nav-glass-bg: 240 10% 8% / 0.72; /* --panel */
-  --nav-tab-glow: 197 100% 73% / 0.2;
-  --nav-tab-ring: 197 100% 73% / 0.14;
-  --nav-float-shadow: 0 0% 0% / 0.52;
-  --nav-float-ring: 0 0% 100% / 0.11;
   --nav-divider-color: 0 0% 100% / 0.11;
   --nav-input-bg: 0 0% 100% / 0.045;
   --nav-input-focus-ring: 197 100% 73% / 0.25;

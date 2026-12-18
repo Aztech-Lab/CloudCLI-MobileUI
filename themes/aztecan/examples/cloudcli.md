@@ -32,8 +32,7 @@ Semantic tokens (HSL channels in the CSS; hex here):
 | `--primary` / `-foreground` | primary.fill / onFill | `#111114` / `#f5f5f7` | `#e8edf7` / `#050507` (`.primary-action`) |
 | `--ring` | signal.cyanText / cyan | `#0a6f9c` | `#76d8ff` (`--cyan`, the site's focus outline) |
 | `--destructive` / `-foreground` | status.danger | `#c62828` / white | `#ff8a8a` / `#050507` |
-| `--nav-glass-*` | surface.glass | white 72%, blur 24px, saturate 1.4 | `--panel` 72%, same blur (`.topbar`) |
-| `--nav-tab-*`, `--nav-input-focus-ring` | cyan at 10 to 25% | | |
+| `--nav-input-focus-ring` | cyan at 20% | | |
 | `--app-theme-color-*` | chrome | `#f5f5f7` | `#030305` |
 | `--terminal-*` | terminal block | as `theme.json` | as `theme.json` |
 

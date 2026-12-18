@@ -219,7 +219,7 @@ bundled before its members, and that no theme declares an option named `family` 
 
 `src/themes/families/night/night.css` (BP Night and Volt). The family defines the derived and shared tokens
 (`--n-0`, `--n-text`, `--n-line`, `--n-line-2`, `--n-accent`, `--n-accent-glow`, `--n-name`, `--n-red`, fonts, easings,
-`--n-hair`, the radii, `--radius`, `--nav-glass-blur`, `--nav-glass-saturate`, `--nav-float-shadow`, and `--n-frame-line`,
+`--n-hair`, the radii, `--radius`, and `--n-frame-line`,
 the composer frame's line by state, see [The composer frame](#the-composer-frame)); a member defines:
 
 | Token | Role | BP Night | Volt |

@@ -109,9 +109,6 @@ html.dark:where([data-skin-family="night"]) {
   --n-r-chip: 6px;                          /* inline code, badge, kbd, small tile, thumb */
   --n-r-pill: 999px;                        /* composer pills, send key, strip chips */
   --radius: 0.625rem;
-  --nav-glass-blur: 20px;
-  --nav-glass-saturate: 1.4;
-  --nav-float-shadow: 0 0% 0% / 0.5;
   color-scheme: dark;
   background: var(--n-0);
 }
