@@ -31,6 +31,42 @@ class UploadStalledError extends Error {
 
 const REQUEST_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const INVALID_IMAGE_TYPE = 'Invalid file type. Only JPEG, PNG, GIF, WebP, and SVG are allowed.';
+const STORAGE_ERROR_CODES = new Set(['ENOSPC', 'EDQUOT', 'EACCES', 'EROFS', 'EPERM']);
+
+type UploadFailure = { status: number; code: string; message: string };
+
+const multerFailure = ({ code }: multer.MulterError, options: UploadOptions): UploadFailure => {
+  if (code === 'LIMIT_FILE_SIZE') {
+    return { status: 413, code, message: `Each file must be ${options.maxBytes / (1024 * 1024)} MB or smaller.` };
+  }
+  const tooMany = code === 'LIMIT_FILE_COUNT' || code === 'LIMIT_UNEXPECTED_FILE';
+  return {
+    status: 400,
+    code,
+    message: tooMany
+      ? `Upload at most ${options.maxFiles} files using the attachment picker.`
+      : 'The upload request could not be read. Please select the files again.',
+  };
+};
+
+/** The status, code and user-facing message for an upload error; raw error text never reaches the client. */
+function classifyUploadError(error: unknown, options: UploadOptions): UploadFailure {
+  if (error instanceof UploadStalledError) {
+    return { status: 408, code: 'UPLOAD_STALLED', message: 'The upload stopped sending data. Please try again.' };
+  }
+  if (error instanceof multer.MulterError) return multerFailure(error, options);
+  if (error instanceof Error && /Unexpected end of|Boundary not found|Multipart:/i.test(error.message)) {
+    return { status: 400, code: 'UPLOAD_INCOMPLETE', message: 'The upload was interrupted. Please try again.' };
+  }
+  if (options.kind === 'images' && error instanceof Error && error.message === INVALID_IMAGE_TYPE) {
+    return { status: 400, code: 'UPLOAD_INVALID_TYPE', message: INVALID_IMAGE_TYPE };
+  }
+  const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
+  if (typeof code === 'string' && STORAGE_ERROR_CODES.has(code)) {
+    return { status: 503, code: 'UPLOAD_STORAGE_UNAVAILABLE', message: 'File storage is temporarily unavailable. Please try again later.' };
+  }
+  return { status: 500, code: 'UPLOAD_FAILED', message: 'Upload failed. Please try again.' };
+}
 
 /** Used by the assets routes to correlate uploads and report safe, actionable failures. */
 export function createAssetUploadMiddleware(
@@ -70,37 +106,7 @@ export function createAssetUploadMiddleware(
     upload(request, response, (error?: unknown) => {
       if (!error) return next();
 
-      let status = 500;
-      let code = 'UPLOAD_FAILED';
-      let message = 'Upload failed. Please try again.';
-      if (error instanceof UploadStalledError) {
-        status = 408;
-        code = 'UPLOAD_STALLED';
-        message = 'The upload stopped sending data. Please try again.';
-      } else if (error instanceof multer.MulterError) {
-        status = error.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
-        code = error.code;
-        message = error.code === 'LIMIT_FILE_SIZE'
-          ? `Each file must be ${options.maxBytes / (1024 * 1024)} MB or smaller.`
-          : error.code === 'LIMIT_FILE_COUNT' || error.code === 'LIMIT_UNEXPECTED_FILE'
-            ? `Upload at most ${options.maxFiles} files using the attachment picker.`
-            : 'The upload request could not be read. Please select the files again.';
-      } else if (error instanceof Error && /Unexpected end of|Boundary not found|Multipart:/i.test(error.message)) {
-        status = 400;
-        code = 'UPLOAD_INCOMPLETE';
-        message = 'The upload was interrupted. Please try again.';
-      } else if (options.kind === 'images' && error instanceof Error && error.message === INVALID_IMAGE_TYPE) {
-        status = 400;
-        code = 'UPLOAD_INVALID_TYPE';
-        message = INVALID_IMAGE_TYPE;
-      } else if (error && typeof error === 'object' && 'code' in error
-        && typeof error.code === 'string'
-        && ['ENOSPC', 'EDQUOT', 'EACCES', 'EROFS', 'EPERM'].includes(error.code)) {
-        status = 503;
-        code = 'UPLOAD_STORAGE_UNAVAILABLE';
-        message = 'File storage is temporarily unavailable. Please try again later.';
-      }
-
+      const { status, code, message } = classifyUploadError(error, options);
       logger.warn({ event: 'attachment_upload_failed', requestId, kind: options.kind, code, status });
       // A disconnected client cannot receive JSON; do not write to its closed socket.
       if (response.destroyed || response.headersSent) return;
