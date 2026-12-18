@@ -8,9 +8,8 @@ import { Input } from '@/shared/ui';
 import FileContextMenu from '@/modules/file-tree/FileContextMenu';
 import { DETAILED_COLUMN_CLASSES as COLUMNS } from '@/modules/file-tree/utils/fileTreeUtils';
 
-type FileTreeNodeProps = {
-  item: FileTreeNodeType;
-  level: number;
+/** What every row of the tree shares: passed unchanged from FileTreeBody down to each nested row. */
+export type FileTreeRowProps = {
   viewMode: FileTreeViewMode;
   expandedDirs: Set<string>;
   onItemClick: (item: FileTreeNodeType) => void;
@@ -36,6 +35,11 @@ type FileTreeNodeProps = {
   handleCancelRename?: () => void;
   renameInputRef?: RefObject<HTMLInputElement>;
   operationLoading?: boolean;
+};
+
+type FileTreeNodeProps = FileTreeRowProps & {
+  item: FileTreeNodeType;
+  level: number;
 };
 
 type TreeItemIconProps = {
@@ -74,33 +78,32 @@ function TreeItemIcon({ item, isOpen, renderFileIcon }: TreeItemIconProps) {
 }
 
 /** Rendered by FileTreeList for each file or directory row, including its context menu and inline rename input. */
-export default function FileTreeNode({
-  item,
-  level,
-  viewMode,
-  expandedDirs,
-  onItemClick,
-  renderFileIcon,
-  formatFileSize,
-  formatRelativeTime,
-  onRename,
-  onDelete,
-  onNewFile,
-  onNewFolder,
-  onCopyPath,
-  onDownload,
-  onUpload,
-  onRefresh,
-  dropTarget,
-  onItemDragOver,
-  renamingItem,
-  renameValue,
-  setRenameValue,
-  handleConfirmRename,
-  handleCancelRename,
-  renameInputRef,
-  operationLoading,
-}: FileTreeNodeProps) {
+export default function FileTreeNode({ item, level, ...row }: FileTreeNodeProps) {
+  const {
+    viewMode,
+    expandedDirs,
+    onItemClick,
+    renderFileIcon,
+    formatFileSize,
+    formatRelativeTime,
+    onRename,
+    onDelete,
+    onNewFile,
+    onNewFolder,
+    onCopyPath,
+    onDownload,
+    onUpload,
+    onRefresh,
+    dropTarget,
+    onItemDragOver,
+    renamingItem,
+    renameValue,
+    setRenameValue,
+    handleConfirmRename,
+    handleCancelRename,
+    renameInputRef,
+    operationLoading,
+  } = row;
   const { t } = useTranslation();
   const isDirectory = item.type === 'directory';
   const isOpen = isDirectory && expandedDirs.has(item.path);
@@ -263,34 +266,7 @@ export default function FileTreeNode({
             aria-hidden="true"
           />
           {item.children?.map((child) => (
-            <FileTreeNode
-              key={child.path}
-              item={child}
-              level={level + 1}
-              viewMode={viewMode}
-              expandedDirs={expandedDirs}
-              onItemClick={onItemClick}
-              renderFileIcon={renderFileIcon}
-              formatFileSize={formatFileSize}
-              formatRelativeTime={formatRelativeTime}
-              onRename={onRename}
-              onDelete={onDelete}
-              onNewFile={onNewFile}
-              onNewFolder={onNewFolder}
-              onCopyPath={onCopyPath}
-              onDownload={onDownload}
-              onUpload={onUpload}
-              onRefresh={onRefresh}
-              dropTarget={dropTarget}
-              onItemDragOver={onItemDragOver}
-              renamingItem={renamingItem}
-              renameValue={renameValue}
-              setRenameValue={setRenameValue}
-              handleConfirmRename={handleConfirmRename}
-              handleCancelRename={handleCancelRename}
-              renameInputRef={renameInputRef}
-              operationLoading={operationLoading}
-            />
+            <FileTreeNode key={child.path} item={child} level={level + 1} {...row} />
           ))}
         </div>
       )}
