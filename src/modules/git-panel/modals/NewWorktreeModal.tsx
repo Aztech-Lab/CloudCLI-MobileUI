@@ -1,6 +1,7 @@
 import { GitFork, RefreshCw } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+
 import { ContinuousCorners } from '@/shared/ui/ContinuousCorners';
 
 type NewWorktreeModalProps = {
