@@ -1,5 +1,6 @@
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
-import type { MouseEvent, PointerEvent, ReactNode } from 'react';
+import type { MouseEvent, PointerEvent, ReactNode, RefCallback } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Bot, GitBranchIcon, PencilIcon, XIcon } from 'lucide-react';
 
@@ -101,21 +102,529 @@ function useTapToShowMeta() {
 }
 
 /**
+ * Everything one message row draws from: its props plus what MessageComponent's hooks
+ * worked out. The row's parts below are plain render functions, not components, so the
+ * element tree (and so what React keeps mounted when a message changes) is unchanged.
+ */
+type MessageView = MessageComponentProps & {
+  t: TFunction;
+  avatars: boolean;
+  isGrouped: boolean;
+  isExporting: boolean;
+  /** The text as shown: translated when it carries a code, usage limits and plan envelopes formatted. */
+  content: string;
+  formattedTime: string;
+  userCopyContent: string;
+  landSendFlight: RefCallback<HTMLElement>;
+  tapToShowMeta: ReturnType<typeof useTapToShowMeta>;
+  onDismissSideQuestion: () => void;
+};
+
+/** One way to draw a message; the first rule whose `matches` holds draws it. */
+type MessageBodyRule = {
+  matches: (message: ChatMessage) => boolean;
+  render: (view: MessageView) => ReactNode;
+};
+
+const renderFirstMatch = (rules: readonly MessageBodyRule[], fallback: MessageBodyRule['render'], view: MessageView) =>
+  (rules.find((rule) => rule.matches(view.message))?.render ?? fallback)(view);
+
+/** Kinds of message that group with an adjacent one of the same kind. */
+const GROUPED_TYPES = new Set(['assistant', 'user', 'tool', 'error']);
+
+const COMPACT_DOT_CLASS = new Map([
+  ['running', 'animate-pulse bg-amber-400 dark:bg-amber-500'],
+  ['failed', 'bg-red-400 dark:bg-red-500'],
+]);
+const SETTLED_COMPACT_DOT_CLASS = 'bg-gray-400 dark:bg-gray-500';
+
+/** Pure JSON (it starts with { or [ and ends with } or ]). */
+const JSON_ENVELOPE = /^[[{][\s\S]*[\]}]$/;
+
+/** The reply pretty-printed when it is pure JSON, null otherwise. */
+function formatJsonReply(content: string): string | null {
+  const trimmedContent = content.trim();
+  if (!JSON_ENVELOPE.test(trimmedContent)) {
+    return null;
+  }
+  try {
+    return JSON.stringify(JSON.parse(trimmedContent), null, 2);
+  } catch {
+    // Not valid JSON, fall through to normal rendering
+    return null;
+  }
+}
+
+function renderSideQuestionAnswer({ content, formattedTime, t }: MessageView, isPendingAnswer: boolean, railClassName: string) {
+  return (
+    <div className={`${railClassName} rounded-b-lg pb-2 pt-1.5`}>
+      <div dir="auto" className="text-sm">
+        {isPendingAnswer ? (
+          <Shimmer>{t('sideQuestion.pending')}</Shimmer>
+        ) : (
+          <Markdown className="prose prose-sm prose-gray max-w-none font-serif dark:prose-invert">
+            {content}
+          </Markdown>
+        )}
+      </div>
+      <div className="mt-1 text-xs text-muted-foreground">{formattedTime}</div>
+    </div>
+  );
+}
+
+function renderSideQuestionAsk({ message, isExporting, onDismissSideQuestion, t }: MessageView, railClassName: string) {
+  return (
+    <div className={`${railClassName} rounded-t-lg pb-1.5 pt-2`}>
+      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <Bot className="h-3.5 w-3.5 flex-shrink-0 text-purple-500 dark:text-purple-400" />
+        <span className="min-w-0 flex-1 truncate">{t('sideQuestion.label')}</span>
+        {!isExporting && (
+          <SideQuestionDismissButton label={t('sideQuestion.dismiss')} onDismiss={onDismissSideQuestion} />
+        )}
+      </div>
+      <div className="mt-1.5 flex justify-end">
+        <div
+          dir="auto"
+          className="max-w-[85%] break-words rounded-2xl rounded-br-md border border-border bg-muted px-3 py-2 font-serif text-sm text-foreground shadow-sm dark:bg-gray-800"
+        >
+          <Markdown breaks className="prose prose-sm max-w-none font-serif dark:prose-invert">
+            {message.content}
+          </Markdown>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// A side question is one aside drawn as two rows: the question row is its
+// top half, the answer row its bottom half, joined by the subagent rail
+// and tint (the pane drops the gap between them). Who said what is told
+// apart the way the session's own turns are: the asker's bubble on the
+// right, the agent's plain text on the left. It never had edit, fork or
+// grouping affordances, because the session itself never saw it.
+function renderSideQuestion(view: MessageView, sideQuestion: NonNullable<ChatMessage['sideQuestion']>) {
+  const { message } = view;
+  const isAnswerRow = message.type === 'assistant';
+  const isPendingAnswer = isAnswerRow && sideQuestion.status === 'running' && !String(message.content || '').trim();
+  const railClassName = 'border-l-2 border-l-purple-500 bg-purple-500/5 px-3 dark:border-l-purple-400 dark:bg-purple-400/10';
+  return isAnswerRow
+    ? renderSideQuestionAnswer(view, isPendingAnswer, railClassName)
+    : renderSideQuestionAsk(view, railClassName);
+}
+
+function renderUserMeta({ message, t, onEditMessage, onForkFromMessage, isExporting, userCopyContent, formattedTime }: MessageView) {
+  // Copy is an affordance for a live conversation: in an exported document
+  // there is nothing to click.
+  const shouldShowUserCopyControl = !isExporting && userCopyContent.trim().length > 0;
+  return (
+    <div data-slot="message-meta" className="mt-1 flex items-center justify-end gap-1 text-xs text-muted-foreground">
+      {onEditMessage && message.transcriptAnchorId && (
+        <button
+          type="button"
+          onClick={() => onEditMessage(message)}
+          title={t('message.editAndResend')}
+          aria-label={t('message.editAndResend')}
+          data-slot="message-edit"
+          className="rounded p-1 hover:bg-muted"
+        >
+          <PencilIcon className="h-3.5 w-3.5" />
+        </button>
+      )}
+      {onForkFromMessage && message.transcriptAnchorId && (
+        <button
+          type="button"
+          onClick={() => onForkFromMessage(message)}
+          title={t('message.forkFromHere')}
+          aria-label={t('message.forkFromHere')}
+          data-slot="message-fork"
+          className="rounded p-1 hover:bg-muted"
+        >
+          <GitBranchIcon className="h-3.5 w-3.5" />
+        </button>
+      )}
+      {shouldShowUserCopyControl && (
+        <MessageCopyControl content={userCopyContent} messageType="user" />
+      )}
+      <span>{formattedTime}</span>
+    </div>
+  );
+}
+
+/* User turn on the right: claude.ai-style attachment cards above the bubble */
+function renderUserTurn(view: MessageView) {
+  const { message, selectedProject, userCopyContent, isExporting, landSendFlight, tapToShowMeta, formattedTime, avatars, isGrouped } = view;
+  const userMeta = renderUserMeta(view);
+  return (
+    <div className="flex w-full items-end space-x-0 sm:w-auto sm:max-w-[85%] sm:space-x-3 md:max-w-md lg:max-w-lg xl:max-w-xl">
+      <div className="flex min-w-0 flex-1 flex-col items-end gap-2 sm:flex-initial">
+        {message.images && message.images.length > 0 && (
+          <ChatMessageImages
+            images={message.images}
+            projectId={selectedProject?.projectId}
+          />
+        )}
+        {message.files && message.files.length > 0 && (
+          <ChatMessageFiles files={message.files} />
+        )}
+        {userCopyContent.trim().length > 0 || (!message.images?.length && !message.files?.length) ? (
+          <div
+            ref={landSendFlight}
+            data-slot="message-bubble"
+            {...(isExporting ? {} : tapToShowMeta)}
+            className="group max-w-full rounded-2xl rounded-br-md bg-muted px-3 py-2 text-foreground dark:bg-gray-800 sm:px-4"
+          >
+            <ContinuousCorners />
+            <div dir="auto" className="break-words font-serif text-sm">
+              <Markdown
+                breaks
+                className="prose prose-sm max-w-none font-serif dark:prose-invert"
+              >
+                {message.content}
+              </Markdown>
+            </div>
+            {isExporting ? userMeta : <UserMetaReveal>{userMeta}</UserMetaReveal>}
+          </div>
+        ) : (
+          /* Attachment-only turn: no text bubble, but the timestamp still shows */
+          <div className="flex items-center justify-end gap-1 text-xs text-muted-foreground">
+            <span>{formattedTime}</span>
+          </div>
+        )}
+      </div>
+      {avatars && !isGrouped && (
+        <div className="hidden h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-blue-600 text-sm text-white sm:flex">
+          U
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* Where the context was cleared: the model remembers nothing above this line */
+function renderContextCleared({ t }: MessageView) {
+  return (
+    <div className="flex w-full items-center gap-3 py-1" role="separator">
+      <span className="h-px flex-1 bg-border" />
+      <span className="text-xs text-muted-foreground">
+        {t('chat:misc.contextCleared', 'Context cleared')}
+      </span>
+      <span className="h-px flex-1 bg-border" />
+    </div>
+  );
+}
+
+/* A compaction: one row, its numbers, and its summary folded into it */
+function renderCompaction({ message, t }: MessageView) {
+  const dotClassName = COMPACT_DOT_CLASS.get(message.compact!.phase) ?? SETTLED_COMPACT_DOT_CLASS;
+  return (
+    <div className="w-full">
+      <div className="flex items-center gap-2 py-0.5">
+        <span className={`inline-block h-1.5 w-1.5 flex-shrink-0 rounded-full ${dotClassName}`} />
+        <span className="text-xs text-gray-500 dark:text-gray-400">
+          {message.content || t('chat:misc.compacted', 'Compacted')}
+        </span>
+      </div>
+      {message.compactSummary && (
+        <details className="ml-3.5 mt-0.5">
+          <summary className="cursor-pointer text-xs text-gray-500 hover:text-foreground dark:text-gray-400">
+            {t('chat:misc.compactionSummary', 'full summary')}
+          </summary>
+          <div className="mt-1">
+            <Markdown className="prose prose-sm prose-gray max-w-none font-serif dark:prose-invert">
+              {message.compactSummary}
+            </Markdown>
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}
+
+/* Compact task notification on the left */
+function renderTaskNotification({ message, content }: MessageView) {
+  return (
+    <div className="w-full">
+      <div className="flex items-center gap-2 py-0.5">
+        <span className={`inline-block h-1.5 w-1.5 flex-shrink-0 rounded-full ${message.taskNotificationStatus === 'completed' ? 'bg-green-400 dark:bg-green-500' : 'bg-amber-400 dark:bg-amber-500'}`} />
+        <span className="text-xs text-gray-500 dark:text-gray-400">{message.taskNotificationNotice ? content : message.content}</span>
+      </div>
+    </div>
+  );
+}
+
+/* A workflow launch owns its whole card too. The anchor is what
+   the background-tasks strip scrolls to. */
+function renderWorkflow({ message, onFileOpen, createDiff, selectedProject }: MessageView) {
+  return (
+    <div id={`tool-result-${message.toolId}`} className="scroll-mt-4">
+      <WorkflowPanel
+        toolInput={message.toolInput}
+        toolResult={message.toolResult}
+        workflow={message.workflow}
+        taskStatus={message.taskStatus}
+        onFileOpen={onFileOpen}
+        createDiff={createDiff}
+        selectedProject={selectedProject}
+        toolId={message.toolId}
+      />
+    </div>
+  );
+}
+
+/* A spawned agent owns its whole card — header, timeline and
+   result — so it never goes through the tool input/result pair. */
+function renderSubagent({ message, onFileOpen, createDiff, selectedProject, provider }: MessageView) {
+  return (
+    <div id={`tool-result-${message.toolId}`} className="scroll-mt-4">
+      <SubagentPanel
+        toolInput={message.toolInput}
+        toolResult={message.toolResult}
+        subagent={message.subagent}
+        taskStatus={message.taskStatus}
+        activity={message.subagentActivity}
+        onFileOpen={onFileOpen}
+        createDiff={createDiff}
+        selectedProject={selectedProject}
+        toolId={message.toolId}
+        // [local] A Claude launch row is written once, when the agent starts; a
+        // Codex agent's row is re-reported (and re-stamped) as its status changes.
+        launchedAt={provider === 'claude' ? message.timestamp : undefined}
+      />
+      {/* [local] A foreground agent the reply is waiting on. */}
+      {isRunningForegroundCall(message) && <MoveToBackgroundButton toolId={message.toolId!} />}
+    </div>
+  );
+}
+
+function renderToolCall({ message, onFileOpen, createDiff, selectedProject, showRawParameters, t }: MessageView) {
+  return (
+    <>
+      <div className="flex flex-col">
+        <div className="flex flex-col">
+          <Markdown className="prose prose-sm max-w-none font-serif dark:prose-invert">
+            {String(message.displayText || '')}
+          </Markdown>
+        </div>
+      </div>
+
+      {message.toolInput && (
+        // Bash draws its output inside this row rather than in the
+        // result section below, so for a backgrounded command this is
+        // the row the background-tasks strip scrolls to.
+        <div id={message.toolName === 'Bash' ? `tool-result-${message.toolId}` : undefined} className="scroll-mt-4">
+          <ToolRenderer
+            toolName={message.toolName || 'UnknownTool'}
+            toolInput={message.toolInput}
+            toolResult={message.toolResult}
+            toolId={message.toolId}
+            mode="input"
+            onFileOpen={onFileOpen}
+            createDiff={createDiff}
+            selectedProject={selectedProject}
+            showRawParameters={showRawParameters}
+            rawToolInput={typeof message.toolInput === 'string' ? message.toolInput : undefined}
+            toolStatus={message.toolStatus}
+          />
+          {/* [local] A foreground command the reply is waiting on. */}
+          {isRunningForegroundShell(message) && (
+            <MoveToBackgroundButton toolId={message.toolId!} />
+          )}
+        </div>
+      )}
+
+      {/* Tool Result Section — Bash renders its output inside the command row above. */}
+      {message.toolResult && message.toolName !== 'Bash' && !shouldHideToolResult(message.toolName || 'UnknownTool', message.toolResult) && (
+        message.toolResult.isError ? (
+          // Error results — collapsed red row that expands to the content
+          <div id={`tool-result-${message.toolId}`} className="scroll-mt-4">
+            <ToolErrorDisplay
+              label={t('messageTypes.error')}
+              content={String(message.toolResult.content || '')}
+            />
+          </div>
+        ) : (
+          // Non-error results - route through ToolRenderer (single source of truth)
+          <div id={`tool-result-${message.toolId}`} className="scroll-mt-4">
+            <ToolRenderer
+              toolName={message.toolName || 'UnknownTool'}
+              toolInput={message.toolInput}
+              toolResult={message.toolResult}
+              toolId={message.toolId}
+              mode="result"
+              onFileOpen={onFileOpen}
+              createDiff={createDiff}
+              selectedProject={selectedProject}
+            />
+          </div>
+        )
+      )}
+
+      {/* Pictures the tool returned, whether or not its text result shows (Read hides it). */}
+      {message.toolResult?.images?.length ? <ToolImages images={message.toolResult.images} /> : null}
+    </>
+  );
+}
+
+/* Thinking messages — Reasoning component (ai-elements pattern) */
+// [local] autoOpen: the auto-expand thinking preference.
+function renderThinking({ message, prevMessage, isExporting, autoExpandThinking }: MessageView) {
+  return (
+    <Reasoning
+      defaultOpen={isExporting}
+      autoOpen={isExporting || Boolean(autoExpandThinking)}
+      duration={thinkingSeconds(message, prevMessage)}
+      disclosureKey={`thinking:${String(message.timestamp)}`}
+    >
+      <ReasoningTrigger summary={firstThinkingLine(String(message.content || ''))} />
+      <ReasoningContent>
+        <Markdown className="prose prose-sm prose-gray max-w-none font-serif dark:prose-invert">
+          {message.content}
+        </Markdown>
+        {!isExporting && (
+          <div className="mt-3 flex items-center text-[11px]">
+            <MessageCopyControl content={String(message.content || '')} messageType="assistant" />
+          </div>
+        )}
+      </ReasoningContent>
+    </Reasoning>
+  );
+}
+
+function renderJsonReply(formatted: string, t: TFunction) {
+  return (
+    <div className="my-2">
+      <div className="mb-2 flex items-center gap-2 text-sm text-muted-foreground">
+        <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+        </svg>
+        <span className="font-medium">{t('json.response')}</span>
+      </div>
+      <div className="overflow-hidden rounded-lg border border-border bg-muted">
+        <pre className="overflow-x-auto p-4">
+          <code className="block whitespace-pre font-mono text-sm text-foreground">
+            {formatted}
+          </code>
+        </pre>
+      </div>
+    </div>
+  );
+}
+
+function renderReplyText({ message, content, t }: MessageView) {
+  const formattedJson = formatJsonReply(content);
+  if (formattedJson !== null) {
+    return renderJsonReply(formattedJson, t);
+  }
+
+  // Normal rendering for non-JSON content
+  // One component for both states on purpose: swapping element
+  // types here remounted the whole reply the instant it finished.
+  // [local] A spoken reply gets a bubble, mirrored from the
+  // user's: on the left, open towards the avatar, as wide as its
+  // text and no wider than the row. Tool calls, thinking and the
+  // JSON card above keep their own frames.
+  return message.type === 'assistant' ? (
+    <div className="chat-assistant-bubble w-fit max-w-full rounded-2xl rounded-bl-md border border-border/60 bg-card px-3 py-2 shadow-sm sm:px-4">
+      <StreamingMarkdown
+        content={content}
+        isStreaming={Boolean(message.isStreaming)}
+        className="prose prose-sm prose-gray max-w-none font-serif dark:prose-invert"
+      />
+    </div>
+  ) : (
+    <div className="whitespace-pre-wrap">
+      {content}
+    </div>
+  );
+}
+
+function renderReply(view: MessageView) {
+  const { message, showThinking, autoExpandThinking } = view;
+  return (
+    <div dir="auto" className="text-sm text-gray-700 dark:text-gray-300">
+      {/* Reasoning accordion ([local] autoOpen: the auto-expand thinking preference) */}
+      {showThinking && message.reasoning && (
+        <Reasoning
+          className="mb-3"
+          defaultOpen={false}
+          autoOpen={Boolean(autoExpandThinking)}
+          disclosureKey={`reasoning:${String(message.timestamp)}`}
+        >
+          <ReasoningTrigger summary={firstThinkingLine(message.reasoning)} />
+          <ReasoningContent>
+            <div className="whitespace-pre-wrap">
+              {message.reasoning}
+            </div>
+          </ReasoningContent>
+        </Reasoning>
+      )}
+
+      {renderReplyText(view)}
+    </div>
+  );
+}
+
+/** What the agent's column draws: a reply when no rule matches. */
+const AGENT_BODIES: readonly MessageBodyRule[] = [
+  { matches: (message) => Boolean(message.isToolUse) && message.toolName === 'Workflow', render: renderWorkflow },
+  { matches: (message) => Boolean(message.isSubagentContainer), render: renderSubagent },
+  { matches: (message) => Boolean(message.isToolUse), render: renderToolCall },
+  { matches: (message) => Boolean(message.isThinking), render: renderThinking },
+];
+
+/* Claude/Error/Tool messages on the left */
+function renderAgentColumn(view: MessageView) {
+  const { message, isGrouped, formattedTime, t } = view;
+  return (
+    <div className="w-full">
+      {message.type === 'error' && !isGrouped && (
+        <div data-slot="message-header" className="mb-2 flex items-center space-x-3">
+          <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-red-600 text-sm text-white">
+            !
+          </div>
+          <div data-slot="message-author" className="text-sm font-medium text-gray-900 dark:text-white">
+            {t('messageTypes.error')}
+          </div>
+          <span data-slot="message-time" className="text-[11px] text-gray-400 dark:text-gray-500">{formattedTime}</span>
+        </div>
+      )}
+
+      <div className="w-full">
+
+        {renderFirstMatch(AGENT_BODIES, renderReply, view)}
+
+        {/* Outside the branches on purpose: a provider can cite memory on a
+            plain reply or on the plan card it turned that reply into. */}
+        {Array.isArray(message.memoryCitations) && message.memoryCitations.length > 0 && (
+          <MemoryCitations citations={message.memoryCitations} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** What a message row draws: the agent's column when no rule matches. */
+const MESSAGE_BODIES: readonly MessageBodyRule[] = [
+  { matches: (message) => message.type === 'user', render: renderUserTurn },
+  { matches: (message) => Boolean(message.contextCleared), render: renderContextCleared },
+  { matches: (message) => Boolean(message.compact), render: renderCompaction },
+  { matches: (message) => Boolean(message.isTaskNotification), render: renderTaskNotification },
+];
+
+/**
  * Rendered by chat's TranscriptItemView and ActivityBlock to draw one transcript
  * entry — your message, the agent's prose, or a tool call and its result. An
  * assistant row carries no speaker label and no footer: the turn's time, model,
  * copy and speak sit once at its turn end (TurnEnd).
  */
-const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, showRawParameters, showThinking, autoExpandThinking, selectedProject, provider, onEditMessage, onForkFromMessage }: MessageComponentProps) => {
+const MessageComponent = memo((props: MessageComponentProps) => {
+  const { message, prevMessage, showThinking, provider } = props;
   const { t } = useTranslation('chat');
   const { avatars } = useTranscriptLayout();
   // A side question never groups with its neighbours: it is drawn as its own
   // tinted aside regardless of what came before or after it.
-  const isGrouped = Boolean(prevMessage) && !message.sideQuestion && !prevMessage?.sideQuestion && prevMessage?.type === message.type &&
-    ((prevMessage?.type === 'assistant') ||
-      (prevMessage?.type === 'user') ||
-      (prevMessage?.type === 'tool') ||
-      (prevMessage?.type === 'error'));
+  const isGrouped = Boolean(prevMessage) && !message.sideQuestion && !prevMessage?.sideQuestion &&
+    prevMessage?.type === message.type && GROUPED_TYPES.has(message.type);
   const messageRef = useRef<HTMLDivElement | null>(null);
   // A row of an activity sits inside the activity's card, which already keeps the transcript's gutter.
   const gutter = useCardPlacement() === 'row' ? '' : 'px-3 sm:px-0';
@@ -159,100 +668,37 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
     },
     [message.content, message.errorCode, message.errorParams, message.isThinking, message.isTaskNotification, message.taskNotificationNotice, message.type, provider, t]
   );
-  // Copy is an affordance for a live conversation: in an exported document
-  // there is nothing to click.
   const isExporting = useIsExportingTranscript();
-  const shouldShowUserCopyControl = !isExporting && message.type === 'user' && userCopyContent.trim().length > 0;
 
   const formattedTime = useMemo(() => new Date(message.timestamp).toLocaleTimeString(), [message.timestamp]);
-  const userMeta = (
-    <div data-slot="message-meta" className="mt-1 flex items-center justify-end gap-1 text-xs text-muted-foreground">
-      {onEditMessage && message.transcriptAnchorId && (
-        <button
-          type="button"
-          onClick={() => onEditMessage(message)}
-          title={t('message.editAndResend')}
-          aria-label={t('message.editAndResend')}
-          data-slot="message-edit"
-          className="rounded p-1 hover:bg-muted"
-        >
-          <PencilIcon className="h-3.5 w-3.5" />
-        </button>
-      )}
-      {onForkFromMessage && message.transcriptAnchorId && (
-        <button
-          type="button"
-          onClick={() => onForkFromMessage(message)}
-          title={t('message.forkFromHere')}
-          aria-label={t('message.forkFromHere')}
-          data-slot="message-fork"
-          className="rounded p-1 hover:bg-muted"
-        >
-          <GitBranchIcon className="h-3.5 w-3.5" />
-        </button>
-      )}
-      {shouldShowUserCopyControl && (
-        <MessageCopyControl content={userCopyContent} messageType="user" />
-      )}
-      <span>{formattedTime}</span>
-    </div>
-  );
   const shouldHideThinkingMessage = Boolean(message.isThinking && !showThinking);
 
   if (shouldHideThinkingMessage) {
     return null;
   }
 
+  const view: MessageView = {
+    ...props,
+    t,
+    avatars,
+    isGrouped,
+    isExporting,
+    content: formattedMessageContent,
+    formattedTime,
+    userCopyContent,
+    landSendFlight,
+    tapToShowMeta,
+    onDismissSideQuestion: handleDismissSideQuestion,
+  };
+
   if (message.sideQuestion) {
-    // A side question is one aside drawn as two rows: the question row is its
-    // top half, the answer row its bottom half, joined by the subagent rail
-    // and tint (the pane drops the gap between them). Who said what is told
-    // apart the way the session's own turns are: the asker's bubble on the
-    // right, the agent's plain text on the left. It never had edit, fork or
-    // grouping affordances, because the session itself never saw it.
-    const isAnswerRow = message.type === 'assistant';
-    const isPendingAnswer = isAnswerRow && message.sideQuestion.status === 'running' && !String(message.content || '').trim();
-    const railClassName = 'border-l-2 border-l-purple-500 bg-purple-500/5 px-3 dark:border-l-purple-400 dark:bg-purple-400/10';
     return (
       <div
         ref={messageRef}
         data-message-timestamp={message.timestamp || undefined}
         className="chat-message side-question w-full px-3 sm:px-0"
       >
-        {isAnswerRow ? (
-          <div className={`${railClassName} rounded-b-lg pb-2 pt-1.5`}>
-            <div dir="auto" className="text-sm">
-              {isPendingAnswer ? (
-                <Shimmer>{t('sideQuestion.pending')}</Shimmer>
-              ) : (
-                <Markdown className="prose prose-sm prose-gray max-w-none font-serif dark:prose-invert">
-                  {formattedMessageContent}
-                </Markdown>
-              )}
-            </div>
-            <div className="mt-1 text-xs text-muted-foreground">{formattedTime}</div>
-          </div>
-        ) : (
-          <div className={`${railClassName} rounded-t-lg pb-1.5 pt-2`}>
-            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Bot className="h-3.5 w-3.5 flex-shrink-0 text-purple-500 dark:text-purple-400" />
-              <span className="min-w-0 flex-1 truncate">{t('sideQuestion.label')}</span>
-              {!isExporting && (
-                <SideQuestionDismissButton label={t('sideQuestion.dismiss')} onDismiss={handleDismissSideQuestion} />
-              )}
-            </div>
-            <div className="mt-1.5 flex justify-end">
-              <div
-                dir="auto"
-                className="max-w-[85%] break-words rounded-2xl rounded-br-md border border-border bg-muted px-3 py-2 font-serif text-sm text-foreground shadow-sm dark:bg-gray-800"
-              >
-                <Markdown breaks className="prose prose-sm max-w-none font-serif dark:prose-invert">
-                  {message.content}
-                </Markdown>
-              </div>
-            </div>
-          </div>
-        )}
+        {renderSideQuestion(view, message.sideQuestion)}
       </div>
     );
   }
@@ -263,320 +709,7 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
       data-message-timestamp={message.timestamp || undefined}
       className={`chat-message ${message.type} ${isGrouped ? 'grouped' : ''} ${message.type === 'user' ? 'flex justify-end' : ''} ${gutter}`}
     >
-      {message.type === 'user' ? (
-        /* User turn on the right: claude.ai-style attachment cards above the bubble */
-        <div className="flex w-full items-end space-x-0 sm:w-auto sm:max-w-[85%] sm:space-x-3 md:max-w-md lg:max-w-lg xl:max-w-xl">
-          <div className="flex min-w-0 flex-1 flex-col items-end gap-2 sm:flex-initial">
-            {message.images && message.images.length > 0 && (
-              <ChatMessageImages
-                images={message.images}
-                projectId={selectedProject?.projectId}
-              />
-            )}
-            {message.files && message.files.length > 0 && (
-              <ChatMessageFiles files={message.files} />
-            )}
-            {userCopyContent.trim().length > 0 || (!message.images?.length && !message.files?.length) ? (
-              <div
-                ref={landSendFlight}
-                data-slot="message-bubble"
-                {...(isExporting ? {} : tapToShowMeta)}
-                className="group max-w-full rounded-2xl rounded-br-md bg-muted px-3 py-2 text-foreground dark:bg-gray-800 sm:px-4"
-              >
-                <ContinuousCorners />
-                <div dir="auto" className="break-words font-serif text-sm">
-                  <Markdown
-                    breaks
-                    className="prose prose-sm max-w-none font-serif dark:prose-invert"
-                  >
-                    {message.content}
-                  </Markdown>
-                </div>
-                {isExporting ? userMeta : <UserMetaReveal>{userMeta}</UserMetaReveal>}
-              </div>
-            ) : (
-              /* Attachment-only turn: no text bubble, but the timestamp still shows */
-              <div className="flex items-center justify-end gap-1 text-xs text-muted-foreground">
-                <span>{formattedTime}</span>
-              </div>
-            )}
-          </div>
-          {avatars && !isGrouped && (
-            <div className="hidden h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-blue-600 text-sm text-white sm:flex">
-              U
-            </div>
-          )}
-        </div>
-      ) : message.contextCleared ? (
-        /* Where the context was cleared: the model remembers nothing above this line */
-        <div className="flex w-full items-center gap-3 py-1" role="separator">
-          <span className="h-px flex-1 bg-border" />
-          <span className="text-xs text-muted-foreground">
-            {t('chat:misc.contextCleared', 'Context cleared')}
-          </span>
-          <span className="h-px flex-1 bg-border" />
-        </div>
-      ) : message.compact ? (
-        /* A compaction: one row, its numbers, and its summary folded into it */
-        <div className="w-full">
-          <div className="flex items-center gap-2 py-0.5">
-            <span
-              className={`inline-block h-1.5 w-1.5 flex-shrink-0 rounded-full ${
-                message.compact.phase === 'running'
-                  ? 'animate-pulse bg-amber-400 dark:bg-amber-500'
-                  : message.compact.phase === 'failed'
-                    ? 'bg-red-400 dark:bg-red-500'
-                    : 'bg-gray-400 dark:bg-gray-500'
-              }`}
-            />
-            <span className="text-xs text-gray-500 dark:text-gray-400">
-              {message.content || t('chat:misc.compacted', 'Compacted')}
-            </span>
-          </div>
-          {message.compactSummary && (
-            <details className="ml-3.5 mt-0.5">
-              <summary className="cursor-pointer text-xs text-gray-500 hover:text-foreground dark:text-gray-400">
-                {t('chat:misc.compactionSummary', 'full summary')}
-              </summary>
-              <div className="mt-1">
-                <Markdown className="prose prose-sm prose-gray max-w-none font-serif dark:prose-invert">
-                  {message.compactSummary}
-                </Markdown>
-              </div>
-            </details>
-          )}
-        </div>
-      ) : message.isTaskNotification ? (
-        /* Compact task notification on the left */
-        <div className="w-full">
-          <div className="flex items-center gap-2 py-0.5">
-            <span className={`inline-block h-1.5 w-1.5 flex-shrink-0 rounded-full ${message.taskNotificationStatus === 'completed' ? 'bg-green-400 dark:bg-green-500' : 'bg-amber-400 dark:bg-amber-500'}`} />
-            <span className="text-xs text-gray-500 dark:text-gray-400">{message.taskNotificationNotice ? formattedMessageContent : message.content}</span>
-          </div>
-        </div>
-      ) : (
-        /* Claude/Error/Tool messages on the left */
-        <div className="w-full">
-          {message.type === 'error' && !isGrouped && (
-            <div data-slot="message-header" className="mb-2 flex items-center space-x-3">
-              <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-red-600 text-sm text-white">
-                !
-              </div>
-              <div data-slot="message-author" className="text-sm font-medium text-gray-900 dark:text-white">
-                {t('messageTypes.error')}
-              </div>
-              <span data-slot="message-time" className="text-[11px] text-gray-400 dark:text-gray-500">{formattedTime}</span>
-            </div>
-          )}
-
-          <div className="w-full">
-
-            {message.isToolUse && message.toolName === 'Workflow' ? (
-              /* A workflow launch owns its whole card too. The anchor is what
-                 the background-tasks strip scrolls to. */
-              <div id={`tool-result-${message.toolId}`} className="scroll-mt-4">
-                <WorkflowPanel
-                  toolInput={message.toolInput}
-                  toolResult={message.toolResult}
-                  workflow={message.workflow}
-                  taskStatus={message.taskStatus}
-                  onFileOpen={onFileOpen}
-                  createDiff={createDiff}
-                  selectedProject={selectedProject}
-                  toolId={message.toolId}
-                />
-              </div>
-            ) : message.isSubagentContainer ? (
-              /* A spawned agent owns its whole card — header, timeline and
-                 result — so it never goes through the tool input/result pair. */
-              <div id={`tool-result-${message.toolId}`} className="scroll-mt-4">
-                <SubagentPanel
-                  toolInput={message.toolInput}
-                  toolResult={message.toolResult}
-                  subagent={message.subagent}
-                  taskStatus={message.taskStatus}
-                  activity={message.subagentActivity}
-                  onFileOpen={onFileOpen}
-                  createDiff={createDiff}
-                  selectedProject={selectedProject}
-                  toolId={message.toolId}
-                  // [local] A Claude launch row is written once, when the agent starts; a
-                  // Codex agent's row is re-reported (and re-stamped) as its status changes.
-                  launchedAt={provider === 'claude' ? message.timestamp : undefined}
-                />
-                {/* [local] A foreground agent the reply is waiting on. */}
-                {isRunningForegroundCall(message) && <MoveToBackgroundButton toolId={message.toolId!} />}
-              </div>
-            ) : message.isToolUse ? (
-              <>
-                <div className="flex flex-col">
-                  <div className="flex flex-col">
-                    <Markdown className="prose prose-sm max-w-none font-serif dark:prose-invert">
-                      {String(message.displayText || '')}
-                    </Markdown>
-                  </div>
-                </div>
-
-                {message.toolInput && (
-                  // Bash draws its output inside this row rather than in the
-                  // result section below, so for a backgrounded command this is
-                  // the row the background-tasks strip scrolls to.
-                  <div id={message.toolName === 'Bash' ? `tool-result-${message.toolId}` : undefined} className="scroll-mt-4">
-                    <ToolRenderer
-                      toolName={message.toolName || 'UnknownTool'}
-                      toolInput={message.toolInput}
-                      toolResult={message.toolResult}
-                      toolId={message.toolId}
-                      mode="input"
-                      onFileOpen={onFileOpen}
-                      createDiff={createDiff}
-                      selectedProject={selectedProject}
-                      showRawParameters={showRawParameters}
-                      rawToolInput={typeof message.toolInput === 'string' ? message.toolInput : undefined}
-                      toolStatus={message.toolStatus}
-                    />
-                    {/* [local] A foreground command the reply is waiting on. */}
-                    {isRunningForegroundShell(message) && (
-                      <MoveToBackgroundButton toolId={message.toolId!} />
-                    )}
-                  </div>
-                )}
-
-                {/* Tool Result Section — Bash renders its output inside the command row above. */}
-                {message.toolResult && message.toolName !== 'Bash' && !shouldHideToolResult(message.toolName || 'UnknownTool', message.toolResult) && (
-                  message.toolResult.isError ? (
-                    // Error results — collapsed red row that expands to the content
-                    <div id={`tool-result-${message.toolId}`} className="scroll-mt-4">
-                      <ToolErrorDisplay
-                        label={t('messageTypes.error')}
-                        content={String(message.toolResult.content || '')}
-                      />
-                    </div>
-                  ) : (
-                    // Non-error results - route through ToolRenderer (single source of truth)
-                    <div id={`tool-result-${message.toolId}`} className="scroll-mt-4">
-                      <ToolRenderer
-                        toolName={message.toolName || 'UnknownTool'}
-                        toolInput={message.toolInput}
-                        toolResult={message.toolResult}
-                        toolId={message.toolId}
-                        mode="result"
-                        onFileOpen={onFileOpen}
-                        createDiff={createDiff}
-                        selectedProject={selectedProject}
-                      />
-                    </div>
-                  )
-                )}
-
-                {/* Pictures the tool returned, whether or not its text result shows (Read hides it). */}
-                {message.toolResult?.images?.length ? <ToolImages images={message.toolResult.images} /> : null}
-              </>
-            ) : message.isThinking ? (
-              /* Thinking messages — Reasoning component (ai-elements pattern) */
-              // [local] autoOpen: the auto-expand thinking preference.
-              <Reasoning
-                defaultOpen={isExporting}
-                autoOpen={isExporting || Boolean(autoExpandThinking)}
-                duration={thinkingSeconds(message, prevMessage)}
-                disclosureKey={`thinking:${String(message.timestamp)}`}
-              >
-                <ReasoningTrigger summary={firstThinkingLine(String(message.content || ''))} />
-                <ReasoningContent>
-                  <Markdown className="prose prose-sm prose-gray max-w-none font-serif dark:prose-invert">
-                    {message.content}
-                  </Markdown>
-                  {!isExporting && (
-                    <div className="mt-3 flex items-center text-[11px]">
-                      <MessageCopyControl content={String(message.content || '')} messageType="assistant" />
-                    </div>
-                  )}
-                </ReasoningContent>
-              </Reasoning>
-            ) : (
-              <div dir="auto" className="text-sm text-gray-700 dark:text-gray-300">
-                {/* Reasoning accordion ([local] autoOpen: the auto-expand thinking preference) */}
-                {showThinking && message.reasoning && (
-                  <Reasoning
-                    className="mb-3"
-                    defaultOpen={false}
-                    autoOpen={Boolean(autoExpandThinking)}
-                    disclosureKey={`reasoning:${String(message.timestamp)}`}
-                  >
-                    <ReasoningTrigger summary={firstThinkingLine(message.reasoning)} />
-                    <ReasoningContent>
-                      <div className="whitespace-pre-wrap">
-                        {message.reasoning}
-                      </div>
-                    </ReasoningContent>
-                  </Reasoning>
-                )}
-
-                {(() => {
-                  const content = formattedMessageContent;
-
-                  // Detect if content is pure JSON (starts with { or [)
-                  const trimmedContent = content.trim();
-                  if ((trimmedContent.startsWith('{') || trimmedContent.startsWith('[')) &&
-                    (trimmedContent.endsWith('}') || trimmedContent.endsWith(']'))) {
-                    try {
-                      const parsed = JSON.parse(trimmedContent);
-                      const formatted = JSON.stringify(parsed, null, 2);
-
-                      return (
-                        <div className="my-2">
-                          <div className="mb-2 flex items-center gap-2 text-sm text-muted-foreground">
-                            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
-                            </svg>
-                            <span className="font-medium">{t('json.response')}</span>
-                          </div>
-                          <div className="overflow-hidden rounded-lg border border-border bg-muted">
-                            <pre className="overflow-x-auto p-4">
-                              <code className="block whitespace-pre font-mono text-sm text-foreground">
-                                {formatted}
-                              </code>
-                            </pre>
-                          </div>
-                        </div>
-                      );
-                    } catch {
-                      // Not valid JSON, fall through to normal rendering
-                    }
-                  }
-
-                  // Normal rendering for non-JSON content
-                  // One component for both states on purpose: swapping element
-                  // types here remounted the whole reply the instant it finished.
-                  // [local] A spoken reply gets a bubble, mirrored from the
-                  // user's: on the left, open towards the avatar, as wide as its
-                  // text and no wider than the row. Tool calls, thinking and the
-                  // JSON card above keep their own frames.
-                  return message.type === 'assistant' ? (
-                    <div className="chat-assistant-bubble w-fit max-w-full rounded-2xl rounded-bl-md border border-border/60 bg-card px-3 py-2 shadow-sm sm:px-4">
-                      <StreamingMarkdown
-                        content={content}
-                        isStreaming={Boolean(message.isStreaming)}
-                        className="prose prose-sm prose-gray max-w-none font-serif dark:prose-invert"
-                      />
-                    </div>
-                  ) : (
-                    <div className="whitespace-pre-wrap">
-                      {content}
-                    </div>
-                  );
-                })()}
-              </div>
-            )}
-
-            {/* Outside the branches on purpose: a provider can cite memory on a
-                plain reply or on the plan card it turned that reply into. */}
-            {Array.isArray(message.memoryCitations) && message.memoryCitations.length > 0 && (
-              <MemoryCitations citations={message.memoryCitations} />
-            )}
-          </div>
-        </div>
-      )}
+      {renderFirstMatch(MESSAGE_BODIES, renderAgentColumn, view)}
     </div>
   );
 });
