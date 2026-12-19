@@ -182,6 +182,15 @@ const extendsQueuedMessage = (card: QueuedDraft, stored: QueuedDraft): boolean =
   return JSON.stringify(storedUploads.slice(0, cardUploads.length)) === JSON.stringify(cardUploads);
 };
 
+// A slash command is refused by design, and the reason is said in the user's
+// language; any other failure shows the server's text.
+const queueFailureText = (error: unknown, t: (key: string) => string): string => {
+  if (error instanceof ApiRequestError && error.code === 'QUEUED_MESSAGE_NOT_COMBINABLE') {
+    return t('input.queue.notCombinable');
+  }
+  return `Failed to queue message: ${error instanceof Error ? error.message : 'Unknown error'}`;
+};
+
 const getNotificationSessionSummary = (
   selectedSession: ProjectSession | null,
   fallbackInput: string,
@@ -848,68 +857,75 @@ export function useChatComposerState({
   // `fromComposer: false` queues a message that already left the composer — a
   // steered message refused because its turn had ended — so whatever the user
   // has typed since stays where it is.
+  const takeQueuedFromComposer = useCallback((durableDraft: QueuedDraft, queuedSessionKey: string | null) => {
+    // Attachments are not kept per chat: the queued ones leave even when another chat is
+    // open now, or a send from there would take them along.
+    setAttachedFiles((files) => files.filter((file) => !durableDraft.attachments.includes(file)));
+    if (!queuedSessionKey || sessionKeyRef.current === queuedSessionKey) {
+      emptyOpenComposer();
+      return;
+    }
+    // The user changed sessions during the upload. The composer they left
+    // still holds the text as its draft: clear it, or going back and
+    // pressing Enter would queue the same message a second time.
+    clearDraftIfUnchanged(queuedSessionKey, durableDraft.content);
+  }, [emptyOpenComposer, setAttachedFiles]);
+
+  // A refused message goes back in front of what was typed since: into the
+  // open composer, or into the draft of the chat it was queued for.
+  const restoreRefusedQueuedMessage = useCallback((durableDraft: QueuedDraft, queuedSessionKey: string) => {
+    if (sessionKeyRef.current !== queuedSessionKey) {
+      // Browser files cannot follow it into a composer that is not open.
+      writeDraftText(queuedSessionKey, joinMessages(durableDraft.content, readDraftText(queuedSessionKey)));
+      return;
+    }
+    const restored = joinMessages(durableDraft.content, inputValueRef.current);
+    writeInput(restored);
+    // The message's files come back with it, also after a switch away and back
+    // and for a refused steer: all were taken from this composer.
+    setAttachedFiles((current) => [...durableDraft.attachments, ...current]);
+    if (draftScopeRef.current) {
+      writeDraftText(draftScopeRef.current, restored);
+    }
+  }, [setAttachedFiles, writeInput]);
+
+  // Stores the message as the session's queued turn: the card it makes and whether it was
+  // appended to a message already waiting. Null when the server refused it.
+  const storeQueuedMessage = useCallback(async (durableDraft: QueuedDraft, queuedSessionKey: string) => {
+    try {
+      const { queuedMessage, appended } = await appendQueuedMessage(queuedSessionKey, {
+        content: durableDraft.content,
+        options: durableDraft.options,
+        attachments: durableDraft.uploadedAttachments,
+      });
+      const card: QueuedDraft = {
+        content: queuedMessage.content,
+        attachments: durableDraft.attachments,
+        uploadedAttachments: queuedMessage.attachments,
+        options: queuedMessage.options,
+      };
+      return { card, appended };
+    } catch (error) {
+      console.error('Failed to queue message:', error);
+      addMessage({ type: 'error', content: queueFailureText(error, t), timestamp: new Date() });
+      restoreRefusedQueuedMessage(durableDraft, queuedSessionKey);
+      return null;
+    }
+  }, [addMessage, restoreRefusedQueuedMessage, t]);
+
   const queueMessage = useCallback(
     async (durableDraft: QueuedDraft, queuedSessionKey: string | null, { fromComposer = true } = {}) => {
-      const queuedFromOpenComposer = fromComposer
-        && (!queuedSessionKey || sessionKeyRef.current === queuedSessionKey);
-      // Attachments are not kept per chat: the queued ones leave even when another chat is
-      // open now, or a send from there would take them along.
       if (fromComposer) {
-        setAttachedFiles((files) => files.filter((file) => !durableDraft.attachments.includes(file)));
-      }
-      if (queuedFromOpenComposer) {
-        emptyOpenComposer();
-      } else if (fromComposer) {
-        // The user changed sessions during the upload. The composer they left
-        // still holds the text as its draft: clear it, or going back and
-        // pressing Enter would queue the same message a second time.
-        clearDraftIfUnchanged(queuedSessionKey, durableDraft.content);
+        takeQueuedFromComposer(durableDraft, queuedSessionKey);
       }
 
-      let queuedCard = durableDraft;
-      let appendedToEarlierMessage = false;
-      if (queuedSessionKey) {
-        try {
-          const { queuedMessage, appended } = await appendQueuedMessage(queuedSessionKey, {
-            content: durableDraft.content,
-            options: durableDraft.options,
-            attachments: durableDraft.uploadedAttachments,
-          });
-          appendedToEarlierMessage = appended;
-          queuedCard = {
-            content: queuedMessage.content,
-            attachments: durableDraft.attachments,
-            uploadedAttachments: queuedMessage.attachments,
-            options: queuedMessage.options,
-          };
-        } catch (error) {
-          const message = error instanceof Error ? error.message : 'Unknown error';
-          console.error('Failed to queue message:', error);
-          addMessage({
-            type: 'error',
-            // A slash command is refused by design, and the reason is said in
-            // the user's language; any other failure shows the server's text.
-            content: error instanceof ApiRequestError && error.code === 'QUEUED_MESSAGE_NOT_COMBINABLE'
-              ? t('input.queue.notCombinable')
-              : `Failed to queue message: ${message}`,
-            timestamp: new Date(),
-          });
-          if (sessionKeyRef.current === queuedSessionKey) {
-            const restored = joinMessages(durableDraft.content, inputValueRef.current);
-            writeInput(restored);
-            // The message's files come back with it, also after a switch away and back
-            // and for a refused steer: all were taken from this composer.
-            setAttachedFiles((current) => [...durableDraft.attachments, ...current]);
-            if (draftScopeRef.current) {
-              writeDraftText(draftScopeRef.current, restored);
-            }
-          } else {
-            // Browser files cannot follow it into a composer that is not open.
-            writeDraftText(queuedSessionKey, joinMessages(durableDraft.content, readDraftText(queuedSessionKey)));
-          }
-          return;
-        }
+      const stored = queuedSessionKey
+        ? await storeQueuedMessage(durableDraft, queuedSessionKey)
+        : { card: durableDraft, appended: false };
+      if (!stored) {
+        return;
       }
+      const { card: queuedCard, appended: appendedToEarlierMessage } = stored;
 
       // Recorded under the session the message was queued FOR, and before
       // the session-switch return below — the queued text must be
@@ -934,7 +950,7 @@ export function useChatComposerState({
           : queuedCard.attachments,
       }));
     },
-    [addMessage, emptyOpenComposer, recordSentMessage, setAttachedFiles, t, writeInput],
+    [recordSentMessage, storeQueuedMessage, takeQueuedFromComposer],
   );
 
   // Every change to the pending steers goes through here so the ref the
