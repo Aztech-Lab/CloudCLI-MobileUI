@@ -13,25 +13,15 @@ import {
   sanitizeLeafDirectoryName,
   sliceTailPage,
 } from '@/shared/utils.js';
+import {
+  orderCursorMessageBlobs,
+  type CursorDbBlob,
+  type CursorMessageBlob,
+} from '@/modules/providers/list/cursor/cursor-store-blobs.js';
+
+export type { CursorMessageBlob };
 
 const PROVIDER = 'cursor';
-
-type CursorDbBlob = {
-  rowid: number;
-  id: string;
-  data?: Buffer;
-};
-
-type CursorJsonBlob = CursorDbBlob & {
-  parsed: AnyRecord;
-};
-
-export type CursorMessageBlob = {
-  id: string;
-  sequence: number;
-  rowid: number;
-  content: AnyRecord;
-};
 
 function isInternalCursorText(value: unknown): boolean {
   if (typeof value !== 'string') {
@@ -83,20 +73,25 @@ function unwrapUserQueryText(value: string, role: 'user' | 'assistant'): string 
  * attachment block appended by the chat composer. Assistant text passes
  * through untouched.
  */
-function extractUserTextAndImages(
-  value: string,
-  role: 'user' | 'assistant',
-): {
+function extractUserTextAndImages(value: string, role: CursorRole): CursorTextParts {
+  return splitUserAttachments(unwrapUserQueryText(value, role), role);
+}
+
+type CursorRole = 'user' | 'assistant';
+
+type CursorTextParts = {
   text: string;
   images?: Array<{ path: string; name?: string }>;
   files?: Array<{ path: string; name?: string }>;
-} {
-  const unwrapped = unwrapUserQueryText(value, role);
+};
+
+/** Splits the composer's `<images_input>` and `<files_input>` blocks off user text. */
+function splitUserAttachments(text: string, role: CursorRole): CursorTextParts {
   if (role !== 'user') {
-    return { text: unwrapped };
+    return { text };
   }
 
-  const parsedImages = parseImagesInputTag(unwrapped);
+  const parsedImages = parseImagesInputTag(text);
   const parsedFiles = parseFilesInputTag(parsedImages.text);
   return {
     text: parsedFiles.text,
@@ -225,6 +220,193 @@ function normalizeCursorToolInput(toolName: string, rawInput: unknown): unknown 
   return normalized;
 }
 
+/** One blob being normalized, with what every message made from it shares. */
+type CursorBlobRow = {
+  blob: CursorMessageBlob;
+  content: AnyRecord;
+  index: number;
+  ts: string;
+  baseId: string;
+  sessionId: string | null;
+};
+
+const hasCursorText = (parts: CursorTextParts): boolean => Boolean(parts.text || parts.images || parts.files);
+
+const cursorTextMessage = (row: CursorBlobRow, id: string, role: CursorRole, parts: CursorTextParts) =>
+  createNormalizedMessage({
+    id,
+    sessionId: row.sessionId,
+    timestamp: row.ts,
+    provider: PROVIDER,
+    kind: 'text',
+    role,
+    content: parts.text,
+    images: parts.images,
+    files: parts.files,
+    sequence: row.blob.sequence,
+    rowid: row.blob.rowid,
+  });
+
+function legacyCursorPartText(part: string | AnyRecord, role: CursorRole): string {
+  if (typeof part === 'string') {
+    return isInternalCursorText(part) ? '' : unwrapUserQueryText(part, role);
+  }
+  return isInternalCursorPart(part) ? '' : unwrapUserQueryText(part?.text || '', role);
+}
+
+function legacyCursorText(content: unknown, role: CursorRole): string {
+  if (Array.isArray(content)) {
+    return content.map((part: string | AnyRecord) => legacyCursorPartText(part, role)).filter(Boolean).join('\n');
+  }
+  return typeof content === 'string' && !isInternalCursorText(content) ? unwrapUserQueryText(content, role) : '';
+}
+
+/** A blob that keeps its turn under `message` rather than at the top level. */
+function legacyCursorMessages(row: CursorBlobRow): NormalizedMessage[] {
+  const message = row.content?.message;
+  if (!message?.role || !message?.content || message.role === 'system') {
+    return [];
+  }
+  const role: CursorRole = message.role === 'user' ? 'user' : 'assistant';
+  const parts = splitUserAttachments(legacyCursorText(message.content, role), role);
+  return parts.text?.trim() || parts.images || parts.files ? [cursorTextMessage(row, row.baseId, role, parts)] : [];
+}
+
+function cursorToolResultMessages(row: CursorBlobRow): NormalizedMessage[] {
+  const { content } = row;
+  const toolItems: AnyRecord[] = Array.isArray(content.content) ? content.content : [];
+  const highLevelToolCallResult = (content.providerOptions?.cursor as AnyRecord | undefined)?.highLevelToolCallResult;
+  return toolItems
+    .filter((item) => item?.type === 'tool-result')
+    .map((item) => createNormalizedMessage({
+      id: `${row.baseId}_tr`,
+      sessionId: row.sessionId,
+      timestamp: row.ts,
+      provider: PROVIDER,
+      kind: 'tool_result',
+      toolId: normalizeToolId(item.toolCallId)
+        || normalizeToolId(item.tool_call_id)
+        || normalizeToolId(highLevelToolCallResult?.toolCallId)
+        || normalizeToolId(highLevelToolCallResult?.tool_call_id)
+        || normalizeToolId(content.id)
+        || '',
+      content: extractCursorToolResultContent(item),
+      isError: Boolean(item.isError || item.is_error),
+      toolUseResult: highLevelToolCallResult,
+    }));
+}
+
+type CursorPartReader = (
+  row: CursorBlobRow,
+  part: AnyRecord,
+  partIdx: number,
+  role: CursorRole,
+) => NormalizedMessage | undefined;
+
+const cursorToolUseMessage: CursorPartReader = (row, part, partIdx) => {
+  const rawToolName = part.toolName || part.name || 'Unknown Tool';
+  return createNormalizedMessage({
+    id: `${row.baseId}_${partIdx}`,
+    sessionId: row.sessionId,
+    timestamp: row.ts,
+    provider: PROVIDER,
+    kind: 'tool_use',
+    toolName: rawToolName === 'ApplyPatch' ? 'Edit' : rawToolName,
+    toolInput: normalizeCursorToolInput(rawToolName, part.args ?? part.input),
+    toolId: normalizeToolId(part.toolCallId)
+      || normalizeToolId(part.tool_call_id)
+      || normalizeToolId(part.id)
+      || `tool_${row.index}_${partIdx}`,
+  });
+};
+
+/** The message one content part of a user or assistant blob makes, keyed by part type. */
+const CURSOR_PART_READERS = new Map<unknown, CursorPartReader>([
+  ['text', (row, part, partIdx, role) => {
+    const parts = part.text ? extractUserTextAndImages(part.text, role) : undefined;
+    return parts && hasCursorText(parts) ? cursorTextMessage(row, `${row.baseId}_${partIdx}`, role, parts) : undefined;
+  }],
+  ['reasoning', (row, part, partIdx) => (part.text
+    ? createNormalizedMessage({
+      id: `${row.baseId}_${partIdx}`,
+      sessionId: row.sessionId,
+      timestamp: row.ts,
+      provider: PROVIDER,
+      kind: 'thinking',
+      content: part.text,
+    })
+    : undefined)],
+  ['tool-call', cursorToolUseMessage],
+  ['tool_use', cursorToolUseMessage],
+]);
+
+/** Yields part by part, so a part that throws keeps the messages made before it. */
+function* cursorPartMessages(row: CursorBlobRow, role: CursorRole): Generator<NormalizedMessage> {
+  for (const [partIdx, part] of (row.content.content as AnyRecord[]).entries()) {
+    const message = isInternalCursorPart(part)
+      ? undefined
+      : CURSOR_PART_READERS.get(part?.type)?.(row, part, partIdx, role);
+    if (message) {
+      yield message;
+    }
+  }
+}
+
+function cursorStringTurnMessages(row: CursorBlobRow, role: CursorRole): NormalizedMessage[] {
+  const text = row.content.content;
+  if (typeof text !== 'string' || !text.trim() || isInternalCursorText(text)) {
+    return [];
+  }
+  const parts = extractUserTextAndImages(text, role);
+  return hasCursorText(parts) ? [cursorTextMessage(row, row.baseId, role, parts)] : [];
+}
+
+function cursorTurnMessages(row: CursorBlobRow): Iterable<NormalizedMessage> {
+  const role: CursorRole = row.content.role === 'user' ? 'user' : 'assistant';
+  return Array.isArray(row.content.content)
+    ? cursorPartMessages(row, role)
+    : cursorStringTurnMessages(row, role);
+}
+
+/** Blob roles with their own reader; any other role is a user or assistant turn. */
+const CURSOR_ROLE_READERS = new Map<unknown, (row: CursorBlobRow) => Iterable<NormalizedMessage>>([
+  ['system', () => []],
+  ['tool', cursorToolResultMessages],
+]);
+
+function cursorBlobMessages(row: CursorBlobRow): Iterable<NormalizedMessage> {
+  if (!row.content?.role || !row.content?.content) {
+    return legacyCursorMessages(row);
+  }
+  return (CURSOR_ROLE_READERS.get(row.content.role) ?? cursorTurnMessages)(row);
+}
+
+function attachCursorToolResults(messages: NormalizedMessage[]): void {
+  const toolUses = new Map(messages.filter((msg) => msg.kind === 'tool_use').map((msg) => [msg.toolId, msg]));
+  for (const msg of messages) {
+    const toolUse = msg.kind === 'tool_result' && msg.toolId ? toolUses.get(msg.toolId) : undefined;
+    if (toolUse) {
+      toolUse.toolResult = {
+        content: msg.content,
+        isError: msg.isError,
+        // This reader has no transcript pass, so the structured result is
+        // cut down to what the client reads here, where its tool is known.
+        toolUseResult: projectToolUseResult(toolUse.toolName, msg.toolUseResult),
+      };
+    }
+  }
+}
+
+function compareCursorMessages(a: NormalizedMessage, b: NormalizedMessage): number {
+  if (a.sequence !== undefined && b.sequence !== undefined) {
+    return a.sequence - b.sequence;
+  }
+  if (a.rowid !== undefined && b.rowid !== undefined) {
+    return a.rowid - b.rowid;
+  }
+  return new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime();
+}
+
 export class CursorSessionsProvider implements IProviderSessions {
   /**
    * Loads Cursor's SQLite blob DAG and returns message blobs in conversation
@@ -248,121 +430,7 @@ export class CursorSessionsProvider implements IProviderSessions {
     const db = new Database(resolvedStoreDbPath, { readonly: true, fileMustExist: true });
 
     try {
-      const allBlobs = db.prepare<[], CursorDbBlob>('SELECT rowid, id, data FROM blobs').all();
-
-      const blobMap = new Map<string, CursorDbBlob>();
-      const parentRefs = new Map<string, string[]>();
-      const childRefs = new Map<string, string[]>();
-      const jsonBlobs: CursorJsonBlob[] = [];
-
-      for (const blob of allBlobs) {
-        blobMap.set(blob.id, blob);
-
-        if (blob.data && blob.data[0] === 0x7B) {
-          try {
-            const parsed = JSON.parse(blob.data.toString('utf8')) as AnyRecord;
-            jsonBlobs.push({ ...blob, parsed });
-          } catch {
-            // Cursor can include binary or partial blobs; only JSON blobs become messages.
-          }
-        }
-      }
-
-      for (const blob of allBlobs) {
-        if (!blob.data || blob.data[0] === 0x7B) {
-          continue;
-        }
-
-        const parents: string[] = [];
-        let i = 0;
-        while (i < blob.data.length - 33) {
-          if (blob.data[i] === 0x0A && blob.data[i + 1] === 0x20) {
-            const parentHash = blob.data.slice(i + 2, i + 34).toString('hex');
-            if (blobMap.has(parentHash)) {
-              parents.push(parentHash);
-            }
-            i += 34;
-          } else {
-            i++;
-          }
-        }
-
-        if (parents.length > 0) {
-          parentRefs.set(blob.id, parents);
-          for (const parentId of parents) {
-            if (!childRefs.has(parentId)) {
-              childRefs.set(parentId, []);
-            }
-            childRefs.get(parentId)?.push(blob.id);
-          }
-        }
-      }
-
-      const visited = new Set<string>();
-      const sorted: CursorDbBlob[] = [];
-      const visit = (nodeId: string): void => {
-        if (visited.has(nodeId)) {
-          return;
-        }
-        visited.add(nodeId);
-        for (const parentId of parentRefs.get(nodeId) || []) {
-          visit(parentId);
-        }
-        const blob = blobMap.get(nodeId);
-        if (blob) {
-          sorted.push(blob);
-        }
-      };
-
-      for (const blob of allBlobs) {
-        if (!parentRefs.has(blob.id)) {
-          visit(blob.id);
-        }
-      }
-      for (const blob of allBlobs) {
-        visit(blob.id);
-      }
-
-      const messageOrder = new Map<string, number>();
-      let orderIndex = 0;
-      for (const blob of sorted) {
-        if (blob.data && blob.data[0] !== 0x7B) {
-          for (const jsonBlob of jsonBlobs) {
-            try {
-              const idBytes = Buffer.from(jsonBlob.id, 'hex');
-              if (blob.data.includes(idBytes) && !messageOrder.has(jsonBlob.id)) {
-                messageOrder.set(jsonBlob.id, orderIndex++);
-              }
-            } catch {
-              // Ignore malformed blob ids that cannot be decoded as hex.
-            }
-          }
-        }
-      }
-
-      const sortedJsonBlobs = jsonBlobs.sort((a, b) => {
-        const aOrder = messageOrder.get(a.id) ?? Number.MAX_SAFE_INTEGER;
-        const bOrder = messageOrder.get(b.id) ?? Number.MAX_SAFE_INTEGER;
-        return aOrder !== bOrder ? aOrder - bOrder : a.rowid - b.rowid;
-      });
-
-      const messages: CursorMessageBlob[] = [];
-      for (let idx = 0; idx < sortedJsonBlobs.length; idx++) {
-        const blob = sortedJsonBlobs[idx];
-        const parsed = blob.parsed;
-        const role = parsed?.role || parsed?.message?.role;
-        if (role === 'system') {
-          continue;
-        }
-        messages.push({
-          id: blob.id,
-          sequence: idx + 1,
-          rowid: blob.rowid,
-          content: parsed,
-        });
-      }
-
-      return messages;
+      return orderCursorMessageBlobs(db.prepare<[], CursorDbBlob>('SELECT rowid, id, data FROM blobs').all());
     } finally {
       db.close();
     }
@@ -440,218 +508,27 @@ export class CursorSessionsProvider implements IProviderSessions {
    */
   normalizeCursorBlobs(blobs: CursorMessageBlob[], sessionId: string | null): NormalizedMessage[] {
     const messages: NormalizedMessage[] = [];
-    const toolUseMap = new Map<string, NormalizedMessage>();
     const baseTime = Date.now();
 
-    for (let i = 0; i < blobs.length; i++) {
-      const blob = blobs[i];
-      const content = blob.content;
-      const ts = new Date(baseTime + (blob.sequence ?? i) * 100).toISOString();
-      const baseId = blob.id || generateMessageId('cursor');
-
+    for (const [index, blob] of blobs.entries()) {
+      const row: CursorBlobRow = {
+        blob,
+        content: blob.content,
+        index,
+        ts: new Date(baseTime + (blob.sequence ?? index) * 100).toISOString(),
+        baseId: blob.id || generateMessageId('cursor'),
+        sessionId,
+      };
       try {
-        if (!content?.role || !content?.content) {
-          if (content?.message?.role && content?.message?.content) {
-            if (content.message.role === 'system') {
-              continue;
-            }
-            const role = content.message.role === 'user' ? 'user' : 'assistant';
-            let text = '';
-            if (Array.isArray(content.message.content)) {
-              text = content.message.content
-                .map((part: string | AnyRecord) => {
-                  if (typeof part === 'string') {
-                    if (isInternalCursorText(part)) {
-                      return '';
-                    }
-                    return unwrapUserQueryText(part, role);
-                  }
-                  if (isInternalCursorPart(part)) {
-                    return '';
-                  }
-                  return unwrapUserQueryText(part?.text || '', role);
-                })
-                .filter(Boolean)
-                .join('\n');
-            } else if (typeof content.message.content === 'string') {
-              if (!isInternalCursorText(content.message.content)) {
-                text = unwrapUserQueryText(content.message.content, role);
-              }
-            }
-            const { text: cleanText, images, files } = role === 'user'
-              ? (() => {
-                const parsedImages = parseImagesInputTag(text);
-                const parsedFiles = parseFilesInputTag(parsedImages.text);
-                return {
-                  text: parsedFiles.text,
-                  images: parsedImages.attachments.length > 0 ? parsedImages.attachments : undefined,
-                  files: parsedFiles.attachments.length > 0 ? parsedFiles.attachments : undefined,
-                };
-              })()
-              : { text, images: undefined, files: undefined };
-            if (cleanText?.trim() || images || files) {
-              messages.push(createNormalizedMessage({
-                id: baseId,
-                sessionId,
-                timestamp: ts,
-                provider: PROVIDER,
-                kind: 'text',
-                role,
-                content: cleanText,
-                images,
-                files,
-                sequence: blob.sequence,
-                rowid: blob.rowid,
-              }));
-            }
-          }
-          continue;
-        }
-
-        if (content.role === 'system') {
-          continue;
-        }
-
-        if (content.role === 'tool') {
-          const toolItems = Array.isArray(content.content) ? content.content : [];
-          for (const item of toolItems) {
-            if (item?.type !== 'tool-result') {
-              continue;
-            }
-            const cursorOptions = content.providerOptions?.cursor as AnyRecord | undefined;
-            const highLevelToolCallResult = cursorOptions?.highLevelToolCallResult;
-            const toolCallId = normalizeToolId(item.toolCallId)
-              || normalizeToolId(item.tool_call_id)
-              || normalizeToolId(highLevelToolCallResult?.toolCallId)
-              || normalizeToolId(highLevelToolCallResult?.tool_call_id)
-              || normalizeToolId(content.id)
-              || '';
-            messages.push(createNormalizedMessage({
-              id: `${baseId}_tr`,
-              sessionId,
-              timestamp: ts,
-              provider: PROVIDER,
-              kind: 'tool_result',
-              toolId: toolCallId,
-              content: extractCursorToolResultContent(item),
-              isError: Boolean(item.isError || item.is_error),
-              toolUseResult: highLevelToolCallResult,
-            }));
-          }
-          continue;
-        }
-
-        const role = content.role === 'user' ? 'user' : 'assistant';
-
-        if (Array.isArray(content.content)) {
-          for (let partIdx = 0; partIdx < content.content.length; partIdx++) {
-            const part = content.content[partIdx];
-            if (isInternalCursorPart(part)) {
-              continue;
-            }
-
-            if (part?.type === 'text' && part?.text) {
-              const { text: normalizedPartText, images, files } = extractUserTextAndImages(part.text, role);
-              if (!normalizedPartText && !images && !files) {
-                continue;
-              }
-              messages.push(createNormalizedMessage({
-                id: `${baseId}_${partIdx}`,
-                sessionId,
-                timestamp: ts,
-                provider: PROVIDER,
-                kind: 'text',
-                role,
-                content: normalizedPartText,
-                images,
-                files,
-                sequence: blob.sequence,
-                rowid: blob.rowid,
-              }));
-            } else if (part?.type === 'reasoning' && part?.text) {
-              messages.push(createNormalizedMessage({
-                id: `${baseId}_${partIdx}`,
-                sessionId,
-                timestamp: ts,
-                provider: PROVIDER,
-                kind: 'thinking',
-                content: part.text,
-              }));
-            } else if (part?.type === 'tool-call' || part?.type === 'tool_use') {
-              const rawToolName = part.toolName || part.name || 'Unknown Tool';
-              const toolName = rawToolName === 'ApplyPatch' ? 'Edit' : rawToolName;
-              const toolId = normalizeToolId(part.toolCallId)
-                || normalizeToolId(part.tool_call_id)
-                || normalizeToolId(part.id)
-                || `tool_${i}_${partIdx}`;
-              const normalizedToolInput = normalizeCursorToolInput(rawToolName, part.args ?? part.input);
-              const message = createNormalizedMessage({
-                id: `${baseId}_${partIdx}`,
-                sessionId,
-                timestamp: ts,
-                provider: PROVIDER,
-                kind: 'tool_use',
-                toolName,
-                toolInput: normalizedToolInput,
-                toolId,
-              });
-              messages.push(message);
-              toolUseMap.set(toolId, message);
-            }
-          }
-        } else if (
-          typeof content.content === 'string'
-          && content.content.trim()
-          && !isInternalCursorText(content.content)
-        ) {
-          const { text: normalizedText, images, files } = extractUserTextAndImages(content.content, role);
-          if (!normalizedText && !images && !files) {
-            continue;
-          }
-          messages.push(createNormalizedMessage({
-            id: baseId,
-            sessionId,
-            timestamp: ts,
-            provider: PROVIDER,
-            kind: 'text',
-            role,
-            content: normalizedText,
-            images,
-            files,
-            sequence: blob.sequence,
-            rowid: blob.rowid,
-          }));
+        for (const message of cursorBlobMessages(row)) {
+          messages.push(message);
         }
       } catch (error) {
         console.warn('Error normalizing cursor blob:', error);
       }
     }
 
-    for (const msg of messages) {
-      if (msg.kind === 'tool_result' && msg.toolId && toolUseMap.has(msg.toolId)) {
-        const toolUse = toolUseMap.get(msg.toolId);
-        if (toolUse) {
-          toolUse.toolResult = {
-            content: msg.content,
-            isError: msg.isError,
-            // This reader has no transcript pass, so the structured result is
-            // cut down to what the client reads here, where its tool is known.
-            toolUseResult: projectToolUseResult(toolUse.toolName, msg.toolUseResult),
-          };
-        }
-      }
-    }
-
-    messages.sort((a, b) => {
-      if (a.sequence !== undefined && b.sequence !== undefined) {
-        return a.sequence - b.sequence;
-      }
-      if (a.rowid !== undefined && b.rowid !== undefined) {
-        return a.rowid - b.rowid;
-      }
-      return new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime();
-    });
-
-    return messages;
+    attachCursorToolResults(messages);
+    return messages.sort(compareCursorMessages);
   }
 }
