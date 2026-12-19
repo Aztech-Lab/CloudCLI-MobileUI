@@ -109,6 +109,25 @@ export function extractTurnContextWorkspaceRoots(
 }
 
 /**
+ * The non-empty lines of `buffer` that end in a newline, last first, and the
+ * head before its first newline (possibly cut, so left to the caller).
+ */
+function splitLinesBackwards(buffer: Buffer): { lines: Buffer[]; head: Buffer } {
+  const lines: Buffer[] = [];
+  let end = buffer.length;
+  for (let index = buffer.length - 1; index >= 0; index -= 1) {
+    if (buffer[index] !== 0x0a) {
+      continue;
+    }
+    if (end > index + 1) {
+      lines.push(buffer.subarray(index + 1, end));
+    }
+    end = index;
+  }
+  return { lines, head: buffer.subarray(0, end) };
+}
+
+/**
  * Yields the complete lines of `[lowerBound, size)` from the end backwards.
  * A line that starts before `lowerBound` is dropped unless the bound is 0,
  * because it may be cut.
@@ -123,19 +142,9 @@ async function* readLinesBackwards(filePath: string, size: number, lowerBound: n
       position -= length;
       const chunk = Buffer.alloc(length);
       await handle.read(chunk, 0, length, position);
-      const combined = carry.length ? Buffer.concat([chunk, carry]) : chunk;
-
-      let end = combined.length;
-      for (let index = combined.length - 1; index >= 0; index -= 1) {
-        if (combined[index] !== 0x0a) {
-          continue;
-        }
-        if (end > index + 1) {
-          yield combined.subarray(index + 1, end);
-        }
-        end = index;
-      }
-      carry = combined.subarray(0, end);
+      const { lines, head } = splitLinesBackwards(carry.length ? Buffer.concat([chunk, carry]) : chunk);
+      yield* lines;
+      carry = head;
     }
     if (lowerBound === 0 && carry.length) {
       yield carry;

@@ -561,15 +561,11 @@ export const codexAppServer = {
           const result = await call('plugin/list', {}) as {
             marketplaces?: Array<{ plugins?: Array<{ id?: unknown }> }>;
           } | undefined;
-          const ids: string[] = [];
-          for (const marketplace of result?.marketplaces ?? []) {
-            for (const plugin of marketplace.plugins ?? []) {
-              if (typeof plugin?.id === 'string') {
-                ids.push(plugin.id);
-              }
-            }
-          }
-          return ids;
+          // Spread, not flatMap: a list that is not iterable fails the read.
+          return [...(result?.marketplaces ?? [])]
+            .flatMap((marketplace) => [...(marketplace.plugins ?? [])])
+            .map((plugin) => plugin?.id)
+            .filter((id): id is string => typeof id === 'string');
         } catch {
           return [];
         }
