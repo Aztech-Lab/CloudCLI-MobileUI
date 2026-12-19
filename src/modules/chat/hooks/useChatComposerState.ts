@@ -995,31 +995,8 @@ export function useChatComposerState({
    */
   const handleSteerOutcome = useCallback(
     (_sessionId: string, messageId: string, outcome: SteerOutcome) => {
-      // [local] The answer to a withdraw. Withdrawn: the message never reaches
-      // the agent, so it goes back into the composer like an unread one after
-      // a Stop. Too late: the card stays until its echo, saying so.
-      if (outcome === 'withdrawn' || outcome === 'notWithdrawn') {
-        const target = pendingSteersRef.current.find((candidate) => candidate.messageId === messageId);
-        if (!target) {
-          return;
-        }
-        if (outcome === 'notWithdrawn') {
-          updatePendingSteers((current) => current.map((candidate) => (
-            candidate.messageId === messageId ? { ...candidate, status: 'accepted', withdrawFailed: true } : candidate
-          )));
-          return;
-        }
-        updatePendingSteers((current) => current.filter((candidate) => candidate.messageId !== messageId));
-        if (sessionKeyRef.current !== target.sessionKey) {
-          writeDraftText(target.sessionKey, joinMessages(target.content, readDraftText(target.sessionKey)));
-          return;
-        }
-        const restored = joinMessages(target.content, inputValueRef.current);
-        writeInput(restored);
-        setAttachedFiles((current) => [...target.attachments, ...current.filter((file) => !target.attachments.includes(file))]);
-        writeDraftText(target.sessionKey, restored);
-        return;
-      }
+      // `delivered` is reported for every live user message, so it is matched
+      // by echo id; every other outcome names one of this tab's steers.
       if (outcome === 'delivered') {
         const delivered = pendingSteersRef.current.find((steer) => isEchoOfSteer(messageId, steer.messageId));
         if (delivered) {
@@ -1034,24 +1011,43 @@ export function useChatComposerState({
       if (!steer) {
         return;
       }
-      if (outcome === 'accepted') {
-        updatePendingSteers((current) => current.map((candidate) => (
-          candidate.messageId === messageId ? { ...candidate, status: 'accepted' } : candidate
-        )));
-        return;
-      }
-
-      // Refused: the turn had already ended when it arrived. The user meant it
-      // for this conversation now, so it goes out as the next turn — the
-      // queue sends it as soon as the session is idle, which it about is.
-      updatePendingSteers((current) => current.filter((candidate) => candidate.messageId !== messageId));
-      void queueMessage({
-        content: steer.content,
-        attachments: steer.attachments,
-        uploadedAttachments: steer.uploadedAttachments,
-        // [local] A steer is never an edit.
-        options: withAdoptionWhenQueued(buildSendOptions(steer.content), steer.content, false),
-      }, steer.sessionKey, { fromComposer: false });
+      const patchSteer = (patch: Partial<PendingSteer>) => updatePendingSteers((current) => current.map((candidate) => (
+        candidate.messageId === messageId ? { ...candidate, ...patch } : candidate
+      )));
+      const dropSteer = () => updatePendingSteers((current) => current.filter((candidate) => candidate.messageId !== messageId));
+      const settle: Record<Exclude<SteerOutcome, 'delivered'>, () => void> = {
+        accepted: () => patchSteer({ status: 'accepted' }),
+        // [local] The answer to a withdraw. Too late: the card stays until its
+        // echo, saying so.
+        notWithdrawn: () => patchSteer({ status: 'accepted', withdrawFailed: true }),
+        // [local] Withdrawn: the message never reaches the agent, so it goes
+        // back into the composer like an unread one after a Stop.
+        withdrawn: () => {
+          dropSteer();
+          if (sessionKeyRef.current !== steer.sessionKey) {
+            writeDraftText(steer.sessionKey, joinMessages(steer.content, readDraftText(steer.sessionKey)));
+            return;
+          }
+          const restored = joinMessages(steer.content, inputValueRef.current);
+          writeInput(restored);
+          setAttachedFiles((current) => [...steer.attachments, ...current.filter((file) => !steer.attachments.includes(file))]);
+          writeDraftText(steer.sessionKey, restored);
+        },
+        // Refused: the turn had already ended when it arrived. The user meant it
+        // for this conversation now, so it goes out as the next turn — the
+        // queue sends it as soon as the session is idle, which it about is.
+        refused: () => {
+          dropSteer();
+          void queueMessage({
+            content: steer.content,
+            attachments: steer.attachments,
+            uploadedAttachments: steer.uploadedAttachments,
+            // [local] A steer is never an edit.
+            options: withAdoptionWhenQueued(buildSendOptions(steer.content), steer.content, false),
+          }, steer.sessionKey, { fromComposer: false });
+        },
+      };
+      settle[outcome]();
     },
     [buildSendOptions, queueMessage, sendFlights, setAttachedFiles, updatePendingSteers, withAdoptionWhenQueued, writeInput],
   );
