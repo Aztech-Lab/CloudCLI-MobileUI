@@ -478,6 +478,58 @@ async function getActionPoint(page: any, input: { selector?: string; text?: stri
   };
 }
 
+type ClickInput = { selector?: string; text?: string; x?: number; y?: number };
+
+/** How an agent click finds its target, first match wins. */
+const CLICK_STRATEGIES: Array<{ matches: (input: ClickInput) => boolean; click: (page: any, input: ClickInput) => Promise<unknown> }> = [
+  {
+    matches: (input) => Boolean(input.selector),
+    click: (page, input) => page.locator(input.selector).first().click({ timeout: 10_000 }),
+  },
+  {
+    matches: (input) => Boolean(input.text),
+    click: (page, input) => page.getByText(input.text, { exact: false }).first().click({ timeout: 10_000 }),
+  },
+  {
+    matches: (input) => typeof input.x === 'number' && typeof input.y === 'number',
+    click: (page, input) => page.mouse.click(input.x, input.y),
+  },
+];
+
+type TabsInput = { index?: number; url?: string };
+
+function requireTab(page: any): any {
+  if (!page) {
+    throw new Error('Tab not found.');
+  }
+  return page;
+}
+
+/** Tab actions that change the session's active page; the caller holds the session lock. */
+type TabTarget = { sessionId: string; session: BrowserUseSession; handle: RuntimeHandle };
+
+const TAB_ACTIONS = new Map<string, (target: TabTarget, input: TabsInput) => Promise<void>>([
+  ['new', async ({ sessionId, session, handle }, input) => {
+    const page = await handle.context.newPage();
+    const newHandle = { ...handle, page };
+    handles.set(sessionId, newHandle);
+    if (input.url) {
+      // Not agentNavigate: it would wait on the session lock this call already holds.
+      await navigateLocked(session, newHandle, input.url);
+    }
+  }],
+  ['select', async ({ sessionId, handle }, input) => {
+    const page = requireTab(handle.context.pages()[input.index || 0]);
+    handles.set(sessionId, { ...handle, page });
+  }],
+  ['close', async ({ sessionId, handle }, input) => {
+    const pages = handle.context.pages();
+    const page = requireTab(pages[input.index ?? pages.indexOf(handle.page)]);
+    await page.close();
+    handles.set(sessionId, { ...handle, page: handle.context.pages()[0] || await handle.context.newPage() });
+  }],
+]);
+
 export const browserUseService = {
   async getSettings() {
     return readSettings();
@@ -706,15 +758,11 @@ export const browserUseService = {
       }
       const point = await getActionPoint(handle.page, input);
 
-      if (input.selector) {
-        await handle.page.locator(input.selector).first().click({ timeout: 10_000 });
-      } else if (input.text) {
-        await handle.page.getByText(input.text, { exact: false }).first().click({ timeout: 10_000 });
-      } else if (typeof input.x === 'number' && typeof input.y === 'number') {
-        await handle.page.mouse.click(input.x, input.y);
-      } else {
+      const strategy = CLICK_STRATEGIES.find((candidate) => candidate.matches(input));
+      if (!strategy) {
         throw new Error('Provide selector, text, or x/y coordinates.');
       }
+      await strategy.click(handle.page, input);
 
       session.lastAction = 'click';
       session.cursor = point ? { ...point, actor: 'agent' } : null;
@@ -847,30 +895,8 @@ export const browserUseService = {
       if (!handle?.context || !handle?.page) {
         throw new Error('Browser runtime handle is not available.');
       }
-      const action = input.action || 'list';
-      if (action === 'new') {
-        const page = await handle.context.newPage();
-        const newHandle = { ...handle, page };
-        handles.set(sessionId, newHandle);
-        if (input.url) {
-          // Not agentNavigate: it would wait on the session lock this call already holds.
-          await navigateLocked(session, newHandle, input.url);
-        }
-      } else if (action === 'select') {
-        const page = handle.context.pages()[input.index || 0];
-        if (!page) {
-          throw new Error('Tab not found.');
-        }
-        handles.set(sessionId, { ...handle, page });
-      } else if (action === 'close') {
-        const pages = handle.context.pages();
-        const page = pages[input.index ?? pages.indexOf(handle.page)];
-        if (!page) {
-          throw new Error('Tab not found.');
-        }
-        await page.close();
-        handles.set(sessionId, { ...handle, page: handle.context.pages()[0] || await handle.context.newPage() });
-      }
+      // 'list' (the default) only reports the tabs.
+      await TAB_ACTIONS.get(input.action || 'list')?.({ sessionId, session, handle }, input);
       const updatedHandle = handles.get(sessionId);
       await captureSession(session, updatedHandle?.page || handle.page);
       return {

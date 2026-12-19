@@ -45,6 +45,21 @@ function readParam(value: string | string[] | undefined): string {
   return Array.isArray(value) ? value[0] || '' : value || '';
 }
 
+type BrowserInput = Parameters<typeof browserUseService.userInput>[1];
+
+function isBoundedText(value: unknown, maximumLength: number): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= maximumLength;
+}
+
+/** Validates a panel input frame by its `type`; null rejects it. */
+const BROWSER_INPUT_PARSERS = new Map<unknown, (body: Record<string, unknown>) => BrowserInput | null>([
+  ['click', (body) => (Number.isFinite(body.x) && Number.isFinite(body.y)
+    ? { type: 'click', x: Number(body.x), y: Number(body.y) }
+    : null)],
+  ['text', (body) => (isBoundedText(body.text, 2000) ? { type: 'text', text: body.text } : null)],
+  ['key', (body) => (isBoundedText(body.key, 32) ? { type: 'key', key: body.key } : null)],
+]);
+
 router.get('/status', async (_req, res) => {
   try {
     res.json({ success: true, data: await browserUseService.getStatus() });
@@ -145,14 +160,8 @@ router.post('/sessions/:sessionId/stop', async (req, res) => {
 router.post('/sessions/:sessionId/input', async (req, res) => {
   try {
     const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
-    let input: Parameters<typeof browserUseService.userInput>[1];
-    if (body.type === 'click' && Number.isFinite(body.x) && Number.isFinite(body.y)) {
-      input = { type: 'click', x: Number(body.x), y: Number(body.y) };
-    } else if (body.type === 'text' && typeof body.text === 'string' && body.text.length > 0 && body.text.length <= 2000) {
-      input = { type: 'text', text: body.text };
-    } else if (body.type === 'key' && typeof body.key === 'string' && body.key.length > 0 && body.key.length <= 32) {
-      input = { type: 'key', key: body.key };
-    } else {
+    const input = BROWSER_INPUT_PARSERS.get(body.type)?.(body);
+    if (!input) {
       sendError(res, 400, BROWSER_USE_ERROR_CODES.SESSION_INPUT_FAILED, 'Invalid browser input.');
       return;
     }
