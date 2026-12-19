@@ -2248,18 +2248,14 @@ export class CodexSessionsProvider implements IProviderSessions {
 
     const normalized = result.messages.flatMap((raw) => normalizeCodexHistoryEntry(raw, sessionId));
 
-    const toolResultMap = new Map<string, NormalizedMessage>();
+    // The last result written for a call is the one its row shows.
+    const resultsByToolId = new Map(normalized
+      .filter((msg) => msg.kind === 'tool_result' && msg.toolId)
+      .map((msg) => [msg.toolId, msg]));
     for (const msg of normalized) {
-      if (msg.kind === 'tool_result' && msg.toolId) {
-        toolResultMap.set(msg.toolId, msg);
-      }
-    }
-    for (const msg of normalized) {
-      if (msg.kind === 'tool_use' && msg.toolId && toolResultMap.has(msg.toolId)) {
-        const toolResult = toolResultMap.get(msg.toolId);
-        if (toolResult) {
-          msg.toolResult = { content: toolResult.content, isError: toolResult.isError };
-        }
+      const toolResult = msg.kind === 'tool_use' && msg.toolId ? resultsByToolId.get(msg.toolId) : undefined;
+      if (toolResult) {
+        msg.toolResult = { content: toolResult.content, isError: toolResult.isError };
       }
     }
 
