@@ -69,154 +69,57 @@ const activeCodexSessions = new Map<string, ActiveCodexSession>();
 const PROGRESSIVE_CODEX_ITEM_TYPES = new Set(['command_execution', 'mcp_tool_call', 'todo_list']);
 
 
-/**
- * Transform Codex SDK event to WebSocket message format
- * @param {object} event - SDK event
- * @returns {object} - Transformed event for WebSocket
- */
-function transformCodexEvent(event: AnyRecord): AnyRecord {
-  // Map SDK event types to a consistent format
-  switch (event.type) {
-    case 'item.started':
-    case 'item.updated':
-    case 'item.completed':
-      const item = event.item;
-      if (!item) {
-        return { type: event.type, item: null };
-      }
+/** The fields each SDK item type carries into its WebSocket event; any other item is passed through whole. */
+const CODEX_ITEM_FIELDS = new Map<string, (item: AnyRecord) => AnyRecord>([
+  ['agent_message', (item) => ({ message: { role: 'assistant', content: item.text } })],
+  ['reasoning', (item) => ({ message: { role: 'assistant', content: item.text, isReasoning: true } })],
+  ['command_execution', (item) => ({
+    command: item.command,
+    output: item.aggregated_output,
+    exitCode: item.exit_code,
+    status: item.status,
+  })],
+  ['file_change', (item) => ({ changes: item.changes, status: item.status })],
+  ['mcp_tool_call', (item) => ({
+    server: item.server,
+    tool: item.tool,
+    arguments: item.arguments,
+    result: item.result,
+    error: item.error,
+    status: item.status,
+  })],
+  ['web_search', (item) => ({ query: item.query })],
+  ['todo_list', (item) => ({ items: item.items })],
+  ['error', (item) => ({ message: { role: 'error', content: item.message } })],
+]);
 
-      // `itemId` is the SDK's stable per-item id. Carrying it through means an
-      // in-progress row and its later completion normalize to the same message
-      // id, so the client updates one transcript entry instead of appending a
-      // new one for every progress tick.
-      switch (item.type) {
-        case 'agent_message':
-          return {
-            type: 'item',
-            itemType: 'agent_message',
-            itemId: item.id,
-            message: {
-              role: 'assistant',
-              content: item.text
-            }
-          };
-
-        case 'reasoning':
-          return {
-            type: 'item',
-            itemType: 'reasoning',
-            itemId: item.id,
-            message: {
-              role: 'assistant',
-              content: item.text,
-              isReasoning: true
-            }
-          };
-
-        case 'command_execution':
-          return {
-            type: 'item',
-            itemType: 'command_execution',
-            itemId: item.id,
-            command: item.command,
-            output: item.aggregated_output,
-            exitCode: item.exit_code,
-            status: item.status
-          };
-
-        case 'file_change':
-          return {
-            type: 'item',
-            itemType: 'file_change',
-            itemId: item.id,
-            changes: item.changes,
-            status: item.status
-          };
-
-        case 'mcp_tool_call':
-          return {
-            type: 'item',
-            itemType: 'mcp_tool_call',
-            itemId: item.id,
-            server: item.server,
-            tool: item.tool,
-            arguments: item.arguments,
-            result: item.result,
-            error: item.error,
-            status: item.status
-          };
-
-        case 'web_search':
-          return {
-            type: 'item',
-            itemType: 'web_search',
-            itemId: item.id,
-            query: item.query
-          };
-
-        case 'todo_list':
-          return {
-            type: 'item',
-            itemType: 'todo_list',
-            itemId: item.id,
-            items: item.items
-          };
-
-        case 'error':
-          return {
-            type: 'item',
-            itemType: 'error',
-            itemId: item.id,
-            message: {
-              role: 'error',
-              content: item.message
-            }
-          };
-
-        default:
-          return {
-            type: 'item',
-            itemType: item.type,
-            itemId: item.id,
-            item: item
-          };
-      }
-
-    case 'turn.started':
-      return {
-        type: 'turn_started'
-      };
-
-    case 'turn.completed':
-      return {
-        type: 'turn_complete',
-        usage: event.usage
-      };
-
-    case 'turn.failed':
-      return {
-        type: 'turn_failed',
-        error: event.error
-      };
-
-    case 'thread.started':
-      return {
-        type: 'thread_started',
-        threadId: event.thread_id || event.id
-      };
-
-    case 'error':
-      return {
-        type: 'error',
-        message: event.message
-      };
-
-    default:
-      return {
-        type: event.type,
-        data: event
-      };
+function transformCodexItemEvent(event: AnyRecord): AnyRecord {
+  const item = event.item;
+  if (!item) {
+    return { type: event.type, item: null };
   }
+  // `itemId` is the SDK's stable per-item id. Carrying it through means an
+  // in-progress row and its later completion normalize to the same message
+  // id, so the client updates one transcript entry instead of appending a
+  // new one for every progress tick.
+  const fields = CODEX_ITEM_FIELDS.get(item.type)?.(item) ?? { item };
+  return { type: 'item', itemType: item.type, itemId: item.id, ...fields };
+}
+
+/** SDK events by type, in the WebSocket message format; any other event is wrapped as `data`. */
+const CODEX_EVENT_TRANSFORMS = new Map<string, (event: AnyRecord) => AnyRecord>([
+  ['item.started', transformCodexItemEvent],
+  ['item.updated', transformCodexItemEvent],
+  ['item.completed', transformCodexItemEvent],
+  ['turn.started', () => ({ type: 'turn_started' })],
+  ['turn.completed', (event) => ({ type: 'turn_complete', usage: event.usage })],
+  ['turn.failed', (event) => ({ type: 'turn_failed', error: event.error })],
+  ['thread.started', (event) => ({ type: 'thread_started', threadId: event.thread_id || event.id })],
+  ['error', (event) => ({ type: 'error', message: event.message })],
+]);
+
+function transformCodexEvent(event: AnyRecord): AnyRecord {
+  return CODEX_EVENT_TRANSFORMS.get(event.type)?.(event) ?? { type: event.type, data: event };
 }
 
 
