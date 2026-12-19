@@ -13,8 +13,21 @@ import { useTranslation } from 'react-i18next';
 import { api, ApiRequestError } from '@/shared/api';
 import { PROVIDER_PERMISSION_PREFERENCE_KEYS } from '@/shared/constants';
 import { readUserPreference } from '@/shared/userSettings';
-import type { BackgroundTaskSummary, CommandModalPayload, CostCommandData, HelpCommandData, MarkSessionBackground, MarkSessionProcessing, ModelCommandData, PendingSteer, QueuedDraft, SessionActivityMap, StatusCommandData, SteerOutcome,QueuedSendOptions,ChatAttachment,ChatMessage,PendingPermissionRequest,PermissionMode,SessionEstablishedContext,Project,ProjectSession,LLMProvider,SlashCommand } from '@/shared/types';
+import type { CommandModalPayload, CostCommandData, HelpCommandData, MarkSessionBackground, MarkSessionProcessing, ModelCommandData, PendingSteer, QueuedDraft, SessionActivityMap, StatusCommandData, SteerOutcome,QueuedSendOptions,ChatMessage,PendingPermissionRequest,PermissionMode,SessionEstablishedContext,Project,ProjectSession,LLMProvider,SlashCommand } from '@/shared/types';
 import { grantClaudeToolPermission } from '@/modules/chat/utils/chatPermissions';
+import {
+  canJoinRunningProcess,
+  createdSessionOf,
+  isSlashCommandText,
+  matchSlashCommand,
+  readSubmission,
+  rememberAdoptedSend,
+  sendFrameOf,
+  sideQuestionOf,
+  steersIntoTurn,
+  userEchoOf,
+} from '@/modules/chat/utils/composerSubmission';
+import type { PendingAdoptedSend, SubmitOptions } from '@/modules/chat/utils/composerSubmission';
 import { createUuidV4 } from '@/modules/chat/utils/uuid';
 import {
   appendQueuedMessage,
@@ -116,77 +129,6 @@ type CommandExecutionResult = {
 
 
 
-type SubmitOptions = {
-  /**
-   * Send the text as a chat message even when it starts with "/" (or is
-   * "help"). Set only for the re-submit of a custom command's expanded body:
-   * like the Claude Code CLI, that body is never read as a command again, so a
-   * body that opens with its own or another command's name cannot loop or
-   * run that command instead of being sent.
-   */
-  skipCommandInterception?: boolean;
-  /**
-   * The send menu already answered the background-work question before
-   * `submitMessage` runs, so the dialog that would ask it again never opens.
-   */
-  presetBackgroundChoice?: 'queue' | 'send';
-  /**
-   * The send menu's Steer row: while a turn runs, send the message into it
-   * (read at the agent's next tool call) instead of queueing it for after.
-   * Falls through to the ordinary send when no turn is running any more.
-   * [local] Also what a plain send does during a turn, unless the send menu's
-   * Queue was chosen (`presetBackgroundChoice: 'queue'`).
-   */
-  steerIntoTurn?: boolean;
-  /** [local] "Send now": the steered message is read at once, not at the next tool call. */
-  urgent?: boolean;
-  /**
-   * [local] Asks the background-work question again for a message the server
-   * could not add to the session's running process (`ADOPT_UNAVAILABLE`). The
-   * message is back in the composer; these are its files (already uploaded)
-   * and the session's tasks. The dialog always opens, and its "send" no
-   * longer asks to join the process, so it stops the work as it says.
-   */
-  retryWithoutAdopting?: { attachments: File[]; uploadedAttachments: unknown[]; tasks: BackgroundTaskSummary[] };
-};
-
-/**
- * [local] What a send tells the server about the session's running process:
- * the id a refusal names it by, and whether it asks to join the process
- * (`adoptHeld: true`) or the user agreed it may stop the process's background
- * work (`adoptHeld: false`). The server tries to join the process either way;
- * only `false` lets a refused send replace it. The id is also what the echo
- * of a joined send is matched by. A send without an id (an edit, or a server
- * without adoption) says nothing about the process: its frame is as it was.
- */
-function runningProcessOptions(messageId: string | null, joins: boolean, stopsWork: boolean) {
-  const adoption = joins ? { adoptHeld: true } : stopsWork ? { adoptHeld: false } : {};
-  return messageId ? { ...adoption, messageId } : {};
-}
-
-/**
- * [local] A send the server may refuse rather than stop the session's
- * background work. Kept until the server can no longer refuse it, so a
- * refusal can take the message back.
- */
-type PendingAdoptedSend = {
-  sessionKey: string;
-  content: string;
-  /** Browser files kept so the message can go back into the composer intact. */
-  attachments: File[];
-  /** Their uploaded descriptors, reused if the message is sent again. */
-  uploadedAttachments: unknown[];
-  /** Id of the message's optimistic transcript row, withdrawn on a refusal. */
-  rowId: string;
-  /** The session's background tasks when it was sent, to put the session back to them. */
-  tasks: BackgroundTaskSummary[];
-  sentAt: number;
-};
-
-// [local] A refusal arrives within seconds of the send (the server answers
-// before the message becomes a turn); older records only take up memory.
-const PENDING_ADOPT_TTL_MS = 10 * 60 * 1000;
-
 const createFakeSubmitEvent = () => {
   return { preventDefault: () => undefined } as unknown as FormEvent<HTMLFormElement>;
 };
@@ -197,11 +139,6 @@ const isEchoOfSteer = (echoId: string, messageId: string): boolean => (
   // into parts named `<id>_text_<n>` / `<id>_images`.
   echoId === messageId || echoId.startsWith(`${messageId}_`)
 );
-
-const isImageAttachment = (attachment: ChatAttachment) => {
-  if (attachment.mimeType?.startsWith('image/')) return true;
-  return /\.(gif|jpe?g|png|svg|webp)$/i.test(attachment.path || attachment.name || '');
-};
 
 const restoreQueuedDraft = (sessionKey: string): QueuedDraft | null => {
   const saved = readQueuedMessage(sessionKey);
@@ -346,11 +283,9 @@ export function useChatComposerState({
   });
   const input = inputState.value;
   // [local] Whether sending what the composer holds joins the session's
-  // running process, so its background work keeps running: the provider can,
-  // and the message is a plain one. An edit rewinds the conversation and a
-  // slash command is a turn of its own; both still replace the process. Read
-  // by the send menu, which says which of the two a send does.
-  const adoptsBackground = supportsBackgroundAdoption && !editingAnchorId && !input.trimStart().startsWith('/');
+  // running process, so its background work keeps running. Read by the send
+  // menu, which says which of the two a send does.
+  const adoptsBackground = canJoinRunningProcess(supportsBackgroundAdoption, Boolean(editingAnchorId), input);
   const {
     attachedFiles,
     setAttachedFiles,
@@ -778,7 +713,7 @@ export function useChatComposerState({
   // scheduled messages use too.
   const withAdoptionWhenQueued = useCallback(
     (options: QueuedSendOptions, content: string, editing: boolean): QueuedSendOptions => (
-      supportsBackgroundAdoption && !editing && !content.trimStart().startsWith('/')
+      canJoinRunningProcess(supportsBackgroundAdoption, editing, content)
         ? { ...options, adoptHeld: true }
         : options
     ),
@@ -1218,42 +1153,31 @@ export function useChatComposerState({
       submitOptions?: SubmitOptions,
     ) => {
       event.preventDefault();
-      // [local] A message the server refused to add to the running process,
-      // asked about again: it is back in the composer, with its files.
-      const adoptRetry = submitOptions?.retryWithoutAdopting;
-      const sendNewSessionTrigger = newSessionTriggerRef.current;
-      const currentInput = queuedSubmission?.content ?? inputValueRef.current;
-      const currentAttachments = queuedSubmission?.attachments ?? adoptRetry?.attachments ?? attachedFiles;
-      const previouslyUploadedAttachments = queuedSubmission?.uploadedAttachments ?? adoptRetry?.uploadedAttachments ?? [];
-      if (
-        (
-          !currentInput.trim()
-          && currentAttachments.length === 0
-          && previouslyUploadedAttachments.length === 0
-        )
-        || !selectedProject
-      ) {
+      const submission = readSubmission({
+        text: inputValueRef.current,
+        files: attachedFiles,
+        scope: draftScopeRef.current,
+        newSessionTrigger: newSessionTriggerRef.current,
+        project: selectedProject,
+      }, queuedSubmission, submitOptions);
+      if (!submission) {
         return;
       }
-      // The chat this send belongs to: the upload and session allocation below can outlast a
-      // chat switch, and the cleanup at the end must not empty whichever chat is open by then.
-      const submittedScope = draftScopeRef.current;
+      const {
+        content: currentInput,
+        attachments: currentAttachments,
+        uploadedAttachments: previouslyUploadedAttachments,
+        adoptRetry,
+        scope: submittedScope,
+        newSessionTrigger: sendNewSessionTrigger,
+      } = submission;
 
-      // `/btw <question>` never becomes a turn: checked before the in-flight
-      // queue below, since that branch runs before slash-command
-      // interception ever would. Recognised in every state, including a
-      // brand-new chat that has no session yet — there is nothing to ask it
-      // on the side of, so `askSideQuestionAndClear` refuses it with an error
-      // instead of falling through to the normal send path below, which
-      // would otherwise allocate a session and send the raw `/btw ...` text
-      // as a turn. A queued re-dispatch never carries this prefix, so it is
-      // skipped.
-      if (!queuedSubmission && !submitOptions?.skipCommandInterception) {
-        const btwMatch = currentInput.trim().match(/^\/btw(?:\s+([\s\S]*))?$/i);
-        if (btwMatch) {
-          askSideQuestionAndClear(sessionKey, btwMatch[1] ?? '');
-          return;
-        }
+      // `/btw <question>`: checked before the in-flight queue below, since
+      // that branch runs before slash-command interception ever would.
+      const sideQuestion = sideQuestionOf(submission);
+      if (sideQuestion !== null) {
+        askSideQuestionAndClear(sessionKey, sideQuestion);
+        return;
       }
 
       // A turn is already in flight: stash this message instead of sending it.
@@ -1271,19 +1195,7 @@ export function useChatComposerState({
           return;
         }
 
-        // Steering sends the message into the running turn instead of after
-        // it, when the send menu asked for that and the provider can take it.
-        // A slash command is a turn of its own, so it always waits in the queue.
-        // [local] A plain send steers too, as Enter does while the official
-        // client is working; only the send menu's Queue waits for the turn to
-        // end. An edit replaces a turn, so it is never steered.
-        const wantsSteer = submitOptions?.steerIntoTurn
-          ?? submitOptions?.presetBackgroundChoice !== 'queue';
-        const steersIntoTurn = wantsSteer
-          && supportsSteering
-          && Boolean(sessionKey)
-          && !editingAnchorId
-          && !currentInput.trimStart().startsWith('/');
+        const steers = steersIntoTurn(submission, { supportsSteering, sessionKey, editing: Boolean(editingAnchorId) });
         const queuedOptions = buildSendOptions(currentInput);
         const queuedSessionKey = sessionKey;
         const uploadedAttachments = await awaitAttachmentUploads(currentAttachments);
@@ -1291,7 +1203,7 @@ export function useChatComposerState({
           return;
         }
 
-        if (steersIntoTurn && queuedSessionKey) {
+        if (steers && queuedSessionKey) {
           steerIntoRunningTurn({
             content: currentInput,
             attachments: currentAttachments,
@@ -1309,41 +1221,20 @@ export function useChatComposerState({
         return;
       }
 
-      // Intercept slash commands only when "/" is the first input character.
-      // Also accept exact "help" as a convenience alias for users who expect CLI-style help.
-      const commandInput = currentInput.trimEnd();
-      const isHelpAlias = commandInput.trim().toLowerCase() === 'help';
-      if (!submitOptions?.skipCommandInterception && (commandInput.startsWith('/') || isHelpAlias)) {
-        // The name ends at the first whitespace of any kind, so "/cmd" followed
-        // by a line break still runs /cmd (the Claude Code CLI splits the same way).
-        const firstWhitespace = commandInput.search(/\s/);
-        const commandName = isHelpAlias
-          ? '/help'
-          : firstWhitespace > 0 ? commandInput.slice(0, firstWhitespace) : commandInput;
-        const matchedCommand =
-          slashCommands.find((cmd: SlashCommand) => cmd.name === commandName) ||
-          (commandName === '/help'
-            ? ({
-                name: '/help',
-                description: 'Show help documentation for Claude Code',
-                namespace: 'builtin',
-                metadata: { type: 'builtin' },
-              } as SlashCommand)
-            : undefined);
-        if (matchedCommand && matchedCommand.type !== 'skill') {
-          executeCommand(matchedCommand, isHelpAlias ? '/help' : commandInput);
-          recordSentMessage(currentInput);
-          setInput('');
-          inputValueRef.current = '';
-          setAttachedFiles([]);
-          dismissAttachmentRejections();
-          resetCommandMenuState();
-          setIsTextareaExpanded(false);
-          if (textareaRef.current) {
-            textareaRef.current.style.height = 'auto';
-          }
-          return;
+      const command = matchSlashCommand(submission, slashCommands);
+      if (command) {
+        executeCommand(command.command, command.input);
+        recordSentMessage(currentInput);
+        setInput('');
+        inputValueRef.current = '';
+        setAttachedFiles([]);
+        dismissAttachmentRejections();
+        resetCommandMenuState();
+        setIsTextareaExpanded(false);
+        if (textareaRef.current) {
+          textareaRef.current.style.height = 'auto';
         }
+        return;
       }
 
       const messageContent = currentInput;
@@ -1355,7 +1246,7 @@ export function useChatComposerState({
         return;
       }
 
-      const resolvedProjectPath = selectedProject.fullPath || selectedProject.path || '';
+      const resolvedProjectPath = submission.project.fullPath || submission.project.path || '';
       const sessionSummary = getNotificationSessionSummary(selectedSession, currentInput);
 
       // The conversation always has a stable backend-allocated session id
@@ -1379,16 +1270,9 @@ export function useChatComposerState({
           if (!response.ok) {
             throw new Error(`Failed to create session (${response.status})`);
           }
-          const body = await response.json();
-          targetSessionId = body?.data?.sessionId || null;
-          // A blank server name would leave the session unlabeled, so the local
-          // summary stays the fallback unless a real name comes back.
-          const returnedSessionName = typeof body?.data?.sessionName === 'string'
-            ? body.data.sessionName.trim()
-            : '';
-          if (returnedSessionName) {
-            createdSessionName = returnedSessionName;
-          }
+          const created = createdSessionOf(await response.json(), sessionSummary);
+          targetSessionId = created.sessionId;
+          createdSessionName = created.sessionName;
         } catch (error) {
           const message = error instanceof Error ? error.message : 'Unknown error';
           console.error('Session creation failed:', error);
@@ -1411,7 +1295,7 @@ export function useChatComposerState({
 
         onSessionEstablished?.(targetSessionId, {
           provider,
-          project: selectedProject,
+          project: submission.project,
           summary: createdSessionName,
           newSessionTrigger: sendNewSessionTrigger,
           selection: {
@@ -1428,9 +1312,7 @@ export function useChatComposerState({
       // client knows of background work: what it knows can be stale, and with
       // no process to join the server simply starts one. The retry of a
       // refused message no longer asks.
-      const adoptHeld = supportsBackgroundAdoption
-        && !editingAnchorId
-        && !messageContent.trimStart().startsWith('/')
+      const adoptHeld = canJoinRunningProcess(supportsBackgroundAdoption, Boolean(editingAnchorId), messageContent)
         && !adoptRetry;
       // [local] Whether the server may refuse this send rather than stop the
       // session's background work (ADOPT_UNAVAILABLE): every send that is not
@@ -1494,35 +1376,17 @@ export function useChatComposerState({
       const adoptMessageId = refusable ? createUuidV4() : null;
       const rowId = adoptMessageId ? `local_adopt_${adoptMessageId}` : `local_send_${createUuidV4()}`;
 
-      const attachmentRecords = uploadedAttachments as ChatAttachment[];
-      const userMessage: ChatMessage = {
-        type: 'user',
-        content: currentInput,
-        images: attachmentRecords.filter(isImageAttachment),
-        files: attachmentRecords.filter((attachment) => !isImageAttachment(attachment)),
-        timestamp: new Date(),
-        // Tags this echo as the replacement, so the truncation the server
-        // broadcasts a moment later cuts the turns being replaced without
-        // taking the message the user just sent with them.
-        ...(editingAnchorId ? { replacesAnchorId: editingAnchorId } : {}),
-        rowId,
-      };
+      const userMessage = userEchoOf(currentInput, uploadedAttachments, editingAnchorId, rowId);
 
       if (adoptMessageId) {
-        const now = Date.now();
-        for (const [id, pending] of pendingAdoptedSendsRef.current) {
-          if (now - pending.sentAt > PENDING_ADOPT_TTL_MS) {
-            pendingAdoptedSendsRef.current.delete(id);
-          }
-        }
-        pendingAdoptedSendsRef.current.set(adoptMessageId, {
+        rememberAdoptedSend(pendingAdoptedSendsRef.current, adoptMessageId, {
           sessionKey: targetSessionId,
           content: currentInput,
           attachments: currentAttachments,
           uploadedAttachments,
           rowId,
           tasks: backgroundActivity?.tasks ?? [],
-          sentAt: now,
+          sentAt: Date.now(),
         });
       }
 
@@ -1545,24 +1409,14 @@ export function useChatComposerState({
       setIsUserScrolledUp(false);
       setTimeout(() => scrollToBottom(), 100);
 
-      // One message shape for every provider. The backend resolves the
-      // provider, project path, and provider-native resume id from the
-      // session row; `options` only carries composer-level preferences.
-      sendMessage({
-        // Replacing an already-sent message is its own frame: it changes the
-        // shape of the conversation, so it gets validated separately and can
-        // report why it was refused.
-        type: editingAnchorId ? 'chat.edit-send' : 'chat.send',
+      sendMessage(sendFrameOf({
         sessionId: targetSessionId,
-        ...(editingAnchorId ? { anchorId: editingAnchorId } : {}),
         content: messageContent,
-        options: {
-          ...sendOptions,
-          attachments: uploadedAttachments,
-          // [local] See runningProcessOptions.
-          ...runningProcessOptions(adoptMessageId, adoptHeld, stopsBackgroundWork),
-        },
-      });
+        editingAnchorId,
+        sendOptions,
+        uploadedAttachments,
+        process: { messageId: adoptMessageId, joins: adoptHeld, stopsWork: stopsBackgroundWork },
+      }));
       // Only this send's edit: an edit begun in another chat during the upload stays.
       setEditingAnchorId((current) => (current === editingAnchorId ? null : current));
 
@@ -1754,7 +1608,7 @@ export function useChatComposerState({
   const handleRunInProgress = useCallback((sessionId: string, messageId: string): boolean => {
     const refused = pendingAdoptedSendsRef.current.get(messageId);
     // A slash command is a turn of its own, never read mid-turn.
-    if (!refused || refused.sessionKey !== sessionId || refused.content.trimStart().startsWith('/')) {
+    if (!refused || refused.sessionKey !== sessionId || isSlashCommandText(refused.content)) {
       return false;
     }
     pendingAdoptedSendsRef.current.delete(messageId);
