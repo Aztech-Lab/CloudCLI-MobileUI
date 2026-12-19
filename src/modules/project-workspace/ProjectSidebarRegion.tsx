@@ -20,6 +20,19 @@ import {
 } from '@/shared/hooks/useSidebarWidth';
 import type { ProjectWorkspaceShellProps } from '@/shared/types';
 
+type SidebarWidthControls = {
+  sidebarWidth: number;
+  setSidebarWidth: (width: number) => void;
+  resetSidebarWidth: () => void;
+};
+
+// The resize separator's keys: arrows step the width, Home restores the default.
+const RESIZE_KEY_ACTIONS = new Map<string, (controls: SidebarWidthControls) => void>([
+  ['ArrowLeft', ({ sidebarWidth, setSidebarWidth }) => setSidebarWidth(sidebarWidth - SIDEBAR_WIDTH_KEYBOARD_STEP)],
+  ['ArrowRight', ({ sidebarWidth, setSidebarWidth }) => setSidebarWidth(sidebarWidth + SIDEBAR_WIDTH_KEYBOARD_STEP)],
+  ['Home', ({ resetSidebarWidth }) => resetSidebarWidth()],
+]);
+
 /** Rendered by ProjectWorkspaceShell to host the sidebar module, docked on desktop and as a drawer on mobile. */
 function ProjectSidebarRegion({
   isMobile,
@@ -114,16 +127,10 @@ function ProjectSidebarRegion({
   }, [setSidebarWidth]);
 
   const handleResizeKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'ArrowLeft') {
-      event.preventDefault();
-      setSidebarWidth(sidebarWidth - SIDEBAR_WIDTH_KEYBOARD_STEP);
-    } else if (event.key === 'ArrowRight') {
-      event.preventDefault();
-      setSidebarWidth(sidebarWidth + SIDEBAR_WIDTH_KEYBOARD_STEP);
-    } else if (event.key === 'Home') {
-      event.preventDefault();
-      resetSidebarWidth();
-    }
+    const action = RESIZE_KEY_ACTIONS.get(event.key);
+    if (!action) return;
+    event.preventDefault();
+    action({ sidebarWidth, setSidebarWidth, resetSidebarWidth });
   }, [resetSidebarWidth, setSidebarWidth, sidebarWidth]);
 
   // Going mobile or collapsing mid-drag unmounts the separator, so the pointerup
