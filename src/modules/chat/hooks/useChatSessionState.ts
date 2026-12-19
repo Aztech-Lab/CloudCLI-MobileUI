@@ -543,6 +543,17 @@ export function useChatSessionState({
     return scrollHeight - scrollTop - clientHeight < 50;
   }, []);
 
+  /** The last older page arrived: nothing is left to load, so the "load all" overlay goes away. */
+  const markAllMessagesLoaded = useCallback(() => {
+    allMessagesLoadedRef.current = true;
+    setAllMessagesLoaded(true);
+    if (loadAllOverlayTimerRef.current) {
+      clearTimeout(loadAllOverlayTimerRef.current);
+      loadAllOverlayTimerRef.current = null;
+    }
+    setShowLoadAllOverlay(false);
+  }, []);
+
   const loadOlderMessages = useCallback(
     async (container: HTMLDivElement) => {
       if (!isActive) return false;
@@ -554,14 +565,13 @@ export function useChatSessionState({
       setIsLoadingMoreMessages(true);
 
       try {
-        const result = await sessionStore.fetchMore(selectedSession.id, {
+        const { slot, prependedCount } = await sessionStore.fetchMore(selectedSession.id, {
           limit: SESSION_MESSAGES_PAGE_SIZE,
           canRequest: () => (
             isActiveRef.current
             && activeSessionIdRef.current === selectedSession.id
           ),
         });
-        const { slot, prependedCount } = result;
         setHasMoreMessages(slot.hasMore);
         setTotalMessages(slot.total);
         messagesOffsetRef.current = slot.offset;
@@ -569,39 +579,19 @@ export function useChatSessionState({
           setTokenBudget((slot.tokenUsage as Record<string, unknown> | null) ?? null);
         }
 
-        if (prependedCount === 0) {
-          if (!slot.hasMore) {
-            allMessagesLoadedRef.current = true;
-            setAllMessagesLoaded(true);
-            if (loadAllOverlayTimerRef.current) {
-              clearTimeout(loadAllOverlayTimerRef.current);
-              loadAllOverlayTimerRef.current = null;
-            }
-            setShowLoadAllOverlay(false);
-          }
-          return false;
-        }
-
+        const prepended = prependedCount !== 0;
         // Captured now, as the rows go in, not when the request went out: the
         // reader keeps scrolling while the page loads (a fling's momentum on a
         // phone), and restoring the older position would throw that away.
-        pendingScrollRestoreRef.current = captureScrollRestoreState(container);
-        if (!slot.hasMore) {
-          allMessagesLoadedRef.current = true;
-          setAllMessagesLoaded(true);
-          if (loadAllOverlayTimerRef.current) {
-            clearTimeout(loadAllOverlayTimerRef.current);
-            loadAllOverlayTimerRef.current = null;
-          }
-          setShowLoadAllOverlay(false);
-        }
-        return true;
+        if (prepended) pendingScrollRestoreRef.current = captureScrollRestoreState(container);
+        if (!slot.hasMore) markAllMessagesLoaded();
+        return prepended;
       } finally {
         isLoadingMoreRef.current = false;
         setIsLoadingMoreMessages(false);
       }
     },
-    [hasMoreMessages, isActive, isLoadingMoreMessages, selectedProject, selectedSession, sessionStore],
+    [hasMoreMessages, isActive, isLoadingMoreMessages, markAllMessagesLoaded, selectedProject, selectedSession, sessionStore],
   );
 
   /**
