@@ -571,56 +571,39 @@ function normalizeSearchableSessions(rows: SessionRepositoryRow[]): SearchableSe
   return normalizedRows;
 }
 
+function createProjectBucket(key: string): ProjectBucket {
+  const bucket = { key, projectName: key, sessions: [] };
+  if (key === UNKNOWN_PROJECT_KEY) {
+    return { ...bucket, projectId: null, projectDisplayName: 'Unknown Project' };
+  }
+
+  const projectRow = projectGroupsDb.getDisplayProjectForPath(key);
+  const customProjectName = typeof projectRow?.custom_project_name === 'string'
+    ? projectRow.custom_project_name.trim()
+    : '';
+  return {
+    ...bucket,
+    projectId: projectRow?.project_id ?? null,
+    projectDisplayName: customProjectName || path.basename(key) || key,
+  };
+}
+
+function sessionActivityTime(session: SearchableSessionRow): number {
+  return new Date(session.updated_at || session.created_at || 0).getTime();
+}
+
 function buildProjectBuckets(searchableSessions: SearchableSessionRow[]): ProjectBucket[] {
   const projectBuckets = new Map<string, ProjectBucket>();
-  const projectMetadataCache = new Map<string, { projectId: string | null; projectDisplayName: string }>();
-
   for (const session of searchableSessions) {
     const key = makeProjectKey(session.project_path);
     if (!projectBuckets.has(key)) {
-      if (!projectMetadataCache.has(key)) {
-        if (key === UNKNOWN_PROJECT_KEY) {
-          projectMetadataCache.set(key, {
-            projectId: null,
-            projectDisplayName: 'Unknown Project',
-          });
-        } else {
-          const projectRow = projectGroupsDb.getDisplayProjectForPath(key);
-          const customProjectName = typeof projectRow?.custom_project_name === 'string'
-            ? projectRow.custom_project_name.trim()
-            : '';
-          const displayName = customProjectName || path.basename(key) || key;
-
-          projectMetadataCache.set(key, {
-            projectId: projectRow?.project_id ?? null,
-            projectDisplayName: displayName,
-          });
-        }
-      }
-
-      const metadata = projectMetadataCache.get(key) as { projectId: string | null; projectDisplayName: string };
-      projectBuckets.set(key, {
-        key,
-        projectId: metadata.projectId,
-        projectName: key,
-        projectDisplayName: metadata.projectDisplayName,
-        sessions: [],
-      });
+      projectBuckets.set(key, createProjectBucket(key));
     }
-
-    const bucket = projectBuckets.get(key) as ProjectBucket;
-    bucket.sessions.push(session);
+    (projectBuckets.get(key) as ProjectBucket).sessions.push(session);
   }
 
   const buckets = Array.from(projectBuckets.values());
-  for (const bucket of buckets) {
-    bucket.sessions.sort((left, right) => {
-      const leftTs = new Date(left.updated_at || left.created_at || 0).getTime();
-      const rightTs = new Date(right.updated_at || right.created_at || 0).getTime();
-      return rightTs - leftTs;
-    });
-  }
-
+  buckets.forEach((bucket) => bucket.sessions.sort((left, right) => sessionActivityTime(right) - sessionActivityTime(left)));
   return buckets;
 }
 
@@ -833,6 +816,212 @@ function addSessionMatch(
   runtime.totalMatches += 1;
 }
 
+function isSearchStopped(runtime: SearchRuntime): boolean {
+  return runtime.totalMatches >= runtime.limit || runtime.isAborted();
+}
+
+/**
+ * The parsed rows of a transcript, skipping blank and unparsable lines, until
+ * the search hits its match limit or is aborted. A row may parse to a non-object
+ * (a bare `null`); callers get it as is.
+ */
+async function* readTranscriptEntries(filePath: string, runtime: SearchRuntime): AsyncGenerator<AnyRecord> {
+  for await (const line of readFileLines(filePath)) {
+    if (isSearchStopped(runtime)) {
+      return;
+    }
+    const entry = parseTranscriptLine(line);
+    if (entry !== undefined) {
+      yield entry;
+    }
+  }
+}
+
+/** JSON.parse never yields undefined, so undefined marks a blank or unparsable line. */
+function parseTranscriptLine(line: string): AnyRecord | undefined {
+  if (!line.trim()) {
+    return undefined;
+  }
+  try {
+    return JSON.parse(line) as AnyRecord;
+  } catch {
+    return undefined;
+  }
+}
+
+type ClaudeSessionSearchState = {
+  matches: SessionConversationMatch[];
+  pendingSummaries: Map<string, string>;
+  fallbackUserText: string | null;
+  fallbackAssistantText: string | null;
+  resolvedSummary: string | null;
+};
+
+function createClaudeSessionSearchState(): ClaudeSessionSearchState {
+  return {
+    matches: [],
+    pendingSummaries: new Map<string, string>(),
+    fallbackUserText: null,
+    fallbackAssistantText: null,
+    resolvedSummary: null,
+  };
+}
+
+/**
+ * A `summary` row carrying a session id names that session's summary; one
+ * without it is keyed by its leaf and resolves once a row continues from there.
+ */
+function recordClaudeSummary(state: ClaudeSessionSearchState, entry: AnyRecord): void {
+  if (entry.type === 'summary' && entry.summary) {
+    storeClaudeSummary(state, entry, String(entry.summary));
+  }
+
+  const pendingSummary = !state.resolvedSummary && entry.parentUuid
+    ? state.pendingSummaries.get(String(entry.parentUuid))
+    : undefined;
+  if (pendingSummary) {
+    state.resolvedSummary = pendingSummary;
+  }
+}
+
+function storeClaudeSummary(state: ClaudeSessionSearchState, entry: AnyRecord, summary: string): void {
+  if (entry.sessionId) {
+    state.resolvedSummary = summary;
+    return;
+  }
+  if (entry.leafUuid) {
+    state.pendingSummaries.set(String(entry.leafUuid), summary);
+  }
+}
+
+/**
+ * One pass over a Claude transcript file, which can hold several sessions.
+ * Rows without a session id belong to the last session id seen.
+ */
+class ClaudeTranscriptScan {
+  readonly states = new Map<string, ClaudeSessionSearchState>();
+  private currentSessionId: string | null = null;
+
+  constructor(
+    private readonly runtime: SearchRuntime,
+    private readonly targetSessionIds: Set<string>,
+  ) {}
+
+  consume(entry: AnyRecord): void {
+    if (entry.sessionId) {
+      this.currentSessionId = String(entry.sessionId);
+    }
+    const entrySessionId = this.currentSessionId;
+    if (!entrySessionId || !this.targetSessionIds.has(entrySessionId)) {
+      return;
+    }
+
+    const state = this.stateFor(entrySessionId);
+    recordClaudeSummary(state, entry);
+
+    const searchableMessage = extractClaudeSearchableMessage(entry);
+    if (!searchableMessage) {
+      return;
+    }
+
+    const { text, role } = searchableMessage;
+    /**
+     * Claude compact summaries are the most faithful session-summary source
+     * after a `/compact` because they describe the post-compaction state that
+     * the resumed session actually continues from. Prefer them over generic
+     * fallback user text when present.
+     */
+    if (entry.isCompactSummary === true) {
+      state.resolvedSummary = text;
+    }
+    state[role === 'user' ? 'fallbackUserText' : 'fallbackAssistantText'] = text;
+
+    if (!this.runtime.matchesQuery(text)) {
+      return;
+    }
+
+    const { snippet, highlights } = this.runtime.buildSnippet(text);
+    addSessionMatch(this.runtime, state.matches, {
+      role,
+      snippet,
+      highlights,
+      timestamp: entry.timestamp ? String(entry.timestamp) : null,
+      provider: 'claude',
+      messageUuid: entry.uuid ? String(entry.uuid) : null,
+    });
+  }
+
+  private stateFor(sessionId: string): ClaudeSessionSearchState {
+    if (!this.states.has(sessionId)) {
+      this.states.set(sessionId, createClaudeSessionSearchState());
+    }
+    return this.states.get(sessionId) as ClaudeSessionSearchState;
+  }
+}
+
+/**
+ * The sessions of this file that ripgrep matched, or the requested session
+ * alone when none did.
+ */
+function findClaudeTargetSessions(
+  session: SearchableSessionRow,
+  runtime: SearchRuntime,
+  fileKey: string,
+): SearchableSessionRow[] {
+  const matchedSessionsForFile = (runtime.claudeSessionsByFileKey.get(fileKey) || []).filter((candidate) =>
+    runtime.matchedSessionKeys.has(getSessionKey(candidate)),
+  );
+  return matchedSessionsForFile.length > 0 ? matchedSessionsForFile : [session];
+}
+
+/**
+ * Searches one Claude transcript file for all its target sessions, keyed by
+ * internal session id. A file that cannot be read yields no results.
+ */
+async function scanClaudeTranscriptFile(
+  session: SearchableSessionRow,
+  runtime: SearchRuntime,
+  fileKey: string,
+): Promise<Map<string, SessionConversationResult>> {
+  const targetSessions = findClaudeTargetSessions(session, runtime, fileKey);
+  // Transcript lines are tagged with the provider session id (e.g. Claude's own
+  // conversation UUID), which is not necessarily the app-facing `session_id`.
+  // Match and attribute by the provider id, but map results back to the
+  // internal `session_id` the rest of the app uses to identify sessions.
+  const providerIdOf = (candidate: SearchableSessionRow) => candidate.provider_session_id || candidate.session_id;
+  const providerToInternalId = new Map(targetSessions.map((candidate) => [providerIdOf(candidate), candidate.session_id]));
+  const customNameBySessionId = new Map(
+    targetSessions.map((candidate) => [providerIdOf(candidate), candidate.custom_name ?? null]),
+  );
+
+  const scan = new ClaudeTranscriptScan(runtime, new Set(providerToInternalId.keys()));
+  try {
+    for await (const entry of readTranscriptEntries(session.jsonl_path, runtime)) {
+      scan.consume(entry);
+    }
+  } catch {
+    return new Map();
+  }
+
+  return new Map(
+    Array.from(scan.states.entries())
+      .filter(([, state]) => state.matches.length > 0)
+      .map(([sessionId, state]): [string, SessionConversationResult] => {
+        const internalSessionId = providerToInternalId.get(sessionId) ?? sessionId;
+        return [internalSessionId, {
+          sessionId: internalSessionId,
+          provider: 'claude',
+          sessionSummary: toSummaryText(
+            customNameBySessionId.get(sessionId) ?? null,
+            state.resolvedSummary || state.fallbackUserText || state.fallbackAssistantText,
+            'New Session',
+          ),
+          matches: state.matches,
+        }];
+      }),
+  );
+}
+
 async function parseClaudeSessionMatches(
   session: SearchableSessionRow,
   runtime: SearchRuntime,
@@ -843,160 +1032,8 @@ async function parseClaudeSessionMatches(
   }
 
   if (!runtime.claudeFileResultsCache.has(fileKey)) {
-    const sessionsForFile = runtime.claudeSessionsByFileKey.get(fileKey) || [];
-    const matchedSessionsForFile = sessionsForFile.filter((candidate) =>
-      runtime.matchedSessionKeys.has(getSessionKey(candidate)),
-    );
-
-    const targetSessions = matchedSessionsForFile.length > 0
-      ? matchedSessionsForFile
-      : [session];
-
-    // Transcript lines are tagged with the provider session id (e.g. Claude's own
-    // conversation UUID), which is not necessarily the app-facing `session_id`.
-    // Match and attribute by the provider id, but map results back to the
-    // internal `session_id` the rest of the app uses to identify sessions.
-    const providerToInternalId = new Map<string, string>();
-    const customNameBySessionId = new Map<string, string | null>();
-    for (const candidate of targetSessions) {
-      const providerId = candidate.provider_session_id || candidate.session_id;
-      providerToInternalId.set(providerId, candidate.session_id);
-      customNameBySessionId.set(providerId, candidate.custom_name ?? null);
-    }
-    const targetSessionIds = new Set(providerToInternalId.keys());
-
-    type ClaudeSessionSearchState = {
-      matches: SessionConversationMatch[];
-      pendingSummaries: Map<string, string>;
-      fallbackUserText: string | null;
-      fallbackAssistantText: string | null;
-      resolvedSummary: string | null;
-    };
-
-    const sessionStateById = new Map<string, ClaudeSessionSearchState>();
-    const getSessionState = (sessionId: string): ClaudeSessionSearchState => {
-      if (!sessionStateById.has(sessionId)) {
-        sessionStateById.set(sessionId, {
-          matches: [],
-          pendingSummaries: new Map<string, string>(),
-          fallbackUserText: null,
-          fallbackAssistantText: null,
-          resolvedSummary: null,
-        });
-      }
-      return sessionStateById.get(sessionId) as ClaudeSessionSearchState;
-    };
-
-    let currentSessionId: string | null = null;
-
-    try {
-      for await (const line of readFileLines(session.jsonl_path)) {
-        if (runtime.totalMatches >= runtime.limit || runtime.isAborted()) {
-          break;
-        }
-        if (!line.trim()) {
-          continue;
-        }
-
-        let entry: AnyRecord;
-        try {
-          entry = JSON.parse(line) as AnyRecord;
-        } catch {
-          continue;
-        }
-
-        if (entry.sessionId) {
-          currentSessionId = String(entry.sessionId);
-        }
-        const entrySessionId = entry.sessionId
-          ? String(entry.sessionId)
-          : currentSessionId;
-        if (!entrySessionId || !targetSessionIds.has(entrySessionId)) {
-          continue;
-        }
-
-        const state = getSessionState(entrySessionId);
-
-        if (entry.type === 'summary' && entry.summary) {
-          const summaryValue = String(entry.summary);
-          if (entry.sessionId) {
-            state.resolvedSummary = summaryValue;
-          } else if (entry.leafUuid) {
-            state.pendingSummaries.set(String(entry.leafUuid), summaryValue);
-          }
-        }
-
-        if (!state.resolvedSummary && entry.parentUuid) {
-          const pendingSummary = state.pendingSummaries.get(String(entry.parentUuid));
-          if (pendingSummary) {
-            state.resolvedSummary = pendingSummary;
-          }
-        }
-
-        const searchableMessage = extractClaudeSearchableMessage(entry);
-        if (!searchableMessage) {
-          continue;
-        }
-
-        const { text, role } = searchableMessage;
-
-        /**
-         * Claude compact summaries are the most faithful session-summary source
-         * after a `/compact` because they describe the post-compaction state that
-         * the resumed session actually continues from. Prefer them over generic
-         * fallback user text when present.
-         */
-        if (entry.isCompactSummary === true) {
-          state.resolvedSummary = text;
-        }
-
-        if (role === 'user') {
-          state.fallbackUserText = text;
-        } else {
-          state.fallbackAssistantText = text;
-        }
-
-        if (!runtime.matchesQuery(text)) {
-          continue;
-        }
-
-        const { snippet, highlights } = runtime.buildSnippet(text);
-        addSessionMatch(runtime, state.matches, {
-          role,
-          snippet,
-          highlights,
-          timestamp: entry.timestamp ? String(entry.timestamp) : null,
-          provider: 'claude',
-          messageUuid: entry.uuid ? String(entry.uuid) : null,
-        });
-      }
-    } catch {
-      runtime.claudeFileResultsCache.set(fileKey, new Map());
-      return null;
-    }
-
-    const fileResults = new Map<string, SessionConversationResult>();
-    for (const [sessionId, state] of sessionStateById.entries()) {
-      if (state.matches.length === 0) {
-        continue;
-      }
-
-      const internalSessionId = providerToInternalId.get(sessionId) ?? sessionId;
-      fileResults.set(internalSessionId, {
-        sessionId: internalSessionId,
-        provider: 'claude',
-        sessionSummary: toSummaryText(
-          customNameBySessionId.get(sessionId) ?? null,
-          state.resolvedSummary || state.fallbackUserText || state.fallbackAssistantText,
-          'New Session',
-        ),
-        matches: state.matches,
-      });
-    }
-
-    runtime.claudeFileResultsCache.set(fileKey, fileResults);
+    runtime.claudeFileResultsCache.set(fileKey, await scanClaudeTranscriptFile(session, runtime, fileKey));
   }
-
   return runtime.claudeFileResultsCache.get(fileKey)?.get(session.session_id) ?? null;
 }
 
@@ -1012,6 +1049,56 @@ function isVisibleCodexUserMessage(payload: AnyRecord | null | undefined): boole
   return typeof payload.message === 'string' && payload.message.trim().length > 0;
 }
 
+type CodexSearchableMessage = {
+  text: string;
+  role: 'user' | 'assistant';
+};
+
+const CODEX_MESSAGE_ROLES = new Set(['user', 'assistant']);
+
+function joinCodexReasoningSummary(summary: unknown): string {
+  return Array.isArray(summary)
+    ? summary
+      .map((item: AnyRecord) => (typeof item?.text === 'string' ? item.text : ''))
+      .filter(Boolean)
+      .join('\n')
+    : '';
+}
+
+/** Which rollout rows are searchable, in precedence order, and the message each carries. */
+const CODEX_MESSAGE_RULES: Array<{
+  matches: (entry: AnyRecord) => boolean;
+  extract: (entry: AnyRecord) => CodexSearchableMessage | null;
+}> = [
+  {
+    matches: (entry) => entry.type === 'event_msg' && isVisibleCodexUserMessage(entry.payload as AnyRecord),
+    extract: (entry) => ({ text: String(entry.payload.message), role: 'user' }),
+  },
+  {
+    matches: (entry) => entry.type === 'event_msg'
+      && entry.payload?.type === 'agent_reasoning'
+      && typeof entry.payload?.text === 'string',
+    extract: (entry) => ({ text: String(entry.payload.text), role: 'assistant' }),
+  },
+  {
+    matches: (entry) => entry.type === 'response_item' && entry.payload?.type === 'message',
+    extract: (entry) => (CODEX_MESSAGE_ROLES.has(entry.payload.role)
+      ? { text: extractCodexText(entry.payload.content), role: entry.payload.role }
+      : null),
+  },
+  {
+    matches: (entry) => entry.type === 'response_item' && entry.payload?.type === 'reasoning',
+    extract: (entry) => {
+      const summaryText = joinCodexReasoningSummary(entry.payload.summary);
+      return summaryText.trim() ? { text: summaryText, role: 'assistant' } : null;
+    },
+  },
+];
+
+function extractCodexSearchableMessage(entry: AnyRecord): CodexSearchableMessage | null {
+  return CODEX_MESSAGE_RULES.find((rule) => rule.matches(entry))?.extract(entry) ?? null;
+}
+
 async function parseCodexSessionMatches(
   session: SearchableSessionRow,
   runtime: SearchRuntime,
@@ -1021,66 +1108,14 @@ async function parseCodexSessionMatches(
   const seenMessageFingerprints = new Set<string>();
 
   try {
-    for await (const line of readFileLines(session.jsonl_path)) {
-      if (runtime.totalMatches >= runtime.limit || runtime.isAborted()) {
-        break;
-      }
-      if (!line.trim()) {
+    for await (const entry of readTranscriptEntries(session.jsonl_path, runtime)) {
+      const message = extractCodexSearchableMessage(entry);
+      if (!message?.text || isInternalCodexContent(message.text)) {
         continue;
       }
 
-      let entry: AnyRecord;
-      try {
-        entry = JSON.parse(line) as AnyRecord;
-      } catch {
-        continue;
-      }
-
-      let text: string | null = null;
-      let role: 'user' | 'assistant' | null = null;
-
-      if (entry.type === 'event_msg' && isVisibleCodexUserMessage(entry.payload as AnyRecord)) {
-        text = String(entry.payload.message);
-        role = 'user';
-      } else if (
-        entry.type === 'event_msg'
-        && entry.payload?.type === 'agent_reasoning'
-        && typeof entry.payload?.text === 'string'
-      ) {
-        text = String(entry.payload.text);
-        role = 'assistant';
-      } else if (entry.type === 'response_item' && entry.payload?.type === 'message') {
-        const payload = entry.payload as AnyRecord;
-        if (payload.role === 'user') {
-          text = extractCodexText(payload.content);
-          role = 'user';
-        } else if (payload.role === 'assistant') {
-          text = extractCodexText(payload.content);
-          role = 'assistant';
-        }
-      } else if (entry.type === 'response_item' && entry.payload?.type === 'reasoning') {
-        const summaryText = Array.isArray(entry.payload.summary)
-          ? entry.payload.summary
-            .map((item: AnyRecord) => (typeof item?.text === 'string' ? item.text : ''))
-            .filter(Boolean)
-            .join('\n')
-          : '';
-
-        if (summaryText.trim()) {
-          text = summaryText;
-          role = 'assistant';
-        }
-      }
-
-      if (!text || !role) {
-        continue;
-      }
-      if (isInternalCodexContent(text)) {
-        continue;
-      }
-      if (role === 'user') {
-        latestUserMessageText = text;
-      }
+      const { text, role } = message;
+      latestUserMessageText = role === 'user' ? text : latestUserMessageText;
 
       const fingerprint = `${role}:${text.trim().toLowerCase()}`;
       if (seenMessageFingerprints.has(fingerprint)) {
