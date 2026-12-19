@@ -401,98 +401,23 @@ export async function validateWorkspacePath(requestedPath: string): Promise<Work
   try {
     const normalizedRequestedPath = normalizeProjectPath(requestedPath);
     if (!normalizedRequestedPath) {
-      return {
-        valid: false,
-        error: 'Workspace path is required',
-      };
+      return invalidWorkspacePath('Workspace path is required');
     }
 
     const absolutePath = path.resolve(normalizedRequestedPath);
-    const normalizedPath = normalizeProjectPath(absolutePath);
-
-    if (FORBIDDEN_WORKSPACE_PATHS.includes(normalizedPath) || normalizedPath === '/') {
-      return {
-        valid: false,
-        error: 'Cannot use system-critical directories as workspace locations',
-      };
+    const systemDirectoryError = findSystemDirectoryError(normalizeProjectPath(absolutePath));
+    if (systemDirectoryError) {
+      return invalidWorkspacePath(systemDirectoryError);
     }
 
-    for (const forbiddenPath of FORBIDDEN_WORKSPACE_PATHS) {
-      const normalizedForbiddenPath = normalizeProjectPath(forbiddenPath);
-      if (
-        normalizedPath === normalizedForbiddenPath
-        || normalizedPath.startsWith(`${normalizedForbiddenPath}${path.sep}`)
-      ) {
-        // Allow specific user-writable folders under /var.
-        if (
-          normalizedForbiddenPath === '/var'
-          && (normalizedPath.startsWith('/var/tmp') || normalizedPath.startsWith('/var/folders'))
-        ) {
-          continue;
-        }
-
-        return {
-          valid: false,
-          error: `Cannot create workspace in system directory: ${forbiddenPath}`,
-        };
-      }
-    }
-
-    let resolvedPath = normalizeProjectPath(absolutePath);
-    try {
-      await access(absolutePath);
-      resolvedPath = normalizeProjectPath(await realpath(absolutePath));
-    } catch (error) {
-      const fileError = error as NodeJS.ErrnoException;
-      if (fileError.code !== 'ENOENT') {
-        throw fileError;
-      }
-
-      const parentPath = path.dirname(absolutePath);
-      try {
-        const parentRealPath = await realpath(parentPath);
-        resolvedPath = normalizeProjectPath(path.join(parentRealPath, path.basename(absolutePath)));
-      } catch (parentError) {
-        const parentFileError = parentError as NodeJS.ErrnoException;
-        if (parentFileError.code !== 'ENOENT') {
-          throw parentFileError;
-        }
-      }
-    }
-
+    const resolvedPath = await resolveWorkspaceTargetPath(absolutePath);
     const resolvedWorkspaceRoot = normalizeProjectPath(await realpath(WORKSPACES_ROOT));
-    if (
-      !resolvedPath.startsWith(`${resolvedWorkspaceRoot}${path.sep}`)
-      && resolvedPath !== resolvedWorkspaceRoot
-    ) {
-      return {
-        valid: false,
-        error: `Workspace path must be within the allowed workspace root: ${WORKSPACES_ROOT}`,
-      };
+    if (!isWithinRoot(resolvedPath, resolvedWorkspaceRoot)) {
+      return invalidWorkspacePath(`Workspace path must be within the allowed workspace root: ${WORKSPACES_ROOT}`);
     }
 
-    try {
-      await access(absolutePath);
-      const pathStats = await lstat(absolutePath);
-      if (pathStats.isSymbolicLink()) {
-        const symlinkTarget = await readlink(absolutePath);
-        const resolvedSymlinkPath = path.resolve(path.dirname(absolutePath), symlinkTarget);
-        const realSymlinkPath = await realpath(resolvedSymlinkPath);
-        if (
-          !realSymlinkPath.startsWith(`${resolvedWorkspaceRoot}${path.sep}`)
-          && realSymlinkPath !== resolvedWorkspaceRoot
-        ) {
-          return {
-            valid: false,
-            error: 'Symlink target is outside the allowed workspace root',
-          };
-        }
-      }
-    } catch (error) {
-      const fileError = error as NodeJS.ErrnoException;
-      if (fileError.code !== 'ENOENT') {
-        throw fileError;
-      }
+    if (await symlinkEscapesRoot(absolutePath, resolvedWorkspaceRoot)) {
+      return invalidWorkspacePath('Symlink target is outside the allowed workspace root');
     }
 
     return {
@@ -500,10 +425,79 @@ export async function validateWorkspacePath(requestedPath: string): Promise<Work
       resolvedPath,
     };
   } catch (error) {
-    return {
-      valid: false,
-      error: `Path validation failed: ${(error as Error).message}`,
-    };
+    return invalidWorkspacePath(`Path validation failed: ${(error as Error).message}`);
+  }
+}
+
+function invalidWorkspacePath(error: string): WorkspacePathValidationResult {
+  return { valid: false, error };
+}
+
+function isWithinRoot(candidatePath: string, rootPath: string): boolean {
+  return candidatePath === rootPath || candidatePath.startsWith(`${rootPath}${path.sep}`);
+}
+
+function rethrowUnlessMissing(error: unknown): void {
+  if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+    throw error;
+  }
+}
+
+/** Why a normalized absolute path is a system location no workspace may use, or null. */
+function findSystemDirectoryError(normalizedPath: string): string | null {
+  if (FORBIDDEN_WORKSPACE_PATHS.includes(normalizedPath) || normalizedPath === '/') {
+    return 'Cannot use system-critical directories as workspace locations';
+  }
+  const forbiddenPath = FORBIDDEN_WORKSPACE_PATHS.find((candidate) => isInsideForbiddenPath(normalizedPath, candidate));
+  return forbiddenPath ? `Cannot create workspace in system directory: ${forbiddenPath}` : null;
+}
+
+function isInsideForbiddenPath(normalizedPath: string, forbiddenPath: string): boolean {
+  const normalizedForbiddenPath = normalizeProjectPath(forbiddenPath);
+  // Allow specific user-writable folders under /var.
+  const isAllowedUnderVar = normalizedForbiddenPath === '/var'
+    && (normalizedPath.startsWith('/var/tmp') || normalizedPath.startsWith('/var/folders'));
+  return isWithinRoot(normalizedPath, normalizedForbiddenPath) && !isAllowedUnderVar;
+}
+
+/**
+ * The real path a workspace would live at: its own when it exists, else its
+ * real parent joined with its name, else the path as given.
+ */
+async function resolveWorkspaceTargetPath(absolutePath: string): Promise<string> {
+  try {
+    await access(absolutePath);
+    return normalizeProjectPath(await realpath(absolutePath));
+  } catch (error) {
+    rethrowUnlessMissing(error);
+    return resolveThroughRealParent(absolutePath);
+  }
+}
+
+async function resolveThroughRealParent(absolutePath: string): Promise<string> {
+  try {
+    const parentRealPath = await realpath(path.dirname(absolutePath));
+    return normalizeProjectPath(path.join(parentRealPath, path.basename(absolutePath)));
+  } catch (parentError) {
+    rethrowUnlessMissing(parentError);
+    return normalizeProjectPath(absolutePath);
+  }
+}
+
+/** Whether an existing path is a symlink whose real target lies outside the workspace root. */
+async function symlinkEscapesRoot(absolutePath: string, resolvedWorkspaceRoot: string): Promise<boolean> {
+  try {
+    await access(absolutePath);
+    const pathStats = await lstat(absolutePath);
+    if (!pathStats.isSymbolicLink()) {
+      return false;
+    }
+    const symlinkTarget = await readlink(absolutePath);
+    const realSymlinkPath = await realpath(path.resolve(path.dirname(absolutePath), symlinkTarget));
+    return !isWithinRoot(realSymlinkPath, resolvedWorkspaceRoot);
+  } catch (error) {
+    rethrowUnlessMissing(error);
+    return false;
   }
 }
 
@@ -760,6 +754,33 @@ export function isPlaceholderProviderModel(model: string): boolean {
 
 // ---------------------------
 //----------------- WEBSOCKET PAYLOAD PARSING UTILITIES ------------
+/** One websocket chunk as a Buffer, or null for a chunk of another type. */
+function toPayloadBuffer(entry: unknown): Buffer | null {
+  if (Buffer.isBuffer(entry)) {
+    return entry;
+  }
+  if (entry instanceof ArrayBuffer) {
+    return Buffer.from(entry);
+  }
+  return ArrayBuffer.isView(entry) ? Buffer.from(entry.buffer, entry.byteOffset, entry.byteLength) : null;
+}
+
+/** Fragmented payloads arrive as chunk arrays; an array with no usable chunk has no text. */
+function readChunkArrayText(chunks: unknown[]): string | null {
+  const buffers = chunks
+    .map(toPayloadBuffer)
+    .filter((entry): entry is Buffer => entry !== null);
+  return buffers.length > 0 ? Buffer.concat(buffers).toString('utf8') : null;
+}
+
+/** How each supported websocket payload type becomes text, checked in order. */
+const PAYLOAD_TEXT_READERS: Array<{ matches: (payload: unknown) => boolean; read: (payload: any) => string | null }> = [
+  { matches: (payload) => typeof payload === 'string', read: (payload: string) => payload },
+  { matches: (payload) => Buffer.isBuffer(payload), read: (payload: Buffer) => payload.toString('utf8') },
+  { matches: (payload) => payload instanceof ArrayBuffer, read: (payload: ArrayBuffer) => Buffer.from(payload).toString('utf8') },
+  { matches: (payload) => Array.isArray(payload), read: readChunkArrayText },
+];
+
 /**
  * Parses one websocket message payload into a plain JSON object record.
  *
@@ -770,38 +791,7 @@ export function isPlaceholderProviderModel(model: string): boolean {
  * without throwing from deeply nested message handlers.
  */
 export const parseIncomingJsonObject = (payload: unknown): AnyRecord | null => {
-  let text: string | null = null;
-
-  if (typeof payload === 'string') {
-    text = payload;
-  } else if (Buffer.isBuffer(payload)) {
-    text = payload.toString('utf8');
-  } else if (payload instanceof ArrayBuffer) {
-    text = Buffer.from(payload).toString('utf8');
-  } else if (Array.isArray(payload)) {
-    const buffers = payload
-      .map((entry) => {
-        if (Buffer.isBuffer(entry)) {
-          return entry;
-        }
-
-        if (entry instanceof ArrayBuffer) {
-          return Buffer.from(entry);
-        }
-
-        if (ArrayBuffer.isView(entry)) {
-          return Buffer.from(entry.buffer, entry.byteOffset, entry.byteLength);
-        }
-
-        return null;
-      })
-      .filter((entry): entry is Buffer => entry !== null);
-
-    if (buffers.length > 0) {
-      text = Buffer.concat(buffers).toString('utf8');
-    }
-  }
-
+  const text = PAYLOAD_TEXT_READERS.find((reader) => reader.matches(payload))?.read(payload) ?? null;
   if (typeof text !== 'string' || text.trim().length === 0) {
     return null;
   }
@@ -926,59 +916,58 @@ export async function findProviderSkillMarkdownFiles(
   options: { recursive?: boolean } = {},
 ): Promise<string[]> {
   const skillFiles: string[] = [];
+  const collect = options.recursive ? collectSkillFilesRecursively : collectDirectSkillFiles;
+  await collect(rootDir, skillFiles);
+  return skillFiles.sort((left, right) => left.localeCompare(right));
+}
 
-  const collectRecursive = async (dirPath: string): Promise<void> => {
-    let entries;
-    try {
-      entries = await readdir(dirPath, { withFileTypes: true });
-    } catch {
-      return;
+/** A directory's entries, or null when it cannot be listed (missing, unreadable, not a directory). */
+async function readDirectoryEntries(dirPath: string) {
+  try {
+    return await readdir(dirPath, { withFileTypes: true });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether `skillPath` is a file. A missing SKILL.md is expected (plugin trees,
+ * partial skill directories) and never blocks discovery of the others.
+ */
+async function isSkillFile(skillPath: string): Promise<boolean> {
+  try {
+    return (await stat(skillPath)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function isSkillDirectoryCandidate(entry: { isDirectory(): boolean; isSymbolicLink(): boolean }): boolean {
+  return entry.isDirectory() || entry.isSymbolicLink();
+}
+
+async function collectDirectSkillFiles(rootDir: string, skillFiles: string[]): Promise<void> {
+  const entries = await readDirectoryEntries(rootDir) ?? [];
+  for (const entry of entries.filter(isSkillDirectoryCandidate)) {
+    const skillPath = path.join(rootDir, entry.name, 'SKILL.md');
+    if (await isSkillFile(skillPath)) {
+      skillFiles.push(skillPath);
     }
+  }
+}
 
-    try {
-      const skillPath = path.join(dirPath, 'SKILL.md');
-      const skillStats = await stat(skillPath);
-      if (skillStats.isFile()) {
-        skillFiles.push(skillPath);
-      }
-    } catch {
-      // Directories without SKILL.md are expected while walking plugin trees.
-    }
-
-    for (const entry of entries) {
-      if (entry.isDirectory() || entry.isSymbolicLink()) {
-        await collectRecursive(path.join(dirPath, entry.name));
-      }
-    }
-  };
-
-  if (options.recursive) {
-    await collectRecursive(rootDir);
-    return skillFiles.sort((left, right) => left.localeCompare(right));
+async function collectSkillFilesRecursively(dirPath: string, skillFiles: string[]): Promise<void> {
+  const entries = await readDirectoryEntries(dirPath);
+  if (!entries) {
+    return;
   }
 
-  try {
-    const entries = await readdir(rootDir, { withFileTypes: true });
-
-    for (const entry of entries) {
-      if (!entry.isDirectory() && !entry.isSymbolicLink()) {
-        continue;
-      }
-
-      const skillPath = path.join(rootDir, entry.name, 'SKILL.md');
-      try {
-        const skillStats = await stat(skillPath);
-        if (skillStats.isFile()) {
-          skillFiles.push(skillPath);
-        }
-      } catch {
-        // A partial skill directory should not block discovery of sibling skills.
-      }
-    }
-
-    return skillFiles.sort((left, right) => left.localeCompare(right));
-  } catch {
-    return [];
+  const skillPath = path.join(dirPath, 'SKILL.md');
+  if (await isSkillFile(skillPath)) {
+    skillFiles.push(skillPath);
+  }
+  for (const entry of entries.filter(isSkillDirectoryCandidate)) {
+    await collectSkillFilesRecursively(path.join(dirPath, entry.name), skillFiles);
   }
 }
 
@@ -1137,56 +1126,28 @@ export function unwrapJsonStringLiteral(value: string): string {
  * `OPENCODE_CONFIG_CONTENT` are JSONC: its MCP config reader and its runtime.
  */
 export function stripJsonComments(content: string): string {
-  let output = '';
-  let inString = false;
-  let quote = '';
-  let escaped = false;
+  return content.replace(JSONC_TOKEN_PATTERN, replaceJsoncToken);
+}
 
-  for (let index = 0; index < content.length; index += 1) {
-    const char = content[index];
-    const next = content[index + 1];
+/**
+ * The tokens stripJsonComments must recognise, leftmost first: a string literal
+ * (either quote; a backslash escapes any character; an unterminated one runs to
+ * the end), a line comment with its newline, and a block comment (an unclosed
+ * one runs to the end). Everything between tokens is copied as is.
+ */
+const JSONC_TOKEN_PATTERN = new RegExp([
+  String.raw`"(?:\\[\s\S]|[^"\\])*"?`,
+  String.raw`'(?:\\[\s\S]|[^'\\])*'?`,
+  String.raw`\/\/[^\n]*\n?`,
+  String.raw`\/\*[\s\S]*?(?:\*\/|$)`,
+].join('|'), 'g');
 
-    if (inString) {
-      output += char;
-      if (escaped) {
-        escaped = false;
-      } else if (char === '\\') {
-        escaped = true;
-      } else if (char === quote) {
-        inString = false;
-        quote = '';
-      }
-      continue;
-    }
-
-    if (char === '"' || char === '\'') {
-      inString = true;
-      quote = char;
-      output += char;
-      continue;
-    }
-
-    if (char === '/' && next === '/') {
-      while (index < content.length && content[index] !== '\n') {
-        index += 1;
-      }
-      output += '\n';
-      continue;
-    }
-
-    if (char === '/' && next === '*') {
-      index += 2;
-      while (index < content.length && !(content[index] === '*' && content[index + 1] === '/')) {
-        index += 1;
-      }
-      index += 1;
-      continue;
-    }
-
-    output += char;
+/** Strings stay; a line comment leaves its line break, a block comment leaves nothing. */
+function replaceJsoncToken(token: string): string {
+  if (token.startsWith('//')) {
+    return '\n';
   }
-
-  return output;
+  return token.startsWith('/*') ? '' : token;
 }
 
 /**
