@@ -1371,7 +1371,7 @@ router.post('/fetch', async (req, res) => {
   } catch (error) {
     console.error('Git fetch error:', error);
     // Fetch keeps its own headline and only borrows the hint.
-    const { details } = describeGitFailure(error.message, FETCH_FAILURES, 'Fetch failed');
+    const { details } = describeGitFailure(getGitErrorDetails(error), FETCH_FAILURES, 'Fetch failed');
     res.status(500).json({ error: 'Fetch failed', details });
   }
 });
@@ -1399,7 +1399,7 @@ function remoteSyncHandler(verb, { succeeded, failed, failures }) {
       res.json({ success: true, output: stdout || succeeded, remoteName, remoteBranch });
     } catch (error) {
       console.error(`Git ${verb} error:`, error);
-      res.status(500).json(describeGitFailure(error.message, failures, failed));
+      res.status(500).json(describeGitFailure(getGitErrorDetails(error), failures, failed));
     }
   };
 }
@@ -1471,7 +1471,7 @@ router.post('/publish', async (req, res) => {
     });
   } catch (error) {
     console.error('Git publish error:', error);
-    res.status(500).json(describeGitFailure(error.message, PUBLISH_FAILURES, 'Publish failed'));
+    res.status(500).json(describeGitFailure(getGitErrorDetails(error), PUBLISH_FAILURES, 'Publish failed'));
   }
 });
 

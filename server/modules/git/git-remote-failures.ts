@@ -1,6 +1,8 @@
 /**
- * Turns the stderr of a failed fetch / pull / push / publish into a short error and an
+ * Turns the output of a failed fetch / pull / push / publish into a short error and an
  * actionable hint. Each operation lists the failures it recognises, first match wins.
+ * Callers pass git's full error text (message + stderr + stdout, see getGitErrorDetails):
+ * the thrown message alone is only "Command failed: git push ...", which matches nothing.
  */
 
 type GitFailureRule = {
