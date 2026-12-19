@@ -119,6 +119,35 @@ function resultText(content: unknown): string {
   return typeof content === 'object' && content !== null ? JSON.stringify(content, null, 2) : String(content);
 }
 
+/** Agent results may arrive serialized: a JSON array string becomes the array, anything else stays as it is. */
+function parseSerializedBlocks(content: unknown): unknown {
+  if (typeof content !== 'string') {
+    return content;
+  }
+  try {
+    const parsed = JSON.parse(content);
+    return Array.isArray(parsed) ? parsed : content;
+  } catch {
+    // Not JSON — use as-is
+    return content;
+  }
+}
+
+/** A subagent's result as markdown: its text blocks (typical for agent responses), else its content as a string. */
+function subagentResultText(result: any): string {
+  if (!result?.content) {
+    return String(result || 'No response');
+  }
+  const content = parseSerializedBlocks(result.content);
+  if (!Array.isArray(content)) {
+    return String(content);
+  }
+  return content
+    .filter((item: any) => item.type === 'text')
+    .map((item: any) => item.text)
+    .join('\n\n') || 'No response text';
+}
+
 /** A tool result shown as plain text under a collapsible header. */
 const plainTextResult = (title: string): ToolDisplayConfig['result'] => ({
   type: 'collapsible',
@@ -520,35 +549,7 @@ export const TOOL_CONFIGS: Record<string, ToolDisplayConfig> = {
       title: 'Subagent result',
       defaultOpen: false,
       contentType: 'markdown',
-      getContentProps: (result) => {
-        // Handle agent results which may have complex structure
-        if (result && result.content) {
-          let content = result.content;
-          // If content is a JSON string, try to parse it (agent results may arrive serialized)
-          if (typeof content === 'string') {
-            try {
-              const parsed = JSON.parse(content);
-              if (Array.isArray(parsed)) {
-                content = parsed;
-              }
-            } catch {
-              // Not JSON — use as-is
-              return { content };
-            }
-          }
-          // If content is an array (typical for agent responses with multiple text blocks)
-          if (Array.isArray(content)) {
-            const textContent = content
-              .filter((item: any) => item.type === 'text')
-              .map((item: any) => item.text)
-              .join('\n\n');
-            return { content: textContent || 'No response text' };
-          }
-          return { content: String(content) };
-        }
-        // Fallback to string representation
-        return { content: String(result || 'No response') };
-      }
+      getContentProps: (result) => ({ content: subagentResultText(result) })
     }
   },
 
