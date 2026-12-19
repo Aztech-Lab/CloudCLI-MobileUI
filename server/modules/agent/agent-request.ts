@@ -65,9 +65,8 @@ const BODY_RULES: readonly Rule<Record<string, unknown>>[] = [
     refuses: ({ sessionId }) => isPresent(sessionId) && typeof sessionId !== 'string' },
   { status: 400, error: () => 'Either githubUrl or projectPath is required',
     refuses: ({ githubUrl, projectPath }) => !githubUrl && !projectPath },
-  // A truthy message that is not a string has no trim and throws here, as it always has.
   { status: 400, error: () => 'message is required',
-    refuses: ({ message }) => !message || !(message as string).trim() },
+    refuses: ({ message }) => !trimmedText(message) },
   { status: 400, error: () => 'provider must be "claude", "cursor", "codex", or "opencode"',
     refuses: ({ provider }) => isPresent(provider) && !AGENT_RUN_PROVIDERS.includes(provider as string) },
 ];

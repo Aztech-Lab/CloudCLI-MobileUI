@@ -53,6 +53,12 @@ test('the first bad field wins, in the order the route always checked them', () 
   });
 });
 
+test('a message that is not a string is refused instead of throwing', () => {
+  for (const message of [5, ['x'], { text: 'x' }, true]) {
+    assert.deepEqual(refusal({ projectPath: '/p', message }), { status: 400, error: 'message is required' });
+  }
+});
+
 test('a session is looked up only once the body is sound, and its row decides the provider', () => {
   const lookup = createLookup();
   parse({ message: 'Run', sessionId: 'app-1' }, lookup);
