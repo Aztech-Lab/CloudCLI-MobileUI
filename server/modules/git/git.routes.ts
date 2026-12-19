@@ -515,6 +515,25 @@ router.get('/diff', async (req, res) => {
   }
 });
 
+async function readHeadContent(repositoryRootPath, repositoryRelativeFilePath) {
+  const { stdout } = await spawnAsync(
+    'git',
+    ['show', `HEAD:${repositoryRelativeFilePath}`],
+    { cwd: repositoryRootPath },
+  );
+  return stdout;
+}
+
+/** The HEAD content of a tracked file, or '' when it has none yet. */
+async function readCommittedContent(repositoryRootPath, repositoryRelativeFilePath) {
+  try {
+    return await readHeadContent(repositoryRootPath, repositoryRelativeFilePath);
+  } catch (error) {
+    // File might be newly added to git (staged but not committed)
+    return '';
+  }
+}
+
 // Get file content with diff information for CodeEditor
 router.get('/file-with-diff', async (req, res) => {
   const { project, file } = req.query;
@@ -543,46 +562,23 @@ router.get('/file-with-diff', async (req, res) => {
     const isUntracked = statusOutput.startsWith('??');
     const isDeleted = statusOutput.trim().startsWith('D ') || statusOutput.trim().startsWith(' D');
 
-    let currentContent = '';
-    let oldContent = '';
-
     if (isDeleted) {
-      // For deleted files, get content from HEAD
-      const { stdout: headContent } = await spawnAsync(
-        'git',
-        ['show', `HEAD:${repositoryRelativeFilePath}`],
-        { cwd: repositoryRootPath },
-      );
-      oldContent = headContent;
-      currentContent = headContent; // Show the deleted content in editor
-    } else {
-      // Get current file content
-      const filePath = path.join(repositoryRootPath, repositoryRelativeFilePath);
-      const stats = await fs.stat(filePath);
-
-      if (stats.isDirectory()) {
-        // Cannot show content for directories
-        return res.status(400).json({ error: 'Cannot show diff for directories' });
-      }
-
-      currentContent = await fs.readFile(filePath, 'utf-8');
-
-      if (!isUntracked) {
-        // Get the old content from HEAD for tracked files
-        try {
-          const { stdout: headContent } = await spawnAsync(
-            'git',
-            ['show', `HEAD:${repositoryRelativeFilePath}`],
-            { cwd: repositoryRootPath },
-          );
-          oldContent = headContent;
-        } catch (error) {
-          // File might be newly added to git (staged but not committed)
-          oldContent = '';
-        }
-      }
+      // For deleted files, get content from HEAD and show the deleted content in the editor
+      const headContent = await readHeadContent(repositoryRootPath, repositoryRelativeFilePath);
+      return res.json({ currentContent: headContent, oldContent: headContent, isDeleted, isUntracked });
     }
 
+    // Get current file content
+    const filePath = path.join(repositoryRootPath, repositoryRelativeFilePath);
+    const stats = await fs.stat(filePath);
+    if (stats.isDirectory()) {
+      // Cannot show content for directories
+      return res.status(400).json({ error: 'Cannot show diff for directories' });
+    }
+
+    const currentContent = await fs.readFile(filePath, 'utf-8');
+    // Get the old content from HEAD for tracked files
+    const oldContent = isUntracked ? '' : await readCommittedContent(repositoryRootPath, repositoryRelativeFilePath);
     res.json({
       currentContent,
       oldContent,
@@ -1071,6 +1067,45 @@ router.get('/commit-diff', async (req, res) => {
   }
 });
 
+/** Concatenates each file's context, reading the files one at a time in order. */
+async function collectFileContexts(files, readContext) {
+  let context = '';
+  for (const file of files) {
+    context += await readContext(file);
+  }
+  return context;
+}
+
+async function readFileDiffContext(projectPath, repositoryRootPath, file) {
+  try {
+    const { repositoryRelativeFilePath } = await resolveRepositoryFilePath(projectPath, file);
+    const { stdout } = await spawnAsync(
+      'git', ['diff', 'HEAD', '--', repositoryRelativeFilePath],
+      { cwd: repositoryRootPath }
+    );
+    return stdout ? `\n--- ${repositoryRelativeFilePath} ---\n${stdout}` : '';
+  } catch (error) {
+    console.error(`Error getting diff for ${file}:`, error);
+    return '';
+  }
+}
+
+async function readUntrackedFileContext(projectPath, repositoryRootPath, file) {
+  try {
+    const { repositoryRelativeFilePath } = await resolveRepositoryFilePath(projectPath, file);
+    const filePath = path.join(repositoryRootPath, repositoryRelativeFilePath);
+    const stats = await fs.stat(filePath);
+    if (stats.isDirectory()) {
+      return `\n--- ${repositoryRelativeFilePath} (new directory) ---\n`;
+    }
+    const content = await fs.readFile(filePath, 'utf-8');
+    return `\n--- ${repositoryRelativeFilePath} (new file) ---\n${content.substring(0, 1000)}\n`;
+  } catch (error) {
+    console.error(`Error reading file ${file}:`, error);
+    return '';
+  }
+}
+
 // Generate commit message based on staged changes using AI
 router.post('/generate-commit-message', async (req, res) => {
   const { project, files, provider = 'claude' } = req.body;
@@ -1090,42 +1125,15 @@ router.post('/generate-commit-message', async (req, res) => {
     const repositoryRootPath = await getRepositoryRootPath(projectPath);
 
     // Get diff for selected files
-    let diffContext = '';
-    for (const file of files) {
-      try {
-        const { repositoryRelativeFilePath } = await resolveRepositoryFilePath(projectPath, file);
-        const { stdout } = await spawnAsync(
-          'git', ['diff', 'HEAD', '--', repositoryRelativeFilePath],
-          { cwd: repositoryRootPath }
-        );
-        if (stdout) {
-          diffContext += `\n--- ${repositoryRelativeFilePath} ---\n${stdout}`;
-        }
-      } catch (error) {
-        console.error(`Error getting diff for ${file}:`, error);
-      }
-    }
-
-    // If no diff found, might be untracked files
-    if (!diffContext.trim()) {
-      // Try to get content of untracked files
-      for (const file of files) {
-        try {
-          const { repositoryRelativeFilePath } = await resolveRepositoryFilePath(projectPath, file);
-          const filePath = path.join(repositoryRootPath, repositoryRelativeFilePath);
-          const stats = await fs.stat(filePath);
-
-          if (!stats.isDirectory()) {
-            const content = await fs.readFile(filePath, 'utf-8');
-            diffContext += `\n--- ${repositoryRelativeFilePath} (new file) ---\n${content.substring(0, 1000)}\n`;
-          } else {
-            diffContext += `\n--- ${repositoryRelativeFilePath} (new directory) ---\n`;
-          }
-        } catch (error) {
-          console.error(`Error reading file ${file}:`, error);
-        }
-      }
-    }
+    const trackedContext = await collectFileContexts(files, (file) => (
+      readFileDiffContext(projectPath, repositoryRootPath, file)
+    ));
+    // If no diff found, might be untracked files: try to get their content
+    const diffContext = trackedContext.trim()
+      ? trackedContext
+      : trackedContext + await collectFileContexts(files, (file) => (
+        readUntrackedFileContext(projectPath, repositoryRootPath, file)
+      ));
 
     // Generate commit message using AI
     const message = await generateCommitMessageWithAI(files, diffContext, provider, projectPath);
@@ -1136,6 +1144,46 @@ router.post('/generate-commit-message', async (req, res) => {
     res.status(500).json({ error: error.message });
   }
 });
+
+function collectClaudeResponseText(parsed, append) {
+  const message = parsed.data.message || parsed.data;
+  console.log('📦 Claude response message:', JSON.stringify(message, null, 2).substring(0, 500));
+  if (!message.content || !Array.isArray(message.content)) {
+    return;
+  }
+  // Extract text from content array
+  for (const item of message.content) {
+    if (item.type === 'text' && item.text) {
+      console.log('✅ Extracted text chunk:', item.text.substring(0, 100));
+      append(item.text);
+    }
+  }
+}
+
+/** The message formats of Claude SDK and Cursor CLI that carry commit message text. */
+const AI_RESPONSE_TEXT_RULES = [
+  {
+    // Claude SDK sends: {type: 'claude-response', data: {message: {content: [...]}}}
+    matches: (parsed) => parsed.type === 'claude-response' && parsed.data,
+    collect: collectClaudeResponseText,
+  },
+  {
+    // Cursor CLI sends: {type: 'cursor-output', output: '...'}
+    matches: (parsed) => parsed.type === 'cursor-output' && parsed.output,
+    collect: (parsed, append) => {
+      console.log('✅ Cursor output:', parsed.output.substring(0, 100));
+      append(parsed.output);
+    },
+  },
+  {
+    // Also handle direct text messages
+    matches: (parsed) => parsed.type === 'text' && parsed.text,
+    collect: (parsed, append) => {
+      console.log('✅ Direct text:', parsed.text.substring(0, 100));
+      append(parsed.text);
+    },
+  },
+];
 
 /**
  * Generates a commit message using AI (Claude SDK or Cursor CLI)
@@ -1174,32 +1222,9 @@ Generate the commit message:`;
         try {
           const parsed = typeof data === 'string' ? JSON.parse(data) : data;
           console.log('🔍 Writer received message type:', parsed.type);
-
-          // Handle different message formats from Claude SDK and Cursor CLI
-          // Claude SDK sends: {type: 'claude-response', data: {message: {content: [...]}}}
-          if (parsed.type === 'claude-response' && parsed.data) {
-            const message = parsed.data.message || parsed.data;
-            console.log('📦 Claude response message:', JSON.stringify(message, null, 2).substring(0, 500));
-            if (message.content && Array.isArray(message.content)) {
-              // Extract text from content array
-              for (const item of message.content) {
-                if (item.type === 'text' && item.text) {
-                  console.log('✅ Extracted text chunk:', item.text.substring(0, 100));
-                  responseText += item.text;
-                }
-              }
-            }
-          }
-          // Cursor CLI sends: {type: 'cursor-output', output: '...'}
-          else if (parsed.type === 'cursor-output' && parsed.output) {
-            console.log('✅ Cursor output:', parsed.output.substring(0, 100));
-            responseText += parsed.output;
-          }
-          // Also handle direct text messages
-          else if (parsed.type === 'text' && parsed.text) {
-            console.log('✅ Direct text:', parsed.text.substring(0, 100));
-            responseText += parsed.text;
-          }
+          AI_RESPONSE_TEXT_RULES.find((rule) => rule.matches(parsed))?.collect(parsed, (text) => {
+            responseText += text;
+          });
         } catch (e) {
           // Ignore parse errors
           console.error('Error parsing writer data:', e);
@@ -1475,6 +1500,33 @@ router.post('/publish', async (req, res) => {
   }
 });
 
+/** How a file's changes are discarded, by its two-letter porcelain status, first match wins. */
+const DISCARD_ACTIONS = [
+  {
+    // Untracked file or directory - delete it
+    matches: (status) => status === '??',
+    discard: async (repositoryRootPath, repositoryRelativeFilePath) => {
+      const filePath = path.join(repositoryRootPath, repositoryRelativeFilePath);
+      const stats = await fs.stat(filePath);
+      await (stats.isDirectory() ? fs.rm(filePath, { recursive: true, force: true }) : fs.unlink(filePath));
+    },
+  },
+  {
+    // Modified or deleted file - restore from HEAD
+    matches: (status) => status.includes('M') || status.includes('D'),
+    discard: (repositoryRootPath, repositoryRelativeFilePath) => (
+      spawnAsync('git', ['restore', '--', repositoryRelativeFilePath], { cwd: repositoryRootPath })
+    ),
+  },
+  {
+    // Added file - unstage it
+    matches: (status) => status.includes('A'),
+    discard: (repositoryRootPath, repositoryRelativeFilePath) => (
+      spawnAsync('git', ['reset', 'HEAD', '--', repositoryRelativeFilePath], { cwd: repositoryRootPath })
+    ),
+  },
+];
+
 // Discard changes for a specific file
 router.post('/discard', async (req, res) => {
   const { project, file } = req.body;
@@ -1503,25 +1555,9 @@ router.post('/discard', async (req, res) => {
     }
 
     const status = statusOutput.substring(0, 2);
+    await DISCARD_ACTIONS.find((action) => action.matches(status))
+      ?.discard(repositoryRootPath, repositoryRelativeFilePath);
 
-    if (status === '??') {
-      // Untracked file or directory - delete it
-      const filePath = path.join(repositoryRootPath, repositoryRelativeFilePath);
-      const stats = await fs.stat(filePath);
-
-      if (stats.isDirectory()) {
-        await fs.rm(filePath, { recursive: true, force: true });
-      } else {
-        await fs.unlink(filePath);
-      }
-    } else if (status.includes('M') || status.includes('D')) {
-      // Modified or deleted file - restore from HEAD
-      await spawnAsync('git', ['restore', '--', repositoryRelativeFilePath], { cwd: repositoryRootPath });
-    } else if (status.includes('A')) {
-      // Added file - unstage it
-      await spawnAsync('git', ['reset', 'HEAD', '--', repositoryRelativeFilePath], { cwd: repositoryRootPath });
-    }
-    
     res.json({ success: true, message: `Changes discarded for ${repositoryRelativeFilePath}` });
   } catch (error) {
     console.error('Git discard error:', error);
