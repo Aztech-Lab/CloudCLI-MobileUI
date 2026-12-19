@@ -20,6 +20,22 @@ export function voiceId(content: string, signature = voiceConfigSignature()): st
   return (h >>> 0).toString(36);
 }
 
+async function readSpeechFailure(res: Response): Promise<string> {
+  const fallback = `Read-aloud failed (${res.status})`;
+  try {
+    const body = await res.json();
+    return body?.error ? String(body.error) : fallback;
+  } catch {
+    /* non-JSON error body */
+    return fallback;
+  }
+}
+
+function playFailureMessage(error: unknown): string {
+  if (!(error instanceof Error)) return 'Read-aloud failed';
+  return error.name === 'AbortError' ? 'Read-aloud timed out.' : error.message;
+}
+
 class VoicePlayer {
   private audio: HTMLAudioElement | null = null;
   private unlocked = false;
@@ -138,45 +154,43 @@ class VoicePlayer {
 
     const myToken = ++this.token;
     this.abortActive(); // cancel any request this play supersedes
+    const isStale = () => myToken !== this.token; // superseded by another play/stop
 
     try {
-      let url = this.cache.get(id);
-      if (!url) {
-        const controller = new AbortController();
-        this.activeController = controller;
-        const timer = setTimeout(() => controller.abort(), CLIENT_TIMEOUT_MS);
-        const res = await synthesizeVoice(content, controller.signal).finally(() => {
-          clearTimeout(timer);
-          if (this.activeController === controller) this.activeController = null;
-        });
-        if (myToken !== this.token) return; // superseded by another play/stop
-        if (!res.ok) {
-          let msg = `Read-aloud failed (${res.status})`;
-          try {
-            const j = await res.json();
-            if (j?.error) msg = String(j.error);
-          } catch {
-            /* non-JSON error body */
-          }
-          throw new Error(msg);
-        }
-        const blob = await res.blob();
-        if (myToken !== this.token) return;
-        url = URL.createObjectURL(blob);
-        this.cacheSet(id, url);
-      }
-      if (myToken !== this.token) return;
+      const url = this.cache.get(id) || (await this.synthesize(id, content, isStale));
+      if (url === null || isStale()) return;
       audio.src = url;
       audio.load();
       await audio.play();
-      if (myToken !== this.token) return;
+      if (isStale()) return;
       this.state = 'playing';
       this.emit();
     } catch (e) {
-      if (myToken !== this.token) return;
-      const aborted = e instanceof Error && e.name === 'AbortError';
-      this.setError(id, aborted ? 'Read-aloud timed out.' : e instanceof Error ? e.message : 'Read-aloud failed');
+      if (isStale()) return;
+      this.setError(id, playFailureMessage(e));
     }
+  }
+
+  // Fetches and caches the audio for one message; null once a newer play/stop superseded it.
+  private async synthesize(id: string, content: string, isStale: () => boolean): Promise<string | null> {
+    const res = await this.requestSpeech(content);
+    if (isStale()) return null;
+    if (!res.ok) throw new Error(await readSpeechFailure(res));
+    const blob = await res.blob();
+    if (isStale()) return null;
+    const url = URL.createObjectURL(blob);
+    this.cacheSet(id, url);
+    return url;
+  }
+
+  private requestSpeech(content: string): Promise<Response> {
+    const controller = new AbortController();
+    this.activeController = controller;
+    const timer = setTimeout(() => controller.abort(), CLIENT_TIMEOUT_MS);
+    return synthesizeVoice(content, controller.signal).finally(() => {
+      clearTimeout(timer);
+      if (this.activeController === controller) this.activeController = null;
+    });
   }
 
   private cacheSet(id: string, url: string) {
