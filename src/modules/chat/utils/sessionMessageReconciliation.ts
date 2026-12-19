@@ -181,99 +181,127 @@ export function reconcileLiveCardsWithHistory(
     return realtimeMessages;
   }
 
-  const serverToolIds = new Set<string>();
-  const serverResultIds = new Set<string>();
-  const historyCardsByKey = new Map<string, NormalizedMessage[]>();
-  for (const message of serverMessages) {
-    if (message.kind === 'tool_result' && message.toolId) {
-      serverResultIds.add(message.toolId);
-    }
-    if (message.kind !== 'tool_use' || !message.toolId) {
-      continue;
-    }
-    serverToolIds.add(message.toolId);
-    const key = historyCardDedupeKey(message);
-    if (key) {
-      const cards = historyCardsByKey.get(key) ?? [];
-      cards.push(message);
-      historyCardsByKey.set(key, cards);
-    }
-  }
-  // A history card that a live card already matches by id is that card's.
-  const claimed = new Set<string>(realtimeMessages
-    .filter((message) => message.kind === 'tool_use' && message.toolId && serverToolIds.has(message.toolId))
-    .map((message) => message.toolId as string));
-
-  const alias = new Map<string, string>();
-  const considered = new Set<string>();
-  for (const message of realtimeMessages) {
-    if (message.kind !== 'tool_use' || !message.toolId || considered.has(message.toolId)) {
-      continue;
-    }
-    const liveId = message.toolId;
-    if (serverToolIds.has(liveId)) {
-      considered.add(liveId);
-      continue;
-    }
-    // The first row of a card that carries the key (a card can be sent
-    // before it knows its agent's thread).
-    const keyed = message.dedupeKey
-      ? message
-      : realtimeMessages.find((row) => row.kind === 'tool_use' && row.toolId === liveId && row.dedupeKey);
-    if (!keyed?.dedupeKey) {
-      continue;
-    }
-    considered.add(liveId);
-    const candidates = (historyCardsByKey.get(keyed.dedupeKey) ?? [])
-      .filter((card) => !claimed.has(card.toolId as string));
-    let match: NormalizedMessage | undefined;
-    if (keyed.dedupeKey.startsWith('agent:')) {
-      match = candidates[0];
-    } else {
-      const liveTime = readMessageTime(message);
-      let closest = Number.POSITIVE_INFINITY;
-      for (const card of candidates) {
-        const cardTime = readMessageTime(card);
-        if (liveTime === null || cardTime === null) {
-          continue;
-        }
-        const distance = Math.abs(cardTime - liveTime);
-        if (distance <= LIVE_COMMAND_MATCH_WINDOW_MS && distance < closest) {
-          closest = distance;
-          match = card;
-        }
-      }
-    }
-    if (match?.toolId) {
-      claimed.add(match.toolId);
-      alias.set(liveId, match.toolId);
-    }
-  }
-
+  const history = indexHistoryCards(serverMessages);
+  const alias = matchLiveCardsToHistory(realtimeMessages, history);
   if (alias.size === 0) {
     return realtimeMessages;
   }
 
-  const reconciled: NormalizedMessage[] = [];
-  for (const message of realtimeMessages) {
-    if (message.kind === 'tool_use' && message.toolId && alias.has(message.toolId)) {
-      continue;
-    }
-    let next = message;
-    if (message.kind === 'tool_result' && message.toolId && alias.has(message.toolId)) {
-      const target = alias.get(message.toolId) as string;
-      if (serverResultIds.has(target)) {
-        continue;
-      }
-      next = { ...next, toolId: target };
-    }
-    if (next.toolUseId && alias.has(next.toolUseId)) {
-      next = { ...next, toolUseId: alias.get(next.toolUseId) };
-    }
-    if (next.parentToolUseId && alias.has(next.parentToolUseId)) {
-      next = { ...next, parentToolUseId: alias.get(next.parentToolUseId) };
-    }
-    reconciled.push(next);
+  const aliasOf = (id: string | undefined) => (id ? alias.get(id) : undefined);
+  return realtimeMessages
+    .filter((message) => !isMergedIntoHistory(message, aliasOf, history.resultIds))
+    .map((message) => redirectToHistoryCards(message, aliasOf));
+}
+
+type ToolCard = NormalizedMessage & { kind: 'tool_use'; toolId: string };
+
+type HistoryCardIndex = {
+  toolIds: Set<string>;
+  resultIds: Set<string>;
+  cardsByKey: Map<string, ToolCard[]>;
+};
+
+const isToolCard = (message: NormalizedMessage): message is ToolCard =>
+  message.kind === 'tool_use' && Boolean(message.toolId);
+
+function indexHistoryCards(serverMessages: NormalizedMessage[]): HistoryCardIndex {
+  const cards = serverMessages.filter(isToolCard);
+  const cardsByKey = new Map<string, ToolCard[]>();
+  for (const card of cards) {
+    const key = historyCardDedupeKey(card);
+    if (key) cardsByKey.set(key, [...(cardsByKey.get(key) ?? []), card]);
   }
-  return reconciled;
+  return {
+    toolIds: new Set(cards.map((card) => card.toolId)),
+    resultIds: new Set(serverMessages
+      .filter((message) => message.kind === 'tool_result' && message.toolId)
+      .map((message) => message.toolId as string)),
+    cardsByKey,
+  };
+}
+
+/** A live card missing from the history by id, with the key its rows carry. */
+type KeyedLiveCard = { firstRow: ToolCard; dedupeKey: string };
+
+function keyedLiveCards(realtimeMessages: NormalizedMessage[], history: HistoryCardIndex): KeyedLiveCard[] {
+  const firstRows = new Map<string, ToolCard>();
+  realtimeMessages.filter(isToolCard).forEach((row) => {
+    if (!firstRows.has(row.toolId)) firstRows.set(row.toolId, row);
+  });
+  // The key comes from the first row of a card that carries one (a card can be
+  // sent before it knows its agent's thread).
+  const keyOf = (toolId: string) => realtimeMessages
+    .find((row) => row.kind === 'tool_use' && row.toolId === toolId && row.dedupeKey)?.dedupeKey;
+  return [...firstRows.values()]
+    .filter((firstRow) => !history.toolIds.has(firstRow.toolId))
+    .flatMap((firstRow) => {
+      const dedupeKey = keyOf(firstRow.toolId);
+      return dedupeKey ? [{ firstRow, dedupeKey }] : [];
+    });
+}
+
+/** The persisted command card stamped nearest to the live one, within the match window. */
+function nearestCommandCard(live: NormalizedMessage, candidates: ToolCard[]): ToolCard | undefined {
+  const liveTime = readMessageTime(live);
+  if (liveTime === null) return undefined;
+  const distanceTo = (card: ToolCard) => {
+    const cardTime = readMessageTime(card);
+    return cardTime === null ? Number.NaN : Math.abs(cardTime - liveTime);
+  };
+  return candidates
+    .map((card) => ({ card, distance: distanceTo(card) }))
+    .filter(({ distance }) => distance <= LIVE_COMMAND_MATCH_WINDOW_MS)
+    .reduce<{ card: ToolCard; distance: number } | undefined>(
+      (nearest, entry) => (nearest && nearest.distance <= entry.distance ? nearest : entry),
+      undefined,
+    )?.card;
+}
+
+function pickHistoryCard({ firstRow, dedupeKey }: KeyedLiveCard, candidates: ToolCard[]): ToolCard | undefined {
+  return dedupeKey.startsWith('agent:') ? candidates[0] : nearestCommandCard(firstRow, candidates);
+}
+
+/** Live card id -> history card id, matched one to one in the order the live cards appear. */
+function matchLiveCardsToHistory(realtimeMessages: NormalizedMessage[], history: HistoryCardIndex): Map<string, string> {
+  // A history card that a live card already matches by id is that card's.
+  const claimed = new Set(realtimeMessages
+    .filter(isToolCard)
+    .map((card) => card.toolId)
+    .filter((toolId) => history.toolIds.has(toolId)));
+
+  const alias = new Map<string, string>();
+  for (const liveCard of keyedLiveCards(realtimeMessages, history)) {
+    const candidates = (history.cardsByKey.get(liveCard.dedupeKey) ?? []).filter((card) => !claimed.has(card.toolId));
+    const match = pickHistoryCard(liveCard, candidates);
+    if (!match) continue;
+    claimed.add(match.toolId);
+    alias.set(liveCard.firstRow.toolId, match.toolId);
+  }
+  return alias;
+}
+
+/** A live card that became a history card, or its result when the history already holds one. */
+function isMergedIntoHistory(
+  message: NormalizedMessage,
+  aliasOf: (id: string | undefined) => string | undefined,
+  historyResultIds: Set<string>,
+): boolean {
+  const target = aliasOf(message.toolId);
+  if (target === undefined) return false;
+  return message.kind === 'tool_use' || (message.kind === 'tool_result' && historyResultIds.has(target));
+}
+
+const REDIRECTED_FIELDS = ['toolUseId', 'parentToolUseId'] as const;
+const RESULT_REDIRECTED_FIELDS = ['toolId', ...REDIRECTED_FIELDS] as const;
+
+/** Points a live row's references to merged live cards at their history cards; unchanged rows keep identity. */
+function redirectToHistoryCards(
+  message: NormalizedMessage,
+  aliasOf: (id: string | undefined) => string | undefined,
+): NormalizedMessage {
+  const fields = message.kind === 'tool_result' ? RESULT_REDIRECTED_FIELDS : REDIRECTED_FIELDS;
+  const patch = fields
+    .map((field) => [field, aliasOf(message[field])] as const)
+    .filter(([, target]) => target !== undefined);
+  return patch.length === 0 ? message : { ...message, ...Object.fromEntries(patch) };
 }
