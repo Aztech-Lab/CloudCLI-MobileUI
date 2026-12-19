@@ -271,6 +271,16 @@ function resolveOpenCodeEffort(
     : undefined;
 }
 
+/** The models an effort is checked against; none when they cannot be read. */
+async function readEffortModels(context: ProviderRuntimeContext): Promise<ProviderModelsDefinition | null> {
+  try {
+    return await context.getProviderModels();
+  } catch (error) {
+    console.warn('[OpenCode] Unable to load provider models for effort validation:', error);
+    return null;
+  }
+}
+
 /**
  * Splits a `provider/model` id the way `opencode run --model` does: at the first
  * slash, so model ids that contain slashes themselves stay whole.
@@ -730,6 +740,32 @@ function isRetryableStartFailure(error: unknown): boolean {
   return /database is locked|SQLITE_BUSY|EADDRINUSE|address already in use/i.test(message);
 }
 
+/** Starts a server, and once more when that failed for a reason worth a retry and nothing has stopped it. */
+async function startOpenCodeServerWithRetry(
+  signal: AbortSignal,
+  options: Parameters<typeof startOpenCodeServer>[1],
+  stopped: () => boolean,
+): Promise<Awaited<ReturnType<typeof startOpenCodeServer>>> {
+  try {
+    return await startOpenCodeServer(signal, options);
+  } catch (error) {
+    if (stopped() || !isRetryableStartFailure(error)) {
+      throw error;
+    }
+    return startOpenCodeServer(signal, options);
+  }
+}
+
+/** A client of a started server, authenticated with the server's password. */
+function connectOpenCodeClient(started: Awaited<ReturnType<typeof startOpenCodeServer>>, directory: string): OpencodeClient {
+  return createOpencodeClient({
+    baseUrl: started.server.url,
+    directory,
+    headers: { Authorization: `Basic ${Buffer.from(`opencode:${started.password}`).toString('base64')}` },
+    throwOnError: true,
+  });
+}
+
 function readErrorMessage(error: unknown): string {
   if (error instanceof Error) {
     return error.message;
@@ -804,6 +840,34 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string)
 
 /** Lets microtasks queued by the caller (the abort handler's terminal `complete`) run first. */
 const nextMacrotask = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+type FinishedPartRule = {
+  /** The line type `opencode run --format json` printed the part as. */
+  lineType: string;
+  isFinished(part: OpenCodePart, userMessageIds: ReadonlySet<string>): boolean;
+};
+
+function finishedPartRule<T extends OpenCodePart['type']>(
+  type: T,
+  lineType: string,
+  isFinished: (part: Extract<OpenCodePart, { type: T }>, userMessageIds: ReadonlySet<string>) => boolean,
+): [string, FinishedPartRule] {
+  // Looked up by `part.type`, so a rule only ever sees parts of its own type.
+  return [type, { lineType, isFinished: isFinished as FinishedPartRule['isFinished'] }];
+}
+
+/** The parts a turn forwards once they are finished; the user's own text is not forwarded. */
+const FINISHED_PART_RULES = new Map<string, FinishedPartRule>([
+  finishedPartRule('text', 'text', (part, userMessageIds) => Boolean(part.time?.end) && !userMessageIds.has(part.messageID)),
+  finishedPartRule('reasoning', 'reasoning', (part) => Boolean(part.time?.end)),
+  finishedPartRule('tool', 'tool_use', (part) => part.state.status === 'completed' || part.state.status === 'error'),
+  finishedPartRule('step-finish', 'step_finish', () => true),
+]);
+
+function finishedPartLineType(part: OpenCodePart, userMessageIds: ReadonlySet<string>): string | null {
+  const rule = FINISHED_PART_RULES.get(part.type);
+  return rule?.isFinished(part, userMessageIds) ? rule.lineType : null;
+}
 
 // ---------------------------------------------------------------------------
 // Turn
@@ -1093,17 +1157,7 @@ async function runOpenCodeTurn(
    * inside the `task` call that spawned them.
    */
   const forwardPart = (part: OpenCodePart) => {
-    let lineType: string | null = null;
-    if (part.type === 'text' && part.time?.end && !userMessageIds.has(part.messageID)) {
-      lineType = 'text';
-    } else if (part.type === 'reasoning' && part.time?.end) {
-      lineType = 'reasoning';
-    } else if (part.type === 'tool' && (part.state.status === 'completed' || part.state.status === 'error')) {
-      lineType = 'tool_use';
-    } else if (part.type === 'step-finish') {
-      lineType = 'step_finish';
-    }
-
+    const lineType = finishedPartLineType(part, userMessageIds);
     if (!lineType || emittedParts.has(part.id)) {
       return;
     }
@@ -1187,6 +1241,95 @@ async function runOpenCodeTurn(
   let eventLoop: Promise<void> = Promise.resolve();
   let completedNormally = false;
 
+  const throwIfAborted = () => {
+    if (turn.aborted) {
+      throw new Error('aborted');
+    }
+  };
+
+  /** The turn's own server and its client, refused when the OpenCode is too old. */
+  const startTurnServer = async (): Promise<OpencodeClient> => {
+    throwIfAborted();
+    const started = await startOpenCodeServerWithRetry(turn.abortController.signal, {}, () => turn.aborted);
+    turn.server = started.server;
+    throwIfAborted();
+    const client = connectOpenCodeClient(started, workingDir);
+    turn.client = client;
+    await assertSupportedOpenCode(client);
+    return client;
+  };
+
+  /**
+   * Subscribes before anything is sent, so no event of the turn is missed,
+   * and reads the stream until it ends. One attempt only: a private server
+   * that drops the stream has stopped.
+   */
+  const followTurnEvents = async (client: OpencodeClient) => {
+    let streamError: unknown = null;
+    const { stream } = await client.event.subscribe({}, {
+      signal: turn.abortController.signal,
+      sseMaxRetryAttempts: 1,
+      onSseError: (error: unknown) => {
+        streamError = error;
+      },
+    });
+    eventLoop = (async () => {
+      try {
+        for await (const event of stream) {
+          handleStreamEvent(event);
+        }
+      } catch (error) {
+        streamError ??= error;
+      }
+      if (!turn.aborted && !turnEnded) {
+        failTurn(streamError
+          ? `Lost the connection to the OpenCode server: ${readErrorMessage(streamError)}`
+          : 'The OpenCode server stopped unexpectedly.');
+      }
+    })();
+  };
+
+  const handleStreamEvent = (event: OpenCodeEvent) => {
+    if (event.type === 'server.connected') {
+      connected();
+      return;
+    }
+    try {
+      handleEvent(event);
+    } catch (error) {
+      // One event that cannot be handled must not end the turn.
+      console.error('[OpenCode] Failed to handle an event:', event.type, readErrorMessage(error));
+    }
+  };
+
+  /** A new chat gets its OpenCode session; a resumed one gets its question rule checked. */
+  const ensureProviderSession = async (client: OpencodeClient, agent: string | undefined) => {
+    if (!turn.providerSessionId) {
+      const created = (await client.session.create({})).data;
+      if (!created?.id) {
+        throw new Error('OpenCode did not create a session.');
+      }
+      registerProviderSession(created.id);
+      return;
+    }
+    if (permissionMode === 'bypassPermissions') {
+      return;
+    }
+    try {
+      await allowQuestionsOnLegacySession(client, turn.providerSessionId, agent);
+    } catch (error) {
+      // A session OpenCode does not know fails the prompt below with its own error.
+      console.warn('[OpenCode] Could not check the session for a question rule:', readErrorMessage(error));
+    }
+  };
+
+  /** Whatever is still open was asked of a turn that has ended. */
+  const cancelOpenPrompts = () => {
+    for (const requestId of Array.from(turnPromptIds)) {
+      pendingPrompts.get(requestId)?.settle('cancelled');
+    }
+  };
+
   try {
     const hasAttachments =
       normalizeAttachmentDescriptors(images).length > 0
@@ -1200,74 +1343,10 @@ async function runOpenCodeTurn(
     const promptWithAttachments = appendFilesInputTag(appendImagesInputTag(promptText, images), files);
 
     const resolvedModel = await context.resolveResumeModel(appSessionId ?? undefined, model);
-    let effortModels: ProviderModelsDefinition | null = null;
-    try {
-      effortModels = await context.getProviderModels();
-    } catch (error) {
-      console.warn('[OpenCode] Unable to load provider models for effort validation:', error);
-    }
-    const variant = resolveOpenCodeEffort(resolvedModel, effort, effortModels);
+    const variant = resolveOpenCodeEffort(resolvedModel, effort, await readEffortModels(context));
 
-    if (turn.aborted) {
-      throw new Error('aborted');
-    }
-    let started: Awaited<ReturnType<typeof startOpenCodeServer>>;
-    try {
-      started = await startOpenCodeServer(turn.abortController.signal);
-    } catch (error) {
-      if (turn.aborted || !isRetryableStartFailure(error)) {
-        throw error;
-      }
-      started = await startOpenCodeServer(turn.abortController.signal);
-    }
-    turn.server = started.server;
-    if (turn.aborted) {
-      throw new Error('aborted');
-    }
-
-    const client = createOpencodeClient({
-      baseUrl: started.server.url,
-      directory: workingDir,
-      headers: { Authorization: `Basic ${Buffer.from(`opencode:${started.password}`).toString('base64')}` },
-      throwOnError: true,
-    });
-    turn.client = client;
-    await assertSupportedOpenCode(client);
-
-    // Subscribe before anything is sent, so no event of the turn is missed.
-    // One attempt only: a private server that drops the stream has stopped.
-    let streamError: unknown = null;
-    const { stream } = await client.event.subscribe({}, {
-      signal: turn.abortController.signal,
-      sseMaxRetryAttempts: 1,
-      onSseError: (error: unknown) => {
-        streamError = error;
-      },
-    });
-    eventLoop = (async () => {
-      try {
-        for await (const event of stream) {
-          if (event.type === 'server.connected') {
-            connected();
-            continue;
-          }
-          try {
-            handleEvent(event);
-          } catch (error) {
-            // One event that cannot be handled must not end the turn.
-            console.error('[OpenCode] Failed to handle an event:', event.type, readErrorMessage(error));
-          }
-        }
-      } catch (error) {
-        streamError ??= error;
-      }
-      if (!turn.aborted && !turnEnded) {
-        failTurn(streamError
-          ? `Lost the connection to the OpenCode server: ${readErrorMessage(streamError)}`
-          : 'The OpenCode server stopped unexpectedly.');
-      }
-    })();
-
+    const client = await startTurnServer();
+    await followTurnEvents(client);
     await Promise.race([
       withTimeout(eventStreamConnected, EVENT_STREAM_CONNECT_TIMEOUT_MS, 'The OpenCode event stream did not connect.'),
       turnFinished.then(() => {
@@ -1276,26 +1355,9 @@ async function runOpenCodeTurn(
     ]);
 
     const agent = permissionMode === 'plan' ? 'plan' : undefined;
-    if (turn.providerSessionId) {
-      if (permissionMode !== 'bypassPermissions') {
-        try {
-          await allowQuestionsOnLegacySession(client, turn.providerSessionId, agent);
-        } catch (error) {
-          // A session OpenCode does not know fails the prompt below with its own error.
-          console.warn('[OpenCode] Could not check the session for a question rule:', readErrorMessage(error));
-        }
-      }
-    } else {
-      const created = (await client.session.create({})).data;
-      if (!created?.id) {
-        throw new Error('OpenCode did not create a session.');
-      }
-      registerProviderSession(created.id);
-    }
+    await ensureProviderSession(client, agent);
 
-    if (turn.aborted) {
-      throw new Error('aborted');
-    }
+    throwIfAborted();
     await client.session.promptAsync({
       sessionID: turn.providerSessionId!,
       agent,
@@ -1317,10 +1379,7 @@ async function runOpenCodeTurn(
     }
   } finally {
     turnEnded = true;
-    // Whatever is still open was asked of a turn that has ended.
-    for (const requestId of Array.from(turnPromptIds)) {
-      pendingPrompts.get(requestId)?.settle('cancelled');
-    }
+    cancelOpenPrompts();
 
     if (turn.aborted) {
       await turn.abortFinished;
@@ -1329,9 +1388,7 @@ async function runOpenCodeTurn(
     turn.abortController.abort();
     turn.server?.close();
     await eventLoop;
-    for (const requestId of Array.from(turnPromptIds)) {
-      pendingPrompts.get(requestId)?.settle('cancelled');
-    }
+    cancelOpenPrompts();
     if (activeTurns.get(turn.key) === turn) {
       activeTurns.delete(turn.key);
     }
@@ -1541,115 +1598,128 @@ async function askOpenCodeSideQuestion(
   sink: SideQuestionSink,
   _context: ProviderRuntimeContext,
 ): Promise<SideQuestionOutcome> {
-  const { providerSessionId, projectPath, question, model, signal } = request;
-  if (!providerSessionId) {
+  if (!request.providerSessionId) {
     return { status: 'error', error: 'This OpenCode session has no provider session to ask a side question on yet.', answer: '' };
   }
 
-  const workingDir = projectPath || process.cwd();
-  const startedAt = Date.now();
-  // Registered before anything else: the fork's row can reach the database,
-  // and the session synchronizer, before the fork's id comes back.
-  const pendingToken = opencodeSideQuestionForks.registerPending(workingDir, startedAt);
-  const agentName = `sidequestion-${crypto.randomUUID()}`;
-  const config = buildOpenCodeSideQuestionConfig(agentName);
-
-  let answer = '';
-  let forkId: string | null = null;
-  let server: OpenCodeServer | null = null;
-  let client: OpencodeClient | null = null;
-  // Bound to the start only: once the server has started, a dismiss is
-  // handled below instead, so this signal must not keep killing it (the
-  // SDK's bindAbort would otherwise kill a started server on a later abort).
-  const startAbort = new AbortController();
-  const stopStart = () => startAbort.abort();
-  signal.addEventListener('abort', stopStart);
-  const loopAbort = new AbortController();
-
+  const ask = new OpenCodeSideQuestion({ ...request, providerSessionId: request.providerSessionId }, sink);
   try {
-    try {
-      let started: Awaited<ReturnType<typeof startOpenCodeServer>>;
-      try {
-        started = await startOpenCodeServer(startAbort.signal, { config, unsetPermissionEnv: true });
-      } catch (error) {
-        if (startAbort.signal.aborted || !isRetryableStartFailure(error)) {
-          throw error;
-        }
-        started = await startOpenCodeServer(startAbort.signal, { config, unsetPermissionEnv: true });
-      }
-      server = started.server;
-      activeSideQuestionServers.add(server);
-      // Registered only now that a server actually exists to leak; closed
-      // below in the `finally`, the same instant it is removed from the set.
-      installExitHook();
+    return await ask.run();
+  } catch (error) {
+    return ask.failure(error);
+  } finally {
+    await ask.close();
+  }
+}
 
-      client = createOpencodeClient({
-        baseUrl: server.url,
-        directory: workingDir,
-        headers: { Authorization: `Basic ${Buffer.from(`opencode:${started.password}`).toString('base64')}` },
-        throwOnError: true,
-      });
-    } finally {
-      signal.removeEventListener('abort', stopStart);
-    }
+const SIDE_QUESTION_DISMISSED = 'The side question was dismissed.';
 
-    if (signal.aborted) {
-      throw new Error('The side question was dismissed.');
-    }
+/** One side question's fork, from its server's start to the fork's deletion. */
+class OpenCodeSideQuestion {
+  private readonly answer: SideQuestionAnswer;
+  private readonly workingDir: string;
+  private readonly pendingToken: ReturnType<typeof opencodeSideQuestionForks.registerPending>;
+  private readonly agentName = `sidequestion-${crypto.randomUUID()}`;
+  private readonly config: OpenCodeConfig;
+  private readonly loopAbort = new AbortController();
+  private server: OpenCodeServer | null = null;
+  private client: OpencodeClient | null = null;
+  private forkId: string | null = null;
+
+  constructor(
+    private readonly request: SideQuestionRequest & { providerSessionId: string },
+    sink: SideQuestionSink,
+  ) {
+    this.answer = new SideQuestionAnswer(sink);
+    this.workingDir = request.projectPath || process.cwd();
+    // Registered before anything else: the fork's row can reach the database,
+    // and the session synchronizer, before the fork's id comes back.
+    this.pendingToken = opencodeSideQuestionForks.registerPending(this.workingDir, Date.now());
+    this.config = buildOpenCodeSideQuestionConfig(this.agentName);
+  }
+
+  async run(): Promise<SideQuestionOutcome> {
+    const client = await this.startServer();
+    this.throwIfDismissed();
 
     // Subscribed before anything is sent, so no event of the fork is missed;
     // one retry attempt only, like a turn's own subscription.
-    const { stream } = await client.event.subscribe({}, { signal: loopAbort.signal, sseMaxRetryAttempts: 1 });
+    const { stream } = await client.event.subscribe({}, { signal: this.loopAbort.signal, sseMaxRetryAttempts: 1 });
     const events = stream[Symbol.asyncIterator]();
     await withTimeout(events.next(), SERVER_START_TIMEOUT_MS, 'The OpenCode event stream did not connect.');
+    this.throwIfDismissed();
 
-    if (signal.aborted) {
-      throw new Error('The side question was dismissed.');
-    }
-    const forked = (await client.session.fork({ sessionID: providerSessionId })).data;
-    forkId = forked?.id ?? null;
-    if (!forkId) {
-      throw new Error('OpenCode did not fork the session.');
-    }
-    opencodeSideQuestionForks.add(forkId);
-    opencodeSideQuestionForks.clearPending(pendingToken);
-
-    if (signal.aborted) {
-      throw new Error('The side question was dismissed.');
-    }
+    const forkId = await this.fork(client);
+    this.throwIfDismissed();
 
     // Right after the fork: every message id already here is copied parent
     // history, never this question's own answer (gate F1 of the cut-review).
     const historyIds = new Set(
       ((await client.session.messages({ sessionID: forkId })).data ?? []).map((entry) => entry.info.id),
     );
-    const assistantMessageIds = new Set<string>();
-    const streamedByPart = new Map<string, string>();
-    // `message.part.delta` names only a part id and a field, and reasoning
-    // parts stream on the field `text` too (opencode 1.18.30 with a thinking
-    // model). The type comes from the part's own `message.part.updated`,
-    // which opencode publishes empty at text-start, before any delta.
-    const partTypes = new Map<string, string>();
-    // A model often writes a progress note and the answer as separate text
-    // parts; a new part after text already sent starts a new paragraph.
-    let currentTextPartId: string | null = null;
-    const appendAnswerText = (partId: string, chunk: string) => {
-      if (answer && partId !== currentTextPartId) {
-        answer += SIDE_QUESTION_ANSWER_SEPARATOR;
-        sink.delta(SIDE_QUESTION_ANSWER_SEPARATOR);
-      }
-      currentTextPartId = partId;
-      answer += chunk;
-      sink.delta(chunk);
-    };
+    const reader = new ForkAnswerReader(forkId, historyIds, this.answer);
 
     await client.session.promptAsync({
       sessionID: forkId,
-      agent: agentName,
-      model: parseOpenCodeModel(model ?? undefined),
-      parts: [{ type: 'text', text: question }],
+      agent: this.agentName,
+      model: parseOpenCodeModel(this.request.model ?? undefined),
+      parts: [{ type: 'text', text: this.request.question }],
     });
+    return this.readAnswer(client, forkId, events, reader);
+  }
 
+  /**
+   * Bound to the start only: once the server has started, a dismiss is
+   * handled by the answer loop instead, so the request's signal must not keep
+   * killing it (the SDK's bindAbort would otherwise kill a started server on
+   * a later abort).
+   */
+  private async startServer(): Promise<OpencodeClient> {
+    const startAbort = new AbortController();
+    const stopStart = () => startAbort.abort();
+    this.request.signal.addEventListener('abort', stopStart);
+    try {
+      const started = await startOpenCodeServerWithRetry(
+        startAbort.signal,
+        { config: this.config, unsetPermissionEnv: true },
+        () => startAbort.signal.aborted,
+      );
+      this.server = started.server;
+      activeSideQuestionServers.add(started.server);
+      // Registered only now that a server actually exists to leak; closed in
+      // `close`, the same instant it is removed from the set.
+      installExitHook();
+      this.client = connectOpenCodeClient(started, this.workingDir);
+      return this.client;
+    } finally {
+      this.request.signal.removeEventListener('abort', stopStart);
+    }
+  }
+
+  private throwIfDismissed(): void {
+    if (this.request.signal.aborted) {
+      throw new Error(SIDE_QUESTION_DISMISSED);
+    }
+  }
+
+  private async fork(client: OpencodeClient): Promise<string> {
+    const forked = (await client.session.fork({ sessionID: this.request.providerSessionId })).data;
+    this.forkId = forked?.id ?? null;
+    if (!this.forkId) {
+      throw new Error('OpenCode did not fork the session.');
+    }
+    opencodeSideQuestionForks.add(this.forkId);
+    opencodeSideQuestionForks.clearPending(this.pendingToken);
+    return this.forkId;
+  }
+
+  private async readAnswer(
+    client: OpencodeClient,
+    forkId: string,
+    events: AsyncIterator<OpenCodeEvent>,
+    reader: ForkAnswerReader,
+  ): Promise<SideQuestionOutcome> {
+    const { signal } = this.request;
     const dismissed = new Promise<'dismissed'>((resolve) => {
       if (signal.aborted) {
         resolve('dismissed');
@@ -1658,91 +1728,169 @@ async function askOpenCodeSideQuestion(
       signal.addEventListener('abort', () => resolve('dismissed'), { once: true });
     });
 
-    let sawBusy = false;
     for (;;) {
       const next = await Promise.race([events.next(), dismissed]);
       if (next === 'dismissed') {
         await client.session.abort({ sessionID: forkId }).catch(() => undefined);
-        return { status: 'error', error: 'The side question was dismissed.', answer };
+        return this.failed(SIDE_QUESTION_DISMISSED);
       }
       if (next.done) {
-        return { status: 'error', error: 'The OpenCode server stopped unexpectedly.', answer };
+        return this.failed('The OpenCode server stopped unexpectedly.');
       }
+      const outcome = reader.read(next.value);
+      if (outcome) {
+        return outcome;
+      }
+    }
+  }
 
-      const event = next.value;
-      if (event.type === 'message.updated') {
-        const info = event.properties.info;
-        if (info.sessionID === forkId && info.role === 'assistant' && !historyIds.has(info.id)) {
-          assistantMessageIds.add(info.id);
-        }
-        continue;
-      }
-      if (event.type === 'message.part.updated') {
-        const part = event.properties.part;
-        if (part.sessionID === forkId) {
-          partTypes.set(part.id, part.type);
-        }
-        if (part.sessionID === forkId && part.type === 'text' && assistantMessageIds.has(part.messageID)) {
-          const already = streamedByPart.get(part.id) ?? '';
-          const delta = part.text.slice(already.length);
-          streamedByPart.set(part.id, part.text);
-          if (delta) {
-            appendAnswerText(part.id, delta);
-          }
-        }
-        continue;
-      }
-      // opencode 1.18.30 streams a text part's actual text through this event,
-      // not `message.part.updated` (which only fires empty at `text-start` and
-      // full at `text-end`). Tracked in the same `streamedByPart` map so the
-      // `text-end` update above adds only whatever this loop has not already
-      // sent — it recomputes the remainder from `part.text`, so it never
-      // double-counts regardless of which event got there first. A delta for
-      // a part of unknown type is dropped rather than guessed: nothing is
-      // lost, because that part's text-end update still sends its whole text.
-      if (event.type === 'message.part.delta') {
-        const { sessionID, messageID, partID, field, delta } = event.properties;
-        if (
-          sessionID === forkId && field === 'text' && partTypes.get(partID) === 'text'
-          && assistantMessageIds.has(messageID) && delta
-        ) {
-          const already = streamedByPart.get(partID) ?? '';
-          streamedByPart.set(partID, already + delta);
-          appendAnswerText(partID, delta);
-        }
-        continue;
-      }
-      if (event.type === 'session.error') {
-        if (event.properties.sessionID === forkId && event.properties.error) {
-          return { status: 'error', error: readErrorMessage(event.properties.error), answer };
-        }
-        continue;
-      }
-      if (event.type === 'session.status' && event.properties.sessionID === forkId) {
-        if (event.properties.status.type === 'busy') {
-          sawBusy = true;
-        } else if (event.properties.status.type === 'idle' && sawBusy) {
-          return { status: 'done', answer };
-        }
-      }
+  private failed(error: string): SideQuestionOutcome {
+    return { status: 'error', error, answer: this.answer.text };
+  }
+
+  failure(error: unknown): SideQuestionOutcome {
+    return this.failed(this.request.signal.aborted ? SIDE_QUESTION_DISMISSED : readErrorMessage(error));
+  }
+
+  async close(): Promise<void> {
+    this.loopAbort.abort();
+    if (this.forkId) {
+      await this.client?.session.delete({ sessionID: this.forkId }).catch(() => undefined);
+      opencodeSideQuestionForks.delete(this.forkId);
     }
-  } catch (error) {
-    if (signal.aborted) {
-      return { status: 'error', error: 'The side question was dismissed.', answer };
+    opencodeSideQuestionForks.clearPending(this.pendingToken);
+    if (this.server) {
+      activeSideQuestionServers.delete(this.server);
+      this.server.close();
     }
-    return { status: 'error', error: readErrorMessage(error), answer };
-  } finally {
-    signal.removeEventListener('abort', stopStart);
-    loopAbort.abort();
-    if (forkId) {
-      await client?.session.delete({ sessionID: forkId }).catch(() => undefined);
-      opencodeSideQuestionForks.delete(forkId);
+  }
+}
+
+/**
+ * The answer as it streams to the sink. A model often writes a progress note
+ * and the answer as separate text parts; a new part after text already sent
+ * starts a new paragraph.
+ */
+class SideQuestionAnswer {
+  text = '';
+  private currentTextPartId: string | null = null;
+
+  constructor(private readonly sink: SideQuestionSink) {}
+
+  append(partId: string, chunk: string): void {
+    if (this.text && partId !== this.currentTextPartId) {
+      this.text += SIDE_QUESTION_ANSWER_SEPARATOR;
+      this.sink.delta(SIDE_QUESTION_ANSWER_SEPARATOR);
     }
-    opencodeSideQuestionForks.clearPending(pendingToken);
-    if (server) {
-      activeSideQuestionServers.delete(server);
+    this.currentTextPartId = partId;
+    this.text += chunk;
+    this.sink.delta(chunk);
+  }
+}
+
+type ForkEventHandler = (event: OpenCodeEvent) => SideQuestionOutcome | null;
+
+function forkEventHandler<T extends OpenCodeEvent['type']>(
+  type: T,
+  handler: (event: Extract<OpenCodeEvent, { type: T }>) => SideQuestionOutcome | null,
+): [string, ForkEventHandler] {
+  // Looked up by `event.type`, so a handler only ever sees events of its own type.
+  return [type, handler as ForkEventHandler];
+}
+
+/**
+ * Reads the fork's events into the answer: only the text of assistant
+ * messages the question's prompt created. Each event yields the outcome once
+ * the fork has answered or failed, else null.
+ */
+class ForkAnswerReader {
+  private readonly assistantMessageIds = new Set<string>();
+  private readonly streamedByPart = new Map<string, string>();
+  // `message.part.delta` names only a part id and a field, and reasoning
+  // parts stream on the field `text` too (opencode 1.18.30 with a thinking
+  // model). The type comes from the part's own `message.part.updated`,
+  // which opencode publishes empty at text-start, before any delta.
+  private readonly partTypes = new Map<string, string>();
+  private sawBusy = false;
+  private readonly handlers = new Map<string, ForkEventHandler>([
+    forkEventHandler('message.updated', (event) => this.onMessageUpdated(event.properties.info)),
+    forkEventHandler('message.part.updated', (event) => this.onPartUpdated(event.properties.part)),
+    forkEventHandler('message.part.delta', (event) => this.onPartDelta(event.properties)),
+    forkEventHandler('session.error', (event) => this.onSessionError(event.properties)),
+    forkEventHandler('session.status', (event) => this.onSessionStatus(event.properties)),
+  ]);
+
+  constructor(
+    private readonly forkId: string,
+    private readonly historyIds: ReadonlySet<string>,
+    private readonly answer: SideQuestionAnswer,
+  ) {}
+
+  read(event: OpenCodeEvent): SideQuestionOutcome | null {
+    return this.handlers.get(event.type)?.(event) ?? null;
+  }
+
+  private onMessageUpdated(info: Extract<OpenCodeEvent, { type: 'message.updated' }>['properties']['info']): null {
+    if (info.sessionID === this.forkId && info.role === 'assistant' && !this.historyIds.has(info.id)) {
+      this.assistantMessageIds.add(info.id);
     }
-    server?.close();
+    return null;
+  }
+
+  private onPartUpdated(part: OpenCodePart): null {
+    if (part.sessionID !== this.forkId) {
+      return null;
+    }
+    this.partTypes.set(part.id, part.type);
+    if (part.type !== 'text' || !this.assistantMessageIds.has(part.messageID)) {
+      return null;
+    }
+    const already = this.streamedByPart.get(part.id) ?? '';
+    const delta = part.text.slice(already.length);
+    this.streamedByPart.set(part.id, part.text);
+    if (delta) {
+      this.answer.append(part.id, delta);
+    }
+    return null;
+  }
+
+  /**
+   * opencode 1.18.30 streams a text part's actual text through this event,
+   * not `message.part.updated` (which only fires empty at `text-start` and
+   * full at `text-end`). Tracked in the same `streamedByPart` map so the
+   * `text-end` update adds only whatever was not already sent — it
+   * recomputes the remainder from `part.text`, so it never double-counts
+   * regardless of which event got there first. A delta for a part of unknown
+   * type is dropped rather than guessed: nothing is lost, because that part's
+   * text-end update still sends its whole text.
+   */
+  private onPartDelta({ sessionID, messageID, partID, field, delta }: Extract<OpenCodeEvent, { type: 'message.part.delta' }>['properties']): null {
+    if (
+      sessionID !== this.forkId || field !== 'text' || this.partTypes.get(partID) !== 'text'
+      || !this.assistantMessageIds.has(messageID) || !delta
+    ) {
+      return null;
+    }
+    this.streamedByPart.set(partID, (this.streamedByPart.get(partID) ?? '') + delta);
+    this.answer.append(partID, delta);
+    return null;
+  }
+
+  private onSessionError({ sessionID, error }: Extract<OpenCodeEvent, { type: 'session.error' }>['properties']): SideQuestionOutcome | null {
+    return sessionID === this.forkId && error
+      ? { status: 'error', error: readErrorMessage(error), answer: this.answer.text }
+      : null;
+  }
+
+  private onSessionStatus({ sessionID, status }: Extract<OpenCodeEvent, { type: 'session.status' }>['properties']): SideQuestionOutcome | null {
+    if (sessionID !== this.forkId) {
+      return null;
+    }
+    if (status.type === 'busy') {
+      this.sawBusy = true;
+      return null;
+    }
+    return status.type === 'idle' && this.sawBusy ? { status: 'done', answer: this.answer.text } : null;
   }
 }
 
