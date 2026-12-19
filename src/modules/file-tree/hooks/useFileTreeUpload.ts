@@ -201,14 +201,17 @@ const readAllDirectoryEntries = async (directoryEntry: FileSystemDirectoryEntry,
   return files;
 };
 
+/** What a dropped item points at, taken while the drop event still owns its items. */
+type DroppedItem = { entry: FileSystemEntry | null; file: File | null };
+
+const snapshotDroppedItem = (item: DataTransferItem): DroppedItem => ({
+  entry: item.webkitGetAsEntry ? item.webkitGetAsEntry() : null,
+  file: item.getAsFile(),
+});
+
 /** The files one dropped item holds: the file itself, or every file under a dropped folder. */
-const readDroppedItem = async (item: DataTransferItem): Promise<File[]> => {
-  if (item.kind !== 'file') {
-    return [];
-  }
-  const entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+const readDroppedItem = async ({ entry, file }: DroppedItem): Promise<File[]> => {
   if (!entry) {
-    const file = item.getAsFile();
     return file ? [file] : [];
   }
   if (entry.isFile) {
@@ -220,7 +223,7 @@ const readDroppedItem = async (item: DataTransferItem): Promise<File[]> => {
   return entry.isDirectory ? readAllDirectoryEntries(entry as FileSystemDirectoryEntry, entry.name) : [];
 };
 
-const collectDroppedFiles = async (dataTransfer: DataTransfer) => {
+export const collectDroppedFiles = async (dataTransfer: DataTransfer) => {
   // Use DataTransferItemList for folder support
   const { items } = dataTransfer;
   if (!items) {
@@ -228,9 +231,12 @@ const collectDroppedFiles = async (dataTransfer: DataTransfer) => {
     return Array.from(dataTransfer.files);
   }
 
-  // One item after another, in the order they were dropped.
+  // Every item is read before the first await: once the drop handler yields,
+  // the browser empties the list and later items come back as nothing.
+  const dropped = Array.from(items).filter((item) => item.kind === 'file').map(snapshotDroppedItem);
+  // Then one item after another, in the order they were dropped.
   const files: File[] = [];
-  for (const item of Array.from(items)) {
+  for (const item of dropped) {
     files.push(...(await readDroppedItem(item)));
   }
   return files;
