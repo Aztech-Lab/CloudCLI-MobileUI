@@ -79,6 +79,30 @@ export function validateWorktreeBranchName(branch: string): string {
   return trimmed;
 }
 
+/** A bare keyword line, or the keyword followed by a reason ("locked <reason>"). */
+function isKeywordLine(line: string, keyword: string): boolean {
+  return line === keyword || line.startsWith(`${keyword} `);
+}
+
+/** The attribute lines of one porcelain entry, first match wins; other lines are ignored. */
+const PORCELAIN_ATTRIBUTE_RULES: Array<{
+  matches: (line: string) => boolean;
+  apply: (entry: WorktreePorcelainEntry, line: string) => void;
+}> = [
+  {
+    matches: (line) => line.startsWith('HEAD '),
+    apply: (entry, line) => { entry.headSha = line.slice('HEAD '.length).trim() || null; },
+  },
+  {
+    // Porcelain reports the full ref, e.g. "branch refs/heads/feature/x".
+    matches: (line) => line.startsWith('branch '),
+    apply: (entry, line) => { entry.branch = line.slice('branch '.length).replace(/^refs\/heads\//, '').trim() || null; },
+  },
+  { matches: (line) => line === 'detached', apply: (entry) => { entry.isDetached = true; } },
+  { matches: (line) => isKeywordLine(line, 'locked'), apply: (entry) => { entry.isLocked = true; } },
+  { matches: (line) => isKeywordLine(line, 'prunable'), apply: (entry) => { entry.isPrunable = true; } },
+];
+
 /**
  * Parses `git worktree list --porcelain` output. Entries are separated by blank
  * lines; the first entry is always the main worktree. Paths come back with
@@ -116,21 +140,8 @@ export function parseWorktreeListPorcelain(output: string): WorktreePorcelainEnt
       continue;
     }
 
-    if (!current) {
-      continue;
-    }
-
-    if (line.startsWith('HEAD ')) {
-      current.headSha = line.slice('HEAD '.length).trim() || null;
-    } else if (line.startsWith('branch ')) {
-      // Porcelain reports the full ref, e.g. "branch refs/heads/feature/x".
-      current.branch = line.slice('branch '.length).replace(/^refs\/heads\//, '').trim() || null;
-    } else if (line === 'detached') {
-      current.isDetached = true;
-    } else if (line === 'locked' || line.startsWith('locked ')) {
-      current.isLocked = true;
-    } else if (line === 'prunable' || line.startsWith('prunable ')) {
-      current.isPrunable = true;
+    if (current) {
+      PORCELAIN_ATTRIBUTE_RULES.find((rule) => rule.matches(line))?.apply(current, line);
     }
   }
 
