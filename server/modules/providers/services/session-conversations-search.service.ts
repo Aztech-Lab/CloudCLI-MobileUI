@@ -6,7 +6,7 @@ import { rgPath } from '@vscode/ripgrep';
 
 import { readFileLines } from '@/shared/file-lines.js';
 import { extractTaggedContent } from '@/shared/tagged-content.js';
-import { isClaudeNonTurnMessageRow, projectIdentityKey, stripAnsiSequences } from '@/shared/utils.js';
+import { isClaudeNonTurnMessageRow, projectIdentityKey, readObjectRecord, stripAnsiSequences } from '@/shared/utils.js';
 import { projectGroupsDb, projectsDb, sessionsDb } from '@/modules/database/index.js';
 
 type AnyRecord = Record<string, any>;
@@ -837,13 +837,13 @@ async function* readTranscriptEntries(filePath: string, runtime: SearchRuntime):
   }
 }
 
-/** JSON.parse never yields undefined, so undefined marks a blank or unparsable line. */
-function parseTranscriptLine(line: string): AnyRecord | undefined {
+/** A transcript line's object; undefined for a blank, unparsable or non-object line (a bare `null` among them). */
+export function parseTranscriptLine(line: string): AnyRecord | undefined {
   if (!line.trim()) {
     return undefined;
   }
   try {
-    return JSON.parse(line) as AnyRecord;
+    return readObjectRecord(JSON.parse(line)) ?? undefined;
   } catch {
     return undefined;
   }
