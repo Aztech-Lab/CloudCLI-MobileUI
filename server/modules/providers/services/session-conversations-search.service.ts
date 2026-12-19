@@ -821,23 +821,10 @@ function isSearchStopped(runtime: SearchRuntime): boolean {
 }
 
 /**
- * The parsed rows of a transcript, skipping blank and unparsable lines, until
- * the search hits its match limit or is aborted. A row may parse to a non-object
- * (a bare `null`); callers get it as is.
+ * A transcript line's object; undefined for a blank, unparsable or non-object line (a bare `null` among them).
+ * The scans call it inside their own `for await` over the file's lines: a generator
+ * of parsed rows on top would put a second promise on every line of every transcript.
  */
-async function* readTranscriptEntries(filePath: string, runtime: SearchRuntime): AsyncGenerator<AnyRecord> {
-  for await (const line of readFileLines(filePath)) {
-    if (isSearchStopped(runtime)) {
-      return;
-    }
-    const entry = parseTranscriptLine(line);
-    if (entry !== undefined) {
-      yield entry;
-    }
-  }
-}
-
-/** A transcript line's object; undefined for a blank, unparsable or non-object line (a bare `null` among them). */
 export function parseTranscriptLine(line: string): AnyRecord | undefined {
   if (!line.trim()) {
     return undefined;
@@ -996,8 +983,14 @@ async function scanClaudeTranscriptFile(
 
   const scan = new ClaudeTranscriptScan(runtime, new Set(providerToInternalId.keys()));
   try {
-    for await (const entry of readTranscriptEntries(session.jsonl_path, runtime)) {
-      scan.consume(entry);
+    for await (const line of readFileLines(session.jsonl_path)) {
+      if (isSearchStopped(runtime)) {
+        break;
+      }
+      const entry = parseTranscriptLine(line);
+      if (entry) {
+        scan.consume(entry);
+      }
     }
   } catch {
     return new Map();
@@ -1108,7 +1101,14 @@ async function parseCodexSessionMatches(
   const seenMessageFingerprints = new Set<string>();
 
   try {
-    for await (const entry of readTranscriptEntries(session.jsonl_path, runtime)) {
+    for await (const line of readFileLines(session.jsonl_path)) {
+      if (isSearchStopped(runtime)) {
+        break;
+      }
+      const entry = parseTranscriptLine(line);
+      if (!entry) {
+        continue;
+      }
       const message = extractCodexSearchableMessage(entry);
       if (!message?.text || isInternalCodexContent(message.text)) {
         continue;

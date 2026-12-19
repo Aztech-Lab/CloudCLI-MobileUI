@@ -132,8 +132,11 @@ function createCodexTurnTracker() {
  */
 async function readCodexLiveTurnIds(filePath: string): Promise<string[]> {
   const turns = createCodexTurnTracker();
-  for await (const { entry, payload } of readCodexRolloutRows(readCodexRolloutLines(filePath))) {
-    turns.observe(entry.type, payload);
+  for await (const line of readCodexRolloutLines(filePath)) {
+    const row = parseCodexRolloutRow(line);
+    if (row) {
+      turns.observe(row.entry.type, row.payload);
+    }
   }
 
   return turns.getLiveTurnIds();
@@ -230,7 +233,7 @@ async function* readCodexRolloutLines(
     const entry = readMetadata ? undefined : parseRolloutRecord(line);
     if (entry?.type === 'session_meta') {
       readMetadata = true;
-      yield* readHistoryBaseLines(canonicalPath, readObjectRecord(entry.payload), nextAncestors);
+      yield* await historyBaseLines(canonicalPath, readObjectRecord(entry.payload), nextAncestors);
     }
     yield line;
   }
@@ -245,14 +248,18 @@ function parseRolloutRecord(line: string): AnyRecord | undefined {
   }
 }
 
-/** The ancestor's lines a fork's `session_meta` points at through `history_base`; none without one. */
-async function* readHistoryBaseLines(
+/**
+ * The ancestor's lines a fork's `session_meta` points at through `history_base`;
+ * none without one. Returns the ancestor's reader itself rather than yielding
+ * from it, so its lines do not pass through one more generator each.
+ */
+async function historyBaseLines(
   canonicalPath: string,
   payload: AnyRecord | null,
   ancestors: Set<string>,
-): AsyncGenerator<string> {
+): Promise<AsyncIterable<string> | string[]> {
   if (payload?.history_base == null) {
-    return;
+    return [];
   }
   const { threadId, offset } = readHistoryBoundary(payload.history_base);
   const sourcePath = await findCodexHistorySource(canonicalPath, threadId);
@@ -261,7 +268,7 @@ async function* readHistoryBaseLines(
       code: 'CODEX_HISTORY_SOURCE_UNAVAILABLE', statusCode: 502,
     });
   }
-  yield* readCodexRolloutLines(sourcePath, offset, ancestors);
+  return readCodexRolloutLines(sourcePath, offset, ancestors);
 }
 
 /** A `history_base`'s source thread and byte boundary; throws when either is not usable. */
@@ -282,27 +289,19 @@ function readHistoryBoundary(value: unknown): { threadId: string; offset: number
 type CodexRolloutRow = { entry: AnyRecord; payload: AnyRecord };
 
 /**
- * Parses rollout lines into rows. The JSONL is written by another program, so
- * this is the one place it is checked: blank and malformed lines, lines that
+ * Parses one rollout line into a row. The JSONL is written by another program,
+ * so this is the one place it is checked: blank and malformed lines, lines that
  * are not a JSON object (a bare `null` among them), and rows without an object
- * payload are skipped.
+ * payload yield null.
+ *
+ * Synchronous on purpose: the readers call it inside their own `for await`
+ * over the file's lines. Wrapping it as an async generator instead put a second
+ * promise and microtask on every line, which cost about 10% of a history load.
  */
-async function* readCodexRolloutRows(lines: AsyncIterable<string>): AsyncGenerator<CodexRolloutRow> {
-  for await (const line of lines) {
-    if (!line.trim()) {
-      continue;
-    }
-    let entry: AnyRecord | null;
-    try {
-      entry = readObjectRecord(JSON.parse(line));
-    } catch {
-      continue;
-    }
-    const payload = readObjectRecord(entry?.payload);
-    if (entry && payload) {
-      yield { entry, payload };
-    }
-  }
+function parseCodexRolloutRow(line: string): CodexRolloutRow | null {
+  const entry = parseRolloutRecord(line);
+  const payload = readObjectRecord(entry?.payload);
+  return entry && payload ? { entry, payload } : null;
 }
 
 /**
@@ -1108,8 +1107,11 @@ type CodexSubagentTranscript = {
  */
 async function readCodexSubagentTranscript(filePath: string): Promise<CodexSubagentTranscript> {
   const reader: CodexSubagentReader = { transcript: { activity: [] }, pendingResults: new Map() };
-  for await (const { entry, payload } of readCodexRolloutRows(readFileLines(filePath))) {
-    SUBAGENT_ROW_HANDLERS.get(entry.type)?.(reader, entry, payload);
+  for await (const line of readFileLines(filePath)) {
+    const row = parseCodexRolloutRow(line);
+    if (row) {
+      SUBAGENT_ROW_HANDLERS.get(row.entry.type)?.(reader, row.entry, row.payload);
+    }
   }
 
   return reader.transcript;
@@ -1321,7 +1323,12 @@ async function getCodexSessionMessages(sessionId: string): Promise<CodexHistoryR
   }
 
   const state = new CodexHistoryState();
-  for await (const { entry, payload } of readCodexRolloutRows(readCodexRolloutLines(sessionFilePath))) {
+  for await (const line of readCodexRolloutLines(sessionFilePath)) {
+    const row = parseCodexRolloutRow(line);
+    if (!row) {
+      continue;
+    }
+    const { entry, payload } = row;
     const timestamp = typeof entry.timestamp === 'string' ? entry.timestamp : new Date().toISOString();
     // Every row, before dispatch: a turn is opened and closed by rows that
     // produce no transcript entry of their own.
