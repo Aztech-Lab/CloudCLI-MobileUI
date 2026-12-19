@@ -117,6 +117,40 @@ function subagentStatusFromActivity(kind: unknown): CodexSubagentStatus | null {
   }
 }
 
+type SettledSubagentStatus = Exclude<CodexSubagentStatus, 'running'>;
+
+/** A reported agent state's status, when it says the agent has settled. */
+function settledStatusFromCodex(status: unknown): SettledSubagentStatus | null {
+  const mapped = subagentStatusFromCodex(status);
+  return mapped === 'running' ? null : mapped;
+}
+
+/** The agent's last word in a reported agent state, if it has one. */
+function agentStateMessage(state: AnyRecord | undefined): string | undefined {
+  return typeof state?.message === 'string' && state.message ? state.message : undefined;
+}
+
+/**
+ * What a subagent's thread status (`thread/read`) says about the agent: the
+ * status it settles with, or null while it still runs. Updates the agent's
+ * read counters on the way.
+ */
+const SETTLED_BY_THREAD_STATUS = new Map<unknown, (agent: CodexSubagent) => SettledSubagentStatus | null>([
+  ['active', (agent) => {
+    agent.seenActive = true;
+    agent.idleReads = 0;
+    return null;
+  }],
+  // Idle right after the spawn can be the moment before its first turn
+  // starts: finished once it was seen active, or idle on two reads.
+  ['idle', (agent) => {
+    agent.idleReads = (agent.idleReads ?? 0) + 1;
+    return agent.seenActive || agent.idleReads >= 2 ? 'completed' : null;
+  }],
+  ['systemError', () => 'failed'],
+  ['notLoaded', (agent) => (agent.result ? 'completed' : 'stopped')],
+]);
+
 /** `task_name` / the last segment of `/root/<task>`, as the history reader labels the card. */
 export function humanizeCodexAgentName(value: string): string {
   return value
@@ -530,52 +564,57 @@ export class CodexThreadBackground {
       return false;
     }
     const states: Record<string, AnyRecord> = item.agentsStates && typeof item.agentsStates === 'object' ? item.agentsStates : {};
-    const receivers: string[] = Array.isArray(item.receiverThreadIds)
-      ? item.receiverThreadIds.filter((id: unknown): id is string => typeof id === 'string' && id.length > 0)
-      : [];
     if (item.tool === 'spawnAgent' && typeof item.id === 'string') {
-      let agent = this.agents.get(item.id);
-      const isNew = !agent;
-      if (!agent) {
-        const prompt = readablePrompt(item.prompt);
-        agent = {
-          toolId: item.id,
-          threadId: null,
-          description: promptHead(prompt) ?? 'Agent',
-          ...(prompt ? { prompt } : {}),
-          ...(typeof item.model === 'string' && item.model ? { model: item.model } : {}),
-          status: 'running',
-          startedAt: Date.now(),
-        };
-        this.agents.set(item.id, agent);
-      }
-      this.linkAgentThread(agent, receivers[0]);
-      const state = agent.threadId ? states[agent.threadId] : undefined;
-      const spawnFailed = phase === 'completed' && item.status === 'failed' && !agent.threadId;
-      const stateStatus = subagentStatusFromCodex(state?.status);
-      if (spawnFailed) {
-        this.settleAgent(agent, 'failed', typeof state?.message === 'string' ? state.message : undefined);
-      } else if (stateStatus && stateStatus !== 'running') {
-        this.settleAgent(agent, stateStatus, typeof state?.message === 'string' ? state.message : undefined);
-      } else if (isNew || phase === 'completed') {
-        this.sendAgentCard(agent);
-        if (isNew) {
-          this.sendAgentStatus(agent);
-        }
-      }
-      this.ensurePolling();
+      this.onSpawnCall(item, phase, states);
       return true;
     }
     // wait / sendInput / followupTask / interruptAgent / closeAgent / …:
     // their reported states are the agents' latest word.
     for (const [threadId, state] of Object.entries(states)) {
       const agent = this.agentByThread(threadId);
-      const status = subagentStatusFromCodex(state?.status);
-      if (agent && status && status !== 'running') {
-        this.settleAgent(agent, status, typeof state?.message === 'string' && state.message ? state.message : undefined);
+      const status = settledStatusFromCodex(state?.status);
+      if (agent && status) {
+        this.settleAgent(agent, status, agentStateMessage(state));
       }
     }
     return true;
+  }
+
+  /** A `spawnAgent` call: the agent's card, settled at once when the spawn failed or the agent already ended. */
+  private onSpawnCall(item: AnyRecord, phase: 'started' | 'completed', states: Record<string, AnyRecord>): void {
+    const known = this.agents.get(item.id);
+    const agent = known ?? this.addSpawnedAgent(item);
+    const receivers: string[] = Array.isArray(item.receiverThreadIds)
+      ? item.receiverThreadIds.filter((id: unknown): id is string => typeof id === 'string' && id.length > 0)
+      : [];
+    this.linkAgentThread(agent, receivers[0]);
+    const state = agent.threadId ? states[agent.threadId] : undefined;
+    const spawnFailed = phase === 'completed' && item.status === 'failed' && !agent.threadId;
+    const settled = spawnFailed ? 'failed' : settledStatusFromCodex(state?.status);
+    if (settled) {
+      this.settleAgent(agent, settled, agentStateMessage(state));
+    } else if (!known || phase === 'completed') {
+      this.sendAgentCard(agent);
+      if (!known) {
+        this.sendAgentStatus(agent);
+      }
+    }
+    this.ensurePolling();
+  }
+
+  private addSpawnedAgent(item: AnyRecord): CodexSubagent {
+    const prompt = readablePrompt(item.prompt);
+    const agent: CodexSubagent = {
+      toolId: item.id,
+      threadId: null,
+      description: promptHead(prompt) ?? 'Agent',
+      ...(prompt ? { prompt } : {}),
+      ...(typeof item.model === 'string' && item.model ? { model: item.model } : {}),
+      status: 'running',
+      startedAt: Date.now(),
+    };
+    this.agents.set(item.id, agent);
+    return agent;
   }
 
   private onSubAgentActivity(item: AnyRecord): void {
@@ -752,10 +791,29 @@ export class CodexThreadBackground {
     if (this.disposed || !this.deps.isConnected()) {
       return;
     }
-    let listed: AnyRecord[] | null = null;
+    const listed = await this.listTerminals();
+    if (listed && !this.disposed) {
+      this.applyTerminals(listed);
+    }
+    for (const agent of [...this.agents.values()]) {
+      if (agent.status !== 'running' || !agent.threadId || this.disposed) {
+        continue;
+      }
+      const type = await this.readThreadStatus(agent.threadId);
+      const settled = SETTLED_BY_THREAD_STATUS.get(type)?.(agent);
+      if (!settled) {
+        continue;
+      }
+      // Only an agent that went idle has a last message to show.
+      this.settleAgent(agent, settled, type === 'idle' ? await this.readAgentResult(agent) : undefined);
+    }
+  }
+
+  /** Codex's background terminals of the thread, up to ten pages; null when the list failed. */
+  private async listTerminals(): Promise<AnyRecord[] | null> {
+    const listed: AnyRecord[] = [];
+    let cursor: string | null = null;
     try {
-      listed = [];
-      let cursor: string | null = null;
       for (let page = 0; page < 10; page += 1) {
         const result = await this.deps.request('thread/backgroundTerminals/list', {
           threadId: this.threadId,
@@ -769,41 +827,23 @@ export class CodexThreadBackground {
       }
     } catch {
       // Not loaded any more, or the child went away: the exit handler reports.
-      listed = null;
+      return null;
     }
-    if (listed && !this.disposed) {
-      this.applyTerminals(listed);
-    }
-    for (const agent of [...this.agents.values()]) {
-      if (agent.status !== 'running' || !agent.threadId || this.disposed) {
-        continue;
-      }
-      let type: unknown;
-      try {
-        const result = await this.deps.request('thread/read', { threadId: agent.threadId }) as AnyRecord | undefined;
-        type = result?.thread?.status?.type;
-      } catch {
-        // No word (the read failed): the agent keeps its status, and its
-        // events (`subAgentActivity`, `wait`) still settle it. It is never
-        // taken for finished on a failed read, since releasing the thread
-        // would stop it if it still ran.
-        continue;
-      }
-      if (type === 'active') {
-        agent.seenActive = true;
-        agent.idleReads = 0;
-      } else if (type === 'idle') {
-        // Idle right after the spawn can be the moment before its first turn
-        // starts: finished once it was seen active, or idle on two reads.
-        agent.idleReads = (agent.idleReads ?? 0) + 1;
-        if (agent.seenActive || agent.idleReads >= 2) {
-          this.settleAgent(agent, 'completed', await this.readAgentResult(agent));
-        }
-      } else if (type === 'systemError') {
-        this.settleAgent(agent, 'failed');
-      } else if (type === 'notLoaded') {
-        this.settleAgent(agent, agent.result ? 'completed' : 'stopped');
-      }
+    return listed;
+  }
+
+  /**
+   * A subagent thread's status type. No word (undefined) when the read
+   * failed: the agent keeps its status, and its events (`subAgentActivity`,
+   * `wait`) still settle it. It is never taken for finished on a failed read,
+   * since releasing the thread would stop it if it still ran.
+   */
+  private async readThreadStatus(threadId: string): Promise<unknown> {
+    try {
+      const result = await this.deps.request('thread/read', { threadId }) as AnyRecord | undefined;
+      return result?.thread?.status?.type;
+    } catch {
+      return undefined;
     }
   }
 
