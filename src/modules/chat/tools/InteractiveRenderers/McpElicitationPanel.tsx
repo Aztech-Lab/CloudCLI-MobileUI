@@ -71,39 +71,53 @@ const readChoices = (schema: Record<string, unknown>): Choice[] | null => {
   return null;
 };
 
+const SCALAR_KINDS = new Map<unknown, ElicitationField['kind']>([
+  ['boolean', 'boolean'],
+  ['integer', 'integer'],
+  ['number', 'number'],
+]);
+
+/** Ticked boxes first, then a choice list, then the JSON type; anything else is text. */
+const readFieldKind = (itemChoices: Choice[] | null, choices: Choice[] | null, type: unknown): ElicitationField['kind'] => {
+  if (itemChoices) return 'multi';
+  if (choices) return 'choice';
+  return SCALAR_KINDS.get(type) ?? 'text';
+};
+
+/** A text-like field starts from its default as its input can show it. */
+const initialText = (schema: Record<string, unknown>): string => toInitialText(schema.format, schema.default);
+
+/** The value a field starts with, from the schema's `default`. */
+const INITIAL_VALUE_BY_KIND: Record<
+  ElicitationField['kind'],
+  (schema: Record<string, unknown>, choices: Choice[]) => ElicitationField['initial']
+> = {
+  // Only what a box can show as ticked, so nothing is sent that was not on screen.
+  multi: ({ default: fallback }, choices) => (Array.isArray(fallback)
+    ? choices.map((choice) => choice.value).filter((value) => fallback.map(String).includes(value))
+    : []),
+  boolean: ({ default: fallback }) => fallback === true,
+  // A single choice is held as its position in `choices`, so that '' can mean
+  // "nothing chosen" even when an enum value is itself empty or blank.
+  choice: ({ default: fallback }, choices) => {
+    const index = fallback === undefined ? -1 : choices.findIndex((choice) => choice.value === String(fallback));
+    return index >= 0 ? String(index) : '';
+  },
+  integer: initialText,
+  number: initialText,
+  text: initialText,
+};
+
 /** Reads the flat object schema MCP elicitation allows into form fields, in the server's order. */
-const readFields = (requestedSchema: ElicitationInput['requestedSchema']): ElicitationField[] => {
+const readFields =(requestedSchema: ElicitationInput['requestedSchema']): ElicitationField[] => {
   const properties = asRecord(requestedSchema?.properties);
   const required = new Set(Array.isArray(requestedSchema?.required) ? requestedSchema.required : []);
   return Object.entries(properties).map(([key, raw]) => {
     const schema = asRecord(raw);
     const itemChoices = schema.type === 'array' ? readChoices(asRecord(schema.items)) : null;
     const choices = itemChoices ?? readChoices(schema);
-    const kind: ElicitationField['kind'] = itemChoices
-      ? 'multi'
-      : choices
-        ? 'choice'
-        : schema.type === 'boolean'
-          ? 'boolean'
-          : schema.type === 'integer'
-            ? 'integer'
-            : schema.type === 'number'
-              ? 'number'
-              : 'text';
-    const fallback = schema.default;
-    // A single choice is held as its position in `choices`, so that '' can mean
-    // "nothing chosen" even when an enum value is itself empty or blank.
-    const defaultChoice = kind === 'choice' && fallback !== undefined
-      ? (choices ?? []).findIndex((choice) => choice.value === String(fallback))
-      : -1;
-    const initial = kind === 'multi'
-      // Only what a box can show as ticked, so nothing is sent that was not on screen.
-      ? (Array.isArray(fallback) ? (choices ?? []).map((choice) => choice.value).filter((value) => fallback.map(String).includes(value)) : [])
-      : kind === 'boolean'
-        ? fallback === true
-        : kind === 'choice'
-          ? (defaultChoice >= 0 ? String(defaultChoice) : '')
-          : toInitialText(schema.format, fallback);
+    const kind = readFieldKind(itemChoices, choices, schema.type);
+    const initial = INITIAL_VALUE_BY_KIND[kind](schema, choices ?? []);
     return {
       key,
       label: typeof schema.title === 'string' && schema.title ? schema.title : key,
@@ -218,6 +232,29 @@ const toSentString = (
   return typed ? { answered: true, text: toSubmittedText(field, typed) } : { answered: false };
 };
 
+type SentValueReader = (field: ElicitationField, value: RawValues[string] | undefined) => FieldValue | undefined;
+
+const sentNumber: SentValueReader = (_field, value) => {
+  const text = typeof value === 'string' ? value.trim() : '';
+  return text ? Number(text) : undefined;
+};
+
+// The same string the checks run on.
+const sentText: SentValueReader = (field, value) => {
+  const sent = toSentString(field, value);
+  return sent.answered && sent.text !== null ? sent.text : undefined;
+};
+
+/** What a field sends on accept; undefined leaves an empty optional field out. */
+const SENT_VALUE_BY_KIND: Record<ElicitationField['kind'], SentValueReader> = {
+  boolean: (_field, value) => value === true,
+  multi: (_field, value) => (Array.isArray(value) && value.length > 0 ? value : undefined),
+  number: sentNumber,
+  integer: sentNumber,
+  choice: sentText,
+  text: sentText,
+};
+
 const FORMAT_ERRORS: Record<string, { key: string; text: string }> = {
   email: { key: 'notAnEmail', text: 'Enter an email address' },
   uri: { key: 'notAUri', text: 'Enter a full address, such as https://example.com' },
@@ -328,20 +365,8 @@ export const McpElicitationPanel: React.FC<PermissionPanelProps> = ({ request, o
   const buildContent = useCallback((): Record<string, FieldValue> => {
     const content: Record<string, FieldValue> = {};
     for (const field of fields) {
-      const value = values[field.key];
-      if (field.kind === 'boolean') {
-        content[field.key] = value === true;
-      } else if (field.kind === 'multi') {
-        const picked = Array.isArray(value) ? value : [];
-        if (picked.length > 0) content[field.key] = picked;
-      } else if (field.kind === 'number' || field.kind === 'integer') {
-        const text = typeof value === 'string' ? value.trim() : '';
-        if (text) content[field.key] = Number(text);
-      } else {
-        // The same string the checks above ran on.
-        const sent = toSentString(field, value);
-        if (sent.answered && sent.text !== null) content[field.key] = sent.text;
-      }
+      const sent = SENT_VALUE_BY_KIND[field.kind](field, values[field.key]);
+      if (sent !== undefined) content[field.key] = sent;
     }
     return content;
   }, [fields, values]);
