@@ -995,71 +995,87 @@ async function askSideQuestion(
   // A session whose stdin was already released (turn ended with no
   // background work, or the idle ceiling) still has `instance` around, but
   // a write into its input stream is silently dropped rather than answered.
-  // The fork path below spawns its own process instead, so it is the only
-  // one that can still reach this session's transcript.
-  // `session &&` (not just `instance &&`) narrows `session` itself for the
-  // rest of this block, since `instance` was read off it through a cast TS
-  // cannot trace back.
-  if (session && instance && typeof instance.askSideQuestion === 'function' && !session.inputReleased) {
-    // Counted on the held process so its `maybeReleasePromptStream` defers a
-    // release requested while this is still above zero, instead of closing
-    // stdin under the question.
-    session.pendingNativeSideQuestions += 1;
-    try {
-      const result = await instance.askSideQuestion(request.question, { signal: request.signal });
-      const response = result?.response;
-      if (typeof response === 'string' && response.length > 0) {
-        sink.delta(response);
-        return { status: 'done', answer: response };
-      }
-      return { status: 'error', error: 'Claude returned no answer.', answer: '' };
-    } catch (error) {
-      // `request.signal` is what `dismiss` aborts to end this ask at once —
-      // a deliberate drop, never retried. A session whose stdin was
-      // released while this ask was still outstanding (a new run retiring
-      // this process, which closes stdin without consulting the pending
-      // count above) is the CLI cancelling the question for a reason that
-      // was not that signal — most of all "Side question cancelled" — so it
-      // gets one more try on the read-only fork instead of surfacing the
-      // CLI's own error. A plain failure with the session still live is not
-      // retried. `session` (not a fresh lookup) so a map entry replaced
-      // meanwhile by the next run's own registration does not hide this
-      // very query's release, which is set on this same object.
-      // Cast through `unknown`: the `if` above narrowed `session.inputReleased`
-      // to the literal `false`, but that narrowing does not survive the
-      // `await` above in reality — a retirement can flip it from other code
-      // while this call is in flight — so TS's belief that this comparison
-      // can never be true is the stale part, not the check.
-      if (!request.signal?.aborted && (session.inputReleased as unknown) === true) {
-        return askClaudeSideQuestion(request, sink, {
-          createQuery: context.createQuery,
-          liveTasks: backgroundWork.outstanding(request.appSessionId),
-        });
-      }
-      return { status: 'error', error: errorMessage(error), answer: '' };
-    } finally {
-      // Re-fetched: only while the session's entry is still the process this
-      // question was asked on. A run that retired this process while the
-      // question was in flight registered its own process meanwhile, whose
-      // count was never incremented for this question, and which must not be
-      // decremented or released on its account.
-      const entry = getSession(request.appSessionId);
-      if (entry === session) {
-        entry.pendingNativeSideQuestions = Math.max(0, entry.pendingNativeSideQuestions - 1);
-        if (entry.pendingNativeSideQuestions === 0 && entry.releaseDeferred) {
-          entry.releaseDeferred = false;
-          // [local] Through the process's own check, which holds back while an
-          // adopted turn is running.
-          entry.requestRelease();
-        }
-      }
-    }
+  // The fork path spawns its own process instead, so it is the only one that
+  // can still reach this session's transcript.
+  // `!session` (not just `!instance`) narrows `session` itself below, since
+  // `instance` was read off it through a cast TS cannot trace back.
+  if (!session || !instance || typeof instance.askSideQuestion !== 'function' || session.inputReleased) {
+    return askForkSideQuestion(request, sink, context);
   }
+  return askNativeSideQuestion(session, instance, request, sink, context);
+}
 
+function askForkSideQuestion(
+  request: SideQuestionRequest,
+  sink: SideQuestionSink,
+  context: ProviderRuntimeContext,
+): Promise<SideQuestionOutcome> {
   return askClaudeSideQuestion(request, sink, {
     createQuery: context.createQuery,
     liveTasks: backgroundWork.outstanding(request.appSessionId),
   });
+}
+
+async function askNativeSideQuestion(
+  session: HeldClaudeProcess,
+  instance: NativeSideQuestionCapableInstance,
+  request: SideQuestionRequest,
+  sink: SideQuestionSink,
+  context: ProviderRuntimeContext,
+): Promise<SideQuestionOutcome> {
+  // Counted on the held process so its `maybeReleasePromptStream` defers a
+  // release requested while this is still above zero, instead of closing
+  // stdin under the question.
+  session.pendingNativeSideQuestions += 1;
+  try {
+    const result = await instance.askSideQuestion(request.question, { signal: request.signal });
+    const response = result?.response;
+    if (typeof response === 'string' && response.length > 0) {
+      sink.delta(response);
+      return { status: 'done', answer: response };
+    }
+    return { status: 'error', error: 'Claude returned no answer.', answer: '' };
+  } catch (error) {
+    // `request.signal` is what `dismiss` aborts to end this ask at once —
+    // a deliberate drop, never retried. A session whose stdin was
+    // released while this ask was still outstanding (a new run retiring
+    // this process, which closes stdin without consulting the pending
+    // count above) is the CLI cancelling the question for a reason that
+    // was not that signal — most of all "Side question cancelled" — so it
+    // gets one more try on the read-only fork instead of surfacing the
+    // CLI's own error. A plain failure with the session still live is not
+    // retried. `session` (not a fresh lookup) so a map entry replaced
+    // meanwhile by the next run's own registration does not hide this
+    // very query's release, which is set on this same object. It was false
+    // when the ask began; a retirement can flip it while the call is in flight.
+    if (!request.signal?.aborted && session.inputReleased === true) {
+      return askForkSideQuestion(request, sink, context);
+    }
+    return { status: 'error', error: errorMessage(error), answer: '' };
+  } finally {
+    endNativeSideQuestion(request.appSessionId, session);
+  }
+}
+
+/**
+ * Uncounts a finished native side question, only while the session's entry is
+ * still the process it was asked on (re-fetched). A run that retired this
+ * process while the question was in flight registered its own process
+ * meanwhile, whose count was never incremented for this question, and which
+ * must not be decremented or released on its account.
+ */
+function endNativeSideQuestion(appSessionId: string, session: HeldClaudeProcess): void {
+  const entry = getSession(appSessionId);
+  if (entry !== session) {
+    return;
+  }
+  entry.pendingNativeSideQuestions = Math.max(0, entry.pendingNativeSideQuestions - 1);
+  if (entry.pendingNativeSideQuestions === 0 && entry.releaseDeferred) {
+    entry.releaseDeferred = false;
+    // [local] Through the process's own check, which holds back while an
+    // adopted turn is running.
+    entry.requestRelease();
+  }
 }
 
 export const claudeRuntime = {
