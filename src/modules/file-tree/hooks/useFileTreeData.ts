@@ -196,13 +196,60 @@ export function useFileTreeData(
     // [local] ...and only ask whether it changed: the server answers 304 without the tree.
     const knownEtag = hasRememberedTree ? rememberedEntry?.etag : undefined;
 
+    const whileActive = (update: () => void) => {
+      if (isActive) update();
+    };
+
+    const forgetRememberedTree = (message: string) => {
+      writeFileTreeCache(cacheKey, { etag: undefined }, false);
+      setFiles(undefined); // [local] forget the remembered tree
+      setError(message);
+    };
+
+    // [local] Unchanged: keep the tree. Folders loaded on demand are not
+    // covered by that answer and get asked again on their own.
+    const keepRememberedTree = () => {
+      if (readFileTreeCache(cacheKey)?.files === undefined) {
+        // The remembered tree was dropped meanwhile: fetch it in full.
+        setRefreshKey((previous) => previous + 1);
+        return;
+      }
+      setFiles((previous) => markLoadedDirectoriesStale(previous));
+    };
+
+    const showRefusal = async (response: Response) => {
+      const errorText = await response.text();
+      console.error('File fetch failed:', response.status, errorText);
+      whileActive(() => {
+        forgetRememberedTree(readResponseErrorMessage(errorText) ?? DEFAULT_LOAD_ERROR);
+        setMissingFolder(readMissingFolderPath(errorText));
+      });
+    };
+
+    const showTree = async (response: Response) => {
+      const data = (await response.json()) as FileTreeNode[];
+      whileActive(() => {
+        // [local] Keep folders loaded on demand instead of collapsing them to "Loading…".
+        setFiles((previous) => mergeRefreshedTree(previous, data));
+        writeFileTreeCache(cacheKey, { etag: readEtag(response) }, false);
+      });
+    };
+
+    const applyResponse = async (response: Response) => {
+      if (response.status === 304) {
+        whileActive(keepRememberedTree);
+        return;
+      }
+      await (response.ok ? showTree(response) : showRefusal(response));
+    };
+
     const fetchFiles = async () => {
-      if (isActive) {
+      whileActive(() => {
         setLoading(!hasRememberedTree);
         setRefreshing(hasRememberedTree);
         setError(null);
         setMissingFolder(null);
-      }
+      });
       try {
         const response = await api.getFiles(
           projectId,
@@ -211,55 +258,18 @@ export function useFileTreeData(
           scopeSessionId && scopeRoot > 0 ? { sessionId: scopeSessionId, root: scopeRoot } : null,
           true, // [local] see loadDirectory
         );
-
-        // [local] Unchanged: keep the tree. Folders loaded on demand are not
-        // covered by that answer and get asked again on their own.
-        if (response.status === 304) {
-          if (isActive) {
-            if (readFileTreeCache(cacheKey)?.files === undefined) {
-              // The remembered tree was dropped meanwhile: fetch it in full.
-              setRefreshKey((previous) => previous + 1);
-            } else {
-              setFiles((previous) => markLoadedDirectoriesStale(previous));
-            }
-          }
-          return;
-        }
-
-        if (!response.ok) {
-          const errorText = await response.text();
-          console.error('File fetch failed:', response.status, errorText);
-          if (isActive) {
-            writeFileTreeCache(cacheKey, { etag: undefined }, false);
-            setFiles(undefined); // [local] forget the remembered tree
-            setError(readResponseErrorMessage(errorText) ?? DEFAULT_LOAD_ERROR);
-            setMissingFolder(readMissingFolderPath(errorText));
-          }
-          return;
-        }
-
-        const data = (await response.json()) as FileTreeNode[];
-        if (isActive) {
-          // [local] Keep folders loaded on demand instead of collapsing them to "Loading…".
-          setFiles((previous) => mergeRefreshedTree(previous, data));
-          writeFileTreeCache(cacheKey, { etag: readEtag(response) }, false);
-        }
+        await applyResponse(response);
       } catch (error) {
         if ((error as { name?: string }).name === 'AbortError') {
           return;
         }
-
         console.error('Error fetching files:', error);
-        if (isActive) {
-          writeFileTreeCache(cacheKey, { etag: undefined }, false);
-          setFiles(undefined); // [local] forget the remembered tree
-          setError(DEFAULT_LOAD_ERROR);
-        }
+        whileActive(() => forgetRememberedTree(DEFAULT_LOAD_ERROR));
       } finally {
-        if (isActive) {
+        whileActive(() => {
           setLoading(false);
           setRefreshing(false);
-        }
+        });
       }
     };
 
