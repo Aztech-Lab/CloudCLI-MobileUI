@@ -61,11 +61,13 @@ export function useReadingPositionOnResize(
       tracked.height = height;
       if (isFirstLayout) {
         takeReadingPosition();
-      } else if (isPinnedToBottom()) {
-        container.scrollTop = container.scrollHeight;
-      } else if (widthChanged && tracked.reading) {
-        restoreAnchor(container, tracked.reading);
+        return;
       }
+      if (isPinnedToBottom()) {
+        container.scrollTop = container.scrollHeight;
+        return;
+      }
+      if (widthChanged && tracked.reading) restoreAnchor(container, tracked.reading);
     };
     const onScroll = () => {
       if (settleTimer) clearTimeout(settleTimer);
