@@ -36,11 +36,30 @@ const SANDBOX_SECRETS: Record<string, string> = {
   codex: 'openai',
 };
 
+type ParsedSandboxOptions = Omit<SandboxOptions, 'subcommand' | 'template'> & {
+  subcommand: SandboxOptions['subcommand'] | null;
+  template: string | null;
+};
+
+type SandboxFlagSetter = (options: ParsedSandboxOptions, value: string) => void;
+
+const SANDBOX_SUBCOMMANDS: string[] = ['ls', 'stop', 'start', 'rm', 'logs', 'help'];
+
+/** Each value-taking flag (with its aliases) and where its value goes. */
+const SANDBOX_FLAG_SPECS: [string[], SandboxFlagSetter][] = [
+  [['--agent', '-a'], (options, value) => { options.agent = value; }],
+  [['--name', '-n'], (options, value) => { options.name = value; }],
+  [['--port'], (options, value) => { options.port = Number.parseInt(value, 10); }],
+  [['--template', '-t'], (options, value) => { options.template = value; }],
+  [['--env', '-e'], (options, value) => { options.environmentVariables.push(value); }],
+];
+
+const SANDBOX_FLAGS = new Map(
+  SANDBOX_FLAG_SPECS.flatMap(([aliases, setValue]) => aliases.map((alias) => [alias, setValue] as const)),
+);
+
 function parseSandboxArguments(argumentsList: string[], homeDirectory: string): SandboxOptions {
-  const parsedOptions: Omit<SandboxOptions, 'subcommand' | 'template'> & {
-    subcommand: SandboxOptions['subcommand'] | null;
-    template: string | null;
-  } = {
+  const parsedOptions: ParsedSandboxOptions = {
     subcommand: null,
     workspace: null,
     agent: 'claude',
@@ -49,35 +68,17 @@ function parseSandboxArguments(argumentsList: string[], homeDirectory: string): 
     template: null,
     environmentVariables: [],
   };
-  const subcommands: SandboxOptions['subcommand'][] = [
-    'ls',
-    'stop',
-    'start',
-    'rm',
-    'logs',
-    'help',
-  ];
 
   for (let argumentIndex = 0; argumentIndex < argumentsList.length; argumentIndex += 1) {
     const argument = argumentsList[argumentIndex];
-    if (argumentIndex === 0 && subcommands.includes(argument as SandboxOptions['subcommand'])) {
+    const setFlagValue = SANDBOX_FLAGS.get(argument);
+    if (argumentIndex === 0 && SANDBOX_SUBCOMMANDS.includes(argument)) {
       parsedOptions.subcommand = argument as SandboxOptions['subcommand'];
-    } else if (argument === '--agent' || argument === '-a') {
-      parsedOptions.agent = argumentsList[++argumentIndex];
-    } else if (argument === '--name' || argument === '-n') {
-      parsedOptions.name = argumentsList[++argumentIndex];
-    } else if (argument === '--port') {
-      parsedOptions.port = Number.parseInt(argumentsList[++argumentIndex], 10);
-    } else if (argument === '--template' || argument === '-t') {
-      parsedOptions.template = argumentsList[++argumentIndex];
-    } else if (argument === '--env' || argument === '-e') {
-      parsedOptions.environmentVariables.push(argumentsList[++argumentIndex]);
+    } else if (setFlagValue) {
+      setFlagValue(parsedOptions, argumentsList[++argumentIndex]);
     } else if (!argument.startsWith('-')) {
-      if (!parsedOptions.subcommand) {
-        parsedOptions.workspace = argument;
-      } else {
-        parsedOptions.name = argument;
-      }
+      // Before a subcommand a bare word is the workspace; after one it names the sandbox.
+      parsedOptions[parsedOptions.subcommand ? 'name' : 'workspace'] = argument;
     }
   }
 

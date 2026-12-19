@@ -34,6 +34,29 @@ type ParsedCliArguments = {
   remainingArguments: string[];
 };
 
+/** Flags that take a value, either as the next argument or inline after `=` (long form only). */
+const VALUE_FLAGS = new Map<string, keyof ParsedCliArguments['options']>([
+  ['--port', 'serverPort'],
+  ['-p', 'serverPort'],
+  ['--database-path', 'databasePath'],
+]);
+
+/** Flags that select a command on their own. */
+const COMMAND_FLAGS = new Map([
+  ['--help', 'help'],
+  ['-h', 'help'],
+  ['--version', 'version'],
+  ['-v', 'version'],
+]);
+
+/** Splits `--flag=value` into its flag and value; anything else has no inline value. */
+function splitInlineValue(argument: string): [string, string | undefined] {
+  const equalsIndex = argument.indexOf('=');
+  return argument.startsWith('--') && equalsIndex > 0
+    ? [argument.slice(0, equalsIndex), argument.slice(equalsIndex + 1)]
+    : [argument, undefined];
+}
+
 function parseCliArguments(argumentsList: string[]): ParsedCliArguments {
   const parsedArguments: ParsedCliArguments = {
     command: 'start',
@@ -43,18 +66,13 @@ function parseCliArguments(argumentsList: string[]): ParsedCliArguments {
 
   for (let argumentIndex = 0; argumentIndex < argumentsList.length; argumentIndex += 1) {
     const argument = argumentsList[argumentIndex];
-    if (argument === '--port' || argument === '-p') {
-      parsedArguments.options.serverPort = argumentsList[++argumentIndex];
-    } else if (argument.startsWith('--port=')) {
-      parsedArguments.options.serverPort = argument.slice('--port='.length);
-    } else if (argument === '--database-path') {
-      parsedArguments.options.databasePath = argumentsList[++argumentIndex];
-    } else if (argument.startsWith('--database-path=')) {
-      parsedArguments.options.databasePath = argument.slice('--database-path='.length);
-    } else if (argument === '--help' || argument === '-h') {
-      parsedArguments.command = 'help';
-    } else if (argument === '--version' || argument === '-v') {
-      parsedArguments.command = 'version';
+    const [flag, inlineValue] = splitInlineValue(argument);
+    const option = VALUE_FLAGS.get(flag);
+    const flagCommand = COMMAND_FLAGS.get(argument);
+    if (option) {
+      parsedArguments.options[option] = inlineValue ?? argumentsList[++argumentIndex];
+    } else if (flagCommand) {
+      parsedArguments.command = flagCommand;
     } else if (!argument.startsWith('-')) {
       parsedArguments.command = argument;
       if (argument === 'sandbox') {
