@@ -121,6 +121,22 @@ const normalizeNotificationPreferences = (
   };
 };
 
+/** The server's notification preferences; the defaults when it has none or cannot answer. */
+async function fetchNotificationPreferences(): Promise<NotificationPreferencesState> {
+  try {
+    const response = await api.settings.notificationPreferences();
+    if (!response.ok) {
+      return createDefaultNotificationPreferences();
+    }
+    const data = await toResponseJson<NotificationPreferencesResponse>(response);
+    return data.success && data.preferences
+      ? normalizeNotificationPreferences(data.preferences)
+      : createDefaultNotificationPreferences();
+  } catch {
+    return createDefaultNotificationPreferences();
+  }
+}
+
 export function useSettingsController({ isOpen, initialTab }: UseSettingsControllerArgs) {
   const { isDarkMode, toggleDarkMode } = useTheme() as ThemeContextValue;
   const closeTimerRef = useRef<number | null>(null);
@@ -171,22 +187,7 @@ export function useSettingsController({ isOpen, initialTab }: UseSettingsControl
       const savedCodexSettings = readUserPreference<CodexSettingsStorage>('codexPermissions', {});
       setCodexPermissionMode(toCodexPermissionMode(savedCodexSettings.permissionMode));
 
-      try {
-        const notificationResponse = await api.settings.notificationPreferences();
-        if (notificationResponse.ok) {
-          const notificationData = await toResponseJson<NotificationPreferencesResponse>(notificationResponse);
-          if (notificationData.success && notificationData.preferences) {
-            setNotificationPreferences(normalizeNotificationPreferences(notificationData.preferences));
-          } else {
-            setNotificationPreferences(createDefaultNotificationPreferences());
-          }
-        } else {
-          setNotificationPreferences(createDefaultNotificationPreferences());
-        }
-      } catch {
-        setNotificationPreferences(createDefaultNotificationPreferences());
-      }
-
+      setNotificationPreferences(await fetchNotificationPreferences());
     } catch (error) {
       console.error('Error loading settings:', error);
       setClaudePermissions(createEmptyClaudePermissions());
