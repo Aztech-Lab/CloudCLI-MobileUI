@@ -495,6 +495,111 @@ function withLaunchToolResultContent(message: AnyRecord, replacement: string): A
   };
 }
 
+/** A spawned agent as read from its own transcript, before anything says whether it finished. */
+type ClaudeSubagentRecord = {
+  activity: SubagentActivity[];
+  info: Omit<SubagentInfo, 'status' | 'durationMs'>;
+  /** [local] Its run time, published once the agent is known to have ended. */
+  durationMs?: number;
+};
+
+/** What a launch row's card is built from besides the row itself. */
+type LaunchContext = {
+  notification: ClaudeTaskNotification | undefined;
+  /** What the card reads as while no notification has settled it. */
+  unreportedStatus: 'running' | 'stopped' | 'completed';
+  subagentsById: Map<string, ClaudeSubagentRecord>;
+  workflowAgentsByDir: Map<string, WorkflowAgentInfo[]>;
+};
+
+type LaunchCard = {
+  /**
+   * A workflow and a backgrounded shell command have no foreground form;
+   * only an agent can hand its answer back inline.
+   */
+  alwaysAsync: boolean;
+  /**
+   * Without a notification there is no answer to show, and an agent's or
+   * workflow's launch acknowledgement is internal bookkeeping the user must
+   * never read. A backgrounded command's acknowledgement is different: it
+   * names the output file, which is the only handle on the command's output
+   * until it reports, so it stays.
+   */
+  hidesUnansweredAcknowledgement: boolean;
+  /** The fields this kind of launch publishes on its row. */
+  fields: (message: AnyRecord, context: LaunchContext) => AnyRecord;
+};
+
+function agentLaunchFields(message: AnyRecord, context: LaunchContext): AnyRecord {
+  const agentId = String(message.toolUseResult.agentId);
+  const subagent = context.subagentsById.get(agentId);
+  const status: SubagentInfo['status'] = context.notification
+    ? context.notification.status === 'completed' ? 'completed' : 'failed'
+    : context.unreportedStatus;
+  return {
+    ...(subagent && subagent.activity.length > 0 ? { subagentTools: subagent.activity } : {}),
+    // The agent's own transcript names its type, model and timeline, but
+    // it is not what says whether the agent finished, and it can be
+    // missing — a fork copies only the parent's `.jsonl`. The card reads
+    // its status off `subagent`, so the launch row publishes one with or
+    // without it; otherwise a notification saying "completed" left the
+    // card `running`.
+    subagent: {
+      id: agentId,
+      ...subagent?.info,
+      description: subagent?.info.description
+        ?? (typeof message.toolUseResult?.description === 'string' ? message.toolUseResult.description : undefined),
+      model: subagent?.info.model
+        ?? (typeof message.toolUseResult?.resolvedModel === 'string' ? message.toolUseResult.resolvedModel : undefined),
+      status,
+      // [local] A running agent's card times itself from its launch.
+      durationMs: status === 'running' ? undefined : subagent?.durationMs,
+    },
+  };
+}
+
+function workflowLaunchFields(message: AnyRecord, context: LaunchContext): AnyRecord {
+  const { notification } = context;
+  // The notification's own word is kept here, `stopped` included: a
+  // workflow the user stopped is not one that failed.
+  const status: WorkflowInfo['status'] = notification
+    ? notification.status === 'completed' || notification.status === 'stopped' ? notification.status : 'failed'
+    : context.unreportedStatus;
+  // The journal marks an agent `started` and later `result`/`failed`.
+  // Once the run itself has settled, a `started` with no second record
+  // is not still going: the run was stopped under it, or a resume re-ran
+  // the step under a new id. Drawing those as running put a pulsing dot
+  // on a finished card.
+  const agents = (context.workflowAgentsByDir.get(String(message.toolUseResult.transcriptDir ?? '')) ?? [])
+    .map((agent) => (status !== 'running' && agent.status === 'running' ? { ...agent, status: 'stopped' as const } : agent));
+  const countWith = (agentStatus: WorkflowAgentInfo['status']) =>
+    agents.filter((agent) => agent.status === agentStatus).length;
+
+  return {
+    workflow: {
+      runId: String(message.toolUseResult.runId ?? ''),
+      name: String(message.toolUseResult.workflowName ?? ''),
+      description: typeof message.toolUseResult.summary === 'string' ? message.toolUseResult.summary : undefined,
+      status,
+      agents,
+      agentCounts: {
+        total: agents.length,
+        completed: countWith('completed'),
+        failed: countWith('failed'),
+        running: countWith('running'),
+        stopped: countWith('stopped'),
+      },
+      scriptPath: typeof message.toolUseResult.scriptPath === 'string' ? message.toolUseResult.scriptPath : undefined,
+    },
+  };
+}
+
+const LAUNCH_CARDS: Record<ClaudeBackgroundLaunch, LaunchCard> = {
+  agent: { alwaysAsync: false, hidesUnansweredAcknowledgement: true, fields: agentLaunchFields },
+  workflow: { alwaysAsync: true, hidesUnansweredAcknowledgement: true, fields: workflowLaunchFields },
+  bash: { alwaysAsync: true, hidesUnansweredAcknowledgement: false, fields: () => ({}) },
+};
+
 /**
  * Reads a Claude transcript's rows as a graph keyed by `uuid`.
  *
@@ -757,12 +862,7 @@ async function getSessionMessages(
     // Read each spawned agent's own transcript once, then hang it off every
     // row that references it. Status is not part of this: the transcript
     // cannot say whether the agent finished (see the loop below).
-    const subagentsById = new Map<string, {
-      activity: SubagentActivity[];
-      info: Omit<SubagentInfo, 'status' | 'durationMs'>;
-      /** [local] Its run time, published once the agent is known to have ended. */
-      durationMs?: number;
-    }>();
+    const subagentsById = new Map<string, ClaudeSubagentRecord>();
     for (const agentId of agentIds) {
       const located = await findClaudeSubagentTranscript(projectDir, providerSessionId, agentId);
       if (!located) {
@@ -838,12 +938,10 @@ async function getSessionMessages(
         return row;
       }
 
-      let message: AnyRecord = { ...row };
-      const toolUseId = readLaunchToolUseId(message);
+      const card = LAUNCH_CARDS[launch];
+      const toolUseId = readLaunchToolUseId(row);
       const notification = toolUseId ? notificationsByToolUseId.get(toolUseId) : undefined;
-      // A workflow and a backgrounded shell command have no foreground form;
-      // only an agent can hand its answer back inline.
-      const isAsyncLaunch = launch !== 'agent' || message.toolUseResult?.isAsync === true;
+      const isAsyncLaunch = card.alwaysAsync || row.toolUseResult?.isAsync === true;
 
       // An async launch row never tells you it finished — only the later
       // notification does, so a missing notification means the outcome is
@@ -868,83 +966,20 @@ async function getSessionMessages(
       // A synchronous agent hands its answer back inline on its own tool
       // result, so its status never depends on a notification or the process.
       const unreportedStatus = isAsyncLaunch
-        ? launchedByLiveRun(message) ? 'running' : 'stopped'
+        ? launchedByLiveRun(row) ? 'running' : 'stopped'
         : 'completed';
-
-      if (launch === 'agent') {
-        const agentId = String(message.toolUseResult.agentId);
-        const subagent = subagentsById.get(agentId);
-        const status: SubagentInfo['status'] = notification
-          ? notification.status === 'completed' ? 'completed' : 'failed'
-          : unreportedStatus;
-
-        if (subagent && subagent.activity.length > 0) {
-          message.subagentTools = subagent.activity;
-        }
-        // The agent's own transcript names its type, model and timeline, but
-        // it is not what says whether the agent finished, and it can be
-        // missing — a fork copies only the parent's `.jsonl`. The card reads
-        // its status off `subagent`, so the launch row publishes one with or
-        // without it; otherwise a notification saying "completed" left the
-        // card `running`.
-        message.subagent = {
-          id: agentId,
-          ...subagent?.info,
-          description: subagent?.info.description
-            ?? (typeof message.toolUseResult?.description === 'string' ? message.toolUseResult.description : undefined),
-          model: subagent?.info.model
-            ?? (typeof message.toolUseResult?.resolvedModel === 'string' ? message.toolUseResult.resolvedModel : undefined),
-          status,
-          // [local] A running agent's card times itself from its launch.
-          durationMs: status === 'running' ? undefined : subagent?.durationMs,
-        };
-      } else if (launch === 'workflow') {
-        // The notification's own word is kept here, `stopped` included: a
-        // workflow the user stopped is not one that failed.
-        const status: WorkflowInfo['status'] = notification
-          ? notification.status === 'completed' || notification.status === 'stopped' ? notification.status : 'failed'
-          : unreportedStatus;
-        // The journal marks an agent `started` and later `result`/`failed`.
-        // Once the run itself has settled, a `started` with no second record
-        // is not still going: the run was stopped under it, or a resume re-ran
-        // the step under a new id. Drawing those as running put a pulsing dot
-        // on a finished card.
-        const agents = (workflowAgentsByDir.get(String(message.toolUseResult.transcriptDir ?? '')) ?? [])
-          .map((agent) => (status !== 'running' && agent.status === 'running' ? { ...agent, status: 'stopped' as const } : agent));
-        const countWith = (agentStatus: WorkflowAgentInfo['status']) =>
-          agents.filter((agent) => agent.status === agentStatus).length;
-
-        message.workflow = {
-          runId: String(message.toolUseResult.runId ?? ''),
-          name: String(message.toolUseResult.workflowName ?? ''),
-          description: typeof message.toolUseResult.summary === 'string' ? message.toolUseResult.summary : undefined,
-          status,
-          agents,
-          agentCounts: {
-            total: agents.length,
-            completed: countWith('completed'),
-            failed: countWith('failed'),
-            running: countWith('running'),
-            stopped: countWith('stopped'),
-          },
-          scriptPath: typeof message.toolUseResult.scriptPath === 'string' ? message.toolUseResult.scriptPath : undefined,
-        };
-      }
+      const message = {
+        ...row,
+        ...card.fields(row, { notification, unreportedStatus, subagentsById, workflowAgentsByDir }),
+      };
 
       if (notification) {
-        message = withLaunchToolResultContent(message, notification.result || notification.summary);
         for (const sourceUuid of notification.sourceUuids) {
           foldedNotificationUuids.add(sourceUuid);
         }
-      } else if (isAsyncLaunch && launch !== 'bash') {
-        // Without a notification there is no answer to show, and an agent's
-        // or workflow's launch acknowledgement is internal bookkeeping the
-        // user must never read. A backgrounded command's acknowledgement is
-        // different: it names the output file, which is the only handle on
-        // the command's output until it reports, so it stays.
-        message = withLaunchToolResultContent(message, '');
+        return withLaunchToolResultContent(message, notification.result || notification.summary);
       }
-      return message;
+      return isAsyncLaunch && card.hidesUnansweredAcknowledgement ? withLaunchToolResultContent(message, '') : message;
     });
 
     const sortedMessages = decoratedMessages
