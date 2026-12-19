@@ -27,6 +27,35 @@ type ContextMenuAction = {
   showDividerBefore?: boolean;
 };
 
+/** A key press on the open menu, with the enabled items and where focus is among them. */
+type MenuKeyPress = {
+  event: KeyboardEvent;
+  menuItems: NodeListOf<HTMLElement>;
+  currentIndex: number;
+  activeElement: HTMLElement | null;
+};
+
+function focusMenuItem({ event, menuItems }: MenuKeyPress, index: number) {
+  event.preventDefault();
+  menuItems[index]?.focus();
+}
+
+function activateFocusedMenuItem({ event, activeElement }: MenuKeyPress) {
+  if (!activeElement?.hasAttribute('role')) {
+    return;
+  }
+  event.preventDefault();
+  activeElement.click();
+}
+
+// Arrow keys wrap around the ends of the menu.
+const MENU_KEY_ACTIONS = new Map<string, (press: MenuKeyPress) => void>([
+  ['ArrowDown', (press) => focusMenuItem(press, press.currentIndex < press.menuItems.length - 1 ? press.currentIndex + 1 : 0)],
+  ['ArrowUp', (press) => focusMenuItem(press, press.currentIndex > 0 ? press.currentIndex - 1 : press.menuItems.length - 1)],
+  ['Enter', activateFocusedMenuItem],
+  [' ', activateFocusedMenuItem],
+]);
+
 const CONTEXT_MENU_WIDTH = 200;
 const CONTEXT_MENU_HEIGHT = 300;
 const VIEWPORT_PADDING = 10;
@@ -247,21 +276,7 @@ export default function FileContextMenu({
 
       const activeElement = document.activeElement as HTMLElement | null;
       const currentIndex = Array.from(menuItems).findIndex((menuItem) => menuItem === activeElement);
-
-      if (event.key === 'ArrowDown') {
-        event.preventDefault();
-        const nextIndex = currentIndex < menuItems.length - 1 ? currentIndex + 1 : 0;
-        menuItems[nextIndex]?.focus();
-      } else if (event.key === 'ArrowUp') {
-        event.preventDefault();
-        const previousIndex = currentIndex > 0 ? currentIndex - 1 : menuItems.length - 1;
-        menuItems[previousIndex]?.focus();
-      } else if (event.key === 'Enter' || event.key === ' ') {
-        if (activeElement?.hasAttribute('role')) {
-          event.preventDefault();
-          activeElement.click();
-        }
-      }
+      MENU_KEY_ACTIONS.get(event.key)?.({ event, menuItems, currentIndex, activeElement });
     };
 
     document.addEventListener('keydown', handleKeyboardMenuNavigation);
