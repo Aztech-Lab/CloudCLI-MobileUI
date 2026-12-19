@@ -7,35 +7,7 @@ import type { ProviderRunFunction } from '@/shared/types.js';
 
 import { AppError, normalizeProjectPath } from '../../shared/utils.js';
 
-/** The providers an Agent API run can start: the ones with a runtime and a model catalog. */
-const AGENT_RUN_PROVIDERS = ['claude', 'cursor', 'codex', 'opencode'];
-
-/**
- * Permission modes an Agent API caller may ask for, per provider. The first entry is what a request that names
- * none gets, which keeps the route's historical behaviour (agent runs bypass permissions). Only modes the runtime
- * can actually honour are listed:
- *   - claude: `default` asks for every edit and command, `acceptEdits` only for commands (requests show in the
- *     session's tab, as in a chat turn); `plan` only plans;
- *   - codex: `acceptEdits` runs in the `workspace-write` sandbox without approval requests. Codex `default` is not
- *     offered: the Codex runtime cannot surface approval requests (see mapPermissionModeToCodexOptions), so a
- *     request for approval could never be answered;
- *   - opencode: `default` asks in the session's tab;
- *   - cursor: its CLI cannot ask, so bypass is the only mode.
- */
-export const AGENT_PERMISSION_MODES: Readonly<Record<string, readonly string[]>> = {
-  claude: ['bypassPermissions', 'default', 'acceptEdits', 'plan'],
-  codex: ['bypassPermissions', 'acceptEdits'],
-  opencode: ['bypassPermissions', 'default'],
-  cursor: ['bypassPermissions'],
-};
-
-/** What the route reads off a session row it continues: the row, not the request, says which provider and project a session belongs to. */
-type AgentSessionRow = {
-  session_id: string;
-  provider: string;
-  provider_session_id: string | null;
-  project_path: string | null;
-};
+import { AGENT_PERMISSION_MODES, AGENT_RUN_PROVIDERS, parseAgentRequest, type AgentSessionRow } from './agent-request.js';
 
 type AgentRouterDependencies = {
   fileSystem: typeof import('node:fs/promises');
@@ -620,6 +592,12 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
     }
   }
 
+  /** A session by its app id or, for a caller that kept an earlier response's id, its provider-native one. */
+  const sessionLookup = {
+    find: (sessionId) => sessionGateway.getSessionById(sessionId) ?? sessionGateway.getSessionByProviderSessionId(sessionId),
+    isProcessing: (sessionId) => runRegistry.isProcessing(sessionId),
+  };
+
   // ===============================
   // External API Endpoint
   // ===============================
@@ -915,7 +893,7 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
    */
   router.get('/sessions/:sessionId', validateExternalApiKey, (req, res) => {
     const id = String(req.params.sessionId);
-    const row = sessionGateway.getSessionById(id) ?? sessionGateway.getSessionByProviderSessionId(id);
+    const row = sessionLookup.find(id);
     if (!row) {
       return res.status(404).json({ error: `Session "${id}" was not found` });
     }
@@ -928,79 +906,16 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
   });
 
   router.post('/', validateExternalApiKey, async (req, res) => {
-    const { githubUrl, projectPath, message, model, githubToken, branchName } = req.body;
-    // Transport input is typed here, before anything binds it to a query:
-    // the lookup below runs outside the try, where a throw would be an
-    // unhandled rejection.
-    if (req.body.sessionId !== undefined && req.body.sessionId !== null && typeof req.body.sessionId !== 'string') {
-      return res.status(400).json({ error: 'sessionId must be a string' });
+    // Read before the try, where a throw would be an unhandled rejection:
+    // the parser types every field before the session lookup binds one to a query.
+    const parsed = parseAgentRequest(req.body, sessionLookup);
+    if (!parsed.ok) {
+      return res.status(parsed.status).json({ error: parsed.error });
     }
-    const sessionId = typeof req.body.sessionId === 'string' && req.body.sessionId.trim() ? req.body.sessionId.trim() : null;
-    const requestedProvider = req.body.provider === undefined || req.body.provider === null ? null : req.body.provider;
-    const effort = typeof req.body.effort === 'string' && req.body.effort.trim()
-      ? req.body.effort.trim()
-      : undefined;
-
-    // Parse stream and cleanup as booleans (handle string "true"/"false" from curl)
-    const stream = req.body.stream === undefined ? true : (req.body.stream === true || req.body.stream === 'true');
-    const cleanup = req.body.cleanup === undefined ? true : (req.body.cleanup === true || req.body.cleanup === 'true');
-    // Only an explicit false switches it off. A run that waits on a form
-    // nobody sees holds until the MCP server gives up, so a value that is
-    // neither true nor false keeps the declining default.
-    const unattended = !(req.body.unattended === false || req.body.unattended === 'false');
-
-    // If branchName is provided, automatically enable createBranch
-    const createBranch = branchName ? true : (req.body.createBranch === true || req.body.createBranch === 'true');
-    const createPR = req.body.createPR === true || req.body.createPR === 'true';
-
-    // Validate inputs
-    if (!githubUrl && !projectPath) {
-      return res.status(400).json({ error: 'Either githubUrl or projectPath is required' });
-    }
-
-    if (!message || !message.trim()) {
-      return res.status(400).json({ error: 'message is required' });
-    }
-
-    if (requestedProvider !== null && !AGENT_RUN_PROVIDERS.includes(requestedProvider)) {
-      return res.status(400).json({ error: 'provider must be "claude", "cursor", "codex", or "opencode"' });
-    }
-
-    // Validate GitHub branch/PR creation requirements
-    // Allow branch/PR creation with projectPath as long as it has a GitHub remote
-    if ((createBranch || createPR) && !githubUrl && !projectPath) {
-      return res.status(400).json({ error: 'createBranch and createPR require either githubUrl or projectPath with a GitHub remote' });
-    }
-
-    // A run continues a session the caller names, by its app id or — for a
-    // caller that stored what an earlier response called `sessionId` — the
-    // provider-native one, which the row is also keyed by once indexed. The
-    // row, not the request, says which provider the session belongs to, as
-    // it does for a chat send; a request that names another is refused.
-    let sessionRow = null;
-    if (sessionId) {
-      sessionRow = sessionGateway.getSessionById(sessionId) ?? sessionGateway.getSessionByProviderSessionId(sessionId);
-      if (!sessionRow) {
-        return res.status(404).json({ error: `Session "${sessionId}" was not found` });
-      }
-      if (requestedProvider !== null && requestedProvider !== sessionRow.provider) {
-        return res.status(400).json({ error: `Session "${sessionRow.session_id}" belongs to provider "${sessionRow.provider}"` });
-      }
-      // Refused before any side effect — a clone per retry would pile up
-      // under external-projects. startRun below still has the last word.
-      if (runRegistry.isProcessing(sessionRow.session_id)) {
-        return res.status(409).json({ error: `Session "${sessionRow.session_id}" already has a run in progress` });
-      }
-    }
-    const provider = sessionRow?.provider ?? requestedProvider ?? 'claude';
-    const allowedPermissionModes = AGENT_PERMISSION_MODES[provider] ?? ['bypassPermissions'];
-    const requestedPermissionMode = req.body.permissionMode ?? null;
-    if (requestedPermissionMode !== null && !allowedPermissionModes.includes(requestedPermissionMode)) {
-      return res.status(400).json({
-        error: `permissionMode must be one of ${allowedPermissionModes.map((mode) => `"${mode}"`).join(', ')} for provider "${provider}"`,
-      });
-    }
-    const permissionMode: string = requestedPermissionMode ?? allowedPermissionModes[0];
+    const {
+      githubUrl, projectPath, message, model, githubToken, branchName, sessionRow, provider, effort,
+      permissionMode, permissionModeRequested, stream, cleanup, unattended, createBranch, createPR,
+    } = parsed.value;
 
     let finalProjectPath = null;
     let clonedProjectCreated = false;
@@ -1127,7 +1042,7 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
           effort,
           permissionMode,
           // An explicitly requested mode is applied as is, even 'default' (see mapCliOptionsToSDK).
-          enforcePermissionMode: requestedPermissionMode !== null,
+          enforcePermissionMode: permissionModeRequested,
           // A caller that only reads this response cannot answer an MCP form;
           // one whose run a person watches in the UI says so with `false`.
           unattended
