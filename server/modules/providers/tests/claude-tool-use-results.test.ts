@@ -137,3 +137,31 @@ test('history: every tool call carries its result with exactly the fields the cl
     await rm(tempRoot, { recursive: true, force: true });
   }
 });
+
+test('history: a result without content and a null content block still load the session', async () => {
+  const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'claude-tool-use-results-'));
+  try {
+    const transcriptPath = path.join(tempRoot, `${SESSION_ID}.jsonl`);
+    const base = { isSidechain: false, userType: 'external', cwd: tempRoot, sessionId: SESSION_ID, version: '2.1.40' };
+    const lines = [
+      { type: 'user', message: { role: 'user', content: 'Touch the file.' } },
+      { type: 'assistant', message: { id: 'msg_0', role: 'assistant', model: 'claude-opus-4-5', content: [null, { type: 'tool_use', id: toolIdOf(0), name: 'Bash', input: { command: 'touch a' } }] } },
+      // The API allows a tool_result with no content; a stray null block must not sink the read either.
+      { type: 'user', message: { role: 'user', content: [null, { type: 'tool_result', tool_use_id: toolIdOf(0) }] } },
+    ].map((line, index) => ({
+      ...base,
+      ...line,
+      parentUuid: index === 0 ? null : `uuid-${index - 1}`,
+      uuid: `uuid-${index}`,
+      timestamp: new Date(Date.UTC(2026, 10, 29, 10, 0, index)).toISOString(),
+    }));
+    await writeFile(transcriptPath, `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`, 'utf8');
+
+    const history = await new ClaudeSessionsProvider({ getLiveRunStartTime: () => null })
+      .fetchHistory(SESSION_ID, { transcriptPath, providerSessionId: SESSION_ID });
+    const call = history.messages.find((message) => message.kind === 'tool_use');
+    assert.equal(call?.toolResult?.content, '');
+  } finally {
+    await rm(tempRoot, { recursive: true, force: true });
+  }
+});

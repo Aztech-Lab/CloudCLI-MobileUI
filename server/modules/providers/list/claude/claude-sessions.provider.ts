@@ -1490,11 +1490,12 @@ function userBlockRows(row: ClaudeRow, content: AnyRecord[]): NormalizedMessage[
     imagesAttached: false,
     filesAttached: false,
   };
-  const rows = content.flatMap((part, partIndex) => USER_BLOCK_NORMALIZERS.get(part.type)?.(row, part, partIndex, turn) ?? []);
+  // A transcript block may be null; it normalizes to nothing.
+  const rows = content.flatMap((part, partIndex) => USER_BLOCK_NORMALIZERS.get(part?.type)?.(row, part, partIndex, turn) ?? []);
 
   if (rows.length === 0) {
     const textParts = content
-      .filter((part) => part.type === 'text')
+      .filter((part) => part?.type === 'text')
       .map((part) => part.text)
       .filter(Boolean)
       .join('\n');
@@ -1655,7 +1656,7 @@ const assistantTurnRows: RowNormalizer = (row) => {
   const model = readAssistantModel(row.raw.message.model);
   if (Array.isArray(content)) {
     return content.flatMap((part: AnyRecord, partIndex) =>
-      ASSISTANT_BLOCK_NORMALIZERS.get(part.type)?.(row, part, `${row.baseId}_${partIndex}`, model) ?? []);
+      ASSISTANT_BLOCK_NORMALIZERS.get(part?.type)?.(row, part, `${row.baseId}_${partIndex}`, model) ?? []);
   }
   return typeof content === 'string'
     ? [rowMessage(row, row.baseId, { kind: 'text', role: 'assistant', content, model })]
@@ -1697,8 +1698,8 @@ function normalizeClaudeRow(rawMessage: unknown, sessionId: string | null): Norm
 function indexClaudeToolResults(rawMessages: AnyRecord[]): Map<string, ClaudeToolResult> {
   return new Map(rawMessages
     .filter((raw) => raw.message?.role === 'user' && Array.isArray(raw.message?.content))
-    .flatMap((raw) => (raw.message.content as AnyRecord[])
-      .filter((part) => part.type === 'tool_result' && part.tool_use_id)
+    .flatMap((raw) => (raw.message.content as Array<AnyRecord | null>)
+      .filter((part): part is AnyRecord => part?.type === 'tool_result' && Boolean(part.tool_use_id))
       .map((part): [string, ClaudeToolResult] => [part.tool_use_id, {
         content: part.content,
         isError: Boolean(part.is_error),

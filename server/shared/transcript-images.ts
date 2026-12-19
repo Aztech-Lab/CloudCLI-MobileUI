@@ -216,10 +216,11 @@ export class TranscriptImageStore {
    * Splits a `tool_result`'s content into its text and its pictures. A string
    * is text. An array loses its image blocks, listed in `images`; the rest is
    * serialized as it always was, and nothing at all when only pictures were there.
+   * A result sent without content (the API allows it) is empty text.
    */
   split(content: unknown): ToolResultParts {
     if (typeof content === 'string') return { content, images: [] };
-    if (!Array.isArray(content)) return { content: JSON.stringify(content), images: [] };
+    if (!Array.isArray(content)) return { content: JSON.stringify(content) ?? '', images: [] };
     const rest = content.filter((block) => !isImageBlock(block));
     return { content: rest.length > 0 ? JSON.stringify(rest) : '', images: this.imagesOf(content) };
   }
