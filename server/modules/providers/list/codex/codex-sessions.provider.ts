@@ -2017,6 +2017,107 @@ function normalizeCodexHistoryEntry(raw: AnyRecord, sessionId: string | null): N
   return CODEX_HISTORY_RULES.find((rule) => rule.matches(raw))?.normalize(raw, envelope) ?? [];
 }
 
+/** A tool row keyed by the envelope id, so its paired result can find it. */
+function liveToolUse(envelope: CodexEnvelope, toolName: string, toolInput: unknown, extra: AnyRecord = {}): NormalizedMessage {
+  return createNormalizedMessage({ ...envelope, kind: 'tool_use', toolName, toolInput, toolId: envelope.id, ...extra });
+}
+
+/**
+ * The SDK reports a tool's output on the item itself; the UI reads tool output
+ * from a paired result, so one is emitted next to the tool row.
+ */
+function liveToolResult(envelope: CodexEnvelope, content: string, isError: boolean): NormalizedMessage {
+  return createNormalizedMessage({
+    ...envelope,
+    id: `${envelope.id}_result`,
+    kind: 'tool_result',
+    toolId: envelope.id,
+    content,
+    isError,
+  });
+}
+
+const normalizeUnknownLiveItem: CodexNormalizer = (raw, envelope) =>
+  [liveToolUse(envelope, raw.itemType || 'Unknown', raw.item || raw)];
+
+/** Live SDK items, by item type; anything else is shown as a generic tool row. */
+const CODEX_LIVE_ITEM_NORMALIZERS = new Map<string, CodexNormalizer>([
+  ['agent_message', (raw, envelope) => {
+    const cited = readCodexMemoryCitations(String(raw.message?.content || ''));
+    const proposedPlan = readCodexProposedPlan(cited.text);
+    // Same unification as history: a proposed plan is a plan card, not an
+    // assistant paragraph that happens to start with a tag.
+    return [proposedPlan
+      ? liveToolUse(envelope, 'ExitPlanMode', { plan: proposedPlan }, { memoryCitations: cited.memoryCitations })
+      : createNormalizedMessage({
+        ...envelope,
+        kind: 'text',
+        role: 'assistant',
+        content: cited.text,
+        memoryCitations: cited.memoryCitations,
+      })];
+  }],
+  ['reasoning', (raw, envelope) =>
+    [createNormalizedMessage({ ...envelope, kind: 'thinking', content: raw.message?.content || '' })]],
+  ['command_execution', (raw, envelope) => {
+    const toolUse = liveToolUse(envelope, 'Bash', { command: raw.command }, { status: raw.status });
+    const partialOutput = typeof raw.output === 'string' ? raw.output : '';
+    // Emitting the result while the command is still running is what lets its
+    // output stream into the row instead of appearing only at the end.
+    return raw.status === 'in_progress' && !partialOutput
+      ? [toolUse]
+      : [toolUse, liveToolResult(
+        envelope,
+        partialOutput,
+        raw.status === 'failed' || (typeof raw.exitCode === 'number' && raw.exitCode !== 0),
+      )];
+  }],
+  // One row per file so each change gets the same diff view as an Edit.
+  ['file_change', (raw, envelope) => (Array.isArray(raw.changes) ? raw.changes : []).map(
+    (change: AnyRecord, index: number) => liveToolUse(
+      { ...envelope, id: `${envelope.id}_${index}` },
+      change?.kind === 'add' ? 'Write' : 'Edit',
+      { file_path: change?.path, old_string: '', new_string: '' },
+      { status: raw.status },
+    ),
+  )],
+  ['mcp_tool_call', (raw, envelope) => {
+    const toolName = raw.server ? `mcp__${String(raw.server)}__${String(raw.tool ?? 'tool')}` : String(raw.tool || 'MCP');
+    const toolUse = liveToolUse(envelope, toolName, raw.arguments, { status: raw.status });
+    return raw.status === 'in_progress'
+      ? [toolUse]
+      : [toolUse, liveToolResult(
+        envelope,
+        raw.error ? String((raw.error as AnyRecord)?.message ?? raw.error) : JSON.stringify(raw.result ?? ''),
+        Boolean(raw.error) || raw.status === 'failed',
+      )];
+  }],
+  ['web_search', (raw, envelope) => [liveToolUse(envelope, 'WebSearch', { query: raw.query })]],
+  // Codex's live plan uses `{text, completed}`; Claude's TodoWrite uses
+  // `{content, status}`. Normalizing here means one renderer, not two.
+  ['todo_list', (raw, envelope) => [liveToolUse(envelope, 'TodoWrite', {
+    todos: (Array.isArray(raw.items) ? raw.items : []).map((item: AnyRecord) => ({
+      content: String(item?.text ?? ''),
+      status: item?.completed ? 'completed' : 'pending',
+    })),
+  })]],
+  ['error', (raw, envelope) =>
+    [createNormalizedMessage({ ...envelope, kind: 'error', content: raw.message?.content || 'Unknown error' })]],
+]);
+
+/** Transformed live SDK events, by event type. */
+const CODEX_LIVE_NORMALIZERS = new Map<string, CodexNormalizer>([
+  ['item', (raw, envelope) => {
+    // Live items carry a stable SDK id, so an in-progress row and its later
+    // completion collapse onto the same transcript entry instead of stacking.
+    const itemEnvelope = { ...envelope, id: readNonEmptyString(raw.itemId) ?? envelope.id };
+    return (CODEX_LIVE_ITEM_NORMALIZERS.get(raw.itemType) ?? normalizeUnknownLiveItem)(raw, itemEnvelope);
+  }],
+  ['turn_complete', (_raw, envelope) => [createNormalizedMessage({ ...envelope, kind: 'complete' })]],
+  ['turn_failed', (raw, envelope) =>
+    [createNormalizedMessage({ ...envelope, kind: 'error', content: raw.error?.message || 'Turn failed' })]],
+]);
+
 /** The provider registry uses this reader for session history and message edits. */
 export class CodexSessionsProvider implements IProviderSessions {
   /**
@@ -2119,202 +2220,7 @@ export class CodexSessionsProvider implements IProviderSessions {
       return normalizeCodexHistoryEntry(raw, sessionId);
     }
 
-    const ts = raw.timestamp || new Date().toISOString();
-    const baseId = raw.uuid || generateMessageId('codex');
-
-    if (raw.type === 'item') {
-      // Live items carry a stable SDK id, so an in-progress row and its later
-      // completion collapse onto the same transcript entry instead of stacking.
-      const itemId = readNonEmptyString(raw.itemId as string | undefined) ?? baseId;
-
-      switch (raw.itemType) {
-        case 'agent_message': {
-          const cited = readCodexMemoryCitations(String(raw.message?.content || ''));
-          const text = cited.text;
-          const proposedPlan = readCodexProposedPlan(text);
-          if (proposedPlan) {
-            // Same unification as history: a proposed plan is a plan card, not
-            // an assistant paragraph that happens to start with a tag.
-            return [createNormalizedMessage({
-              id: itemId,
-              sessionId,
-              timestamp: ts,
-              provider: PROVIDER,
-              kind: 'tool_use',
-              toolName: 'ExitPlanMode',
-              toolInput: { plan: proposedPlan },
-              toolId: itemId,
-              memoryCitations: cited.memoryCitations,
-            })];
-          }
-          return [createNormalizedMessage({
-            id: itemId,
-            sessionId,
-            timestamp: ts,
-            provider: PROVIDER,
-            kind: 'text',
-            role: 'assistant',
-            content: text,
-            memoryCitations: cited.memoryCitations,
-          })];
-        }
-        case 'reasoning':
-          return [createNormalizedMessage({
-            id: itemId,
-            sessionId,
-            timestamp: ts,
-            provider: PROVIDER,
-            kind: 'thinking',
-            content: raw.message?.content || '',
-          })];
-        case 'command_execution': {
-          const toolUse = createNormalizedMessage({
-            id: itemId,
-            sessionId,
-            timestamp: ts,
-            provider: PROVIDER,
-            kind: 'tool_use',
-            toolName: 'Bash',
-            toolInput: { command: raw.command },
-            toolId: itemId,
-            status: raw.status,
-          });
-          const partialOutput = typeof raw.output === 'string' ? raw.output : '';
-          if (raw.status === 'in_progress' && !partialOutput) {
-            return [toolUse];
-          }
-          // The SDK reports a command's output on the item itself; the UI reads
-          // tool output from a paired result, so one is emitted here. Emitting
-          // it while the command is still running is what lets its output
-          // stream into the row instead of appearing only at the end.
-          return [toolUse, createNormalizedMessage({
-            id: `${itemId}_result`,
-            sessionId,
-            timestamp: ts,
-            provider: PROVIDER,
-            kind: 'tool_result',
-            toolId: itemId,
-            content: partialOutput,
-            isError: raw.status === 'failed' || (typeof raw.exitCode === 'number' && raw.exitCode !== 0),
-          })];
-        }
-        case 'file_change': {
-          // One row per file so each change gets the same diff view as an Edit.
-          const changes = Array.isArray(raw.changes) ? raw.changes : [];
-          return changes.map((change: AnyRecord, index: number) => createNormalizedMessage({
-            id: `${itemId}_${index}`,
-            sessionId,
-            timestamp: ts,
-            provider: PROVIDER,
-            kind: 'tool_use',
-            toolName: change?.kind === 'add' ? 'Write' : 'Edit',
-            toolInput: { file_path: change?.path, old_string: '', new_string: '' },
-            toolId: `${itemId}_${index}`,
-            status: raw.status,
-          }));
-        }
-        case 'mcp_tool_call': {
-          const toolName = raw.server ? `mcp__${String(raw.server)}__${String(raw.tool ?? 'tool')}` : String(raw.tool || 'MCP');
-          const toolUse = createNormalizedMessage({
-            id: itemId,
-            sessionId,
-            timestamp: ts,
-            provider: PROVIDER,
-            kind: 'tool_use',
-            toolName,
-            toolInput: raw.arguments,
-            toolId: itemId,
-            status: raw.status,
-          });
-          if (raw.status === 'in_progress') {
-            return [toolUse];
-          }
-          return [toolUse, createNormalizedMessage({
-            id: `${itemId}_result`,
-            sessionId,
-            timestamp: ts,
-            provider: PROVIDER,
-            kind: 'tool_result',
-            toolId: itemId,
-            content: raw.error
-              ? String((raw.error as AnyRecord)?.message ?? raw.error)
-              : JSON.stringify(raw.result ?? ''),
-            isError: Boolean(raw.error) || raw.status === 'failed',
-          })];
-        }
-        case 'web_search':
-          return [createNormalizedMessage({
-            id: itemId,
-            sessionId,
-            timestamp: ts,
-            provider: PROVIDER,
-            kind: 'tool_use',
-            toolName: 'WebSearch',
-            toolInput: { query: raw.query },
-            toolId: itemId,
-          })];
-        case 'todo_list':
-          // Codex's live plan uses `{text, completed}`; Claude's TodoWrite uses
-          // `{content, status}`. Normalizing here means one renderer, not two.
-          return [createNormalizedMessage({
-            id: itemId,
-            sessionId,
-            timestamp: ts,
-            provider: PROVIDER,
-            kind: 'tool_use',
-            toolName: 'TodoWrite',
-            toolInput: {
-              todos: (Array.isArray(raw.items) ? raw.items : []).map((item: AnyRecord) => ({
-                content: String(item?.text ?? ''),
-                status: item?.completed ? 'completed' : 'pending',
-              })),
-            },
-            toolId: itemId,
-          })];
-        case 'error':
-          return [createNormalizedMessage({
-            id: itemId,
-            sessionId,
-            timestamp: ts,
-            provider: PROVIDER,
-            kind: 'error',
-            content: raw.message?.content || 'Unknown error',
-          })];
-        default:
-          return [createNormalizedMessage({
-            id: itemId,
-            sessionId,
-            timestamp: ts,
-            provider: PROVIDER,
-            kind: 'tool_use',
-            toolName: raw.itemType || 'Unknown',
-            toolInput: raw.item || raw,
-            toolId: itemId,
-          })];
-      }
-    }
-
-    if (raw.type === 'turn_complete') {
-      return [createNormalizedMessage({
-        id: baseId,
-        sessionId,
-        timestamp: ts,
-        provider: PROVIDER,
-        kind: 'complete',
-      })];
-    }
-    if (raw.type === 'turn_failed') {
-      return [createNormalizedMessage({
-        id: baseId,
-        sessionId,
-        timestamp: ts,
-        provider: PROVIDER,
-        kind: 'error',
-        content: raw.error?.message || 'Turn failed',
-      })];
-    }
-
-    return [];
+    return CODEX_LIVE_NORMALIZERS.get(raw.type)?.(raw, codexEnvelope(raw, sessionId)) ?? [];
   }
 
   /**
