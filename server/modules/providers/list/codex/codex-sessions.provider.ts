@@ -1169,75 +1169,80 @@ async function readCodexSubagentTranscript(filePath: string): Promise<CodexSubag
  */
 function translateCodexToolCall(payload: AnyRecord, callId: string): SubagentActivity[] {
   const name = readNonEmptyString(payload.name) ?? 'tool';
-  const rawInput = payload.type === 'custom_tool_call' ? payload.input : payload.arguments;
+  const translate = CODEX_TOOL_ACTIVITY_TRANSLATORS.get(name) ?? translateGenericToolCall;
+  return translate(readCodexToolInput(payload), callId, name);
+}
 
-  if (name === 'exec') {
-    const operations = parseCodexExecScript(rawInput);
-    const rows: SubagentActivity[] = [];
-    for (const operation of operations) {
-      if (operation.kind === 'shell') {
-        rows.push({
-          kind: 'tool',
-          toolId: callId,
-          toolName: 'Bash',
-          toolInput: { command: operation.command, description: operation.justification },
-        });
-      } else if (operation.kind === 'patch') {
-        for (const change of parseCodexPatch(operation.patch)) {
-          rows.push({
-            kind: 'tool',
-            toolId: callId,
-            toolName: change.changeType === 'add' ? 'Write' : 'Edit',
-            toolInput: {
-              file_path: change.filePath,
-              old_string: change.oldText,
-              new_string: change.newText,
-            },
-          });
-        }
-      } else if (operation.kind === 'search') {
-        rows.push({
-          kind: 'tool',
-          toolId: callId,
-          toolName: 'WebSearch',
-          toolInput: { query: operation.queries.join(' | ') },
-        });
-      }
-    }
-    if (rows.length > 0) {
-      return rows;
-    }
+type CodexToolActivityTranslator = (rawInput: unknown, callId: string, name: string) => SubagentActivity[];
+
+const translateGenericToolCall: CodexToolActivityTranslator = (rawInput, callId, name) =>
+  [toolActivity(callId, humanizeCodexToolName(name), rawInput)];
+
+const translateShellCall: CodexToolActivityTranslator = (rawInput, callId) =>
+  [toolActivity(callId, 'Bash', { command: readCodexShellCommand(rawInput) })];
+
+/** Tool calls that render as something other than a generic row, by tool name. */
+const CODEX_TOOL_ACTIVITY_TRANSLATORS = new Map<string, CodexToolActivityTranslator>([
+  ['exec', (rawInput, callId) => {
+    const rows = parseCodexExecScript(rawInput).flatMap((operation) => execOperationActivities(operation, callId));
+    // A script with nothing recognizable in it reads as the code it is.
+    return rows.length > 0 ? rows : translateGenericToolCall(rawInput, callId, 'exec');
+  }],
+  ['shell_command', translateShellCall],
+  ['exec_command', translateShellCall],
+  ['apply_patch', (rawInput, callId) => patchActivities(String(rawInput ?? ''), callId)],
+  ['update_plan', (rawInput, callId) => [toolActivity(callId, 'TodoWrite', readCodexPlanInput(rawInput))]],
+]);
+
+/**
+ * The rows each exec-script operation adds to a subagent timeline. A stdin
+ * poll only continues a command already shown, and a subagent's plan is not
+ * drawn, so neither adds a row.
+ */
+const EXEC_OPERATION_ACTIVITIES: {
+  [Kind in CodexExecOperation['kind']]: (operation: Extract<CodexExecOperation, { kind: Kind }>, callId: string) => SubagentActivity[];
+} = {
+  shell: (operation, callId) =>
+    [toolActivity(callId, 'Bash', { command: operation.command, description: operation.justification })],
+  patch: (operation, callId) => patchActivities(operation.patch, callId),
+  search: (operation, callId) => [toolActivity(callId, 'WebSearch', { query: operation.queries.join(' | ') })],
+  stdin: () => [],
+  plan: () => [],
+};
+
+function execOperationActivities(operation: CodexExecOperation, callId: string): SubagentActivity[] {
+  const translate = EXEC_OPERATION_ACTIVITIES[operation.kind] as (
+    operation: CodexExecOperation,
+    callId: string,
+  ) => SubagentActivity[];
+  return translate(operation, callId);
+}
+
+function patchActivities(patch: string, callId: string): SubagentActivity[] {
+  return parseCodexPatch(patch).map((change) => toolActivity(callId, change.changeType === 'add' ? 'Write' : 'Edit', {
+    file_path: change.filePath,
+    old_string: change.oldText,
+    new_string: change.newText,
+  }));
+}
+
+function toolActivity(toolId: string, toolName: string, toolInput: unknown): SubagentActivity {
+  return { kind: 'tool', toolId, toolName, toolInput };
+}
+
+/** Custom tools carry their raw `input`; function tools carry JSON `arguments`. */
+function readCodexToolInput(payload: AnyRecord): unknown {
+  return payload.type === 'custom_tool_call' ? payload.input : payload.arguments;
+}
+
+/** The command a `shell_command` / `exec_command` call ran; input that is not JSON is the command itself. */
+function readCodexShellCommand(rawInput: unknown): string {
+  try {
+    const args = JSON.parse(String(rawInput || '{}')) as AnyRecord;
+    return String(args.command ?? args.cmd ?? '');
+  } catch {
+    return String(rawInput ?? '');
   }
-
-  if (name === 'shell_command' || name === 'exec_command') {
-    let command = '';
-    try {
-      const args = JSON.parse(String(rawInput || '{}')) as AnyRecord;
-      command = String(args.command ?? args.cmd ?? '');
-    } catch {
-      command = String(rawInput ?? '');
-    }
-    return [{ kind: 'tool', toolId: callId, toolName: 'Bash', toolInput: { command } }];
-  }
-
-  if (name === 'apply_patch') {
-    return parseCodexPatch(String(rawInput ?? '')).map((change) => ({
-      kind: 'tool' as const,
-      toolId: callId,
-      toolName: change.changeType === 'add' ? 'Write' : 'Edit',
-      toolInput: {
-        file_path: change.filePath,
-        old_string: change.oldText,
-        new_string: change.newText,
-      },
-    }));
-  }
-
-  if (name === 'update_plan') {
-    return [{ kind: 'tool', toolId: callId, toolName: 'TodoWrite', toolInput: readCodexPlanInput(rawInput) }];
-  }
-
-  return [{ kind: 'tool', toolId: callId, toolName: humanizeCodexToolName(name), toolInput: rawInput }];
 }
 
 /**
@@ -1575,7 +1580,7 @@ async function getCodexSessionMessages(sessionId: string): Promise<CodexHistoryR
     if (payload.type === 'function_call' || payload.type === 'custom_tool_call') {
       const callId = readNonEmptyString(payload.call_id) ?? generateMessageId('codex-call');
       const name = readNonEmptyString(payload.name) ?? 'tool';
-      const rawInput = payload.type === 'custom_tool_call' ? payload.input : payload.arguments;
+      const rawInput = readCodexToolInput(payload);
 
       if (name === 'spawn_agent') {
         let taskName = 'agent';
@@ -1753,18 +1758,11 @@ async function getCodexSessionMessages(sessionId: string): Promise<CodexHistoryR
       }
 
       if (name === 'shell_command' || name === 'exec_command') {
-        let command = '';
-        try {
-          const args = JSON.parse(String(rawInput || '{}')) as AnyRecord;
-          command = String(args.command ?? args.cmd ?? '');
-        } catch {
-          command = String(rawInput ?? '');
-        }
         const shellMessage: AnyRecord = {
           type: 'tool_use',
           timestamp,
           toolName: 'Bash',
-          toolInput: JSON.stringify({ command }),
+          toolInput: JSON.stringify({ command: readCodexShellCommand(rawInput) }),
           toolCallId: callId,
         };
         messages.push(shellMessage);
