@@ -122,66 +122,51 @@ export class ClaudeSkillsProvider extends SkillsProvider {
       return [];
     }
 
+    const enabledInstalls = Object.entries(enabledPlugins)
+      .sort(([left], [right]) => left.localeCompare(right))
+      .filter(([, enabled]) => enabled === true)
+      .flatMap(([pluginId]) => (Array.isArray(installedPlugins[pluginId]) ? installedPlugins[pluginId] : [])
+        .map((install: unknown) => readOptionalString(readObjectRecord(install)?.installPath))
+        .filter((installPath: string | undefined): installPath is string => Boolean(installPath))
+        .map((installPath: string) => ({ pluginId, installPath })));
+
     const skills: ProviderSkill[] = [];
     const visitedPluginFolders = new Set<string>();
-    const pluginEntries = Object.entries(enabledPlugins)
-      .sort(([left], [right]) => left.localeCompare(right));
-    for (const [pluginId, enabled] of pluginEntries) {
-      if (enabled !== true) {
-        continue;
-      }
-
-      const installs = installedPlugins[pluginId];
-      if (!Array.isArray(installs)) {
-        continue;
-      }
-
-      for (const install of installs) {
-        const installRecord = readObjectRecord(install);
-        const installPath = readOptionalString(installRecord?.installPath);
-        if (!installPath) {
+    for (const { pluginId, installPath } of enabledInstalls) {
+      // Claude's installed path points at one version folder; the usable
+      // plugin payloads live in the direct child folders beside it.
+      const pluginFolders = await listChildDirectories(path.dirname(installPath));
+      for (const pluginFolder of pluginFolders) {
+        const pluginFolderKey = `${pluginId}:${path.resolve(pluginFolder)}`;
+        if (visitedPluginFolders.has(pluginFolderKey)) {
           continue;
         }
-
-        // Claude's installed path points at one version folder; the usable
-        // plugin payloads live in the direct child folders beside it.
-        const pluginFolders = await listChildDirectories(path.dirname(installPath));
-        for (const pluginFolder of pluginFolders) {
-          const pluginFolderKey = `${pluginId}:${path.resolve(pluginFolder)}`;
-          if (visitedPluginFolders.has(pluginFolderKey)) {
-            continue;
-          }
-          visitedPluginFolders.add(pluginFolderKey);
-
-          const pluginName = await readClaudePluginName(pluginFolder, pluginId);
-          if (!pluginName) {
-            continue;
-          }
-
-          // A plugin may ship commands, skills, or both, and the CLI offers
-          // both halves. Reading only the first folder found hid every skill
-          // that sits beside a commands folder -- and hid the whole plugin when
-          // its commands are in a format this reader does not take.
-          const commandsPath = path.join(pluginFolder, 'commands');
-          if (await pathExistsAsDirectory(commandsPath)) {
-            skills.push(
-              ...(await this.listPluginCommandSkills(commandsPath, pluginId, pluginName)),
-            );
-          }
-
-          const skillsPath = path.join(pluginFolder, 'skills');
-          if (!(await pathExistsAsDirectory(skillsPath))) {
-            continue;
-          }
-
-          skills.push(
-            ...(await this.listPluginSkillMarkdowns(pluginFolder, pluginId, pluginName)),
-          );
-        }
+        visitedPluginFolders.add(pluginFolderKey);
+        skills.push(...(await this.listPluginFolderSkills(pluginFolder, pluginId)));
       }
     }
 
     return skills;
+  }
+
+  private async listPluginFolderSkills(pluginFolder: string, pluginId: string): Promise<ProviderSkill[]> {
+    const pluginName = await readClaudePluginName(pluginFolder, pluginId);
+    if (!pluginName) {
+      return [];
+    }
+
+    // A plugin may ship commands, skills, or both, and the CLI offers
+    // both halves. Reading only the first folder found hid every skill
+    // that sits beside a commands folder -- and hid the whole plugin when
+    // its commands are in a format this reader does not take.
+    const commandsPath = path.join(pluginFolder, 'commands');
+    const commandSkills = await pathExistsAsDirectory(commandsPath)
+      ? await this.listPluginCommandSkills(commandsPath, pluginId, pluginName)
+      : [];
+    const markdownSkills = await pathExistsAsDirectory(path.join(pluginFolder, 'skills'))
+      ? await this.listPluginSkillMarkdowns(pluginFolder, pluginId, pluginName)
+      : [];
+    return [...commandSkills, ...markdownSkills];
   }
 
   private async listPluginCommandSkills(
