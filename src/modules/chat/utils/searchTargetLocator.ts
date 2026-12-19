@@ -56,42 +56,33 @@ export function findSearchTargetIndex(
   messages: ChatMessage[],
   target: SearchTarget,
 ): number {
-  if (target.snippet) {
-    const phrase = normalizeSearchSnippet(target.snippet);
-    if (phrase.length >= MIN_SNIPPET_LENGTH) {
-      const matchIndex = messages.findIndex((message) =>
-        getSearchableText(message).includes(phrase),
-      );
-      if (matchIndex >= 0) {
-        return matchIndex;
-      }
-    }
+  const snippetIndex = findSnippetIndex(messages, target.snippet);
+  return snippetIndex >= 0 ? snippetIndex : findNearestTimestampIndex(messages, target.timestamp);
+}
+
+/** The first message holding the snippet; -1 when none does or the snippet is too short to identify one. */
+function findSnippetIndex(messages: ChatMessage[], snippet = ''): number {
+  const phrase = normalizeSearchSnippet(snippet);
+  if (phrase.length < MIN_SNIPPET_LENGTH) {
+    return -1;
   }
+  return messages.findIndex((message) => getSearchableText(message).includes(phrase));
+}
 
-  if (target.timestamp) {
-    const targetTime = new Date(target.timestamp).getTime();
-    if (Number.isFinite(targetTime)) {
-      let closestIndex = -1;
-      let closestDistance = Infinity;
-
-      for (const [index, message] of messages.entries()) {
-        const messageTime = new Date(message.timestamp).getTime();
-        if (!Number.isFinite(messageTime)) {
-          continue;
-        }
-
-        const distance = Math.abs(messageTime - targetTime);
-        if (distance < closestDistance) {
-          closestDistance = distance;
-          closestIndex = index;
-        }
-      }
-
-      return closestIndex;
-    }
+/** The message stamped nearest to the timestamp (the first on a tie); -1 without a valid timestamp. */
+function findNearestTimestampIndex(messages: ChatMessage[], timestamp = ''): number {
+  const targetTime = new Date(timestamp).getTime();
+  if (!timestamp || !Number.isFinite(targetTime)) {
+    return -1;
   }
-
-  return -1;
+  // An unparseable message time gives a NaN distance, which is never the nearest.
+  return messages.reduce(
+    (nearest, message, index) => {
+      const distance = Math.abs(new Date(message.timestamp).getTime() - targetTime);
+      return distance < nearest.distance ? { index, distance } : nearest;
+    },
+    { index: -1, distance: Infinity },
+  ).index;
 }
 
 /**
