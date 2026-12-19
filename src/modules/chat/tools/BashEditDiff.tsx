@@ -1,11 +1,12 @@
 import { Fragment, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 
 import { cn } from '@/shared/utils';
 import type { DiffStats, ToolUseResultSummary } from '@/shared/types';
 import { readBashEditDiff } from '@/modules/chat/utils/bashEditDiff';
-import type { BashEditDiffFile, BashEditDiffHunk } from '@/modules/chat/utils/bashEditDiff';
+import type { BashEditDiffData, BashEditDiffFile, BashEditDiffHunk } from '@/modules/chat/utils/bashEditDiff';
 import { CollapsibleDisplay } from '@/modules/chat/tools/CollapsibleDisplay';
 import { DiffStatsBadge } from '@/modules/chat/tools/DiffStatsBadge';
 
@@ -186,6 +187,50 @@ function BashEditDiffFileSection({ file, onFileOpen }: BashEditDiffFileSectionPr
   );
 }
 
+type DiffNoteRule = { matches: (diff: BashEditDiffData, hasFiles: boolean) => boolean; key: string };
+
+/** The line that counts the changed files without a diff, in priority order; first match wins. */
+const MORE_FILES_NOTE_RULES: readonly DiffNoteRule[] = [
+  { matches: (_diff, hasFiles) => hasFiles, key: 'bashEditDiff.moreFiles' },
+  { matches: (diff) => diff.unavailable, key: 'bashEditDiff.filesUnavailable' },
+  // With another command writing at the same time, the CLI does not know
+  // why these files have no diff, so the note does not guess.
+  { matches: (diff) => diff.shared, key: 'bashEditDiff.filesChanged' },
+];
+
+function moreFilesNoteKey(diff: BashEditDiffData, hasFiles: boolean): string | null {
+  if (!(diff.moreFiles > 0)) {
+    return null;
+  }
+  return MORE_FILES_NOTE_RULES.find((rule) => rule.matches(diff, hasFiles))?.key ?? 'bashEditDiff.filesNotShown';
+}
+
+function unavailableNoteKey(diff: BashEditDiffData, hasFiles: boolean, hasMoreFilesNote: boolean): string | null {
+  if (!diff.unavailable) {
+    return null;
+  }
+  if (hasFiles) {
+    return 'bashEditDiff.partUnavailable';
+  }
+  return hasMoreFilesNote ? null : 'bashEditDiff.diffUnavailable';
+}
+
+/** The notes under the files: how many more files changed, and why a diff is missing. */
+function readDiffNotes(
+  diff: BashEditDiffData,
+  hasFiles: boolean,
+  t: TFunction,
+): { moreFilesNote: string | null; unavailableNote: string | null } {
+  const moreKey = moreFilesNoteKey(diff, hasFiles);
+  const moreFilesNote = moreKey ? t(moreKey, { count: diff.moreFiles }) : null;
+  const unavailableKey = unavailableNoteKey(diff, hasFiles, Boolean(moreFilesNote));
+  const unavailableNote = unavailableKey ? t(unavailableKey) : null;
+  // The partial-diff note qualifies the more-files line, so it joins it there.
+  return moreFilesNote && unavailableNote
+    ? { moreFilesNote: `${moreFilesNote} ${unavailableNote}`, unavailableNote: null }
+    : { moreFilesNote, unavailableNote };
+}
+
 type BashEditDiffProps = {
   /** The Bash result's structured output; without a usable `bashEditDiff` it draws nothing. */
   toolUseResult: ToolUseResultSummary | undefined;
@@ -220,32 +265,7 @@ export function BashEditDiff({ toolUseResult, onFileOpen, projectRoot }: BashEdi
   }
 
   const hasFiles = diff.files.length > 0;
-  let moreFilesNote: string | null = null;
-  if (diff.moreFiles > 0) {
-    if (hasFiles) {
-      moreFilesNote = t('bashEditDiff.moreFiles', { count: diff.moreFiles });
-    } else if (diff.unavailable) {
-      moreFilesNote = t('bashEditDiff.filesUnavailable', { count: diff.moreFiles });
-    } else if (diff.shared) {
-      // With another command writing at the same time, the CLI does not know
-      // why these files have no diff, so the note does not guess.
-      moreFilesNote = t('bashEditDiff.filesChanged', { count: diff.moreFiles });
-    } else {
-      moreFilesNote = t('bashEditDiff.filesNotShown', { count: diff.moreFiles });
-    }
-  }
-
-  let unavailableNote: string | null = null;
-  if (diff.unavailable && hasFiles) {
-    unavailableNote = t('bashEditDiff.partUnavailable');
-  } else if (diff.unavailable && !moreFilesNote) {
-    unavailableNote = t('bashEditDiff.diffUnavailable');
-  }
-  // The partial-diff note qualifies the more-files line, so it joins it there.
-  if (moreFilesNote && unavailableNote) {
-    moreFilesNote = `${moreFilesNote} ${unavailableNote}`;
-    unavailableNote = null;
-  }
+  const { moreFilesNote, unavailableNote } = readDiffNotes(diff, hasFiles, t);
 
   const listedPaths = diff.undiffedPaths.slice(0, MAX_LISTED_UNDIFFED_PATHS);
   // The CLI stops changedFiles at 200 names but keeps counting in moreFiles.
