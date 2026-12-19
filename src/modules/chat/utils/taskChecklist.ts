@@ -22,6 +22,11 @@ const isChecklistCall = (message: NormalizedMessage): boolean => (
 
 const isUserMessage = (message: NormalizedMessage): boolean => message.kind === 'text' && message.role === 'user';
 
+const lastIndexWhere = (
+  messages: readonly NormalizedMessage[],
+  predicate: (message: NormalizedMessage) => boolean,
+): number => messages.reduce((last, message, index) => (predicate(message) ? index : last), -1);
+
 /** The newest snapshot in the whole transcript, from the server (useSessionStore's `checklist`). */
 export type ChecklistSeed = { rowId: string; todos: ChecklistEntry[] };
 
@@ -37,16 +42,14 @@ export type ChecklistSeed = { rowId: string; todos: ChecklistEntry[] };
 export function readTaskChecklistView(messages: readonly NormalizedMessage[], seed: ChecklistSeed | null = null): TaskChecklistView | null {
   const seedIsOlder = seed !== null && !messages.some((message) => message.id === seed.rowId);
   // Just before the first loaded row: after a user message only if none is loaded.
-  let lastChecklistCall = seedIsOlder ? -0.5 : -1;
-  let lastUserMessage = -1;
-  const resultsByToolId = new Map<string, { toolUseResult?: ToolUseResultSummary }>();
-  messages.forEach((message, index) => {
-    if (isChecklistCall(message)) lastChecklistCall = index;
-    else if (isUserMessage(message)) lastUserMessage = index;
-    else if (message.kind === 'tool_result' && message.toolId) {
-      resultsByToolId.set(message.toolId, { toolUseResult: message.toolUseResult });
-    }
-  });
+  const lastChecklistCall = Math.max(lastIndexWhere(messages, isChecklistCall), seedIsOlder ? -0.5 : -1);
+  const lastUserMessage = lastIndexWhere(messages, isUserMessage);
+  const resultsByToolId = new Map(messages
+    .filter((message) => message.kind === 'tool_result' && message.toolId)
+    .map((message): [string, { toolUseResult?: ToolUseResultSummary }] => [
+      message.toolId as string,
+      { toolUseResult: message.toolUseResult },
+    ]));
   if (lastChecklistCall === -1) {
     return null;
   }
