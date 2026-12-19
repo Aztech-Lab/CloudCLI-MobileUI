@@ -157,85 +157,87 @@ function runBuildIfNeeded(dir, packageJsonPath, onSuccess, onError) {
   });
 }
 
+/** The plugin repo's remote as an https URL without credentials, or null when there is none. */
+function readPluginRepoUrl(pluginDir) {
+  try {
+    const gitConfigPath = path.join(pluginDir, '.git', 'config');
+    if (!fs.existsSync(gitConfigPath)) return null;
+    const match = fs.readFileSync(gitConfigPath, 'utf-8').match(/url\s*=\s*(.+)/);
+    if (!match) return null;
+    // Convert SSH URLs to HTTPS, then strip embedded credentials (e.g. https://user:pass@host/...)
+    const httpsUrl = match[1].trim().replace(/\.git$/, '').replace(/^git@([^:]+):/, 'https://$1/');
+    return sanitizeRepoUrl(httpsUrl);
+  } catch {
+    return null;
+  }
+}
+
+/** Why a manifest is skipped (invalid, or a name already taken), or null to load it. */
+function manifestRejection(manifest, seenNames) {
+  const validation = validateManifest(manifest);
+  if (!validation.valid) return validation.error;
+  return seenNames.has(manifest.name) ? `duplicate plugin name "${manifest.name}"` : null;
+}
+
+function toPluginRecord(manifest, dirName, repoUrl, config) {
+  return {
+    name: manifest.name,
+    displayName: manifest.displayName,
+    version: manifest.version || '0.0.0',
+    description: manifest.description || '',
+    author: manifest.author || '',
+    icon: manifest.icon || 'Puzzle',
+    type: manifest.type || 'module',
+    slot: manifest.slot || 'tab',
+    entry: manifest.entry,
+    server: manifest.server || null,
+    permissions: manifest.permissions || [],
+    toolRenderers: manifest.toolRenderers || [],
+    enabled: config[manifest.name]?.enabled !== false, // enabled by default
+    dirName,
+    repoUrl,
+  };
+}
+
+/** Loads one plugins-dir entry, or returns null (with a warning when its manifest is bad). */
+function loadPlugin(pluginsDir, entry, seenNames, config) {
+  // Skip transient temp directories from in-progress installs
+  if (!entry.isDirectory() || entry.name.startsWith('.tmp-')) return null;
+
+  const manifestPath = path.join(pluginsDir, entry.name, 'manifest.json');
+  if (!fs.existsSync(manifestPath)) return null;
+
+  try {
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
+    const rejection = manifestRejection(manifest, seenNames);
+    if (rejection) {
+      console.warn(`[Plugins] Skipping ${entry.name}: ${rejection}`);
+      return null;
+    }
+    seenNames.add(manifest.name);
+    const repoUrl = readPluginRepoUrl(path.join(pluginsDir, entry.name));
+    return toPluginRecord(manifest, entry.name, repoUrl, config);
+  } catch (err) {
+    console.warn(`[Plugins] Failed to read manifest for ${entry.name}:`, err.message);
+    return null;
+  }
+}
+
 export function scanPlugins() {
   const pluginsDir = getPluginsDir();
   const config = getPluginsConfig();
-  const plugins = [];
 
   let entries;
   try {
     entries = fs.readdirSync(pluginsDir, { withFileTypes: true });
   } catch {
-    return plugins;
+    return [];
   }
 
   const seenNames = new Set();
-
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    // Skip transient temp directories from in-progress installs
-    if (entry.name.startsWith('.tmp-')) continue;
-
-    const manifestPath = path.join(pluginsDir, entry.name, 'manifest.json');
-    if (!fs.existsSync(manifestPath)) continue;
-
-    try {
-      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
-      const validation = validateManifest(manifest);
-      if (!validation.valid) {
-        console.warn(`[Plugins] Skipping ${entry.name}: ${validation.error}`);
-        continue;
-      }
-
-      // Skip duplicate manifest names
-      if (seenNames.has(manifest.name)) {
-        console.warn(`[Plugins] Skipping ${entry.name}: duplicate plugin name "${manifest.name}"`);
-        continue;
-      }
-      seenNames.add(manifest.name);
-
-      // Try to read git remote URL
-      let repoUrl = null;
-      try {
-        const gitConfigPath = path.join(pluginsDir, entry.name, '.git', 'config');
-        if (fs.existsSync(gitConfigPath)) {
-          const gitConfig = fs.readFileSync(gitConfigPath, 'utf-8');
-          const match = gitConfig.match(/url\s*=\s*(.+)/);
-          if (match) {
-            repoUrl = match[1].trim().replace(/\.git$/, '');
-            // Convert SSH URLs to HTTPS
-            if (repoUrl.startsWith('git@')) {
-              repoUrl = repoUrl.replace(/^git@([^:]+):/, 'https://$1/');
-            }
-            // Strip embedded credentials (e.g. https://user:pass@host/...)
-            repoUrl = sanitizeRepoUrl(repoUrl);
-          }
-        }
-      } catch { /* ignore */ }
-
-      plugins.push({
-        name: manifest.name,
-        displayName: manifest.displayName,
-        version: manifest.version || '0.0.0',
-        description: manifest.description || '',
-        author: manifest.author || '',
-        icon: manifest.icon || 'Puzzle',
-        type: manifest.type || 'module',
-        slot: manifest.slot || 'tab',
-        entry: manifest.entry,
-        server: manifest.server || null,
-        permissions: manifest.permissions || [],
-        toolRenderers: manifest.toolRenderers || [],
-        enabled: config[manifest.name]?.enabled !== false, // enabled by default
-        dirName: entry.name,
-        repoUrl,
-      });
-    } catch (err) {
-      console.warn(`[Plugins] Failed to read manifest for ${entry.name}:`, err.message);
-    }
-  }
-
-  return plugins;
+  return entries
+    .map((entry) => loadPlugin(pluginsDir, entry, seenNames, config))
+    .filter((plugin) => plugin !== null);
 }
 
 export function getPluginDir(name) {
