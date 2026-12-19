@@ -68,17 +68,26 @@ function parseCliArguments(argumentsList: string[]): ParsedCliArguments {
     const argument = argumentsList[argumentIndex];
     const [flag, inlineValue] = splitInlineValue(argument);
     const option = VALUE_FLAGS.get(flag);
-    const flagCommand = COMMAND_FLAGS.get(argument);
     if (option) {
       parsedArguments.options[option] = inlineValue ?? argumentsList[++argumentIndex];
-    } else if (flagCommand) {
+      continue;
+    }
+
+    const flagCommand = COMMAND_FLAGS.get(argument);
+    if (flagCommand) {
       parsedArguments.command = flagCommand;
-    } else if (!argument.startsWith('-')) {
-      parsedArguments.command = argument;
-      if (argument === 'sandbox') {
-        parsedArguments.remainingArguments = argumentsList.slice(argumentIndex + 1);
-        break;
-      }
+      continue;
+    }
+
+    if (argument.startsWith('-')) {
+      continue;
+    }
+
+    // A bare word is the command; `sandbox` hands everything after it to the sandbox parser.
+    parsedArguments.command = argument;
+    if (argument === 'sandbox') {
+      parsedArguments.remainingArguments = argumentsList.slice(argumentIndex + 1);
+      break;
     }
   }
 

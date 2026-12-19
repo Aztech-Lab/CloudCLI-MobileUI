@@ -71,12 +71,18 @@ function parseSandboxArguments(argumentsList: string[], homeDirectory: string): 
 
   for (let argumentIndex = 0; argumentIndex < argumentsList.length; argumentIndex += 1) {
     const argument = argumentsList[argumentIndex];
-    const setFlagValue = SANDBOX_FLAGS.get(argument);
     if (argumentIndex === 0 && SANDBOX_SUBCOMMANDS.includes(argument)) {
       parsedOptions.subcommand = argument as SandboxOptions['subcommand'];
-    } else if (setFlagValue) {
+      continue;
+    }
+
+    const setFlagValue = SANDBOX_FLAGS.get(argument);
+    if (setFlagValue) {
       setFlagValue(parsedOptions, argumentsList[++argumentIndex]);
-    } else if (!argument.startsWith('-')) {
+      continue;
+    }
+
+    if (!argument.startsWith('-')) {
       // Before a subcommand a bare word is the workspace; after one it names the sandbox.
       parsedOptions[parsedOptions.subcommand ? 'name' : 'workspace'] = argument;
     }
