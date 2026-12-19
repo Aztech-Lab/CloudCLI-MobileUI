@@ -754,6 +754,16 @@ export function useChatComposerState({
     }
   }, [resetCommandMenuState, setInput]);
 
+  // The open composer's message was steered or queued: the composer, its
+  // draft and its attachment notices empty.
+  const emptyOpenComposer = useCallback(() => {
+    resetComposerText();
+    dismissAttachmentRejections();
+    if (draftScopeRef.current) {
+      writeDraftText(draftScopeRef.current, '');
+    }
+  }, [dismissAttachmentRejections, resetComposerText]);
+
   // A side question never touches the session: on a successful ask, the
   // typed text is cleared the same way a sent message is, without the parts
   // (queued draft, session processing) that belong only to an actual turn.
@@ -772,23 +782,15 @@ export function useChatComposerState({
   // switch, and the chat open by then keeps its text. The chat left keeps text edited since, too.
   const clearComposerAfterSideQuestion = useCallback((text: string, scope: string | null = draftScopeRef.current) => {
     if (scope !== draftScopeRef.current) {
-      if (scope && readDraftText(scope) === text) {
-        writeDraftText(scope, '');
-      }
+      clearDraftIfUnchanged(scope, text);
       return;
     }
     if (scope) {
       writeDraftText(scope, '');
     }
-    setInput('');
-    inputValueRef.current = '';
     setEditingAnchorId(null);
-    resetCommandMenuState();
-    setIsTextareaExpanded(false);
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-    }
-  }, [resetCommandMenuState, setInput]);
+    resetComposerText();
+  }, [resetComposerText]);
 
   // Shared by the `/btw` command, Option/Alt+Enter, the background-send
   // dialog's side question choice and the send menu's side question row: all
@@ -855,22 +857,12 @@ export function useChatComposerState({
         setAttachedFiles((files) => files.filter((file) => !durableDraft.attachments.includes(file)));
       }
       if (queuedFromOpenComposer) {
-        setInput('');
-        inputValueRef.current = '';
-        dismissAttachmentRejections();
-        resetCommandMenuState();
-        setIsTextareaExpanded(false);
-        if (textareaRef.current) {
-          textareaRef.current.style.height = 'auto';
-        }
-        if (draftScopeRef.current) {
-          writeDraftText(draftScopeRef.current, '');
-        }
-      } else if (fromComposer && queuedSessionKey && readDraftText(queuedSessionKey) === durableDraft.content) {
+        emptyOpenComposer();
+      } else if (fromComposer) {
         // The user changed sessions during the upload. The composer they left
         // still holds the text as its draft: clear it, or going back and
         // pressing Enter would queue the same message a second time.
-        writeDraftText(queuedSessionKey, '');
+        clearDraftIfUnchanged(queuedSessionKey, durableDraft.content);
       }
 
       let queuedCard = durableDraft;
@@ -945,7 +937,7 @@ export function useChatComposerState({
           : queuedCard.attachments,
       }));
     },
-    [addMessage, recordSentMessage, resetCommandMenuState, setInput, setAttachedFiles, dismissAttachmentRejections, t],
+    [addMessage, emptyOpenComposer, recordSentMessage, setInput, setAttachedFiles, t],
   );
 
   // Every change to the pending steers goes through here so the ref the
@@ -990,24 +982,14 @@ export function useChatComposerState({
       setAttachedFiles((files) => files.filter((file) => !message.attachments.includes(file)));
 
       if (sessionKeyRef.current === steerSessionKey) {
-        setInput('');
-        inputValueRef.current = '';
-        dismissAttachmentRejections();
-        resetCommandMenuState();
-        setIsTextareaExpanded(false);
-        if (textareaRef.current) {
-          textareaRef.current.style.height = 'auto';
-        }
-        if (draftScopeRef.current) {
-          writeDraftText(draftScopeRef.current, '');
-        }
-      } else if (readDraftText(steerSessionKey) === message.content) {
+        emptyOpenComposer();
+      } else {
         // The user changed sessions during the upload; the composer they left
         // must not still hold the message as its draft.
-        writeDraftText(steerSessionKey, '');
+        clearDraftIfUnchanged(steerSessionKey, message.content);
       }
     },
-    [recordSentMessage, resetCommandMenuState, sendMessage, setInput, setAttachedFiles, dismissAttachmentRejections, updatePendingSteers],
+    [emptyOpenComposer, recordSentMessage, sendMessage, setAttachedFiles, updatePendingSteers],
   );
 
   /**
@@ -1959,15 +1941,9 @@ export function useChatComposerState({
   );
 
   const handleClearInput = useCallback(() => {
-    setInput('');
-    inputValueRef.current = '';
-    resetCommandMenuState();
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-      textareaRef.current.focus();
-    }
-    setIsTextareaExpanded(false);
-  }, [resetCommandMenuState, setInput]);
+    resetComposerText();
+    textareaRef.current?.focus();
+  }, [resetComposerText]);
 
   const handleAbortSession = useCallback(() => {
     if (!canAbortSession) {
