@@ -201,45 +201,38 @@ const readAllDirectoryEntries = async (directoryEntry: FileSystemDirectoryEntry,
   return files;
 };
 
-const collectDroppedFiles = async (dataTransfer: DataTransfer) => {
-  const files: File[] = [];
+/** The files one dropped item holds: the file itself, or every file under a dropped folder. */
+const readDroppedItem = async (item: DataTransferItem): Promise<File[]> => {
+  if (item.kind !== 'file') {
+    return [];
+  }
+  const entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+  if (!entry) {
+    const file = item.getAsFile();
+    return file ? [file] : [];
+  }
+  if (entry.isFile) {
+    return [await new Promise<File>((resolve, reject) => {
+      (entry as FileSystemFileEntry).file(resolve, reject);
+    })];
+  }
+  // Pass the directory name as basePath so files include the folder path
+  return entry.isDirectory ? readAllDirectoryEntries(entry as FileSystemDirectoryEntry, entry.name) : [];
+};
 
+const collectDroppedFiles = async (dataTransfer: DataTransfer) => {
   // Use DataTransferItemList for folder support
   const { items } = dataTransfer;
-  if (items) {
-    for (const item of Array.from(items)) {
-      if (item.kind !== 'file') {
-        continue;
-      }
-
-      const entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
-      if (!entry) {
-        const file = item.getAsFile();
-        if (file) {
-          files.push(file);
-        }
-        continue;
-      }
-
-      if (entry.isFile) {
-        const file = await new Promise<File>((resolve, reject) => {
-          (entry as FileSystemFileEntry).file(resolve, reject);
-        });
-        files.push(file);
-      } else if (entry.isDirectory) {
-        // Pass the directory name as basePath so files include the folder path
-        const dirFiles = await readAllDirectoryEntries(entry as FileSystemDirectoryEntry, entry.name);
-        files.push(...dirFiles);
-      }
-    }
-    return files;
+  if (!items) {
+    // Fallback for browsers that don't support webkitGetAsEntry
+    return Array.from(dataTransfer.files);
   }
 
-  // Fallback for browsers that don't support webkitGetAsEntry
-  for (const file of Array.from(dataTransfer.files)) {
-    files.push(file);
+  // One item after another, in the order they were dropped.
+  const files: File[] = [];
+  for (const item of Array.from(items)) {
+    files.push(...(await readDroppedItem(item)));
   }
-
   return files;
 };
 
