@@ -148,6 +148,10 @@ const clearDraftIfUnchanged = (scope: string | null, text: string) => {
   }
 };
 
+// Messages put back into a composer, ahead of the text typed since, one paragraph each; empty
+// parts are dropped.
+const joinMessages = (...parts: string[]) => parts.filter((part) => part.trim()).join('\n\n');
+
 const restoreQueuedDraft = (sessionKey: string): QueuedDraft | null => {
   const saved = readQueuedMessage(sessionKey);
   return saved
@@ -401,15 +405,16 @@ export function useChatComposerState({
     sessionKeyRef.current = sessionKey;
   }, [draftScope, sessionKey]);
 
-  // Recall writes go through the same pair of stores a send reads: the state
-  // (for the render) and inputValueRef (so an immediate Enter submits the
-  // recalled text, not a stale value).
-  const setInputFromHistory = useCallback((value: string) => {
+  // Every write of the composer text (typing, recall, a restored message,
+  // clearing after a send) goes through the same pair of stores a send reads:
+  // the state (for the render) and inputValueRef (so an immediate Enter
+  // submits the new text, not a stale value).
+  const writeInput = useCallback((value: string) => {
     setInput(value);
     inputValueRef.current = value;
   }, [setInput]);
   const { recordSentMessage, handleHistoryKeyDown } = useInputHistory({
-    setInput: setInputFromHistory,
+    setInput: writeInput,
     textareaRef,
     scope: draftScope,
   });
@@ -523,9 +528,7 @@ export function useChatComposerState({
       }
     }
 
-    const commandContent = content || '';
-    setInput(commandContent);
-    inputValueRef.current = commandContent;
+    writeInput(content || '');
 
     // Defer submit to next tick so the command text is reflected in UI before dispatching.
     // The expanded body is the message itself: it skips slash-command interception.
@@ -534,7 +537,7 @@ export function useChatComposerState({
         handleSubmitRef.current(createFakeSubmitEvent(), undefined, { skipCommandInterception: true });
       }
     }, 0);
-  }, [addMessage, setInput]);
+  }, [addMessage, writeInput]);
 
   const executeCommand = useCallback(
     async (command: SlashCommand, rawInput?: string) => {
@@ -590,8 +593,7 @@ export function useChatComposerState({
         const result = (await response.json()) as CommandExecutionResult;
         if (result.type === 'builtin') {
           handleBuiltInCommand(result);
-          setInput('');
-          inputValueRef.current = '';
+          writeInput('');
         } else if (result.type === 'custom') {
           await handleCustomCommand(result);
         }
@@ -615,7 +617,7 @@ export function useChatComposerState({
       sessionKey,
       addMessage,
       tokenBudget,
-      setInput,
+      writeInput,
     ],
   );
 
@@ -745,14 +747,13 @@ export function useChatComposerState({
   // Empties the open composer's text and closes what typing opened (the command
   // menu, the grown textarea), once its message has gone somewhere.
   const resetComposerText = useCallback(() => {
-    setInput('');
-    inputValueRef.current = '';
+    writeInput('');
     resetCommandMenuState();
     setIsTextareaExpanded(false);
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
     }
-  }, [resetCommandMenuState, setInput]);
+  }, [resetCommandMenuState, writeInput]);
 
   // The open composer's message was steered or queued: the composer, its
   // draft and its attachment notices empty.
@@ -893,13 +894,9 @@ export function useChatComposerState({
               : `Failed to queue message: ${message}`,
             timestamp: new Date(),
           });
-          const withTypedSince = (typedSince: string) => (
-            [durableDraft.content, typedSince].filter((part) => part.trim()).join('\n\n')
-          );
           if (sessionKeyRef.current === queuedSessionKey) {
-            const restored = withTypedSince(inputValueRef.current);
-            setInput(restored);
-            inputValueRef.current = restored;
+            const restored = joinMessages(durableDraft.content, inputValueRef.current);
+            writeInput(restored);
             // The message's files come back with it, also after a switch away and back
             // and for a refused steer: all were taken from this composer.
             setAttachedFiles((current) => [...durableDraft.attachments, ...current]);
@@ -908,7 +905,7 @@ export function useChatComposerState({
             }
           } else {
             // Browser files cannot follow it into a composer that is not open.
-            writeDraftText(queuedSessionKey, withTypedSince(readDraftText(queuedSessionKey)));
+            writeDraftText(queuedSessionKey, joinMessages(durableDraft.content, readDraftText(queuedSessionKey)));
           }
           return;
         }
@@ -937,7 +934,7 @@ export function useChatComposerState({
           : queuedCard.attachments,
       }));
     },
-    [addMessage, emptyOpenComposer, recordSentMessage, setInput, setAttachedFiles, t],
+    [addMessage, emptyOpenComposer, recordSentMessage, setAttachedFiles, t, writeInput],
   );
 
   // Every change to the pending steers goes through here so the ref the
@@ -1013,16 +1010,12 @@ export function useChatComposerState({
           return;
         }
         updatePendingSteers((current) => current.filter((candidate) => candidate.messageId !== messageId));
-        const withTypedSince = (typedSince: string) => (
-          [target.content, typedSince].filter((part) => part.trim()).join('\n\n')
-        );
         if (sessionKeyRef.current !== target.sessionKey) {
-          writeDraftText(target.sessionKey, withTypedSince(readDraftText(target.sessionKey)));
+          writeDraftText(target.sessionKey, joinMessages(target.content, readDraftText(target.sessionKey)));
           return;
         }
-        const restored = withTypedSince(inputValueRef.current);
-        setInput(restored);
-        inputValueRef.current = restored;
+        const restored = joinMessages(target.content, inputValueRef.current);
+        writeInput(restored);
         setAttachedFiles((current) => [...target.attachments, ...current.filter((file) => !target.attachments.includes(file))]);
         writeDraftText(target.sessionKey, restored);
         return;
@@ -1060,7 +1053,7 @@ export function useChatComposerState({
         options: withAdoptionWhenQueued(buildSendOptions(steer.content), steer.content, false),
       }, steer.sessionKey, { fromComposer: false });
     },
-    [buildSendOptions, queueMessage, sendFlights, setInput, setAttachedFiles, updatePendingSteers, withAdoptionWhenQueued],
+    [buildSendOptions, queueMessage, sendFlights, setAttachedFiles, updatePendingSteers, withAdoptionWhenQueued, writeInput],
   );
 
   /**
@@ -1093,14 +1086,11 @@ export function useChatComposerState({
       return;
     }
     updatePendingSteers((current) => current.filter((steer) => !steers.includes(steer)));
-    const restored = [...steers.map((steer) => steer.content), inputValueRef.current]
-      .filter((part) => part.trim())
-      .join('\n\n');
-    setInput(restored);
-    inputValueRef.current = restored;
+    const restored = joinMessages(...steers.map((steer) => steer.content), inputValueRef.current);
+    writeInput(restored);
     setAttachedFiles((current) => [...steers.flatMap((steer) => steer.attachments), ...current]);
     writeDraftText(sessionKey, restored);
-  }, [sessionKey, setInput, setAttachedFiles, updatePendingSteers]);
+  }, [sessionKey, setAttachedFiles, updatePendingSteers, writeInput]);
 
   // [local] When the open session's run last ended. A card still unread then may yet be one the
   // agent read: its live echo can be lost (a dropped socket while the run ends), so only the
@@ -1591,18 +1581,14 @@ export function useChatComposerState({
     }
 
     // Ahead of anything typed since, as for a refused queue or an unread steer.
-    const withTypedSince = (typedSince: string) => (
-      [refused.content, typedSince].filter((part) => part.trim()).join('\n\n')
-    );
     if (sessionKeyRef.current !== sessionId) {
       // Another chat is open: the message waits in its own chat's draft.
       // Browser files cannot follow it into a composer that is not open.
-      writeDraftText(sessionId, withTypedSince(readDraftText(sessionId)));
+      writeDraftText(sessionId, joinMessages(refused.content, readDraftText(sessionId)));
       return true;
     }
-    const restored = withTypedSince(inputValueRef.current);
-    setInput(restored);
-    inputValueRef.current = restored;
+    const restored = joinMessages(refused.content, inputValueRef.current);
+    writeInput(restored);
     setAttachedFiles((current) => [...refused.attachments, ...current.filter((file) => !refused.attachments.includes(file))]);
     writeDraftText(sessionId, restored);
     void handleSubmitRef.current?.(createFakeSubmitEvent(), undefined, {
@@ -1613,7 +1599,7 @@ export function useChatComposerState({
       },
     });
     return true;
-  }, [onSessionBackground, removeOptimisticMessage, setInput, setAttachedFiles]);
+  }, [onSessionBackground, removeOptimisticMessage, setAttachedFiles, writeInput]);
 
   /**
    * [local] The server refused a send because a turn was already running
@@ -1710,11 +1696,10 @@ export function useChatComposerState({
       clearQueuedMessage(queuedDraftSessionRef.current);
     }
     setQueuedDraft(null);
-    setInput(queuedDraft.content);
-    inputValueRef.current = queuedDraft.content;
+    writeInput(queuedDraft.content);
     setAttachedFiles(queuedDraft.attachments);
     textareaRef.current?.focus();
-  }, [queuedDraft, setInput, setAttachedFiles]);
+  }, [queuedDraft, setAttachedFiles, writeInput]);
 
   const deleteQueuedDraft = useCallback(() => {
     if (queuedDraftSessionRef.current) {
@@ -1728,11 +1713,9 @@ export function useChatComposerState({
   // inputValueRef synchronously so handleSubmit reads the new text, not the stale state.
   const handleVoiceTranscript = useCallback((text: string, send?: boolean) => {
     const base = inputValueRef.current.trim();
-    const next = base ? `${base} ${text}` : text;
-    setInput(next);
-    inputValueRef.current = next;
+    writeInput(base ? `${base} ${text}` : text);
     if (send) handleSubmitRef.current?.(createFakeSubmitEvent());
-  }, [setInput]);
+  }, [writeInput]);
 
   useEffect(() => {
     inputValueRef.current = input;
@@ -1833,8 +1816,7 @@ export function useChatComposerState({
       const newValue = event.target.value;
       const cursorPos = event.target.selectionStart;
 
-      setInput(newValue);
-      inputValueRef.current = newValue;
+      writeInput(newValue);
       setCursorPosition(cursorPos);
 
       if (!newValue.trim()) {
@@ -1846,7 +1828,7 @@ export function useChatComposerState({
 
       handleCommandInputChange(newValue, cursorPos);
     },
-    [handleCommandInputChange, resetCommandMenuState, setCursorPosition, setInput],
+    [handleCommandInputChange, resetCommandMenuState, setCursorPosition, writeInput],
   );
 
   const handleKeyDown = useCallback(
@@ -2007,16 +1989,14 @@ export function useChatComposerState({
   const beginEditMessage = useCallback((message: ChatMessage) => {
     if (!message.transcriptAnchorId) return;
     setEditingAnchorId(message.transcriptAnchorId);
-    setInput(message.content || '');
-    inputValueRef.current = message.content || '';
+    writeInput(message.content || '');
     textareaRef.current?.focus();
-  }, [setInput]);
+  }, [writeInput]);
 
   const cancelEditMessage = useCallback(() => {
     setEditingAnchorId(null);
-    setInput('');
-    inputValueRef.current = '';
-  }, [setInput]);
+    writeInput('');
+  }, [writeInput]);
 
   return {
     input,
