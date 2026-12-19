@@ -111,6 +111,8 @@ const executeModelsCommand = async (args, context, modelsService) => {
   };
 };
 
+const IGNORED_COMMAND_SCAN_ERRORS = new Set(["ENOENT", "EACCES"]);
+
 /**
  * Recursively scan directory for command files (.md)
  * @param {string} dir - Directory to scan
@@ -126,59 +128,57 @@ async function scanCommandsDirectory(dir, baseDir, namespace) {
     await fs.access(dir);
 
     const entries = await fs.readdir(dir, { withFileTypes: true });
-
     for (const entry of entries) {
-      const fullPath = path.join(dir, entry.name);
-
-      if (entry.isDirectory()) {
-        // Recursively scan subdirectories
-        const subCommands = await scanCommandsDirectory(
-          fullPath,
-          baseDir,
-          namespace,
-        );
-        commands.push(...subCommands);
-      } else if (entry.isFile() && entry.name.endsWith(".md")) {
-        // Parse markdown file for metadata
-        try {
-          const content = await fs.readFile(fullPath, "utf8");
-          const { data: frontmatter, content: commandContent } =
-            parseFrontMatter(content);
-
-          // Calculate relative path from baseDir for command name
-          const relativePath = path.relative(baseDir, fullPath);
-          // Remove .md extension and convert to command name
-          const commandName =
-            "/" + relativePath.replace(/\.md$/, "").replace(/\\/g, "/");
-
-          // Extract description from frontmatter or first line of content
-          let description = frontmatter.description || "";
-          if (!description) {
-            const firstLine = commandContent.trim().split("\n")[0];
-            description = firstLine.replace(/^#+\s*/, "").trim();
-          }
-
-          commands.push({
-            name: commandName,
-            path: fullPath,
-            relativePath,
-            description,
-            namespace,
-            metadata: frontmatter,
-          });
-        } catch (err) {
-          console.error(`Error parsing command file ${fullPath}:`, err.message);
-        }
-      }
+      commands.push(...(await scanCommandEntry(entry, dir, baseDir, namespace)));
     }
   } catch (err) {
     // Directory doesn't exist or can't be accessed - this is okay
-    if (err.code !== "ENOENT" && err.code !== "EACCES") {
+    if (!IGNORED_COMMAND_SCAN_ERRORS.has(err.code)) {
       console.error(`Error scanning directory ${dir}:`, err.message);
     }
   }
 
   return commands;
+}
+
+/** The commands under one directory entry: a subdirectory recursively, or one .md file. */
+async function scanCommandEntry(entry, dir, baseDir, namespace) {
+  const fullPath = path.join(dir, entry.name);
+  if (entry.isDirectory()) {
+    return scanCommandsDirectory(fullPath, baseDir, namespace);
+  }
+  if (!entry.isFile() || !entry.name.endsWith(".md")) {
+    return [];
+  }
+  const command = await readCommandFile(fullPath, baseDir, namespace);
+  return command ? [command] : [];
+}
+
+/** Parses a command markdown file; logs and returns null when it cannot be read. */
+async function readCommandFile(fullPath, baseDir, namespace) {
+  try {
+    const content = await fs.readFile(fullPath, "utf8");
+    const { data: frontmatter, content: commandContent } = parseFrontMatter(content);
+    // Calculate relative path from baseDir for command name
+    const relativePath = path.relative(baseDir, fullPath);
+    return {
+      // Remove .md extension and convert to command name
+      name: "/" + relativePath.replace(/\.md$/, "").replace(/\\/g, "/"),
+      path: fullPath,
+      relativePath,
+      // Extract description from frontmatter or first line of content
+      description: frontmatter.description || firstContentLine(commandContent),
+      namespace,
+      metadata: frontmatter,
+    };
+  } catch (err) {
+    console.error(`Error parsing command file ${fullPath}:`, err.message);
+    return null;
+  }
+}
+
+function firstContentLine(content) {
+  return content.trim().split("\n")[0].replace(/^#+\s*/, "").trim();
 }
 
 /**
