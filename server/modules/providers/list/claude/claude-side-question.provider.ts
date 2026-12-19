@@ -66,6 +66,93 @@ type ForkExtraOptions = {
 };
 
 /**
+ * Folds the fork's stream into the answer, message by message, and says when
+ * a message settles the side question.
+ */
+class SideAnswerReader {
+  answer = '';
+  private hasText = false;
+  // Trap 1: a resumed fork reports the session's background tasks as
+  // stopped and closes that with an empty `result` before any real turn
+  // runs. Nothing before the first top-level `assistant` message counts.
+  private sawTopLevelAssistant = false;
+
+  private readonly readers = new Map<unknown, (message: AnyRecord) => SideQuestionOutcome | undefined>([
+    ['stream_event', (message) => this.readDelta(message)],
+    ['assistant', (message) => this.readAssistant(message)],
+    ['result', (message) => this.readResult(message)],
+  ]);
+
+  /** How each result subtype settles; any other subtype ends with an error. */
+  private readonly settlers = new Map<unknown, (resultText: string) => SideQuestionOutcome>([
+    ['success', (resultText) => {
+      if (this.hasText) {
+        return { status: 'done', answer: this.answer };
+      }
+      if (resultText.length > 0) {
+        this.sink.delta(resultText);
+        return { status: 'done', answer: resultText };
+      }
+      return { status: 'error', error: 'Claude returned no answer.', answer: '' };
+    }],
+    // The turn cap cut it short; what it said so far is the answer.
+    ['error_max_turns', () => (this.hasText
+      ? { status: 'done', answer: this.answer }
+      : { status: 'error', error: 'Claude reached its turn limit before answering.', answer: '' })],
+  ]);
+
+  constructor(private readonly sink: SideQuestionSink) {}
+
+  /** The outcome this message settles, or undefined while the answer is still coming. */
+  read(message: AnyRecord): SideQuestionOutcome | undefined {
+    return this.readers.get(message.type)?.(message);
+  }
+
+  private append(text: string): void {
+    this.sink.delta(text);
+    this.answer += text;
+  }
+
+  private readDelta(message: AnyRecord): undefined {
+    const delta = message.parent_tool_use_id ? undefined : message.event;
+    const text = delta?.type === 'content_block_delta' && delta.delta?.type === 'text_delta'
+      ? String(delta.delta.text ?? '')
+      : '';
+    if (text.length > 0) {
+      this.append(text);
+      this.hasText = true;
+    }
+    return undefined;
+  }
+
+  private readAssistant(message: AnyRecord): undefined {
+    if (message.parent_tool_use_id) {
+      return undefined;
+    }
+    this.sawTopLevelAssistant = true;
+    const content = message.message?.content;
+    const hasToolUse = Array.isArray(content)
+      && content.some((block: AnyRecord) => block?.type === 'tool_use');
+    // The seam is not text: it only separates text already delivered,
+    // never opens the answer.
+    if (hasToolUse && this.hasText) {
+      this.append(SIDE_QUESTION_ANSWER_SEPARATOR);
+    }
+    return undefined;
+  }
+
+  private readResult(message: AnyRecord): SideQuestionOutcome | undefined {
+    if (!this.sawTopLevelAssistant) {
+      return undefined;
+    }
+    const subtype = message.subtype;
+    const resultText = typeof message.result === 'string' ? message.result : '';
+    return this.settlers.get(subtype)?.(resultText)
+      ?? { status: 'error', error: `Claude ended the side question (${subtype}).`, answer: this.answer };
+  }
+}
+
+/**
  * Runs one read-only, forked Claude query to completion and turns its
  * stream into a `SideQuestionOutcome`. Never rejects: every failure, thrown
  * or reported, comes back as an `error` outcome.
@@ -121,78 +208,25 @@ async function runSideQuestionQuery(
     return outcome;
   };
 
-  let answer = '';
-  let hasText = false;
-  // Trap 1: a resumed fork reports the session's background tasks as
-  // stopped and closes that with an empty `result` before any real turn
-  // runs. Nothing before the first top-level `assistant` message counts.
-  let sawTopLevelAssistant = false;
+  const reader = new SideAnswerReader(sink);
 
   let queryInstance: AsyncIterable<AnyRecord>;
   try {
     queryInstance = createQueryFn({ prompt: promptStream, options }) as AsyncIterable<AnyRecord>;
   } catch (error) {
-    return finish({ status: 'error', error: errorMessage(error), answer });
+    return finish({ status: 'error', error: errorMessage(error), answer: reader.answer });
   }
 
   try {
     for await (const message of queryInstance) {
-      if (message.type === 'stream_event' && !message.parent_tool_use_id) {
-        const delta = message.event;
-        if (delta?.type === 'content_block_delta' && delta.delta?.type === 'text_delta') {
-          const text = String(delta.delta.text ?? '');
-          if (text.length > 0) {
-            sink.delta(text);
-            answer += text;
-            hasText = true;
-          }
-        }
-        continue;
-      }
-
-      if (message.type === 'assistant' && !message.parent_tool_use_id) {
-        sawTopLevelAssistant = true;
-        const content = message.message?.content;
-        const hasToolUse = Array.isArray(content)
-          && content.some((block: AnyRecord) => block?.type === 'tool_use');
-        // The seam is not text: it only separates text already delivered,
-        // never opens the answer.
-        if (hasToolUse && hasText) {
-          sink.delta(SIDE_QUESTION_ANSWER_SEPARATOR);
-          answer += SIDE_QUESTION_ANSWER_SEPARATOR;
-        }
-        continue;
-      }
-
-      if (message.type === 'result') {
-        if (!sawTopLevelAssistant) {
-          continue;
-        }
-        const subtype = message.subtype;
-        const resultText = typeof message.result === 'string' ? message.result : '';
-        if (subtype === 'success') {
-          if (hasText) {
-            return finish({ status: 'done', answer });
-          }
-          if (resultText.length > 0) {
-            sink.delta(resultText);
-            return finish({ status: 'done', answer: resultText });
-          }
-          return finish({ status: 'error', error: 'Claude returned no answer.', answer: '' });
-        }
-        if (subtype === 'error_max_turns') {
-          // The turn cap cut it short; what it said so far is the answer.
-          if (hasText) {
-            return finish({ status: 'done', answer });
-          }
-          return finish({ status: 'error', error: 'Claude reached its turn limit before answering.', answer: '' });
-        }
-        return finish({ status: 'error', error: `Claude ended the side question (${subtype}).`, answer });
+      const outcome = reader.read(message);
+      if (outcome) {
+        return finish(outcome);
       }
     }
-    return finish({ status: 'error', error: 'The side question ended with no answer.', answer });
+    return finish({ status: 'error', error: 'The side question ended with no answer.', answer: reader.answer });
   } catch (error) {
-    return finish({ status: 'error', error: errorMessage(error), answer });
+    return finish({ status: 'error', error: errorMessage(error), answer: reader.answer });
   }
 }
 
