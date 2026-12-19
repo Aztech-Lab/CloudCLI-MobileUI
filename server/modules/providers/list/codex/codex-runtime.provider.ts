@@ -162,48 +162,15 @@ async function queryCodex(
     workingDirectory,
   );
   const { sandboxMode, approvalPolicy, config: codexConfig } = mapPermissionModeToCodexOptions(permissionMode);
-  const catalog = await context.getProviderModels();
-  const selectedModel = catalog.OPTIONS.find((option) => option.value === resolvedModel) || null;
-  const allowedEfforts = selectedModel?.effort?.values?.map((value) => value.value) || [];
-  const resolvedEffort = typeof effort === 'string' && effort !== 'default' && allowedEfforts.includes(effort)
-    ? effort as ModelReasoningEffort
-    : undefined;
+  const resolvedEffort = await resolveCodexEffort(context, resolvedModel, effort);
 
-  let codex: Codex;
-  let thread: Thread;
-  // Provider-native thread id (starts as the resume id, or is captured from
-  // the stream for brand-new sessions).
-  let capturedSessionId = providerSessionId;
-  let sessionCreatedSent = false;
-  // A user abort ends the run on one of two paths (the loop breaks, or the SDK
-  // throws its AbortError); either way it is reported as a cancellation.
-  const notifyCodexRunAborted = () => {
-    notifyRunStopped({
-      userId: ws?.userId || null,
-      provider: 'codex',
-      sessionId: sessionId || capturedSessionId || null,
-      sessionName: sessionSummary,
-      stopReason: 'aborted'
-    });
-  };
-  let terminalFailure: { message: string } | null = null;
-  // Codex surfaces API failures as streamed error items/turn.failed events, and
-  // then the SDK also throws "Codex Exec exited with code N: <stderr>" once the
-  // process dies. Showing both means the rendered error is followed by a raw
-  // stderr dump of unrelated CLI log lines, so the thrown wrapper is dropped
-  // when the stream already reported the failure.
-  let errorSurfaced = false;
-  const abortController = new AbortController();
-  // Session-map key: the app session id when the caller supplied one, else
-  // the provider-native thread id once captured (legacy/direct API callers).
-  const sessionKey = () => sessionId || capturedSessionId || null;
-
+  const run = new CodexExecRun(ws, context, sessionId, sessionSummary, providerSessionId);
   try {
     // The SDK finds the bundled CLI by itself; the user's own Codex is handed
     // over with the PATH helpers the SDK would otherwise add for the bundle.
     // The permission mode's `--config` overrides apply to either install.
     const cli = resolveCodexCli();
-    codex = new Codex({
+    const codex = new Codex({
       ...(codexConfig ? { config: codexConfig } : {}),
       ...(cli?.source === 'user' ? { codexPathOverride: cli.executablePath, env: createCodexProcessEnv(cli) } : {}),
     });
@@ -217,205 +184,277 @@ async function queryCodex(
       modelReasoningEffort: resolvedEffort,
       ...(additionalDirectories.length > 0 ? { additionalDirectories } : {}),
     };
+    const thread = providerSessionId
+      ? codex.resumeThread(providerSessionId, threadOptions)
+      : codex.startThread(threadOptions);
+    run.start(codex, thread);
 
-    if (providerSessionId) {
-      thread = codex.resumeThread(providerSessionId, threadOptions);
-    } else {
-      thread = codex.startThread(threadOptions);
-    }
-
-    const registerSession = (id: string | null) => {
-      if (!id) {
-        return;
-      }
-      activeCodexSessions.set(id, {
-        thread,
-        codex,
-        status: 'running',
-        abortController,
-        startedAt: new Date().toISOString()
-      });
-    };
-
-    if (sessionKey()) {
-      registerSession(sessionKey());
-    }
-
-    // Execute with streaming. Turns with image attachments send structured
-    // input items so Codex reads the images from their local asset paths.
-    const promptWithFiles = appendFilesInputTag(command, files);
-    const normalizedImages = normalizeImageDescriptors(images);
-    const promptWithImageFallback = !promptWithFiles.trim() && normalizedImages.length > 0
-      ? CODEX_IMAGE_ONLY_PROMPT
-      : promptWithFiles;
-    const turnInput = normalizedImages.length > 0
-      ? buildCodexInputItems(promptWithImageFallback, normalizedImages, workingDirectory)
-      : promptWithFiles;
-    const streamedTurn = await thread.runStreamed(turnInput, {
-      signal: abortController.signal
+    const streamedTurn = await thread.runStreamed(buildExecTurnInput(command, files, images, workingDirectory), {
+      signal: run.abortController.signal
     });
-
     for await (const event of streamedTurn.events) {
-      // Capture thread/session id lazily from the stream (Codex emits this asynchronously).
-      if (event.type === 'thread.started') {
-        const discoveredSessionId = event.thread_id || null;
-        if (discoveredSessionId && !capturedSessionId) {
-          capturedSessionId = discoveredSessionId;
-          registerSession(sessionKey());
-
-          if (ws.setSessionId && typeof ws.setSessionId === 'function') {
-            ws.setSessionId(capturedSessionId);
-          }
-
-          if (!providerSessionId && !sessionCreatedSent) {
-            sessionCreatedSent = true;
-            sendMessage(ws, createNormalizedMessage({ kind: 'session_created', newSessionId: capturedSessionId, sessionId: capturedSessionId, provider: 'codex' }));
-          }
-        }
-      }
-
-      // Check if session was aborted
-      if (abortController.signal.aborted) {
+      run.captureThread(event);
+      if (run.isAborted()) {
         break;
       }
-      if (sessionKey()) {
-        const session = activeCodexSessions.get(sessionKey() || '');
-        if (session?.status === 'aborted') {
-          break;
-        }
-      }
-
-      // Progress events used to be dropped, so a long shell command or a
-      // growing plan showed nothing until it finished. They are forwarded now;
-      // every item carries a stable id, so the client replaces the row it
-      // already has rather than stacking a new one per tick. Text items are
-      // still skipped mid-flight because assistant prose arrives through the
-      // separate streaming path.
-      if (
-        (event.type === 'item.started' || event.type === 'item.updated')
-        && !PROGRESSIVE_CODEX_ITEM_TYPES.has(event.item?.type)
-      ) {
-        continue;
-      }
-
-      const transformed = transformCodexEvent(event);
-      if (transformed.type === 'error' || transformed.itemType === 'error') {
-        errorSurfaced = true;
-        // [local] A thread held open elsewhere gets one clear row instead of
-        // the raw protocol error.
-        const errorText = transformed.type === 'error' ? transformed.message : transformed.message?.content;
-        if (isCodexThreadActiveWriterError(errorText)) {
-          sendMessage(ws, createCodexActiveWriterErrorMessage(capturedSessionId || sessionId || null));
-          continue;
-        }
-      }
-
-      // Normalize the transformed event into NormalizedMessage(s) via adapter
-      const normalizedMsgs = context.normalizeMessage(transformed, capturedSessionId || sessionId || null);
-      for (const msg of normalizedMsgs) {
-        sendMessage(ws, msg);
-      }
-
-      if (event.type === 'turn.failed' && !terminalFailure) {
-        terminalFailure = event.error || new Error('Turn failed');
-        errorSurfaced = true;
-        // Notifications are app-facing, so they carry the app session id.
-        notifyRunFailed({
-          userId: ws?.userId || null,
-          provider: 'codex',
-          sessionId: sessionId || capturedSessionId || null,
-          sessionName: sessionSummary,
-          error: terminalFailure
-        });
-      }
-
-      // Extract and send token usage if available (normalized to match Claude format)
-      if (event.type === 'turn.completed') {
-        const tokenBudget = extractCodexTokenBudget(event);
-        if (tokenBudget) {
-          sendMessage(ws, createNormalizedMessage({ kind: 'status', text: 'token_budget', tokenBudget, sessionId: capturedSessionId || sessionId || null, provider: 'codex' }));
-        }
-      }
+      run.forward(event);
     }
-
-    // Send the terminal completion event — skipped for aborted runs, whose
-    // terminal `complete` (aborted: true) was already sent by abort-session.
-    const runSession = activeCodexSessions.get(sessionKey() || '');
-    const runAborted = runSession?.status === 'aborted' || abortController.signal.aborted;
-    if (!runAborted) {
-      sendMessage(ws, createCompleteMessage({
-        provider: 'codex',
-        sessionId: capturedSessionId || sessionId || null,
-        actualSessionId: capturedSessionId || thread.id || sessionId || null,
-        exitCode: terminalFailure ? 1 : 0,
-      }));
-      if (!terminalFailure) {
-        notifyRunStopped({
-          userId: ws?.userId || null,
-          provider: 'codex',
-          sessionId: sessionId || capturedSessionId || null,
-          sessionName: sessionSummary,
-          stopReason: 'completed'
-        });
-      }
-    } else if (!terminalFailure) {
-      notifyCodexRunAborted();
-    }
-
+    run.finish();
   } catch (error) {
-    const session = activeCodexSessions.get(sessionKey() || '');
+    await run.fail(error);
+  } finally {
+    run.settle();
+  }
+}
+
+/**
+ * Execute with streaming. Turns with image attachments send structured input
+ * items so Codex reads the images from their local asset paths.
+ */
+function buildExecTurnInput(command: string, files: unknown, images: unknown, workingDirectory: string) {
+  const promptWithFiles = appendFilesInputTag(command, files);
+  const normalizedImages = normalizeImageDescriptors(images);
+  if (normalizedImages.length === 0) {
+    return promptWithFiles;
+  }
+  return buildCodexInputItems(promptWithFiles.trim() ? promptWithFiles : CODEX_IMAGE_ONLY_PROMPT, normalizedImages, workingDirectory);
+}
+
+/** The effort the selected model offers, or undefined for its default. */
+async function resolveCodexEffort(
+  context: ProviderRuntimeContext,
+  resolvedModel: string | undefined,
+  effort: unknown,
+): Promise<ModelReasoningEffort | undefined> {
+  const catalog = await context.getProviderModels();
+  const selectedModel = catalog.OPTIONS.find((option) => option.value === resolvedModel) || null;
+  const allowedEfforts = selectedModel?.effort?.values?.map((value) => value.value) || [];
+  return typeof effort === 'string' && effort !== 'default' && allowedEfforts.includes(effort)
+    ? effort as ModelReasoningEffort
+    : undefined;
+}
+
+/** One `codex exec` run of queryCodex, from its thread's start to its terminal `complete`. */
+class CodexExecRun {
+  readonly abortController = new AbortController();
+  // Provider-native thread id (starts as the resume id, or is captured from
+  // the stream for brand-new sessions).
+  private capturedSessionId: string | null;
+  private codex!: Codex;
+  private thread!: Thread;
+  private terminalFailure: { message: string } | null = null;
+  // Codex surfaces API failures as streamed error items/turn.failed events, and
+  // then the SDK also throws "Codex Exec exited with code N: <stderr>" once the
+  // process dies. Showing both means the rendered error is followed by a raw
+  // stderr dump of unrelated CLI log lines, so the thrown wrapper is dropped
+  // when the stream already reported the failure.
+  private errorSurfaced = false;
+
+  constructor(
+    private readonly ws: ProviderRuntimeWriter,
+    private readonly context: ProviderRuntimeContext,
+    // As the run's options carry them (untyped).
+    private readonly sessionId: AnyRecord[string],
+    private readonly sessionSummary: AnyRecord[string],
+    private readonly providerSessionId: string | null,
+  ) {
+    this.capturedSessionId = providerSessionId;
+  }
+
+  // Session-map key: the app session id when the caller supplied one, else
+  // the provider-native thread id once captured (legacy/direct API callers).
+  // Notifications are app-facing, so they carry this id too.
+  private get sessionKey(): string | null {
+    return this.sessionId || this.capturedSessionId || null;
+  }
+
+  private get rowSessionId(): string | null {
+    return this.capturedSessionId || this.sessionId || null;
+  }
+
+  // The notification service is untyped JS; its fields are passed as the run's options carry them.
+  private get notification(): { userId: string | number | null; provider: string; sessionId: AnyRecord[string]; sessionName: AnyRecord[string] } {
+    return {
+      userId: this.ws?.userId || null,
+      provider: 'codex',
+      sessionId: this.sessionKey,
+      sessionName: this.sessionSummary,
+    };
+  }
+
+  start(codex: Codex, thread: Thread): void {
+    this.codex = codex;
+    this.thread = thread;
+    this.register();
+  }
+
+  private register(): void {
+    const key = this.sessionKey;
+    if (!key) {
+      return;
+    }
+    activeCodexSessions.set(key, {
+      thread: this.thread,
+      codex: this.codex,
+      status: 'running',
+      abortController: this.abortController,
+      startedAt: new Date().toISOString()
+    });
+  }
+
+  /**
+   * Captures the thread id lazily from the stream (Codex emits it
+   * asynchronously). Only a brand-new session gets that far, since a resumed
+   * one starts with its id, so the session is announced as created.
+   */
+  captureThread(event: AnyRecord): void {
+    const discoveredSessionId = event.type === 'thread.started' ? event.thread_id || null : null;
+    if (!discoveredSessionId || this.capturedSessionId) {
+      return;
+    }
+    this.capturedSessionId = discoveredSessionId;
+    this.register();
+    this.ws.setSessionId?.(discoveredSessionId);
+    sendMessage(this.ws, createNormalizedMessage({ kind: 'session_created', newSessionId: discoveredSessionId, sessionId: discoveredSessionId, provider: 'codex' }));
+  }
+
+  /** A user abort ends the run on one of two paths (the loop breaks, or the SDK throws its AbortError). */
+  isAborted(): boolean {
+    return this.abortController.signal.aborted || this.sessionStatus() === 'aborted';
+  }
+
+  private sessionStatus(): ActiveCodexSession['status'] | undefined {
+    return activeCodexSessions.get(this.sessionKey || '')?.status;
+  }
+
+  forward(event: AnyRecord): void {
+    // Progress events used to be dropped, so a long shell command or a
+    // growing plan showed nothing until it finished. They are forwarded now;
+    // every item carries a stable id, so the client replaces the row it
+    // already has rather than stacking a new one per tick. Text items are
+    // still skipped mid-flight because assistant prose arrives through the
+    // separate streaming path.
+    if (
+      (event.type === 'item.started' || event.type === 'item.updated')
+      && !PROGRESSIVE_CODEX_ITEM_TYPES.has(event.item?.type)
+    ) {
+      return;
+    }
+    const transformed = transformCodexEvent(event);
+    if (this.surfaceStreamError(transformed)) {
+      return;
+    }
+    for (const msg of this.context.normalizeMessage(transformed, this.rowSessionId)) {
+      sendMessage(this.ws, msg);
+    }
+    this.noteTurnEnd(event);
+  }
+
+  /** Notes a streamed error; true when it was shown as the one writer-conflict row instead. */
+  private surfaceStreamError(transformed: AnyRecord): boolean {
+    if (transformed.type !== 'error' && transformed.itemType !== 'error') {
+      return false;
+    }
+    this.errorSurfaced = true;
+    // [local] A thread held open elsewhere gets one clear row instead of
+    // the raw protocol error.
+    const errorText = transformed.type === 'error' ? transformed.message : transformed.message?.content;
+    if (!isCodexThreadActiveWriterError(errorText)) {
+      return false;
+    }
+    sendMessage(this.ws, createCodexActiveWriterErrorMessage(this.rowSessionId));
+    return true;
+  }
+
+  private noteTurnEnd(event: AnyRecord): void {
+    if (event.type === 'turn.failed' && !this.terminalFailure) {
+      this.terminalFailure = event.error || new Error('Turn failed');
+      this.errorSurfaced = true;
+      notifyRunFailed({ ...this.notification, error: this.terminalFailure });
+    }
+    // Token usage, normalized to match the Claude format.
+    const tokenBudget = event.type === 'turn.completed' ? extractCodexTokenBudget(event) : null;
+    if (tokenBudget) {
+      sendMessage(this.ws, createNormalizedMessage({ kind: 'status', text: 'token_budget', tokenBudget, sessionId: this.rowSessionId, provider: 'codex' }));
+    }
+  }
+
+  /**
+   * Sends the terminal completion event — skipped for aborted runs, whose
+   * terminal `complete` (aborted: true) was already sent by abort-session.
+   */
+  finish(): void {
+    if (this.isAborted()) {
+      this.notifyAbortedUnlessFailed();
+      return;
+    }
+    sendMessage(this.ws, createCompleteMessage({
+      provider: 'codex',
+      sessionId: this.rowSessionId,
+      actualSessionId: this.capturedSessionId || this.thread.id || this.sessionId || null,
+      exitCode: this.terminalFailure ? 1 : 0,
+    }));
+    if (!this.terminalFailure) {
+      notifyRunStopped({ ...this.notification, stopReason: 'completed' });
+    }
+  }
+
+  /** Either way a user abort ends the run, it is reported as a cancellation. */
+  private notifyAbortedUnlessFailed(): void {
+    if (!this.terminalFailure) {
+      notifyRunStopped({ ...this.notification, stopReason: 'aborted' });
+    }
+  }
+
+  async fail(error: unknown): Promise<void> {
     const runError = error instanceof Error ? error : new Error(String(error));
-    const wasAborted =
-      session?.status === 'aborted' ||
-      runError.name === 'AbortError' ||
-      runError.message.toLowerCase().includes('aborted');
-
-    if (!wasAborted) {
-      console.error('[Codex] Error:', error);
-
-      if (!errorSurfaced) {
-        // Check if Codex SDK is available for a clearer error message
-        if (isCodexThreadActiveWriterError(runError.message)) {
-          // [local] Not retried and the other writer is left alone: the user
-          // decides where the conversation continues.
-          sendMessage(ws, createCodexActiveWriterErrorMessage(capturedSessionId || sessionId || null));
-        } else {
-          const installed = await context.isProviderInstalled();
-          const errorContent = !installed
-            ? 'Codex CLI is not configured. Please set up authentication first.'
-            : runError.message;
-
-          sendMessage(ws, createNormalizedMessage({ kind: 'error', content: errorContent, sessionId: capturedSessionId || sessionId || null, provider: 'codex' }));
-        }
-      }
-      sendMessage(ws, createCompleteMessage({
-        provider: 'codex',
-        sessionId: capturedSessionId || sessionId || null,
-        exitCode: 1,
-      }));
-      if (!terminalFailure) {
-        notifyRunFailed({
-          userId: ws?.userId || null,
-          provider: 'codex',
-          sessionId: sessionId || capturedSessionId || null,
-          sessionName: sessionSummary,
-          error
-        });
-      }
-    } else if (!terminalFailure && (session?.status === 'aborted' || abortController.signal.aborted)) {
+    const wasAborted = this.sessionStatus() === 'aborted'
+      || runError.name === 'AbortError'
+      || runError.message.toLowerCase().includes('aborted');
+    if (wasAborted) {
       // The SDK rethrows the spawn AbortError once the CLI is killed. Only a
       // real user abort counts; an error that merely mentions "aborted" stays
       // silent as before.
-      notifyCodexRunAborted();
+      if (this.isAborted()) {
+        this.notifyAbortedUnlessFailed();
+      }
+      return;
     }
 
-  } finally {
-    // Update session status
-    if (sessionKey()) {
-      const session = activeCodexSessions.get(sessionKey() || '');
-      if (session) {
-        session.status = session.status === 'aborted' ? 'aborted' : 'completed';
-      }
+    console.error('[Codex] Error:', error);
+    if (!this.errorSurfaced) {
+      await this.showRunError(runError);
+    }
+    sendMessage(this.ws, createCompleteMessage({
+      provider: 'codex',
+      sessionId: this.rowSessionId,
+      exitCode: 1,
+    }));
+    if (!this.terminalFailure) {
+      notifyRunFailed({ ...this.notification, error });
+    }
+  }
+
+  private async showRunError(runError: Error): Promise<void> {
+    if (isCodexThreadActiveWriterError(runError.message)) {
+      // [local] Not retried and the other writer is left alone: the user
+      // decides where the conversation continues.
+      sendMessage(this.ws, createCodexActiveWriterErrorMessage(this.rowSessionId));
+      return;
+    }
+    // A CLI that is not set up gets a clearer message than its own error.
+    const installed = await this.context.isProviderInstalled();
+    const errorContent = !installed
+      ? 'Codex CLI is not configured. Please set up authentication first.'
+      : runError.message;
+    sendMessage(this.ws, createNormalizedMessage({ kind: 'error', content: errorContent, sessionId: this.rowSessionId, provider: 'codex' }));
+  }
+
+  /** The run's session entry ends as completed, unless it was aborted. */
+  settle(): void {
+    const session = activeCodexSessions.get(this.sessionKey || '');
+    if (session && session.status !== 'aborted') {
+      session.status = 'completed';
     }
   }
 }
