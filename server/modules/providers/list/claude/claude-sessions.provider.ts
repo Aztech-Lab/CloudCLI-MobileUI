@@ -115,6 +115,104 @@ function readTranscriptDurationMs(transcript: ClaudeSubagentTranscript): number 
   return Number.isFinite(duration) && duration >= 0 ? duration : undefined;
 }
 
+const nonBlankString = (value: unknown): value is string => typeof value === 'string' && Boolean(value.trim());
+
+type SubagentStepReader = (part: AnyRecord, timestamp?: string) => SubagentActivity | undefined;
+
+/** The timeline step one assistant content block makes; undefined for a block the timeline skips. */
+const SUBAGENT_STEP_BY_PART_TYPE = new Map<unknown, SubagentStepReader>([
+  ['tool_use', (part, timestamp) => ({
+    kind: 'tool',
+    toolId: String(part.id ?? ''),
+    toolName: String(part.name ?? 'Tool'),
+    toolInput: part.input,
+    timestamp,
+  })],
+  ['text', (part, timestamp) => (nonBlankString(part.text)
+    ? { kind: 'text', content: part.text, timestamp }
+    : undefined)],
+  ['thinking', (part, timestamp) => (nonBlankString(part.thinking)
+    ? { kind: 'thinking', content: part.thinking, timestamp }
+    : undefined)],
+]);
+
+const subagentToolResultText = (content: unknown): string => {
+  if (typeof content === 'string') {
+    return content;
+  }
+  return Array.isArray(content)
+    ? content.map((contentPart: AnyRecord) => contentPart?.text || '').join('\n')
+    : JSON.stringify(content);
+};
+
+/**
+ * Builds one subagent transcript line by line. Each line applies in order, so
+ * a line that throws part-way keeps whatever it applied before the throw.
+ */
+class SubagentTranscriptReader {
+  private readonly transcript: ClaudeSubagentTranscript = { activity: [], outputTokens: 0 };
+  private readonly toolsById = new Map<string, SubagentActivity>();
+  private readonly outputTokensByRequest = new Map<string, number>();
+  private readonly messageReaders = new Map<unknown, (message: AnyRecord, timestamp?: string) => void>([
+    ['assistant', (message, timestamp) => this.readAssistantMessage(message, timestamp)],
+    ['user', (message) => this.readToolResults(message.content)],
+  ]);
+
+  readLine(line: string): void {
+    const entry = JSON.parse(line) as AnyRecord;
+    if (isClaudeNonTurnMessageRow(entry)) {
+      return;
+    }
+    const timestamp = typeof entry.timestamp === 'string' ? entry.timestamp : undefined;
+    if (timestamp) {
+      this.transcript.startedAt ||= timestamp;
+      this.transcript.endedAt = timestamp;
+    }
+    if (Array.isArray(entry.message?.content)) {
+      this.messageReaders.get(entry.message.role)?.(entry.message, timestamp);
+    }
+  }
+
+  finish(): ClaudeSubagentTranscript {
+    this.transcript.outputTokens = [...this.outputTokensByRequest.values()].reduce((sum, tokens) => sum + tokens, 0);
+    return this.transcript;
+  }
+
+  private readAssistantMessage(message: AnyRecord, timestamp?: string): void {
+    if (typeof message.model === 'string') {
+      this.transcript.model = message.model;
+    }
+    this.recordOutputTokens(message);
+    for (const part of message.content as AnyRecord[]) {
+      const step = SUBAGENT_STEP_BY_PART_TYPE.get(part.type)?.(part, timestamp);
+      if (!step) {
+        continue;
+      }
+      this.transcript.activity.push(step);
+      if (step.kind === 'tool' && step.toolId) {
+        this.toolsById.set(step.toolId, step);
+      }
+    }
+  }
+
+  private recordOutputTokens(message: AnyRecord): void {
+    const outputTokens = Number(message.usage?.output_tokens);
+    if (typeof message.id !== 'string' || !Number.isFinite(outputTokens) || outputTokens <= 0) {
+      return;
+    }
+    this.outputTokensByRequest.set(message.id, Math.max(this.outputTokensByRequest.get(message.id) ?? 0, outputTokens));
+  }
+
+  private readToolResults(content: AnyRecord[]): void {
+    for (const part of content) {
+      const tool = part.type === 'tool_result' ? this.toolsById.get(String(part.tool_use_id ?? '')) : undefined;
+      if (tool) {
+        tool.toolResult = { content: subagentToolResultText(part.content), isError: Boolean(part.is_error) };
+      }
+    }
+  }
+}
+
 /**
  * Flattens one subagent transcript into the shared activity timeline.
  *
@@ -123,90 +221,14 @@ function readTranscriptDurationMs(transcript: ClaudeSubagentTranscript): number 
  * names with no narrative.
  */
 async function readClaudeSubagentTranscript(filePath: string): Promise<ClaudeSubagentTranscript> {
-  const activity: SubagentActivity[] = [];
-  const transcript: ClaudeSubagentTranscript = { activity, outputTokens: 0 };
-  const toolsById = new Map<string, SubagentActivity>();
-  const outputTokensByRequest = new Map<string, number>();
-
+  const reader = new SubagentTranscriptReader();
   try {
     for await (const line of readFileLines(filePath)) {
       if (!line.trim()) {
         continue;
       }
-
       try {
-        const entry = JSON.parse(line) as AnyRecord;
-        if (isClaudeNonTurnMessageRow(entry)) {
-          continue;
-        }
-        const timestamp = typeof entry.timestamp === 'string' ? entry.timestamp : undefined;
-        if (timestamp && !transcript.startedAt) {
-          transcript.startedAt = timestamp;
-        }
-        if (timestamp) {
-          transcript.endedAt = timestamp;
-        }
-
-        if (entry.message?.role === 'assistant' && Array.isArray(entry.message?.content)) {
-          if (typeof entry.message.model === 'string') {
-            transcript.model = entry.message.model;
-          }
-          const outputTokens = Number(entry.message.usage?.output_tokens);
-          if (typeof entry.message.id === 'string' && Number.isFinite(outputTokens) && outputTokens > 0) {
-            outputTokensByRequest.set(
-              entry.message.id,
-              Math.max(outputTokensByRequest.get(entry.message.id) ?? 0, outputTokens),
-            );
-          }
-
-          for (const part of entry.message.content as AnyRecord[]) {
-            if (part.type === 'tool_use') {
-              const tool: SubagentActivity = {
-                kind: 'tool',
-                toolId: String(part.id ?? ''),
-                toolName: String(part.name ?? 'Tool'),
-                toolInput: part.input,
-                timestamp,
-              };
-              activity.push(tool);
-              if (tool.toolId) {
-                toolsById.set(tool.toolId, tool);
-              }
-              continue;
-            }
-            if (part.type === 'text' && typeof part.text === 'string' && part.text.trim()) {
-              activity.push({ kind: 'text', content: part.text, timestamp });
-              continue;
-            }
-            if (part.type === 'thinking' && typeof part.thinking === 'string' && part.thinking.trim()) {
-              activity.push({ kind: 'thinking', content: part.thinking, timestamp });
-            }
-          }
-        }
-
-        if (entry.message?.role === 'user' && Array.isArray(entry.message?.content)) {
-          for (const part of entry.message.content as AnyRecord[]) {
-            if (part.type !== 'tool_result') {
-              continue;
-            }
-
-            const tool = toolsById.get(String(part.tool_use_id ?? ''));
-            if (!tool) {
-              continue;
-            }
-
-            tool.toolResult = {
-              content: typeof part.content === 'string'
-                ? part.content
-                : Array.isArray(part.content)
-                  ? part.content
-                    .map((contentPart: AnyRecord) => contentPart?.text || '')
-                    .join('\n')
-                  : JSON.stringify(part.content),
-              isError: Boolean(part.is_error),
-            };
-          }
-        }
+        reader.readLine(line);
       } catch {
         // Skip malformed lines that can happen during concurrent writes.
       }
@@ -215,9 +237,7 @@ async function readClaudeSubagentTranscript(filePath: string): Promise<ClaudeSub
     const message = error instanceof Error ? error.message : String(error);
     console.warn(`Error parsing agent file ${filePath}:`, message);
   }
-
-  transcript.outputTokens = [...outputTokensByRequest.values()].reduce((sum, tokens) => sum + tokens, 0);
-  return transcript;
+  return reader.finish();
 }
 
 type ClaudeSubagentMeta = {
@@ -763,21 +783,20 @@ function indexNewestRowPerBranch(rows: AnyRecord[]): Map<string, number> {
  * rows and each tool result parents onto its own — and pruning those would
  * delete tool output from every transcript in the app.
  */
-function dropSupersededPromptBranches(rows: AnyRecord[]): AnyRecord[] {
+/** Prompt rows grouped by the parent they branch from, in file order. */
+function groupPromptsByParent(rows: AnyRecord[]): Map<string, AnyRecord[]> {
   const promptSiblings = new Map<string, AnyRecord[]>();
-  for (const row of rows) {
-    if (typeof row.parentUuid !== 'string' || !isUserPromptRow(row)) {
-      continue;
-    }
-    const siblings = promptSiblings.get(row.parentUuid);
-    if (siblings) {
-      siblings.push(row);
-    } else {
-      promptSiblings.set(row.parentUuid, [row]);
-    }
+  const prompts = rows.filter((row) => typeof row.parentUuid === 'string' && isUserPromptRow(row));
+  for (const row of prompts) {
+    const siblings = promptSiblings.get(row.parentUuid) ?? [];
+    siblings.push(row);
+    promptSiblings.set(row.parentUuid, siblings);
   }
+  return promptSiblings;
+}
 
-  const forks = [...promptSiblings.values()].filter((siblings) => siblings.length > 1);
+function dropSupersededPromptBranches(rows: AnyRecord[]): AnyRecord[] {
+  const forks = [...groupPromptsByParent(rows).values()].filter((siblings) => siblings.length > 1);
   if (forks.length === 0) {
     return rows;
   }
@@ -788,24 +807,16 @@ function dropSupersededPromptBranches(rows: AnyRecord[]): AnyRecord[] {
     newestByUuid ??= indexNewestRowPerBranch(rows);
     return typeof row.uuid === 'string' ? newestByUuid.get(row.uuid) ?? -1 : -1;
   };
+  const liveSibling = (siblings: AnyRecord[]): AnyRecord =>
+    siblings.find((row) => typeof row.uuid === 'string' && resumePath.has(row.uuid))
+    ?? siblings.reduce((live, row) => (newestRowOf(row) > newestRowOf(live) ? row : live));
 
-  const supersededRoots = new Set<string>();
-  for (const siblings of forks) {
-    let live = siblings.find((row) => typeof row.uuid === 'string' && resumePath.has(row.uuid));
-    if (!live) {
-      live = siblings[0];
-      for (const row of siblings) {
-        if (newestRowOf(row) > newestRowOf(live)) {
-          live = row;
-        }
-      }
-    }
-    for (const row of siblings) {
-      if (row !== live && typeof row.uuid === 'string') {
-        supersededRoots.add(row.uuid);
-      }
-    }
-  }
+  const supersededRoots = new Set<string>(forks.flatMap((siblings) => {
+    const live = liveSibling(siblings);
+    return siblings
+      .filter((row) => row !== live && typeof row.uuid === 'string')
+      .map((row) => row.uuid as string);
+  }));
 
   if (supersededRoots.size === 0) {
     return rows;
@@ -1682,6 +1693,36 @@ function normalizeClaudeRow(rawMessage: unknown, sessionId: string | null): Norm
     ?? [];
 }
 
+/** Every tool result of the user rows, by the id of the call it answers; a later result wins. */
+function indexClaudeToolResults(rawMessages: AnyRecord[]): Map<string, ClaudeToolResult> {
+  return new Map(rawMessages
+    .filter((raw) => raw.message?.role === 'user' && Array.isArray(raw.message?.content))
+    .flatMap((raw) => (raw.message.content as AnyRecord[])
+      .filter((part) => part.type === 'tool_result' && part.tool_use_id)
+      .map((part): [string, ClaudeToolResult] => [part.tool_use_id, {
+        content: part.content,
+        isError: Boolean(part.is_error),
+        subagentTools: raw.subagentTools,
+        subagent: raw.subagent,
+        workflow: raw.workflow,
+        toolUseResult: raw.toolUseResult,
+      }])));
+}
+
+function attachClaudeToolResult(msg: NormalizedMessage, toolResult: ClaudeToolResult): void {
+  // Read from the cached rows, so its pictures are stored names already.
+  const { content, images } = transcriptImageStore().split(toolResult.content);
+  msg.toolResult = {
+    content,
+    isError: toolResult.isError,
+    toolUseResult: toolResult.toolUseResult,
+    ...(images.length > 0 ? { images } : {}),
+  };
+  msg.subagentTools = toolResult.subagentTools;
+  msg.subagent = toolResult.subagent;
+  msg.workflow = toolResult.workflow;
+}
+
 type ClaudeSessionsProviderOptions = {
   /**
    * When the CLI run behind a session started, or null when none is up.
@@ -1877,48 +1918,13 @@ export class ClaudeSessionsProvider implements IProviderSessions {
     }
 
     const rawMessages = Array.isArray(result) ? result : (result.messages || []);
-
-    const toolResultMap = new Map<string, ClaudeToolResult>();
-    for (const raw of rawMessages) {
-      if (raw.message?.role === 'user' && Array.isArray(raw.message?.content)) {
-        for (const part of raw.message.content) {
-          if (part.type === 'tool_result' && part.tool_use_id) {
-            toolResultMap.set(part.tool_use_id, {
-              content: part.content,
-              isError: Boolean(part.is_error),
-              subagentTools: raw.subagentTools,
-              subagent: raw.subagent,
-              workflow: raw.workflow,
-              toolUseResult: raw.toolUseResult,
-            });
-          }
-        }
-      }
-    }
-
-    const normalized: NormalizedMessage[] = [];
-    for (const raw of rawMessages) {
-      normalized.push(...this.normalizeMessage(raw, sessionId));
-    }
+    const toolResultMap = indexClaudeToolResults(rawMessages);
+    const normalized = rawMessages.flatMap((raw) => this.normalizeMessage(raw, sessionId));
 
     for (const msg of normalized) {
-      if (msg.kind === 'tool_use' && msg.toolId && toolResultMap.has(msg.toolId)) {
-        const toolResult = toolResultMap.get(msg.toolId);
-        if (!toolResult) {
-          continue;
-        }
-
-        // Read from the cached rows, so its pictures are stored names already.
-        const { content, images } = transcriptImageStore().split(toolResult.content);
-        msg.toolResult = {
-          content,
-          isError: toolResult.isError,
-          toolUseResult: toolResult.toolUseResult,
-          ...(images.length > 0 ? { images } : {}),
-        };
-        msg.subagentTools = toolResult.subagentTools;
-        msg.subagent = toolResult.subagent;
-        msg.workflow = toolResult.workflow;
+      const toolResult = msg.kind === 'tool_use' && msg.toolId ? toolResultMap.get(msg.toolId) : undefined;
+      if (toolResult) {
+        attachClaudeToolResult(msg, toolResult);
       }
     }
 
