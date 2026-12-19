@@ -269,64 +269,62 @@ const getSessionAliasIds = (event: SessionUpsertedEvent): Set<string> => {
  */
 const upsertSessionIntoProject = (project: Project, event: SessionUpsertedEvent): Project => {
   const sessions = project.sessions ?? [];
-  const aliasIds = getSessionAliasIds(event);
-  const normalizedSession: ProjectSession = {
-    ...event.session,
-    id: event.sessionId,
-    __provider: event.provider,
+  const upsert: SessionUpsert = {
+    project,
+    sessions,
+    aliasIds: getSessionAliasIds(event),
+    session: {
+      ...event.session,
+      id: event.sessionId,
+      __provider: event.provider,
+    },
   };
-  const existingIndex = sessions.findIndex((session) => aliasIds.has(String(session.id)));
+  const existingIndex = sessions.findIndex((session) => upsert.aliasIds.has(String(session.id)));
+  return existingIndex >= 0 ? updateExistingSession(upsert, existingIndex) : insertSession(upsert);
+};
 
-  let nextSessions: ProjectSession[];
-  let inserted = false;
-  if (existingIndex >= 0) {
-    let changed = false;
-    nextSessions = [];
+type SessionUpsert = {
+  project: Project;
+  sessions: ProjectSession[];
+  /** Every id the upserted session goes by. */
+  aliasIds: Set<string>;
+  session: ProjectSession;
+};
 
-    for (const [index, session] of sessions.entries()) {
-      if (index === existingIndex) {
-        const updated = { ...session, ...normalizedSession };
-        // Never let a later upsert that carries an empty summary blank out a
-        // title we already have. Fresh sessions momentarily broadcast an empty
-        // custom_name before the disk indexer fills it in, which would
-        // otherwise flash the row back to the "New session" placeholder.
-        if (!normalizedSession.summary?.trim() && session.summary?.trim()) {
-          updated.summary = session.summary;
-        }
-        if (serialize(session) !== serialize(updated)) {
-          changed = true;
-        }
-        nextSessions.push(updated);
-        continue;
-      }
+/** The upsert applied to the row it updates. */
+const mergeUpsertedSession = (existing: ProjectSession, upserted: ProjectSession): ProjectSession => {
+  const updated = { ...existing, ...upserted };
+  // Never let a later upsert that carries an empty summary blank out a
+  // title we already have. Fresh sessions momentarily broadcast an empty
+  // custom_name before the disk indexer fills it in, which would
+  // otherwise flash the row back to the "New session" placeholder.
+  return !upserted.summary?.trim() && existing.summary?.trim()
+    ? { ...updated, summary: existing.summary }
+    : updated;
+};
 
-      if (aliasIds.has(String(session.id))) {
-        changed = true;
-        continue;
-      }
+/** Updates the first row of the session and drops its other rows; the same project when nothing changed. */
+const updateExistingSession = ({ project, sessions, aliasIds, session }: SessionUpsert, existingIndex: number): Project => {
+  const updated = mergeUpsertedSession(sessions[existingIndex], session);
+  const nextSessions = sessions.flatMap((row, index) => {
+    if (index === existingIndex) return [updated];
+    return aliasIds.has(String(row.id)) ? [] : [row];
+  });
+  const changed = nextSessions.length !== sessions.length
+    || serialize(sessions[existingIndex]) !== serialize(updated);
+  return changed ? { ...project, sessions: nextSessions } : project;
+};
 
-      nextSessions.push(session);
-    }
-
-    if (!changed) {
-      return project;
-    }
-  } else {
-    nextSessions = [normalizedSession, ...sessions];
-    inserted = true;
-  }
-
-  const next: Project = { ...project, sessions: nextSessions };
-  if (inserted) {
-    const wasAncestor = sessions.some((session) => session.forkAncestors?.some((ancestor) => aliasIds.has(ancestor.id)));
-    const total = Number(project.sessionMeta?.total ?? 0) + (wasAncestor ? 0 : 1);
-    next.sessionMeta = {
-      ...project.sessionMeta,
-      total,
-      hasMore: countLoadedProjectSessions(next) < total,
-    };
-  }
-
+/** Prepends a new row; it counts toward the total unless it is the ancestor of a fork already listed. */
+const insertSession = ({ project, sessions, aliasIds, session }: SessionUpsert): Project => {
+  const next: Project = { ...project, sessions: [session, ...sessions] };
+  const wasAncestor = sessions.some((row) => row.forkAncestors?.some((ancestor) => aliasIds.has(ancestor.id)));
+  const total = Number(project.sessionMeta?.total ?? 0) + (wasAncestor ? 0 : 1);
+  next.sessionMeta = {
+    ...project.sessionMeta,
+    total,
+    hasMore: countLoadedProjectSessions(next) < total,
+  };
   return next;
 };
 
