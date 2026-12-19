@@ -144,10 +144,22 @@
     "no-control-regex": "off",
     "no-useless-escape": "off",
     "typescript/no-explicit-any": "off",
-    "typescript/no-require-imports": "off"
+    "typescript/no-require-imports": "off",
+
+    // --- Flat control flow (fork rule) ---
+    // Branching deeper than three blocks is rewritten with guard clauses,
+    // lookup tables, handler maps or small named functions instead.
+    "max-depth": ["error", { "max": 3 }]
   },
 
   "overrides": [
+    {
+      // Test scaffolding (fake servers, polling loops) is not held to it.
+      "files": ["**/tests/**", "**/*.test.ts", "**/*.test.tsx"],
+      "rules": {
+        "max-depth": "off"
+      }
+    },
     {
       "files": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.js", "src/**/*.jsx"],
       "rules": {
