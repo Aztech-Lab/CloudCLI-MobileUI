@@ -984,6 +984,8 @@ function rewritePatchRows(
 type CodexSubagentRecord = {
   toolCallId: string;
   message: AnyRecord;
+  /** The label on the `Task` row, kept here so it need not be parsed back out of the row's JSON input. */
+  description: string;
   agentPath?: string;
   agentThreadId?: string;
   isComplete: boolean;
@@ -1402,8 +1404,16 @@ class CodexHistoryState {
     this.patchGroups.set(callId, { callId, rows, timestamp, ...outcome });
   }
 
-  addSubagent(callId: string, message: AnyRecord): CodexSubagentRecord {
-    const subagent: CodexSubagentRecord = { toolCallId: callId, message, isComplete: false };
+  /** Adds the `Task` row a subagent's timeline hangs off, and tracks the subagent by its call id. */
+  addSubagent(callId: string, timestamp: string, description: string, prompt?: string): CodexSubagentRecord {
+    // No `subagent_type`: Codex has no agent presets, and naming the provider
+    // there would render as "Codex / Codex" in the transcript.
+    const message = {
+      uuid: callId,
+      ...toolUseRow(timestamp, 'Task', JSON.stringify({ description, ...(prompt ? { prompt } : {}) }), callId),
+    };
+    this.messages.push(message);
+    const subagent: CodexSubagentRecord = { toolCallId: callId, message, description, isComplete: false };
     this.subagentsByCallId.set(callId, subagent);
     return subagent;
   }
@@ -1465,11 +1475,6 @@ function toolUseRow(timestamp: string, toolName: string, toolInput: unknown, too
 /** Closes a row whose call has no output of its own to show. */
 function emptyToolResult(timestamp: string, toolCallId: string): AnyRecord {
   return { type: 'tool_result', timestamp, toolCallId, output: '' };
-}
-
-/** The `Task` row a spawned (or replayed) subagent hangs its timeline off. */
-function taskRow(callId: string, timestamp: string, toolInput: AnyRecord): AnyRecord {
-  return { uuid: callId, ...toolUseRow(timestamp, 'Task', JSON.stringify(toolInput), callId) };
 }
 
 function patchGroupResults(group: CodexPatchGroup): AnyRecord[] {
@@ -1634,9 +1639,7 @@ function adoptReplayedSubagent(
 ): CodexSubagentRecord {
   const callId = readNonEmptyString(payload.id) ?? generateMessageId('codex-subagent');
   const taskName = author.split('/').filter(Boolean).pop() || 'agent';
-  const message = taskRow(callId, timestamp, { description: humanizeCodexToolName(taskName) });
-  state.messages.push(message);
-  const subagent = state.addSubagent(callId, message);
+  const subagent = state.addSubagent(callId, timestamp, humanizeCodexToolName(taskName));
   state.linkSubagentPath(subagent, author);
   return subagent;
 }
@@ -1687,14 +1690,8 @@ function readSpawnAgentCall(state: CodexHistoryState, call: CodexToolCall): void
   // surface it when it is readable prompt text.
   const message = readNonEmptyString(args?.message);
   const prompt = message && !/^gAAAAA/.test(message) ? message : undefined;
-  // No `subagent_type`: Codex has no agent presets, and naming the provider
-  // there would render as "Codex / Codex" in the transcript.
-  const taskMessage = taskRow(call.callId, call.timestamp, {
-    description: humanizeCodexToolName(readNonEmptyString(args?.task_name) ?? 'agent'),
-    ...(prompt ? { prompt } : {}),
-  });
-  state.messages.push(taskMessage);
-  state.addSubagent(call.callId, taskMessage);
+  const description = humanizeCodexToolName(readNonEmptyString(args?.task_name) ?? 'agent');
+  state.addSubagent(call.callId, call.timestamp, description, prompt);
   ignoreToolCall(state, call);
 }
 
@@ -1871,20 +1868,13 @@ async function attachCodexSubagentTranscripts(
   subagentsByCallId: Map<string, CodexSubagentRecord>,
 ): Promise<void> {
   for (const record of subagentsByCallId.values()) {
-    let parsedInput: AnyRecord = {};
-    try {
-      parsedInput = JSON.parse(String(record.message.toolInput || '{}')) as AnyRecord;
-    } catch {
-      parsedInput = {};
-    }
-
     const agentName = record.agentPath?.split('/').filter(Boolean).pop();
     // Codex has no agent-type concept the way Claude does, so `type` is left
     // unset rather than filled with the provider's own name; the panel falls
     // back to a neutral label.
     const subagent: SubagentInfo = {
       id: record.agentThreadId ?? record.toolCallId,
-      description: readNonEmptyString(parsedInput.description as string | undefined) ?? agentName,
+      description: record.description,
       status: record.isComplete ? 'completed' : 'running',
     };
 
@@ -1898,7 +1888,7 @@ async function attachCodexSubagentTranscripts(
             .map(truncateSubagentActivity);
           subagent.activityCount = transcript.activity.length;
         }
-        subagent.name = transcript.nickname ?? agentName;
+        subagent.name = transcript.nickname;
         subagent.model = transcript.model;
       }
     }
