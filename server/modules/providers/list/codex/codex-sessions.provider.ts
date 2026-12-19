@@ -248,22 +248,23 @@ type CodexRolloutRow = { entry: AnyRecord; payload: AnyRecord };
 
 /**
  * Parses rollout lines into rows. The JSONL is written by another program, so
- * this is the one place it is checked: blank and malformed lines, and rows
- * without an object payload, are skipped.
+ * this is the one place it is checked: blank and malformed lines, lines that
+ * are not a JSON object (a bare `null` among them), and rows without an object
+ * payload are skipped.
  */
 async function* readCodexRolloutRows(lines: AsyncIterable<string>): AsyncGenerator<CodexRolloutRow> {
   for await (const line of lines) {
     if (!line.trim()) {
       continue;
     }
-    let entry: AnyRecord;
+    let entry: AnyRecord | null;
     try {
-      entry = JSON.parse(line) as AnyRecord;
+      entry = readObjectRecord(JSON.parse(line));
     } catch {
       continue;
     }
-    const payload = readObjectRecord(entry.payload);
-    if (payload) {
+    const payload = readObjectRecord(entry?.payload);
+    if (entry && payload) {
       yield { entry, payload };
     }
   }

@@ -314,3 +314,23 @@ test('history of a later segment resolves a base that is itself a segment', { co
     );
   });
 });
+
+test('a rollout line that is a bare null is skipped instead of emptying the history', { concurrency: false }, async () => {
+  await withCodexHome(async ({ workspacePath, sessionsRoot }) => {
+    const filePath = await writeRollout(
+      sessionsRoot,
+      '01',
+      'rollout-thread-n.jsonl',
+      { id: 'thread-n', cwd: workspacePath, timestamp: '2026-07-01T00:00:00.000Z' },
+      turn('t1', 'before'),
+    );
+    await writeFile(filePath, `${await readFile(filePath, 'utf8')}null\n${encode(turn('t2', 'after'))}`, 'utf8');
+
+    await new CodexSessionSynchronizer().synchronize();
+    const history = await new CodexSessionsProvider().fetchHistory('thread-n');
+    assert.deepEqual(
+      history.messages.filter((message) => message.role === 'user').map((message) => message.content),
+      ['before', 'after'],
+    );
+  });
+});
