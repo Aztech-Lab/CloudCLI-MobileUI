@@ -301,16 +301,6 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
   }
 
   /**
-   * Create a new branch on GitHub using the API
-   * @param {Octokit} octokit - Octokit instance
-   * @param {string} owner - Repository owner
-   * @param {string} repo - Repository name
-   * @param {string} branchName - Name of the new branch
-   * @param {string} baseBranch - Base branch to branch from (default: 'main')
-   * @returns {Promise<void>}
-   */
-
-  /**
    * Create a pull request on GitHub
    * @param {Octokit} octokit - Octokit instance
    * @param {string} owner - Repository owner
@@ -551,10 +541,6 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
 
     end() {
       // Do nothing - we'll collect all messages
-    }
-
-    getMessages() {
-      return this.messages;
     }
 
     /**
