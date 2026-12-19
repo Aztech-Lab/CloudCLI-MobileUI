@@ -189,81 +189,75 @@ async function spawnCursor(command, options = {}, ws, context) {
         return true;
       };
 
+      const sendNormalized = (raw) => {
+        for (const msg of context.normalizeMessage(raw, capturedSessionId || sessionId || null)) ws.send(msg);
+      };
+
+      // The first `system/init` names the provider-native session id.
+      const adoptSessionId = (response) => {
+        capturedSessionId = response.session_id;
+
+        // Legacy/direct callers without an app session id re-key the
+        // process under the provider-native id once it is known.
+        if (!sessionId && processKey !== capturedSessionId) {
+          activeCursorProcesses.delete(processKey);
+          activeCursorProcesses.set(capturedSessionId, cursorProcess);
+        }
+
+        // Set session ID on writer (for API endpoint compatibility)
+        if (ws.setSessionId && typeof ws.setSessionId === 'function') {
+          ws.setSessionId(capturedSessionId);
+        }
+
+        // Send session-created event only once for sessions with nothing to resume
+        if (!providerSessionId && !sessionCreatedSent) {
+          sessionCreatedSent = true;
+          ws.send(createNormalizedMessage({ kind: 'session_created', newSessionId: capturedSessionId, model: response.model, cwd: response.cwd, sessionId: capturedSessionId, provider: 'cursor' }));
+        }
+      };
+
+      // Handlers by JSON line type. User messages are not displayed in the UI,
+      // and unknown types are ignored.
+      const lineHandlers = new Map([
+        ['system', (response) => {
+          // Other system info is no longer needed by the frontend (session-lifecycle 'created' handles nav).
+          if (response.subtype === 'init' && response.session_id && !capturedSessionId) {
+            adoptSessionId(response);
+          }
+        }],
+        ['assistant', (response) => {
+          if (response.message && response.message.content && response.message.content.length > 0) {
+            sendNormalized(response);
+          }
+        }],
+        ['result', (response) => {
+          // Session complete — terminal lifecycle event for this run
+          if (completeSent) {
+            return;
+          }
+          completeSent = true;
+          ws.send(createCompleteMessage({
+            provider: 'cursor',
+            sessionId: capturedSessionId || sessionId || null,
+            exitCode: response.subtype === 'success' ? 0 : 1,
+          }));
+        }],
+      ]);
+
       const processCursorOutputLine = (line) => {
         if (!line || !line.trim()) {
           return;
         }
 
+        // A line that is not JSON, or whose handler throws, is plain output:
+        // a stream delta, unless it is the workspace trust prompt.
         try {
           const response = JSON.parse(line);
-
-          // Handle different message types
-          switch (response.type) {
-            case 'system':
-              if (response.subtype === 'init') {
-                // Capture session ID
-                if (response.session_id && !capturedSessionId) {
-                  capturedSessionId = response.session_id;
-
-                  // Legacy/direct callers without an app session id re-key the
-                  // process under the provider-native id once it is known.
-                  if (!sessionId && processKey !== capturedSessionId) {
-                    activeCursorProcesses.delete(processKey);
-                    activeCursorProcesses.set(capturedSessionId, cursorProcess);
-                  }
-
-                  // Set session ID on writer (for API endpoint compatibility)
-                  if (ws.setSessionId && typeof ws.setSessionId === 'function') {
-                    ws.setSessionId(capturedSessionId);
-                  }
-
-                  // Send session-created event only once for sessions with nothing to resume
-                  if (!providerSessionId && !sessionCreatedSent) {
-                    sessionCreatedSent = true;
-                    ws.send(createNormalizedMessage({ kind: 'session_created', newSessionId: capturedSessionId, model: response.model, cwd: response.cwd, sessionId: capturedSessionId, provider: 'cursor' }));
-                  }
-                }
-
-                // System info — no longer needed by the frontend (session-lifecycle 'created' handles nav).
-              }
-              break;
-
-            case 'user':
-              // User messages are not displayed in the UI — skip.
-              break;
-
-            case 'assistant':
-              // Accumulate assistant message chunks
-              if (response.message && response.message.content && response.message.content.length > 0) {
-                const normalized = context.normalizeMessage(response, capturedSessionId || sessionId || null);
-                for (const msg of normalized) ws.send(msg);
-              }
-              break;
-
-            case 'result': {
-              // Session complete — terminal lifecycle event for this run
-              if (!completeSent) {
-                completeSent = true;
-                ws.send(createCompleteMessage({
-                  provider: 'cursor',
-                  sessionId: capturedSessionId || sessionId || null,
-                  exitCode: response.subtype === 'success' ? 0 : 1,
-                }));
-              }
-              break;
-            }
-
-            default:
-              // Unknown message types — ignore.
+          lineHandlers.get(response.type)?.(response);
+        } catch {
+          if (!shouldSuppressForTrustRetry(line)) {
+            sendNormalized(line);
           }
-        } catch (parseError) {
-          if (shouldSuppressForTrustRetry(line)) {
-            return;
-          }
-
-          // If not JSON, send as stream delta via adapter
-          const normalized = context.normalizeMessage(line, capturedSessionId || sessionId || null);
-          for (const msg of normalized) ws.send(msg);
         }
       };
 
