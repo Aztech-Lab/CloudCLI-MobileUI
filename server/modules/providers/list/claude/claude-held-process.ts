@@ -1809,32 +1809,39 @@ export class HeldClaudeProcess {
   }
 
   private handleResult(): void {
-    const abortPending = this.aborted;
     if (this.doomedTurnActive) {
       // [local] The end of a stopped message's turn: it owes no complete (the
       // Stop reported one) and no relay.
       this.doomedTurnActive = false;
       this.settleTurnResult();
-    } else if (this.unreadAdoptedId) {
+      return;
+    }
+    if (this.unreadAdoptedId) {
       // [local] A relay turn the CLI ran before reading the adopted message;
       // the adopted turn is still to come.
       this.settleRelayBeforeAdoptedEcho();
-    } else if (this.pendingSteerIds.size > 0 && !abortPending) {
+      return;
+    }
+    if (this.pendingSteerIds.size > 0 && !this.aborted) {
       // The turn ended before Claude reached a tool-call boundary, so the
       // steered messages it never read are still queued in the CLI, which
       // runs them as a follow-up turn on this same process. The run is not
       // over for the client yet, and stdin must stay open for that turn.
       this.awaitSteerFollowUp();
-    } else {
-      // [local] A turn ending after the last one was reported complete (other
-      // than one a Stop interrupted) is a relay paying its debt, and so is a
-      // relay turn that was announced, stopped or not.
-      if (this.turn.owner === 'relay' || (this.reported && !this.interruptedResultPending)) {
-        this.hold.payRelay();
-      }
-      this.interruptedResultPending = false;
-      this.settleTurnResult();
+      return;
     }
+    this.settleEndedTurn();
+  }
+
+  private settleEndedTurn(): void {
+    // [local] A turn ending after the last one was reported complete (other
+    // than one a Stop interrupted) is a relay paying its debt, and so is a
+    // relay turn that was announced, stopped or not.
+    if (this.turn.owner === 'relay' || (this.reported && !this.interruptedResultPending)) {
+      this.hold.payRelay();
+    }
+    this.interruptedResultPending = false;
+    this.settleTurnResult();
   }
 
   // ---- How the run ends -------------------------------------------------------
