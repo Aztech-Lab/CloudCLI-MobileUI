@@ -81,104 +81,103 @@ function extractTasksFromJson(tasksData: unknown): TaskMasterTask[] {
   return taggedTaskCollections;
 }
 
+const TASKS_FILE = 'tasks/tasks.json';
+const KEY_FILES = [TASKS_FILE, 'config.json'];
+
+type TaskCounts = {
+  total: number;
+  subtotalTasks: number;
+  byStatus: Record<string, number>;
+  subtaskByStatus: Record<string, number>;
+};
+
+function tallyStatus(counts: Record<string, number>, status: string | undefined): void {
+  const normalizedStatus = status || 'pending';
+  counts[normalizedStatus] = (counts[normalizedStatus] || 0) + 1;
+}
+
+function countTasks(tasks: TaskMasterTask[]): TaskCounts {
+  return tasks.reduce(
+    (accumulator, currentTask) => {
+      accumulator.total += 1;
+      tallyStatus(accumulator.byStatus, currentTask.status);
+      const subtasks = Array.isArray(currentTask.subtasks) ? currentTask.subtasks : [];
+      subtasks.forEach((subtask) => {
+        accumulator.subtotalTasks += 1;
+        tallyStatus(accumulator.subtaskByStatus, subtask.status);
+      });
+      return accumulator;
+    },
+    { total: 0, subtotalTasks: 0, byStatus: {}, subtaskByStatus: {} } as TaskCounts,
+  );
+}
+
+/** Task counts and progress of a tasks.json, or an error entry when it cannot be read or parsed. */
+async function readTaskMetadata(tasksPath: string): Promise<TaskMasterMetadata> {
+  try {
+    const tasksContent = await readFile(tasksPath, 'utf8');
+    const stats = countTasks(extractTasksFromJson(JSON.parse(tasksContent) as unknown));
+    const tasksStat = await stat(tasksPath);
+    return {
+      taskCount: stats.total,
+      subtaskCount: stats.subtotalTasks,
+      completed: stats.byStatus.done || 0,
+      pending: stats.byStatus.pending || 0,
+      inProgress: stats.byStatus['in-progress'] || 0,
+      review: stats.byStatus.review || 0,
+      completionPercentage: stats.total > 0 ? Math.round(((stats.byStatus.done || 0) / stats.total) * 100) : 0,
+      lastModified: tasksStat.mtime.toISOString(),
+    };
+  } catch (parseError) {
+    console.warn('Failed to parse tasks.json:', (parseError as Error).message);
+    return {
+      error: 'Failed to parse tasks.json',
+    };
+  }
+}
+
+/** Why `.taskmaster` cannot be used, or null when it is a directory. Other stat errors propagate. */
+async function checkTaskMasterDirectory(taskMasterPath: string): Promise<TaskMasterDetectionResult | null> {
+  try {
+    const taskMasterStats = await stat(taskMasterPath);
+    return taskMasterStats.isDirectory()
+      ? null
+      : { hasTaskmaster: false, reason: '.taskmaster exists but is not a directory' };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return { hasTaskmaster: false, reason: '.taskmaster directory not found' };
+    }
+    throw error;
+  }
+}
+
+async function fileExists(filePath: string): Promise<boolean> {
+  try {
+    await access(filePath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function detectTaskMasterFolder(projectPath: string): Promise<TaskMasterDetectionResult> {
   try {
     const taskMasterPath = path.join(projectPath, '.taskmaster');
-
-    try {
-      const taskMasterStats = await stat(taskMasterPath);
-      if (!taskMasterStats.isDirectory()) {
-        return {
-          hasTaskmaster: false,
-          reason: '.taskmaster exists but is not a directory',
-        };
-      }
-    } catch (error) {
-      const fileError = error as NodeJS.ErrnoException;
-      if (fileError.code === 'ENOENT') {
-        return {
-          hasTaskmaster: false,
-          reason: '.taskmaster directory not found',
-        };
-      }
-
-      throw fileError;
+    const unusableReason = await checkTaskMasterDirectory(taskMasterPath);
+    if (unusableReason) {
+      return unusableReason;
     }
 
-    const keyFiles = ['tasks/tasks.json', 'config.json'];
     const fileStatus: Record<string, boolean> = {};
-    let hasEssentialFiles = true;
-
-    for (const fileName of keyFiles) {
-      const absoluteFilePath = path.join(taskMasterPath, fileName);
-      try {
-        await access(absoluteFilePath);
-        fileStatus[fileName] = true;
-      } catch {
-        fileStatus[fileName] = false;
-        if (fileName === 'tasks/tasks.json') {
-          hasEssentialFiles = false;
-        }
-      }
-    }
-
-    let taskMetadata: TaskMasterMetadata = null;
-    if (fileStatus['tasks/tasks.json']) {
-      const tasksPath = path.join(taskMasterPath, 'tasks/tasks.json');
-      try {
-        const tasksContent = await readFile(tasksPath, 'utf8');
-        const parsedTasksJson = JSON.parse(tasksContent) as unknown;
-        const tasks = extractTasksFromJson(parsedTasksJson);
-
-        const stats = tasks.reduce(
-          (accumulator, currentTask) => {
-            accumulator.total += 1;
-            const normalizedTaskStatus = currentTask.status || 'pending';
-            accumulator.byStatus[normalizedTaskStatus] = (accumulator.byStatus[normalizedTaskStatus] || 0) + 1;
-
-            if (Array.isArray(currentTask.subtasks)) {
-              for (const subtask of currentTask.subtasks) {
-                accumulator.subtotalTasks += 1;
-                const normalizedSubtaskStatus = subtask.status || 'pending';
-                accumulator.subtaskByStatus[normalizedSubtaskStatus] =
-                  (accumulator.subtaskByStatus[normalizedSubtaskStatus] || 0) + 1;
-              }
-            }
-
-            return accumulator;
-          },
-          {
-            total: 0,
-            subtotalTasks: 0,
-            byStatus: {} as Record<string, number>,
-            subtaskByStatus: {} as Record<string, number>,
-          },
-        );
-
-        const tasksStat = await stat(tasksPath);
-        taskMetadata = {
-          taskCount: stats.total,
-          subtaskCount: stats.subtotalTasks,
-          completed: stats.byStatus.done || 0,
-          pending: stats.byStatus.pending || 0,
-          inProgress: stats.byStatus['in-progress'] || 0,
-          review: stats.byStatus.review || 0,
-          completionPercentage: stats.total > 0 ? Math.round(((stats.byStatus.done || 0) / stats.total) * 100) : 0,
-          lastModified: tasksStat.mtime.toISOString(),
-        };
-      } catch (parseError) {
-        console.warn('Failed to parse tasks.json:', (parseError as Error).message);
-        taskMetadata = {
-          error: 'Failed to parse tasks.json',
-        };
-      }
+    for (const fileName of KEY_FILES) {
+      fileStatus[fileName] = await fileExists(path.join(taskMasterPath, fileName));
     }
 
     return {
       hasTaskmaster: true,
-      hasEssentialFiles,
+      hasEssentialFiles: fileStatus[TASKS_FILE],
       files: fileStatus,
-      metadata: taskMetadata,
+      metadata: fileStatus[TASKS_FILE] ? await readTaskMetadata(path.join(taskMasterPath, TASKS_FILE)) : null,
       path: taskMasterPath,
     };
   } catch (error) {
