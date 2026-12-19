@@ -233,14 +233,10 @@ function buildShellCommand(
   dependencies: ShellWebSocketDependencies,
   projectPath: string
 ): ShellLaunch {
-  const hasSession = readBoolean(message.hasSession);
   const initialCommand = readString(message.initialCommand);
   const provider = readString(message.provider, 'claude');
   const resumeSessionId = resolveResumeSessionId(message, dependencies);
-  const isPlainShell =
-    readBoolean(message.isPlainShell) ||
-    (!!initialCommand && !hasSession) ||
-    provider === 'plain-shell';
+  const isPlainShell = readIsPlainShell(message);
 
   const otherProgram = (command: string): ShellLaunch => ({ command, claudeFollowsAppTheme: false });
 
@@ -554,6 +550,373 @@ function prioritizeUserNpmGlobalBin(env: NodeJS.ProcessEnv): { key: string; valu
   return { key: pathKey, value };
 }
 
+/** The fields of an `init` frame, read once with their defaults applied. */
+type ShellInitRequest = {
+  projectPath: string;
+  sessionId: string | null;
+  hasSession: boolean;
+  provider: string;
+  initialCommand: string;
+  forceRestart: boolean;
+  colorScheme: ShellColorScheme | null;
+  isPlainShell: boolean;
+  isLoginCommand: boolean;
+};
+
+const PTY_BUFFER_LIMIT = 5000;
+const OPEN_URL_PATTERN = /OPEN_URL:\s*(https?:\/\/[^\s\x1b\x07]+)/g;
+const LOGIN_COMMAND_MARKERS = ['setup-token', 'cursor-agent login', 'auth login'];
+const PROVIDER_DISPLAY_NAMES = new Map([
+  ['cursor', 'Cursor'],
+  ['codex', 'Codex'],
+  ['opencode', 'OpenCode'],
+]);
+// rxvt's "foreground;background" palette indices (15 = white, 0 = black).
+// Programs that cannot query the terminal (vim, Claude Code's "auto"
+// theme before its OSC 11 reply arrives) read it to pick light or dark.
+const COLORFGBG_BY_SCHEME: Record<ShellColorScheme, string> = { light: '0;15', dark: '15;0' };
+
+function readIsPlainShell(message: ShellIncomingMessage): boolean {
+  const initialCommand = readString(message.initialCommand);
+  return (
+    readBoolean(message.isPlainShell) ||
+    (!!initialCommand && !readBoolean(message.hasSession)) ||
+    readString(message.provider, 'claude') === 'plain-shell'
+  );
+}
+
+/**
+ * [local] Resume where the session lives. The client sends the listed
+ * project's path, which for a project stored under several spellings
+ * (a lower- and an upper-case drive letter) may not be the session's.
+ */
+function resolveInitProjectPath(
+  requestedProjectPath: string,
+  sessionId: string | null,
+  hasSession: boolean,
+  dependencies: ShellWebSocketDependencies,
+): string {
+  const storedProjectPath = hasSession && sessionId
+    ? dependencies.resolveSessionProjectPath?.(sessionId)
+    : null;
+  const isOtherSpelling = Boolean(storedProjectPath)
+    && storedProjectPath !== requestedProjectPath
+    && projectIdentityKey(storedProjectPath as string) === projectIdentityKey(requestedProjectPath);
+  return isOtherSpelling ? storedProjectPath as string : requestedProjectPath;
+}
+
+function readInitRequest(data: ShellIncomingMessage, dependencies: ShellWebSocketDependencies): ShellInitRequest {
+  const sessionId = readString(data.sessionId) || null;
+  const hasSession = readBoolean(data.hasSession);
+  const initialCommand = readString(data.initialCommand);
+  return {
+    projectPath: resolveInitProjectPath(readString(data.projectPath, process.cwd()), sessionId, hasSession, dependencies),
+    sessionId,
+    hasSession,
+    provider: readString(data.provider, 'claude'),
+    initialCommand,
+    forceRestart: readBoolean(data.forceRestart),
+    colorScheme: readColorScheme(data.colorScheme),
+    isPlainShell: readIsPlainShell(data),
+    isLoginCommand: LOGIN_COMMAND_MARKERS.some((marker) => initialCommand.includes(marker)),
+  };
+}
+
+function buildPtySessionKey({ projectPath, sessionId, isPlainShell, initialCommand }: ShellInitRequest): string {
+  const commandSuffix =
+    isPlainShell && initialCommand
+      ? `_cmd_${Buffer.from(initialCommand).toString('base64').slice(0, 16)}`
+      : '';
+  return `${projectPath}_${sessionId ?? 'default'}${commandSuffix}`;
+}
+
+function clearSessionTimer(session: PtySessionEntry): void {
+  if (session.timeoutId) {
+    clearTimeout(session.timeoutId);
+  }
+  session.timeoutId = null;
+}
+
+/** Kills a retained pty so the next launch under its key starts fresh. */
+function discardPtySession(ptySessionKey: string): void {
+  const oldSession = ptySessionsMap.get(ptySessionKey);
+  if (!oldSession) {
+    return;
+  }
+  clearSessionTimer(oldSession);
+  oldSession.pty.kill();
+  ptySessionsMap.delete(ptySessionKey);
+}
+
+function isDirectory(directoryPath: string): boolean {
+  try {
+    return fs.statSync(directoryPath).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** Launch preconditions in check order; the first that fails names the error frame. */
+const LAUNCH_REJECTIONS: Array<{ rejects: (projectPath: string, sessionId: string | null) => boolean; message: string }> = [
+  { rejects: (projectPath) => !isDirectory(projectPath), message: 'Invalid project path' },
+  { rejects: (_, sessionId) => Boolean(sessionId) && !SAFE_SESSION_ID_PATTERN.test(sessionId as string), message: 'Invalid session ID' },
+];
+
+function spawnShell(
+  dependencies: ShellWebSocketDependencies,
+  command: string,
+  cwd: string,
+  data: ShellIncomingMessage,
+  colorScheme: ShellColorScheme | null,
+): IPty {
+  const isWindows = os.platform() === 'win32';
+  const prioritizedPath = prioritizeUserNpmGlobalBin(process.env);
+  return (dependencies.spawnPty ?? pty.spawn)(
+    isWindows ? 'powershell.exe' : 'bash',
+    [isWindows ? '-Command' : '-c', command],
+    {
+      name: 'xterm-256color',
+      cols: readNumber(data.cols, 80),
+      rows: readNumber(data.rows, 24),
+      cwd,
+      env: {
+        ...process.env,
+        [prioritizedPath.key]: prioritizedPath.value,
+        TERM: 'xterm-256color',
+        COLORTERM: 'truecolor',
+        FORCE_COLOR: '3',
+        ...(colorScheme ? { COLORFGBG: COLORFGBG_BY_SCHEME[colorScheme] } : {}),
+      },
+    },
+  );
+}
+
+function buildWelcomeMessage(
+  request: ShellInitRequest,
+  resumeSessionId: string,
+  dependencies: ShellWebSocketDependencies,
+): string {
+  const { projectPath, provider, hasSession, sessionId } = request;
+  if (request.isPlainShell) {
+    return `\x1b[36mStarting terminal in: ${projectPath}\x1b[0m\r\n`;
+  }
+  const providerName = PROVIDER_DISPLAY_NAMES.get(provider) ?? 'Claude';
+  const headline = hasSession && resumeSessionId
+    ? `\x1b[36mResuming ${providerName} session ${resumeSessionId} in: ${projectPath}\x1b[0m\r\n`
+    : `\x1b[36mStarting new ${providerName} session in: ${projectPath}\x1b[0m\r\n`;
+  const liveInChat = provider === 'claude'
+    && hasSession
+    && Boolean(resumeSessionId)
+    && sessionId !== null
+    && (dependencies.isSessionLiveInChat ?? hasLiveClaudeSDKProcess)(sessionId);
+  return liveInChat ? `${headline}${LIVE_IN_CHAT_NOTICE}` : headline;
+}
+
+/**
+ * Auth URLs in the recent output, normalized, without duplicates and without
+ * any URL that is only a prefix of a longer one (a wrapped URL seen half-way).
+ */
+function detectAuthUrls(outputText: string): string[] {
+  const normalizedDetectedUrls = extractUrlsFromText(outputText)
+    .map((url) => normalizeDetectedUrl(url))
+    .filter((url): url is string => Boolean(url));
+  return Array.from(new Set(normalizedDetectedUrls)).filter(
+    (url, _, urls) => !urls.some((otherUrl) => otherUrl !== url && otherUrl.startsWith(url))
+  );
+}
+
+function formatExitMessage({ exitCode, signal }: { exitCode: number; signal?: number }): string {
+  const signalSuffix = signal != null ? ` (${signal})` : '';
+  return `\r\n\x1b[33mProcess exited with code ${exitCode}${signalSuffix}\x1b[0m\r\n`;
+}
+
+function sendOutput(ws: WebSocket, data: string): void {
+  ws.send(JSON.stringify({ type: 'output', data }));
+}
+
+/**
+ * One Shell websocket: which retained pty it drives and what it has already
+ * announced. pty callbacks read this state when they fire, not when they were
+ * registered, so a later `init` on the same socket redirects them.
+ */
+class ShellConnection {
+  private shellProcess: IPty | null = null;
+  private ptySessionKey: string | null = null;
+  private urlDetectionBuffer = '';
+  private readonly announcedAuthUrls = new Set<string>();
+  private readonly messageHandlers = new Map<string, (data: ShellIncomingMessage) => void>([
+    ['init', (data) => this.init(data)],
+    ['input', (data) => this.shellProcess?.write(readString(data.data))],
+    ['resize', (data) => this.shellProcess?.resize(readNumber(data.cols, 80), readNumber(data.rows, 24))],
+  ]);
+
+  constructor(
+    private readonly ws: WebSocket,
+    private readonly dependencies: ShellWebSocketDependencies,
+  ) {}
+
+  handleMessage(rawMessage: RawData): void {
+    try {
+      const data = parseShellMessage(rawMessage);
+      if (!data?.type) {
+        throw new Error('Invalid websocket payload');
+      }
+      this.messageHandlers.get(data.type)?.(data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error('[ERROR] Shell WebSocket error:', message);
+      if (this.ws.readyState === WebSocket.OPEN) {
+        sendOutput(this.ws, `\r\n\x1b[31mError: ${message}\x1b[0m\r\n`);
+      }
+    }
+  }
+
+  handleClose(): void {
+    const session = this.currentSession();
+    // Mobile networks can deliver an old socket's close after its replacement
+    // has attached. Only the socket that currently owns the PTY may detach it.
+    if (!session || session.ws !== this.ws) {
+      return;
+    }
+
+    session.ws = null;
+    clearSessionTimer(session);
+    session.timeoutId = setTimeout(() => {
+      // A reconnect may win just as this timer becomes runnable. Re-check the
+      // active socket so a queued cleanup can never kill a reattached PTY.
+      if (ptySessionsMap.get(this.ptySessionKey as string) !== session || session.ws !== null) {
+        return;
+      }
+
+      session.pty.kill();
+      ptySessionsMap.delete(this.ptySessionKey as string);
+    }, PTY_SESSION_TIMEOUT);
+  }
+
+  private init(data: ShellIncomingMessage): void {
+    const request = readInitRequest(data, this.dependencies);
+    this.urlDetectionBuffer = '';
+    this.announcedAuthUrls.clear();
+    this.ptySessionKey = buildPtySessionKey(request);
+
+    if (request.isLoginCommand || request.forceRestart) {
+      discardPtySession(this.ptySessionKey);
+    }
+
+    const existingSession = ptySessionsMap.get(this.ptySessionKey);
+    if (existingSession) {
+      this.reattach(existingSession);
+      return;
+    }
+    this.launch(data, request, this.ptySessionKey);
+  }
+
+  private reattach(session: PtySessionEntry): void {
+    this.shellProcess = session.pty;
+    clearSessionTimer(session);
+    sendOutput(this.ws, '\x1b[36m[Reconnected to existing session]\x1b[0m\r\n');
+    session.buffer.forEach((bufferedData) => sendOutput(this.ws, bufferedData));
+    session.ws = this.ws;
+    sendClaudeColorScheme(this.ws, session.claudeColorScheme);
+  }
+
+  private launch(data: ShellIncomingMessage, request: ShellInitRequest, ptySessionKey: string): void {
+    const resolvedProjectPath = path.resolve(request.projectPath);
+    const rejection = LAUNCH_REJECTIONS.find((rule) => rule.rejects(resolvedProjectPath, request.sessionId));
+    if (rejection) {
+      this.ws.send(JSON.stringify({ type: 'error', message: rejection.message }));
+      return;
+    }
+
+    const { command, claudeFollowsAppTheme } = buildShellCommand(data, this.dependencies, resolvedProjectPath);
+    const resumeSessionId = resolveResumeSessionId(data, this.dependencies);
+    const claudeColorScheme = claudeFollowsAppTheme ? request.colorScheme : null;
+    const shellProcess = spawnShell(this.dependencies, command, resolvedProjectPath, data, request.colorScheme);
+    this.shellProcess = shellProcess;
+
+    ptySessionsMap.set(ptySessionKey, {
+      pty: shellProcess,
+      ws: this.ws,
+      buffer: [],
+      timeoutId: null,
+      projectPath: request.projectPath,
+      sessionId: request.sessionId,
+      claudeColorScheme,
+    });
+    shellProcess.onData((chunk) => this.forwardPtyOutput(chunk));
+    shellProcess.onExit((exitCode) => this.handlePtyExit(exitCode));
+
+    sendOutput(this.ws, buildWelcomeMessage(request, resumeSessionId, this.dependencies));
+    sendClaudeColorScheme(this.ws, claudeColorScheme);
+  }
+
+  private currentSession(): PtySessionEntry | undefined {
+    return this.ptySessionKey ? ptySessionsMap.get(this.ptySessionKey) : undefined;
+  }
+
+  private forwardPtyOutput(chunk: string): void {
+    const session = this.currentSession();
+    if (!session) {
+      return;
+    }
+
+    if (session.buffer.length >= PTY_BUFFER_LIMIT) {
+      session.buffer.shift();
+    }
+    session.buffer.push(chunk);
+
+    const sessionWs = session.ws;
+    if (sessionWs?.readyState !== WebSocket.OPEN) {
+      return;
+    }
+
+    const cleanChunk = stripAnsiSequences(chunk);
+    this.urlDetectionBuffer = `${this.urlDetectionBuffer}${cleanChunk}`.slice(-SHELL_URL_PARSE_BUFFER_LIMIT);
+    const outputData = chunk.replace(OPEN_URL_PATTERN, '[INFO] Opening in browser: $1');
+
+    const detectedUrls = detectAuthUrls(this.urlDetectionBuffer);
+    detectedUrls.forEach((url) => this.announceAuthUrl(sessionWs, url, false));
+    if (shouldAutoOpenUrlFromOutput(cleanChunk) && detectedUrls.length > 0) {
+      const bestUrl = detectedUrls.reduce((longest, current) =>
+        current.length > longest.length ? current : longest
+      );
+      this.announceAuthUrl(sessionWs, bestUrl, true);
+    }
+
+    sendOutput(sessionWs, outputData);
+  }
+
+  private announceAuthUrl(sessionWs: WebSocket, detectedUrl: string, autoOpen: boolean): void {
+    const normalizedUrl = normalizeDetectedUrl(detectedUrl);
+    if (!normalizedUrl || this.announcedAuthUrls.has(normalizedUrl)) {
+      return;
+    }
+    this.announcedAuthUrls.add(normalizedUrl);
+    sessionWs.send(JSON.stringify({ type: 'auth_url', url: normalizedUrl, autoOpen }));
+  }
+
+  private handlePtyExit(exitCode: { exitCode: number; signal?: number }): void {
+    if (!this.ptySessionKey) {
+      return;
+    }
+
+    const session = ptySessionsMap.get(this.ptySessionKey);
+    if (session && session.pty !== this.shellProcess) {
+      return;
+    }
+
+    if (session?.ws?.readyState === WebSocket.OPEN) {
+      sendOutput(session.ws, formatExitMessage(exitCode));
+    }
+    if (session) {
+      clearSessionTimer(session);
+    }
+
+    ptySessionsMap.delete(this.ptySessionKey);
+    this.shellProcess = null;
+  }
+}
+
 /**
  * Used by this module's websocket gateway to connect the standalone Shell UI
  * to a retained PTY while keeping process lifecycle ownership on the server.
@@ -564,358 +927,9 @@ export function handleShellConnection(
 ): void {
   console.log('[INFO] Shell websocket connected');
 
-  let shellProcess: IPty | null = null;
-  let ptySessionKey: string | null = null;
-  let urlDetectionBuffer = '';
-  const announcedAuthUrls = new Set<string>();
-
-  ws.on('message', async (rawMessage) => {
-    try {
-      const data = parseShellMessage(rawMessage);
-      if (!data?.type) {
-        throw new Error('Invalid websocket payload');
-      }
-
-      if (data.type === 'init') {
-        const requestedProjectPath = readString(data.projectPath, process.cwd());
-        const sessionId = readString(data.sessionId) || null;
-        const hasSession = readBoolean(data.hasSession);
-        // [local] Resume where the session lives. The client sends the listed
-        // project's path, which for a project stored under several spellings
-        // (a lower- and an upper-case drive letter) may not be the session's.
-        let projectPath = requestedProjectPath;
-        if (hasSession && sessionId && dependencies.resolveSessionProjectPath) {
-          const storedProjectPath = dependencies.resolveSessionProjectPath(sessionId);
-          if (
-            storedProjectPath
-            && storedProjectPath !== requestedProjectPath
-            && projectIdentityKey(storedProjectPath) === projectIdentityKey(requestedProjectPath)
-          ) {
-            projectPath = storedProjectPath;
-          }
-        }
-        const provider = readString(data.provider, 'claude');
-        const initialCommand = readString(data.initialCommand);
-        const forceRestart = readBoolean(data.forceRestart);
-        const colorScheme = readColorScheme(data.colorScheme);
-        const isPlainShell =
-          readBoolean(data.isPlainShell) ||
-          (!!initialCommand && !hasSession) ||
-          provider === 'plain-shell';
-
-        urlDetectionBuffer = '';
-        announcedAuthUrls.clear();
-
-        const isLoginCommand =
-          !!initialCommand &&
-          (initialCommand.includes('setup-token') ||
-            initialCommand.includes('cursor-agent login') ||
-            initialCommand.includes('auth login'));
-
-        const commandSuffix =
-          isPlainShell && initialCommand
-            ? `_cmd_${Buffer.from(initialCommand).toString('base64').slice(0, 16)}`
-            : '';
-        ptySessionKey = `${projectPath}_${sessionId ?? 'default'}${commandSuffix}`;
-
-        if (isLoginCommand || forceRestart) {
-          const oldSession = ptySessionsMap.get(ptySessionKey);
-          if (oldSession) {
-            if (oldSession.timeoutId) {
-              clearTimeout(oldSession.timeoutId);
-            }
-            oldSession.pty.kill();
-            ptySessionsMap.delete(ptySessionKey);
-          }
-        }
-
-        const existingSession =
-          isLoginCommand || forceRestart ? null : ptySessionsMap.get(ptySessionKey);
-        if (existingSession) {
-          shellProcess = existingSession.pty;
-          if (existingSession.timeoutId) {
-            clearTimeout(existingSession.timeoutId);
-            existingSession.timeoutId = null;
-          }
-
-          ws.send(
-            JSON.stringify({
-              type: 'output',
-              data: '\x1b[36m[Reconnected to existing session]\x1b[0m\r\n',
-            })
-          );
-
-          if (existingSession.buffer.length > 0) {
-            existingSession.buffer.forEach((bufferedData) => {
-              ws.send(
-                JSON.stringify({
-                  type: 'output',
-                  data: bufferedData,
-                })
-              );
-            });
-          }
-
-          existingSession.ws = ws;
-          sendClaudeColorScheme(ws, existingSession.claudeColorScheme);
-          return;
-        }
-
-        const resolvedProjectPath = path.resolve(projectPath);
-        try {
-          const stats = fs.statSync(resolvedProjectPath);
-          if (!stats.isDirectory()) {
-            throw new Error('Not a directory');
-          }
-        } catch {
-          ws.send(JSON.stringify({ type: 'error', message: 'Invalid project path' }));
-          return;
-        }
-
-        const safeSessionIdPattern = /^[a-zA-Z0-9_.\-:]+$/;
-        if (sessionId && !safeSessionIdPattern.test(sessionId)) {
-          ws.send(JSON.stringify({ type: 'error', message: 'Invalid session ID' }));
-          return;
-        }
-
-        const { command: shellCommand, claudeFollowsAppTheme } = buildShellCommand(
-          data,
-          dependencies,
-          resolvedProjectPath,
-        );
-        const resumeSessionId = resolveResumeSessionId(data, dependencies);
-        const claudeColorScheme = claudeFollowsAppTheme ? colorScheme : null;
-        const shell = os.platform() === 'win32' ? 'powershell.exe' : 'bash';
-        const shellArgs =
-          os.platform() === 'win32' ? ['-Command', shellCommand] : ['-c', shellCommand];
-        const termCols = readNumber(data.cols, 80);
-        const termRows = readNumber(data.rows, 24);
-        const prioritizedPath = prioritizeUserNpmGlobalBin(process.env);
-
-        shellProcess = (dependencies.spawnPty ?? pty.spawn)(shell, shellArgs, {
-          name: 'xterm-256color',
-          cols: termCols,
-          rows: termRows,
-          cwd: resolvedProjectPath,
-          env: {
-            ...process.env,
-            [prioritizedPath.key]: prioritizedPath.value,
-            TERM: 'xterm-256color',
-            COLORTERM: 'truecolor',
-            FORCE_COLOR: '3',
-            // rxvt's "foreground;background" palette indices (15 = white, 0 = black).
-            // Programs that cannot query the terminal (vim, Claude Code's "auto"
-            // theme before its OSC 11 reply arrives) read it to pick light or dark.
-            ...(colorScheme ? { COLORFGBG: colorScheme === 'light' ? '0;15' : '15;0' } : {}),
-          },
-        });
-
-        ptySessionsMap.set(ptySessionKey, {
-          pty: shellProcess,
-          ws,
-          buffer: [],
-          timeoutId: null,
-          projectPath,
-          sessionId,
-          claudeColorScheme,
-        });
-
-        shellProcess.onData((chunk) => {
-          if (!ptySessionKey) {
-            return;
-          }
-
-          const session = ptySessionsMap.get(ptySessionKey);
-          if (!session) {
-            return;
-          }
-
-          if (session.buffer.length < 5000) {
-            session.buffer.push(chunk);
-          } else {
-            session.buffer.shift();
-            session.buffer.push(chunk);
-          }
-
-          if (session.ws && session.ws.readyState === WebSocket.OPEN) {
-            let outputData = chunk;
-            const cleanChunk = stripAnsiSequences(chunk);
-            urlDetectionBuffer = `${urlDetectionBuffer}${cleanChunk}`.slice(-SHELL_URL_PARSE_BUFFER_LIMIT);
-
-            outputData = outputData.replace(
-              /OPEN_URL:\s*(https?:\/\/[^\s\x1b\x07]+)/g,
-              '[INFO] Opening in browser: $1'
-            );
-
-            const emitAuthUrl = (detectedUrl: string, autoOpen = false) => {
-              const normalizedUrl = normalizeDetectedUrl(detectedUrl);
-              if (!normalizedUrl) {
-                return;
-              }
-
-              const isNewUrl = !announcedAuthUrls.has(normalizedUrl);
-              if (isNewUrl) {
-                announcedAuthUrls.add(normalizedUrl);
-                session.ws?.send(
-                  JSON.stringify({
-                    type: 'auth_url',
-                    url: normalizedUrl,
-                    autoOpen,
-                  })
-                );
-              }
-            };
-
-            const normalizedDetectedUrls = extractUrlsFromText(urlDetectionBuffer)
-              .map((url) => normalizeDetectedUrl(url))
-              .filter((url): url is string => Boolean(url));
-
-            const dedupedDetectedUrls = Array.from(new Set(normalizedDetectedUrls)).filter(
-              (url, _, urls) =>
-                !urls.some((otherUrl) => otherUrl !== url && otherUrl.startsWith(url))
-            );
-
-            dedupedDetectedUrls.forEach((url) => emitAuthUrl(url, false));
-
-            if (
-              shouldAutoOpenUrlFromOutput(cleanChunk) &&
-              dedupedDetectedUrls.length > 0
-            ) {
-              const bestUrl = dedupedDetectedUrls.reduce((longest, current) =>
-                current.length > longest.length ? current : longest
-              );
-              emitAuthUrl(bestUrl, true);
-            }
-
-            session.ws.send(
-              JSON.stringify({
-                type: 'output',
-                data: outputData,
-              })
-            );
-          }
-        });
-
-        shellProcess.onExit((exitCode) => {
-          if (!ptySessionKey) {
-            return;
-          }
-
-          const session = ptySessionsMap.get(ptySessionKey);
-          if (session && session.pty !== shellProcess) {
-            return;
-          }
-
-          if (session && session.ws && session.ws.readyState === WebSocket.OPEN) {
-            session.ws.send(
-              JSON.stringify({
-                type: 'output',
-                data: `\r\n\x1b[33mProcess exited with code ${exitCode.exitCode}${
-                  exitCode.signal != null ? ` (${exitCode.signal})` : ''
-                }\x1b[0m\r\n`,
-              })
-            );
-          }
-
-          if (session?.timeoutId) {
-            clearTimeout(session.timeoutId);
-          }
-
-          ptySessionsMap.delete(ptySessionKey);
-          shellProcess = null;
-        });
-
-        let welcomeMsg = `\x1b[36mStarting terminal in: ${projectPath}\x1b[0m\r\n`;
-        if (!isPlainShell) {
-          const providerName =
-            provider === 'cursor'
-              ? 'Cursor'
-              : provider === 'codex'
-                ? 'Codex'
-                : provider === 'opencode'
-                    ? 'OpenCode'
-                  : 'Claude';
-          welcomeMsg = hasSession && resumeSessionId
-            ? `\x1b[36mResuming ${providerName} session ${resumeSessionId} in: ${projectPath}\x1b[0m\r\n`
-            : `\x1b[36mStarting new ${providerName} session in: ${projectPath}\x1b[0m\r\n`;
-          const liveInChat = provider === 'claude'
-            && hasSession
-            && Boolean(resumeSessionId)
-            && sessionId !== null
-            && (dependencies.isSessionLiveInChat ?? hasLiveClaudeSDKProcess)(sessionId);
-          if (liveInChat) {
-            welcomeMsg += LIVE_IN_CHAT_NOTICE;
-          }
-        }
-
-        ws.send(
-          JSON.stringify({
-            type: 'output',
-            data: welcomeMsg,
-          })
-        );
-        sendClaudeColorScheme(ws, claudeColorScheme);
-        return;
-      }
-
-      if (data.type === 'input') {
-        if (shellProcess) {
-          shellProcess.write(readString(data.data));
-        }
-        return;
-      }
-
-      if (data.type === 'resize') {
-        if (shellProcess) {
-          shellProcess.resize(readNumber(data.cols, 80), readNumber(data.rows, 24));
-        }
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      console.error('[ERROR] Shell WebSocket error:', message);
-      if (ws.readyState === WebSocket.OPEN) {
-        ws.send(
-          JSON.stringify({
-            type: 'output',
-            data: `\r\n\x1b[31mError: ${message}\x1b[0m\r\n`,
-          })
-        );
-      }
-    }
-  });
-
-  ws.on('close', () => {
-    if (!ptySessionKey) {
-      return;
-    }
-
-    const session = ptySessionsMap.get(ptySessionKey);
-    if (!session) {
-      return;
-    }
-
-    // Mobile networks can deliver an old socket's close after its replacement
-    // has attached. Only the socket that currently owns the PTY may detach it.
-    if (session.ws !== ws) {
-      return;
-    }
-
-    session.ws = null;
-    if (session.timeoutId) {
-      clearTimeout(session.timeoutId);
-    }
-    session.timeoutId = setTimeout(() => {
-      // A reconnect may win just as this timer becomes runnable. Re-check the
-      // active socket so a queued cleanup can never kill a reattached PTY.
-      if (ptySessionsMap.get(ptySessionKey as string) !== session || session.ws !== null) {
-        return;
-      }
-
-      session.pty.kill();
-      ptySessionsMap.delete(ptySessionKey as string);
-    }, PTY_SESSION_TIMEOUT);
-  });
-
+  const connection = new ShellConnection(ws, dependencies);
+  ws.on('message', async (rawMessage) => connection.handleMessage(rawMessage));
+  ws.on('close', () => connection.handleClose());
   ws.on('error', (error) => {
     console.error('[ERROR] Shell WebSocket error:', error);
   });
