@@ -70,6 +70,74 @@ function UpdateResult({ result, latestVersion }: UpdateResultProps) {
   );
 }
 
+type CliVersionState = ReturnType<typeof useProviderCliVersion>;
+
+/** The installed version, or what is known while there is none to show. */
+function versionLabel(
+  version: string | null,
+  { status, statusFailed }: Pick<CliVersionState, 'status' | 'statusFailed'>,
+  missing: boolean,
+  t: TFunction,
+): string {
+  if (version) return t('agents.cli.installed', { version });
+  if (status && !missing) return t('agents.cli.installedUnknown');
+  return status || statusFailed ? t('agents.cli.versionUnavailable') : t('agents.cli.checking');
+}
+
+/** Why there is no updater, that npm has a newer release, or that the CLI is current; null when unknown. */
+function updateDetail(status: CliVersionState['status'], version: string | null, t: TFunction): string | null {
+  if (status?.updateUnavailableReason) return t(`agents.cli.${status.updateUnavailableReason}`);
+  if (status?.updateAvailable && status.latestVersion) return t('agents.cli.updateAvailable', { version: status.latestVersion });
+  return status?.latestVersion && version ? t('agents.cli.upToDate') : null;
+}
+
+function updateErrorText(updateError: CliVersionState['updateError'], t: TFunction): string | null {
+  if (!updateError) return null;
+  // The answer was lost, not refused: the update may have run all the same.
+  if (updateError.kind === 'unconfirmed') return t('agents.cli.result.unconfirmed', { error: updateError.message });
+  return updateError.code === 'PROVIDER_CLI_BUSY'
+    ? t('agents.cli.result.busy')
+    : t('agents.cli.result.requestFailed', { error: updateError.message });
+}
+
+/** The detail beside the version: a badge when an update is available, plain text otherwise. */
+function UpdateDetail({ detail, updateAvailable }: { detail: string | null; updateAvailable: boolean }) {
+  if (!detail) return null;
+  if (updateAvailable) {
+    return (
+      <Badge
+        variant="secondary"
+        className="bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300"
+      >
+        {detail}
+      </Badge>
+    );
+  }
+  return <span className="text-muted-foreground">{detail}</span>;
+}
+
+/** The update button's icon and label: a spinner while it runs, else the version it updates to. */
+function UpdateButtonContent({ updating, status }: Pick<CliVersionState, 'updating' | 'status'>) {
+  const { t } = useTranslation('settings');
+  if (updating) {
+    return (
+      <>
+        <Loader2 className="animate-spin" />
+        {t('agents.cli.updating')}
+      </>
+    );
+  }
+  const Icon = status?.updateAvailable ? Download : RefreshCw;
+  return (
+    <>
+      <Icon />
+      {status?.updateAvailable && status.latestVersion
+        ? t('agents.cli.updateTo', { version: status.latestVersion })
+        : t('agents.cli.runUpdater')}
+    </>
+  );
+}
+
 /**
  * Rendered by AccountContent under the connection status: the provider CLI's
  * installed version, whether npm has a newer release, and a button that runs
@@ -89,36 +157,10 @@ export default function ProviderCliVersion({ agent, installedVersion, textClass,
   }
 
   const version = status ? status.installedVersion : installedVersion;
-  let versionText: string;
-  if (version) {
-    versionText = t('agents.cli.installed', { version });
-  } else if (status && !missing) {
-    versionText = t('agents.cli.installedUnknown');
-  } else if (status || statusFailed) {
-    versionText = t('agents.cli.versionUnavailable');
-  } else {
-    versionText = t('agents.cli.checking');
-  }
-
-  let detail: string | null = null;
-  if (status?.updateUnavailableReason) {
-    detail = t(`agents.cli.${status.updateUnavailableReason}`);
-  } else if (status?.updateAvailable && status.latestVersion) {
-    detail = t('agents.cli.updateAvailable', { version: status.latestVersion });
-  } else if (status?.latestVersion && version) {
-    detail = t('agents.cli.upToDate');
-  }
-
+  const versionText = versionLabel(version, { status, statusFailed }, missing, t);
+  const detail = updateDetail(status, version, t);
   const updateCommand = status?.updateCommand ?? null;
-  let updateErrorMessage: string | null = null;
-  if (updateError?.kind === 'unconfirmed') {
-    // The answer was lost, not refused: the update may have run all the same.
-    updateErrorMessage = t('agents.cli.result.unconfirmed', { error: updateError.message });
-  } else if (updateError?.code === 'PROVIDER_CLI_BUSY') {
-    updateErrorMessage = t('agents.cli.result.busy');
-  } else if (updateError) {
-    updateErrorMessage = t('agents.cli.result.requestFailed', { error: updateError.message });
-  }
+  const updateErrorMessage = updateErrorText(updateError, t);
 
   return (
     <div className="border-t border-border/50 pt-4" data-testid="provider-cli-version">
@@ -128,16 +170,7 @@ export default function ProviderCliVersion({ agent, installedVersion, textClass,
           <div data-slot="account-row-title" className={`font-medium ${textClass}`}>{t('agents.cli.title')}</div>
           <div data-slot="account-row-detail" className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-sm ${subtextClass}`}>
             <span className="break-all">{versionText}</span>
-            {detail && status?.updateAvailable ? (
-              <Badge
-                variant="secondary"
-                className="bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300"
-              >
-                {detail}
-              </Badge>
-            ) : detail ? (
-              <span className="text-muted-foreground">{detail}</span>
-            ) : null}
+            <UpdateDetail detail={detail} updateAvailable={Boolean(status?.updateAvailable)} />
           </div>
         </div>
         {/* The server refuses to update a CLI it cannot start. */}
@@ -152,18 +185,7 @@ export default function ProviderCliVersion({ agent, installedVersion, textClass,
             disabled={updating}
             title={t('agents.cli.runsCommand', { command: updateCommand })}
           >
-            {updating ? (
-              <Loader2 className="animate-spin" />
-            ) : status?.updateAvailable ? (
-              <Download />
-            ) : (
-              <RefreshCw />
-            )}
-            {updating
-              ? t('agents.cli.updating')
-              : status?.updateAvailable && status.latestVersion
-                ? t('agents.cli.updateTo', { version: status.latestVersion })
-                : t('agents.cli.runUpdater')}
+            <UpdateButtonContent updating={updating} status={status} />
           </Button>
         )}
       </div>
