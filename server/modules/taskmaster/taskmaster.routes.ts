@@ -62,6 +62,50 @@ function broadcastTaskMasterTasksUpdate(projectId, tasksData) {
     broadcastTaskMasterUpdate('taskmaster-tasks-updated', projectId, 'tasksData', tasksData);
 }
 
+const TASK_STATUSES = ['pending', 'in-progress', 'done', 'review', 'deferred', 'cancelled'];
+
+/**
+ * The task list of a tasks.json and the tag it came from. Handles the legacy
+ * format (a bare array), the simple format (a `tasks` array) and the tagged
+ * format: the `master` tag, else the first tag holding a tasks array.
+ */
+function selectTaskList(tasksData) {
+    if (Array.isArray(tasksData)) {
+        return { tasks: tasksData, currentTag: 'master' };
+    }
+    if (tasksData.tasks) {
+        return { tasks: tasksData.tasks, currentTag: 'master' };
+    }
+    if (tasksData.master?.tasks) {
+        return { tasks: tasksData.master.tasks, currentTag: 'master' };
+    }
+    const firstTag = Object.keys(tasksData).find(key =>
+        tasksData[key].tasks && Array.isArray(tasksData[key].tasks)
+    );
+    return firstTag
+        ? { tasks: tasksData[firstTag].tasks, currentTag: firstTag }
+        : { tasks: [], currentTag: 'master' };
+}
+
+/** A task with every field the client expects, defaults filled in. */
+function normalizeTask(task) {
+    return {
+        id: task.id,
+        title: task.title || 'Untitled Task',
+        description: task.description || '',
+        status: task.status || 'pending',
+        priority: task.priority || 'medium',
+        dependencies: task.dependencies || [],
+        createdAt: task.createdAt || task.created || new Date().toISOString(),
+        updatedAt: task.updatedAt || task.updated || new Date().toISOString(),
+        details: task.details || '',
+        testStrategy: task.testStrategy || task.test_strategy || '',
+        subtasks: task.subtasks || []
+    };
+}
+
+const PRD_FILE_EXTENSIONS = ['.txt', '.md'];
+
 /**
  * Resolve the absolute project directory from a DB-assigned `projectId`.
  *
@@ -80,6 +124,27 @@ export function createTaskmasterRouter(dependencies: TaskmasterRouterDependencie
         ? dependencies.resolveProjectPathById(projectId)
         : null;
     const router = express.Router();
+
+    /** Whether `fsPromises.access` accepts the path (with the given mode, if any). */
+    function canAccess(...accessArgs) {
+        return fsPromises.access(...accessArgs).then(() => true, () => false);
+    }
+
+    /** The PRD entry for a docs-folder file, or none when it is not a .txt/.md file. */
+    async function describePrdFile(projectPath, docsPath, file) {
+        const filePath = path.join(docsPath, file);
+        const stats = await fsPromises.stat(filePath);
+        if (!stats.isFile() || !PRD_FILE_EXTENSIONS.some((extension) => file.endsWith(extension))) {
+            return [];
+        }
+        return [{
+            name: file,
+            path: path.relative(projectPath, filePath),
+            size: stats.size,
+            modified: stats.mtime.toISOString(),
+            created: stats.birthtime.toISOString()
+        }];
+    }
 
     function runTaskmasterProcess(command, args, options, onComplete) {
         const child = spawn(command, args, options);
@@ -258,9 +323,7 @@ export function createTaskmasterRouter(dependencies: TaskmasterRouterDependencie
             const tasksFilePath = path.join(taskMasterPath, 'tasks', 'tasks.json');
 
             // Check if tasks file exists
-            try {
-                await fsPromises.access(tasksFilePath);
-            } catch (error) {
+            if (!await canAccess(tasksFilePath)) {
                 return res.json({
                     projectId,
                     tasks: [],
@@ -271,50 +334,8 @@ export function createTaskmasterRouter(dependencies: TaskmasterRouterDependencie
             // Read and parse tasks file
             try {
                 const tasksContent = await fsPromises.readFile(tasksFilePath, 'utf8');
-                const tasksData = JSON.parse(tasksContent);
-
-                let tasks = [];
-                let currentTag = 'master';
-
-                // Handle both tagged and legacy formats
-                if (Array.isArray(tasksData)) {
-                    // Legacy format
-                    tasks = tasksData;
-                } else if (tasksData.tasks) {
-                    // Simple format with tasks array
-                    tasks = tasksData.tasks;
-                } else {
-                    // Tagged format - get tasks from current tag or master
-                    if (tasksData[currentTag] && tasksData[currentTag].tasks) {
-                        tasks = tasksData[currentTag].tasks;
-                    } else if (tasksData.master && tasksData.master.tasks) {
-                        tasks = tasksData.master.tasks;
-                    } else {
-                        // Get tasks from first available tag
-                        const firstTag = Object.keys(tasksData).find(key =>
-                            tasksData[key].tasks && Array.isArray(tasksData[key].tasks)
-                        );
-                        if (firstTag) {
-                            tasks = tasksData[firstTag].tasks;
-                            currentTag = firstTag;
-                        }
-                    }
-                }
-
-                // Transform tasks to ensure all have required fields
-                const transformedTasks = tasks.map(task => ({
-                    id: task.id,
-                    title: task.title || 'Untitled Task',
-                    description: task.description || '',
-                    status: task.status || 'pending',
-                    priority: task.priority || 'medium',
-                    dependencies: task.dependencies || [],
-                    createdAt: task.createdAt || task.created || new Date().toISOString(),
-                    updatedAt: task.updatedAt || task.updated || new Date().toISOString(),
-                    details: task.details || '',
-                    testStrategy: task.testStrategy || task.test_strategy || '',
-                    subtasks: task.subtasks || []
-                }));
+                const { tasks, currentTag } = selectTaskList(JSON.parse(tasksContent));
+                const transformedTasks = tasks.map(normalizeTask);
 
                 res.json({
                     projectId,
@@ -322,14 +343,10 @@ export function createTaskmasterRouter(dependencies: TaskmasterRouterDependencie
                     tasks: transformedTasks,
                     currentTag,
                     totalTasks: transformedTasks.length,
-                    tasksByStatus: {
-                        pending: transformedTasks.filter(t => t.status === 'pending').length,
-                        'in-progress': transformedTasks.filter(t => t.status === 'in-progress').length,
-                        done: transformedTasks.filter(t => t.status === 'done').length,
-                        review: transformedTasks.filter(t => t.status === 'review').length,
-                        deferred: transformedTasks.filter(t => t.status === 'deferred').length,
-                        cancelled: transformedTasks.filter(t => t.status === 'cancelled').length
-                    },
+                    tasksByStatus: Object.fromEntries(TASK_STATUSES.map((status) => [
+                        status,
+                        transformedTasks.filter(t => t.status === status).length,
+                    ])),
                     timestamp: new Date().toISOString()
                 });
 
@@ -370,9 +387,7 @@ export function createTaskmasterRouter(dependencies: TaskmasterRouterDependencie
             const docsPath = path.join(projectPath, '.taskmaster', 'docs');
 
             // Check if docs directory exists
-            try {
-                await fsPromises.access(docsPath, fs.constants.R_OK);
-            } catch (error) {
+            if (!await canAccess(docsPath, fs.constants.R_OK)) {
                 return res.json({
                     projectId,
                     prdFiles: [],
@@ -384,20 +399,8 @@ export function createTaskmasterRouter(dependencies: TaskmasterRouterDependencie
             try {
                 const files = await fsPromises.readdir(docsPath);
                 const prdFiles = [];
-
                 for (const file of files) {
-                    const filePath = path.join(docsPath, file);
-                    const stats = await fsPromises.stat(filePath);
-
-                    if (stats.isFile() && (file.endsWith('.txt') || file.endsWith('.md'))) {
-                        prdFiles.push({
-                            name: file,
-                            path: path.relative(projectPath, filePath),
-                            size: stats.size,
-                            modified: stats.mtime.toISOString(),
-                            created: stats.birthtime.toISOString()
-                        });
-                    }
+                    prdFiles.push(...await describePrdFile(projectPath, docsPath, file));
                 }
 
                 res.json({
