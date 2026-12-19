@@ -1406,128 +1406,140 @@ async function driveTurn(d: DriveTurnInput): Promise<void> {
     }
   };
 
-  const handle = (method: string, params: AnyRecord) => {
-    switch (method) {
-      case 'turn/started': {
-        if (!run.turnId && typeof params.turn?.id === 'string') {
-          run.turnId = params.turn.id;
-        }
-        return;
-      }
-      case 'item/started':
-      case 'item/completed': {
-        const item = params.item as AnyRecord;
-        if (item?.type === 'userMessage') {
-          echoIfSteered(item);
-          return;
-        }
-        if (item?.type === 'fileChange' && typeof item.id === 'string') {
-          fileChanges.set(item.id, item);
-        }
-        const phase = method === 'item/started' ? 'started' : 'completed';
-        // [local] Stage 4: a spawn is the subagent's card, the other
-        // collaboration calls only move its status (as in history).
-        if (background.onParentItem(item, phase)) {
-          return;
-        }
-        if (item?.type === 'commandExecution' && phase === 'completed' && typeof item.id === 'string') {
-          background.noteCommandCompleted(item.id);
-        }
-        const event = mapCodexAppServerItem(item, phase);
-        if (!event) {
-          return;
-        }
-        if (item?.type === 'commandExecution' && typeof item.id === 'string') {
-          const entry = commandOutput.get(item.id);
-          if (phase === 'started') {
-            commandOutput.set(item.id, { text: entry?.text ?? '', lastSentAt: Date.now(), timer: null, item: event });
-          } else if (entry) {
-            if (entry.timer) {
-              clearTimeout(entry.timer);
-            }
-            commandOutput.delete(item.id);
-            if (!event.output && entry.text) {
-              event.output = entry.text;
-            }
-          }
-        }
-        forward(event);
-        return;
-      }
-      case 'item/commandExecution/outputDelta': {
-        const itemId = typeof params.itemId === 'string' ? params.itemId : null;
-        const delta = typeof params.delta === 'string' ? params.delta : '';
-        if (!itemId || !delta) {
-          return;
-        }
-        const entry = commandOutput.get(itemId) ?? { text: '', lastSentAt: 0, timer: null, item: null };
-        entry.text += delta;
-        commandOutput.set(itemId, entry);
-        if (!entry.item || entry.timer) {
-          return;
-        }
-        const wait = settings.commandOutputThrottleMs - (Date.now() - entry.lastSentAt);
-        if (wait <= 0) {
-          flushCommandOutput(itemId);
-        } else {
-          entry.timer = setTimeout(() => flushCommandOutput(itemId), wait);
-          entry.timer.unref?.();
-        }
-        return;
-      }
-      case 'turn/plan/updated': {
-        const turnId = typeof params.turnId === 'string' ? params.turnId : run.turnId ?? 'turn';
-        forward(mapCodexAppServerPlan(turnId, params.plan));
-        return;
-      }
-      case 'thread/tokenUsage/updated':
-        latestTokenUsage = (params.tokenUsage as AnyRecord) ?? null;
-        return;
-      case 'item/fileChange/patchUpdated': {
-        const itemId = typeof params.itemId === 'string' ? params.itemId : null;
-        if (itemId && Array.isArray(params.changes)) {
-          fileChanges.set(itemId, { ...(fileChanges.get(itemId) ?? { type: 'fileChange', id: itemId }), changes: params.changes });
-        }
-        return;
-      }
-      case 'item/autoApprovalReview/completed':
-        showAutoReview(params);
-        return;
-      case 'error': {
-        if (params.willRetry) {
-          // "Reconnecting…": Codex retries on its own; a later error or the
-          // turn's own failure is what the user sees.
-          return;
-        }
-        const message = typeof params.error?.message === 'string' ? params.error.message : null;
-        lastErrorMessage = message ?? lastErrorMessage;
-        if (isCodexThreadActiveWriterError(message) && !writerConflictShown) {
-          writerConflictShown = true;
-          const row = createCodexActiveWriterErrorMessage(rowSessionId);
-          send(row);
-          recordNote(row as AnyRecord);
-        }
-        return;
-      }
-      case 'turn/completed': {
-        const turn = params.turn as AnyRecord | undefined;
-        if (run.turnId && typeof turn?.id === 'string' && turn.id !== run.turnId) {
-          return;
-        }
-        const status = turn?.status;
-        if (status === 'completed') {
-          settleTurn({ kind: 'completed' });
-        } else if (status === 'interrupted') {
-          settleTurn({ kind: 'interrupted' });
-        } else {
-          const message = typeof turn?.error?.message === 'string' ? turn.error.message : null;
-          settleTurn({ kind: 'failed', message: message ?? lastErrorMessage });
-        }
-        return;
-      }
-      default:
+  const adoptTurnId = (turn: AnyRecord | undefined) => {
+    if (!run.turnId && typeof turn?.id === 'string') {
+      run.turnId = turn.id;
     }
   };
+
+  const interruptIfStopped = () => {
+    if (run.aborted && run.turnId) {
+      requestInterrupt(run);
+    }
+  };
+
+  /** The row saying another program holds the thread, once per run. */
+  const showWriterConflict = () => {
+    if (writerConflictShown) {
+      return;
+    }
+    writerConflictShown = true;
+    const row = createCodexActiveWriterErrorMessage(rowSessionId);
+    send(row);
+    recordNote(row as AnyRecord);
+  };
+
+  /** A command's streamed output waits for its item's end, which carries it when Codex reported none. */
+  const trackCommandOutput = (itemId: string, phase: 'started' | 'completed', event: AnyRecord) => {
+    const entry = commandOutput.get(itemId);
+    if (phase === 'started') {
+      commandOutput.set(itemId, { text: entry?.text ?? '', lastSentAt: Date.now(), timer: null, item: event });
+      return;
+    }
+    if (!entry) {
+      return;
+    }
+    if (entry.timer) {
+      clearTimeout(entry.timer);
+    }
+    commandOutput.delete(itemId);
+    if (!event.output && entry.text) {
+      event.output = entry.text;
+    }
+  };
+
+  const onItem = (item: AnyRecord, phase: 'started' | 'completed') => {
+    if (item?.type === 'userMessage') {
+      echoIfSteered(item);
+      return;
+    }
+    if (item?.type === 'fileChange' && typeof item.id === 'string') {
+      fileChanges.set(item.id, item);
+    }
+    // [local] Stage 4: a spawn is the subagent's card, the other
+    // collaboration calls only move its status (as in history).
+    if (background.onParentItem(item, phase)) {
+      return;
+    }
+    const commandId = item?.type === 'commandExecution' && typeof item.id === 'string' ? item.id : null;
+    if (commandId && phase === 'completed') {
+      background.noteCommandCompleted(commandId);
+    }
+    const event = mapCodexAppServerItem(item, phase);
+    if (!event) {
+      return;
+    }
+    if (commandId) {
+      trackCommandOutput(commandId, phase, event);
+    }
+    forward(event);
+  };
+
+  const onOutputDelta = (params: AnyRecord) => {
+    const itemId = typeof params.itemId === 'string' ? params.itemId : null;
+    const delta = typeof params.delta === 'string' ? params.delta : '';
+    if (!itemId || !delta) {
+      return;
+    }
+    const entry = commandOutput.get(itemId) ?? { text: '', lastSentAt: 0, timer: null, item: null };
+    entry.text += delta;
+    commandOutput.set(itemId, entry);
+    if (!entry.item || entry.timer) {
+      return;
+    }
+    const wait = settings.commandOutputThrottleMs - (Date.now() - entry.lastSentAt);
+    if (wait <= 0) {
+      flushCommandOutput(itemId);
+      return;
+    }
+    entry.timer = setTimeout(() => flushCommandOutput(itemId), wait);
+    entry.timer.unref?.();
+  };
+
+  const onPatchUpdated = (params: AnyRecord) => {
+    const itemId = typeof params.itemId === 'string' ? params.itemId : null;
+    if (itemId && Array.isArray(params.changes)) {
+      fileChanges.set(itemId, { ...(fileChanges.get(itemId) ?? { type: 'fileChange', id: itemId }), changes: params.changes });
+    }
+  };
+
+  const onError = (params: AnyRecord) => {
+    if (params.willRetry) {
+      // "Reconnecting…": Codex retries on its own; a later error or the
+      // turn's own failure is what the user sees.
+      return;
+    }
+    const message = typeof params.error?.message === 'string' ? params.error.message : null;
+    lastErrorMessage = message ?? lastErrorMessage;
+    if (isCodexThreadActiveWriterError(message)) {
+      showWriterConflict();
+    }
+  };
+
+  const onTurnCompleted = (params: AnyRecord) => {
+    const turn = params.turn as AnyRecord | undefined;
+    if (run.turnId && typeof turn?.id === 'string' && turn.id !== run.turnId) {
+      return;
+    }
+    settleTurn(turnOutcomeOf(turn, lastErrorMessage));
+  };
+
+  /** The turn's notifications by method; the run has no use for any other. */
+  const notificationHandlers = new Map<string, (params: AnyRecord) => void>([
+    ['turn/started', (params) => adoptTurnId(params.turn)],
+    ['item/started', (params) => onItem(params.item, 'started')],
+    ['item/completed', (params) => onItem(params.item, 'completed')],
+    ['item/commandExecution/outputDelta', onOutputDelta],
+    ['turn/plan/updated', (params) => forward(mapCodexAppServerPlan(typeof params.turnId === 'string' ? params.turnId : run.turnId ?? 'turn', params.plan))],
+    ['thread/tokenUsage/updated', (params) => {
+      latestTokenUsage = (params.tokenUsage as AnyRecord) ?? null;
+    }],
+    ['item/fileChange/patchUpdated', onPatchUpdated],
+    ['item/autoApprovalReview/completed', showAutoReview],
+    ['error', onError],
+    ['turn/completed', onTurnCompleted],
+  ]);
+  const handle = (method: string, params: AnyRecord) => notificationHandlers.get(method)?.(params);
 
   const removeNotificationListener = connection.onNotification((method, rawParams) => {
     const params = (rawParams ?? {}) as AnyRecord;
@@ -1570,6 +1582,90 @@ async function driveTurn(d: DriveTurnInput): Promise<void> {
     }
   };
 
+  /** The message's turn goes back to exec, which can still take it: nothing reached the client. */
+  const fallBackToExec = (error: unknown): never => {
+    if (isNewThread) {
+      // Nothing ran on it; let it go rather than leave it loaded.
+      void releaseThread(loadedThreadId);
+    } else {
+      scheduleRelease(loadedThreadId);
+    }
+    throw new CodexAppServerFallbackError(error instanceof Error ? error.message : String(error));
+  };
+
+  /** `turn/start` failed: the run ends here, or the message goes back to exec. */
+  const abandonTurn = (error: unknown) => {
+    cleanup();
+    run.turnEnded = true;
+    if (shouldFallBack(error) && !d.wroteToClient()) {
+      fallBackToExec(error);
+    }
+    failRun(rowSessionId, error, loadedThreadId);
+    scheduleRelease(loadedThreadId);
+  };
+
+  /** A step stopped for "Send now" ended: its requests go, and the next turn takes the waiting messages. */
+  const takeRestarts = (): PendingRestart[] => {
+    // Requests of the stopped step are void; Codex asks again if it needs to.
+    for (const prompt of promptsWhere((entry) => entry.threadId === loadedThreadId && entry.kind === 'request')) {
+      prompt.cancel('turn-ended');
+    }
+    run.turnId = null;
+    turnDone = nextTurn();
+    return run.restarts.splice(0);
+  };
+
+  const runNotice = (): { userId: string | number | null; provider: string; sessionId: AnyRecord[string]; sessionName: AnyRecord[string] } => ({
+    userId: ws?.userId || null,
+    provider: 'codex',
+    sessionId: sessionId || loadedThreadId,
+    sessionName: sessionSummary,
+  });
+  const completeMessage = (fields: { exitCode: number; aborted?: boolean }) => withPendingPrompts(
+    createCompleteMessage({ provider: 'codex', sessionId: rowSessionId, actualSessionId: loadedThreadId, ...fields }),
+    sessionKey,
+  );
+
+  /** 5. Finish the way the exec path finishes, by how the turn ended. */
+  const finishers: { [K in TurnOutcome['kind']]: (outcome: Extract<TurnOutcome, { kind: K }>) => void } = {
+    completed: () => {
+      const tokenBudget = tokenBudgetFrom(latestTokenUsage);
+      if (tokenBudget) {
+        send(createNormalizedMessage({ kind: 'status', text: 'token_budget', tokenBudget, sessionId: rowSessionId, provider: 'codex' }));
+      }
+      send(completeMessage({ exitCode: 0 }));
+      notifyRunStopped({ ...runNotice(), stopReason: 'completed' });
+    },
+    failed: (outcome) => {
+      const message = outcome.message || 'Turn failed';
+      if (isCodexThreadActiveWriterError(message)) {
+        showWriterConflict();
+      } else {
+        forward({ type: 'turn_failed', error: { message } });
+      }
+      send(completeMessage({ exitCode: 1 }));
+      notifyRunFailed({ ...runNotice(), error: new Error(message) });
+    },
+    interrupted: () => {
+      // A Stop from CloudCLI: the abort path already sent `complete`.
+      // Interrupted by someone else (another client of this thread), the run
+      // ends here, since no Stop path will.
+      if (!run.aborted) {
+        send({ ...completeMessage({ exitCode: 0, aborted: true }), backgroundContinues: background.hasLiveWork() });
+      }
+      notifyRunStopped({ ...runNotice(), stopReason: 'aborted' });
+    },
+    lost: (outcome) => {
+      if (run.aborted) {
+        notifyRunStopped({ ...runNotice(), stopReason: 'aborted' });
+        return;
+      }
+      failRun(rowSessionId, new Error(`Codex stopped before the turn finished (${outcome.reason}).`));
+    },
+  };
+
+  // The awaits stay in this function: a helper's own promise would add
+  // microtask turns, which can reorder concurrent runs when the child exits.
   if (d.start.kind === 'report') {
     // [local] Stage 4: Codex started this turn on its own (a report of
     // finished background work). It is shown and handled like a turn of the
@@ -1579,33 +1675,17 @@ async function driveTurn(d: DriveTurnInput): Promise<void> {
   } else {
     try {
       const result = await connection.request('turn/start', turnParams) as AnyRecord | undefined;
-      if (!run.turnId && typeof result?.turn?.id === 'string') {
-        run.turnId = result.turn.id;
-      }
+      adoptTurnId(result?.turn);
       thread.sandboxMode = sandboxMode;
     } catch (error) {
-      cleanup();
-      run.turnEnded = true;
-      if (shouldFallBack(error) && !d.wroteToClient()) {
-        if (isNewThread) {
-          // Nothing ran on it; let it go rather than leave it loaded.
-          void releaseThread(loadedThreadId);
-        } else {
-          scheduleRelease(loadedThreadId);
-        }
-        throw new CodexAppServerFallbackError(error instanceof Error ? error.message : String(error));
-      }
-      failRun(rowSessionId, error, loadedThreadId);
-      scheduleRelease(loadedThreadId);
+      abandonTurn(error);
       return;
     }
   }
 
   // 4. Announce a brand-new thread the way exec does on `thread.started`.
   if (isNewThread) {
-    if (typeof ws.setSessionId === 'function') {
-      ws.setSessionId(loadedThreadId);
-    }
+    ws.setSessionId?.(loadedThreadId);
     send(createNormalizedMessage({ kind: 'session_created', newSessionId: loadedThreadId, sessionId: loadedThreadId, provider: 'codex' }));
   }
 
@@ -1614,10 +1694,8 @@ async function driveTurn(d: DriveTurnInput): Promise<void> {
     handle(method, params);
   }
   markTurnReady(true);
-  if (run.aborted && run.turnId) {
-    // Stop was pressed while turn/start was in flight.
-    requestInterrupt(run);
-  }
+  // Stop was pressed while turn/start was in flight.
+  interruptIfStopped();
   // [local] Stage 4: background terminals and subagents are read while the turn runs.
   background.ensurePolling();
 
@@ -1627,22 +1705,14 @@ async function driveTurn(d: DriveTurnInput): Promise<void> {
   // waiting message starts the next turn, inside the same chat run, so the
   // client sees one run with no `complete` in between.
   while (run.restarts.length > 0 && !run.aborted && (outcome.kind === 'interrupted' || outcome.kind === 'completed')) {
-    // Requests of the stopped step are void; Codex asks again if it needs to.
-    for (const prompt of promptsWhere((entry) => entry.threadId === loadedThreadId && entry.kind === 'request')) {
-      prompt.cancel('turn-ended');
-    }
-    run.turnId = null;
-    turnDone = nextTurn();
-    const [first, ...rest] = run.restarts.splice(0);
+    const [first, ...rest] = takeRestarts();
     try {
       const result = await connection.request('turn/start', {
         ...turnParams,
         input: first.input,
         clientUserMessageId: first.messageId,
       }) as AnyRecord | undefined;
-      if (!run.turnId && typeof result?.turn?.id === 'string') {
-        run.turnId = result.turn.id;
-      }
+      adoptTurnId(result?.turn);
     } catch (error) {
       // Never read: the composer gets it back when the run ends.
       settleTurn({ kind: 'failed', message: error instanceof Error ? error.message : String(error) });
@@ -1654,9 +1724,7 @@ async function driveTurn(d: DriveTurnInput): Promise<void> {
     for (const extra of rest) {
       await steerInto(run, extra.input, extra.messageId);
     }
-    if (run.aborted && run.turnId) {
-      requestInterrupt(run);
-    }
+    interruptIfStopped();
     outcome = await turnDone;
   }
   // [local] Stage 4: what the turn left running is reported before its
@@ -1666,55 +1734,7 @@ async function driveTurn(d: DriveTurnInput): Promise<void> {
   }
   cleanup();
 
-  // 5. Finish the way the exec path finishes.
-  switch (outcome.kind) {
-    case 'completed': {
-      const tokenBudget = tokenBudgetFrom(latestTokenUsage);
-      if (tokenBudget) {
-        send(createNormalizedMessage({ kind: 'status', text: 'token_budget', tokenBudget, sessionId: rowSessionId, provider: 'codex' }));
-      }
-      send(withPendingPrompts(createCompleteMessage({ provider: 'codex', sessionId: rowSessionId, actualSessionId: loadedThreadId, exitCode: 0 }), sessionKey));
-      notifyRunStopped({ userId: ws?.userId || null, provider: 'codex', sessionId: sessionId || loadedThreadId, sessionName: sessionSummary, stopReason: 'completed' });
-      break;
-    }
-    case 'failed': {
-      const message = outcome.message || 'Turn failed';
-      if (isCodexThreadActiveWriterError(message)) {
-        if (!writerConflictShown) {
-          const row = createCodexActiveWriterErrorMessage(rowSessionId);
-          send(row);
-          recordNote(row as AnyRecord);
-        }
-      } else {
-        forward({ type: 'turn_failed', error: { message } });
-      }
-      send(withPendingPrompts(createCompleteMessage({ provider: 'codex', sessionId: rowSessionId, actualSessionId: loadedThreadId, exitCode: 1 }), sessionKey));
-      notifyRunFailed({ userId: ws?.userId || null, provider: 'codex', sessionId: sessionId || loadedThreadId, sessionName: sessionSummary, error: new Error(message) });
-      break;
-    }
-    case 'interrupted': {
-      if (!run.aborted) {
-        // Interrupted by someone else (another client of this thread); end
-        // the run here, since no Stop path will.
-        send({
-          ...withPendingPrompts(createCompleteMessage({ provider: 'codex', sessionId: rowSessionId, actualSessionId: loadedThreadId, exitCode: 0, aborted: true }), sessionKey),
-          backgroundContinues: background.hasLiveWork(),
-        });
-      }
-      // A Stop from CloudCLI: the abort path already sent `complete`.
-      notifyRunStopped({ userId: ws?.userId || null, provider: 'codex', sessionId: sessionId || loadedThreadId, sessionName: sessionSummary, stopReason: 'aborted' });
-      break;
-    }
-    case 'lost': {
-      if (run.aborted) {
-        notifyRunStopped({ userId: ws?.userId || null, provider: 'codex', sessionId: sessionId || loadedThreadId, sessionName: sessionSummary, stopReason: 'aborted' });
-        break;
-      }
-      failRun(rowSessionId, new Error(`Codex stopped before the turn finished (${outcome.reason}).`));
-      break;
-    }
-    default:
-  }
+  (finishers[outcome.kind] as (ended: TurnOutcome) => void)(outcome);
   // [local] Stage 5: what still runs is announced again after the turn's end,
   // where a page that reloads from now on is replayed from.
   // (A Stop of ours announced it with its own `complete`.)
@@ -1723,6 +1743,19 @@ async function driveTurn(d: DriveTurnInput): Promise<void> {
   }
 
   scheduleRelease(loadedThreadId);
+}
+
+/**
+ * A `turn/completed` turn as the run's outcome. A failure carries Codex's own
+ * message, else the last error the turn reported.
+ */
+function turnOutcomeOf(turn: AnyRecord | undefined, lastErrorMessage: string | null): TurnOutcome {
+  const status = turn?.status;
+  if (status === 'completed' || status === 'interrupted') {
+    return { kind: status };
+  }
+  const message = typeof turn?.error?.message === 'string' ? turn.error.message : null;
+  return { kind: 'failed', message: message ?? lastErrorMessage };
 }
 
 /** The prompts a session still has open, as the chat lists them (`pendingPermissions`). */
