@@ -72,6 +72,14 @@ export type Submission = {
   project: Project;
 };
 
+/** A submission ready to go out as a turn: its files uploaded, its session known, its options built. */
+export type ReadySend = Submission & {
+  sessionId: string;
+  /** Descriptors of every file the message carries. */
+  uploaded: unknown[];
+  sendOptions: QueuedSendOptions;
+};
+
 /** What the composer holds when a submit starts. */
 export type ComposerSnapshot = {
   text: string;

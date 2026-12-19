@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { api, ApiRequestError } from '@/shared/api';
 import { PROVIDER_PERMISSION_PREFERENCE_KEYS } from '@/shared/constants';
 import { readUserPreference } from '@/shared/userSettings';
-import type { CommandModalPayload, CostCommandData, HelpCommandData, MarkSessionBackground, MarkSessionProcessing, ModelCommandData, PendingSteer, QueuedDraft, SessionActivityMap, StatusCommandData, SteerOutcome,QueuedSendOptions,ChatMessage,PendingPermissionRequest,PermissionMode,SessionEstablishedContext,Project,ProjectSession,LLMProvider,SlashCommand } from '@/shared/types';
+import type { BackgroundSendChoice, BackgroundTaskSummary, CommandModalPayload, CostCommandData, HelpCommandData, MarkSessionBackground, MarkSessionProcessing, ModelCommandData, PendingSteer, QueuedDraft, SessionActivity, SessionActivityMap, StatusCommandData, SteerOutcome,QueuedSendOptions,ChatMessage,PendingPermissionRequest,PermissionMode,SessionEstablishedContext,Project,ProjectSession,LLMProvider,SlashCommand } from '@/shared/types';
 import { grantClaudeToolPermission } from '@/modules/chat/utils/chatPermissions';
 import {
   canJoinRunningProcess,
@@ -27,7 +27,7 @@ import {
   steersIntoTurn,
   userEchoOf,
 } from '@/modules/chat/utils/composerSubmission';
-import type { PendingAdoptedSend, SubmitOptions } from '@/modules/chat/utils/composerSubmission';
+import type { PendingAdoptedSend, ReadySend, Submission, SubmitOptions } from '@/modules/chat/utils/composerSubmission';
 import { createUuidV4 } from '@/modules/chat/utils/uuid';
 import {
   appendQueuedMessage,
@@ -139,6 +139,14 @@ const isEchoOfSteer = (echoId: string, messageId: string): boolean => (
   // into parts named `<id>_text_<n>` / `<id>_images`.
   echoId === messageId || echoId.startsWith(`${messageId}_`)
 );
+
+// A message left a chat that is no longer open: that chat's draft still holds it, and going
+// back and pressing Enter would send it again. Text the user edited since stays.
+const clearDraftIfUnchanged = (scope: string | null, text: string) => {
+  if (scope && readDraftText(scope) === text) {
+    writeDraftText(scope, '');
+  }
+};
 
 const restoreQueuedDraft = (sessionKey: string): QueuedDraft | null => {
   const saved = readQueuedMessage(sessionKey);
@@ -734,6 +742,18 @@ export function useChatComposerState({
 
   const { backgroundSendPrompt, askBeforeSendingOverBackgroundWork, resolveBackgroundSendPrompt } = useBackgroundSendPrompt();
 
+  // Empties the open composer's text and closes what typing opened (the command
+  // menu, the grown textarea), once its message has gone somewhere.
+  const resetComposerText = useCallback(() => {
+    setInput('');
+    inputValueRef.current = '';
+    resetCommandMenuState();
+    setIsTextareaExpanded(false);
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+    }
+  }, [resetCommandMenuState, setInput]);
+
   // A side question never touches the session: on a successful ask, the
   // typed text is cleared the same way a sent message is, without the parts
   // (queued draft, session processing) that belong only to an actual turn.
@@ -1146,6 +1166,269 @@ export function useChatComposerState({
     [pendingSteers, sessionKey],
   );
 
+  // The stages of a send, in the order `submitMessage` runs them. Each reads the message from
+  // the submission it is given, never from the composer.
+
+  // Puts a queued draft back as the card, without uploading its files again.
+  const requeueDraft = useCallback((draft: QueuedDraft) => {
+    queuedDraftSessionRef.current = sessionKey;
+    setQueuedDraft(draft);
+  }, [sessionKey]);
+
+  // A turn is already in flight: stash this message instead of sending it, or
+  // steer it into that turn. The queued record holds the uploaded descriptors,
+  // which can be sent even if another session is open later.
+  const holdForRunningTurn = useCallback(async (submission: Submission) => {
+    // A run can restart in the tiny gap between scheduling and flushing a
+    // queued submission. Put the same durable draft back.
+    if (submission.queued) {
+      requeueDraft(submission.queued);
+      return;
+    }
+    const steers = steersIntoTurn(submission, { supportsSteering, sessionKey, editing: Boolean(editingAnchorId) });
+    const queuedOptions = buildSendOptions(submission.content);
+    const uploadedAttachments = await awaitAttachmentUploads(submission.attachments);
+    if (!uploadedAttachments) {
+      return;
+    }
+    const message = { content: submission.content, attachments: submission.attachments, uploadedAttachments };
+    if (steers && sessionKey) {
+      steerIntoRunningTurn(message, sessionKey, submission.options.urgent === true);
+      return;
+    }
+    await queueMessage({
+      ...message,
+      options: withAdoptionWhenQueued(queuedOptions, submission.content, Boolean(editingAnchorId)),
+    }, sessionKey);
+  }, [
+    awaitAttachmentUploads,
+    buildSendOptions,
+    editingAnchorId,
+    queueMessage,
+    requeueDraft,
+    sessionKey,
+    steerIntoRunningTurn,
+    supportsSteering,
+    withAdoptionWhenQueued,
+  ]);
+
+  const runSlashCommand = useCallback((command: { command: SlashCommand; input: string }, content: string) => {
+    executeCommand(command.command, command.input);
+    recordSentMessage(content);
+    setAttachedFiles([]);
+    dismissAttachmentRejections();
+    resetComposerText();
+  }, [dismissAttachmentRejections, executeCommand, recordSentMessage, resetComposerText, setAttachedFiles]);
+
+  // The conversation always has a stable backend-allocated session id BEFORE
+  // the first websocket send: a brand-new chat allocates one here via the
+  // session gateway. There is no client-visible session-id handoff later —
+  // this id stays valid for the conversation's lifetime. Null, after an error
+  // row, when no session was allocated.
+  const startSession = useCallback(async (submission: Submission, sendOptions: QueuedSendOptions): Promise<string | null> => {
+    const sessionSummary = getNotificationSessionSummary(selectedSession, submission.content);
+    let created: ReturnType<typeof createdSessionOf>;
+    try {
+      const response = await api.providers.createSession({
+        provider,
+        projectPath: submission.project.fullPath || submission.project.path || '',
+        initialMessage: submission.content,
+        model: sendOptions.model,
+        effort: sendOptions.effort,
+        permissionMode: sendOptions.permissionMode,
+      });
+      if (!response.ok) {
+        throw new Error(`Failed to create session (${response.status})`);
+      }
+      created = createdSessionOf(await response.json(), sessionSummary);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      console.error('Session creation failed:', error);
+      addMessage({
+        type: 'error',
+        content: `Failed to start a new session: ${message}`,
+        timestamp: new Date(),
+      });
+      return null;
+    }
+
+    if (!created.sessionId) {
+      addMessage({
+        type: 'error',
+        content: 'Failed to start a new session: no session id returned.',
+        timestamp: new Date(),
+      });
+      return null;
+    }
+
+    onSessionEstablished?.(created.sessionId, {
+      provider,
+      project: submission.project,
+      summary: created.sessionName,
+      newSessionTrigger: submission.newSessionTrigger,
+      selection: {
+        model: sendOptions.model,
+        effort: sendOptions.effort,
+        permissionMode: sendOptions.permissionMode,
+      },
+    });
+    return created.sessionId;
+  }, [addMessage, onSessionEstablished, provider, selectedSession]);
+
+  // A new turn replaces the CLI process a session's background work runs
+  // under: the agents, workflows and commands it still has going are
+  // stopped, or finish where nothing is listening. Sending is the user's
+  // call, but not one to make for them — and queueing behind the work,
+  // which the server holds until it finishes, is the safe alternative.
+  // [local] A send that joins the process stops nothing, so it does not
+  // ask. Resolves whether the message still goes out as a turn; every other
+  // answer is carried out here.
+  const sendsOverBackgroundWork = useCallback(async (
+    send: ReadySend,
+    activity: SessionActivity | undefined,
+    joins: boolean,
+  ): Promise<boolean> => {
+    const work = ownBackgroundTasks(activity?.tasks ?? send.adoptRetry?.tasks ?? [])
+      .map((task) => describeBackgroundTask(task, t));
+    const choice = send.options.presetBackgroundChoice
+      ?? (joins ? 'send' : await askBeforeSendingOverBackgroundWork(work, Boolean(send.adoptRetry)));
+    const answers: Record<BackgroundSendChoice, () => boolean | Promise<boolean>> = {
+      // Send: one that does not join the process was asked about, and the
+      // user chose to stop the work.
+      send: () => true,
+      cancel: () => false,
+      sideQuestion: () => {
+        askSideQuestionAndClear(send.sessionId, send.content, send.scope);
+        return false;
+      },
+      queue: async () => {
+        if (send.queued) {
+          requeueDraft(send.queued);
+          return false;
+        }
+        // Attachments were uploaded above; queue the same descriptors.
+        // [local] Stage 4: with the capability it joins the running process
+        // as soon as Claude is free, and the background work keeps running.
+        // The retry of a refused message cannot join it, so it says so
+        // (`adoptHeld: false`) and waits for the work to finish.
+        await queueMessage({
+          content: send.content,
+          attachments: send.attachments,
+          uploadedAttachments: send.uploaded,
+          options: send.adoptRetry
+            ? { ...send.sendOptions, adoptHeld: false }
+            : withAdoptionWhenQueued(send.sendOptions, send.content, Boolean(editingAnchorId)),
+        }, send.sessionId);
+        return false;
+      },
+    };
+    return answers[choice]();
+  }, [
+    askBeforeSendingOverBackgroundWork,
+    askSideQuestionAndClear,
+    editingAnchorId,
+    queueMessage,
+    requeueDraft,
+    t,
+    withAdoptionWhenQueued,
+  ]);
+
+  const sendTurn = useCallback((
+    send: ReadySend,
+    process: { tasks: BackgroundTaskSummary[]; joins: boolean; stopsWork: boolean },
+  ) => {
+    // [local] Whether the server may refuse this send rather than stop the
+    // session's background work (ADOPT_UNAVAILABLE): every send that is not
+    // an edit, joining or not, since the server tries to join the running
+    // process for all of them. Such a send carries its own id, which a
+    // refusal names; its echo is stored under an id derived from it, so the
+    // refusal can take the row back. Any other echo gets a fresh local id,
+    // which keys its send flight.
+    const refusable = supportsBackgroundAdoption && !editingAnchorId;
+    const adoptMessageId = refusable ? createUuidV4() : null;
+    const rowId = adoptMessageId ? `local_adopt_${adoptMessageId}` : `local_send_${createUuidV4()}`;
+
+    const userMessage = userEchoOf(send.content, send.uploaded, editingAnchorId, rowId);
+
+    if (adoptMessageId) {
+      rememberAdoptedSend(pendingAdoptedSendsRef.current, adoptMessageId, {
+        sessionKey: send.sessionId,
+        content: send.content,
+        attachments: send.attachments,
+        uploadedAttachments: send.uploaded,
+        rowId,
+        tasks: process.tasks,
+        sentAt: Date.now(),
+      });
+    }
+
+    // [local] It flies in from where it was typed: still in the textarea
+    // (the composer clears below), unless a queued message or a retry from
+    // the background-work dialog is going out instead.
+    const textarea = textareaRef.current;
+    if (sendFlights && textarea && !send.queued && !send.adoptRetry) {
+      sendFlights.launch(rowId, textareaTextBox(textarea), { toEnd: true });
+    }
+    addMessage(userMessage);
+    // Mark this request as processing in the per-session activity map (the
+    // single source of truth the indicator derives from). The id is always
+    // concrete at this point — no pending placeholder exists anymore.
+    onSessionProcessing?.(send.sessionId, {
+      statusText: null,
+      canInterrupt: true,
+    });
+
+    setIsUserScrolledUp(false);
+    setTimeout(() => scrollToBottom(), 100);
+
+    sendMessage(sendFrameOf({
+      sessionId: send.sessionId,
+      content: send.content,
+      editingAnchorId,
+      sendOptions: send.sendOptions,
+      uploadedAttachments: send.uploaded,
+      process: { messageId: adoptMessageId, joins: process.joins, stopsWork: process.stopsWork },
+    }));
+    // Only this send's edit: an edit begun in another chat during the upload stays.
+    setEditingAnchorId((current) => (current === editingAnchorId ? null : current));
+  }, [
+    addMessage,
+    editingAnchorId,
+    onSessionProcessing,
+    scrollToBottom,
+    sendFlights,
+    sendMessage,
+    setIsUserScrolledUp,
+    supportsBackgroundAdoption,
+  ]);
+
+  const clearAfterSend = useCallback((send: ReadySend) => {
+    // Recorded under the (possibly just-allocated) session id, so the first
+    // message of a new chat lands in the history of the session the user is
+    // navigated to. Queued drafts were recorded when they were queued; the
+    // consecutive-duplicate check keeps this second call a no-op.
+    recordSentMessage(send.content, send.sessionId);
+    // Attachments are not kept per chat, so only the ones just sent go.
+    setAttachedFiles((files) => files.filter((file) => !send.attachments.includes(file)));
+    // A brand-new chat moves from its project scope to its allocated session id meanwhile.
+    const stillOpen = draftScopeRef.current === send.scope || draftScopeRef.current === send.sessionId;
+    if (!stillOpen) {
+      clearDraftIfUnchanged(send.scope, send.content);
+      return;
+    }
+    if (send.scope) {
+      writeDraftText(send.scope, '');
+    }
+    dismissAttachmentRejections();
+    resetComposerText();
+  }, [dismissAttachmentRejections, recordSentMessage, resetComposerText, setAttachedFiles]);
+
+  /**
+   * One submit, through the stages of a send in order (see composerSubmission.ts): a side
+   * question, a turn already running, a slash command, the uploads, the session, the
+   * background-work question, then the turn and the composer cleanup. A stage that handles the
+   * submit ends it.
+   */
   const submitMessage = useCallback(
     async (
       event: FormEvent<HTMLFormElement> | MouseEvent | TouchEvent | KeyboardEvent<HTMLTextAreaElement>,
@@ -1163,14 +1446,6 @@ export function useChatComposerState({
       if (!submission) {
         return;
       }
-      const {
-        content: currentInput,
-        attachments: currentAttachments,
-        uploadedAttachments: previouslyUploadedAttachments,
-        adoptRetry,
-        scope: submittedScope,
-        newSessionTrigger: sendNewSessionTrigger,
-      } = submission;
 
       // `/btw <question>`: checked before the in-flight queue below, since
       // that branch runs before slash-command interception ever would.
@@ -1180,131 +1455,32 @@ export function useChatComposerState({
         return;
       }
 
-      // A turn is already in flight: stash this message instead of sending it.
-      // The queued record holds the uploaded descriptors, which can be sent
-      // even if another session is open later.
       // [local] Not for the retry of a refused message: the turn its own send
       // marked is the one that never started.
-      if (isLoading && !adoptRetry) {
-        // A run can restart in the tiny gap between scheduling and flushing a
-        // queued submission. Put the same durable draft back without uploading
-        // its files again.
-        if (queuedSubmission) {
-          queuedDraftSessionRef.current = sessionKey;
-          setQueuedDraft(queuedSubmission);
-          return;
-        }
-
-        const steers = steersIntoTurn(submission, { supportsSteering, sessionKey, editing: Boolean(editingAnchorId) });
-        const queuedOptions = buildSendOptions(currentInput);
-        const queuedSessionKey = sessionKey;
-        const uploadedAttachments = await awaitAttachmentUploads(currentAttachments);
-        if (!uploadedAttachments) {
-          return;
-        }
-
-        if (steers && queuedSessionKey) {
-          steerIntoRunningTurn({
-            content: currentInput,
-            attachments: currentAttachments,
-            uploadedAttachments,
-          }, queuedSessionKey, submitOptions?.urgent === true);
-          return;
-        }
-
-        await queueMessage({
-          content: currentInput,
-          attachments: currentAttachments,
-          uploadedAttachments,
-          options: withAdoptionWhenQueued(queuedOptions, currentInput, Boolean(editingAnchorId)),
-        }, queuedSessionKey);
+      if (isLoading && !submission.adoptRetry) {
+        await holdForRunningTurn(submission);
         return;
       }
 
       const command = matchSlashCommand(submission, slashCommands);
       if (command) {
-        executeCommand(command.command, command.input);
-        recordSentMessage(currentInput);
-        setInput('');
-        inputValueRef.current = '';
-        setAttachedFiles([]);
-        dismissAttachmentRejections();
-        resetCommandMenuState();
-        setIsTextareaExpanded(false);
-        if (textareaRef.current) {
-          textareaRef.current.style.height = 'auto';
-        }
+        runSlashCommand(command, submission.content);
         return;
       }
 
-      const messageContent = currentInput;
-
-      const uploadedAttachments = previouslyUploadedAttachments.length > 0
-        ? previouslyUploadedAttachments
-        : await awaitAttachmentUploads(currentAttachments);
-      if (!uploadedAttachments) {
+      const uploaded = submission.uploadedAttachments.length > 0
+        ? submission.uploadedAttachments
+        : await awaitAttachmentUploads(submission.attachments);
+      if (!uploaded) {
         return;
       }
-
-      const resolvedProjectPath = submission.project.fullPath || submission.project.path || '';
-      const sessionSummary = getNotificationSessionSummary(selectedSession, currentInput);
-
-      // The conversation always has a stable backend-allocated session id
-      // BEFORE the first websocket send: brand-new chats allocate one here
-      // via the session gateway. There is no client-visible session-id
-      // handoff later — this id stays valid for the conversation's lifetime.
       // Built once: the new session row records the same selection the send carries.
-      const sendOptions = queuedSubmission?.options ?? buildSendOptions(messageContent);
-      let targetSessionId = selectedSession?.id || currentSessionId || null;
-      if (!targetSessionId) {
-        let createdSessionName = sessionSummary;
-        try {
-          const response = await api.providers.createSession({
-            provider,
-            projectPath: resolvedProjectPath,
-            initialMessage: messageContent,
-            model: sendOptions.model,
-            effort: sendOptions.effort,
-            permissionMode: sendOptions.permissionMode,
-          });
-          if (!response.ok) {
-            throw new Error(`Failed to create session (${response.status})`);
-          }
-          const created = createdSessionOf(await response.json(), sessionSummary);
-          targetSessionId = created.sessionId;
-          createdSessionName = created.sessionName;
-        } catch (error) {
-          const message = error instanceof Error ? error.message : 'Unknown error';
-          console.error('Session creation failed:', error);
-          addMessage({
-            type: 'error',
-            content: `Failed to start a new session: ${message}`,
-            timestamp: new Date(),
-          });
-          return;
-        }
-
-        if (!targetSessionId) {
-          addMessage({
-            type: 'error',
-            content: 'Failed to start a new session: no session id returned.',
-            timestamp: new Date(),
-          });
-          return;
-        }
-
-        onSessionEstablished?.(targetSessionId, {
-          provider,
-          project: submission.project,
-          summary: createdSessionName,
-          newSessionTrigger: sendNewSessionTrigger,
-          selection: {
-            model: sendOptions.model,
-            effort: sendOptions.effort,
-            permissionMode: sendOptions.permissionMode,
-          },
-        });
+      const sendOptions = submission.queued?.options ?? buildSendOptions(submission.content);
+      const sessionId = sessionKey ?? await startSession(submission, sendOptions);
+      if (!sessionId) {
+        return;
       }
+      const send: ReadySend = { ...submission, sessionId, uploaded, sendOptions };
 
       // [local] Whether this send asks to join the session's running process,
       // so the background work keeps running (`adoptsBackground`, for the
@@ -1312,176 +1488,37 @@ export function useChatComposerState({
       // client knows of background work: what it knows can be stale, and with
       // no process to join the server simply starts one. The retry of a
       // refused message no longer asks.
-      const adoptHeld = canJoinRunningProcess(supportsBackgroundAdoption, Boolean(editingAnchorId), messageContent)
-        && !adoptRetry;
-      // [local] Whether the server may refuse this send rather than stop the
-      // session's background work (ADOPT_UNAVAILABLE): every send that is not
-      // an edit, joining or not, since the server tries to join the running
-      // process for all of them. Such a send carries an id the refusal names.
-      const refusable = supportsBackgroundAdoption && !editingAnchorId;
-      // [local] Set once the user agreed this send may stop the background
-      // work: the retry of a refused message, or Send in the dialog below.
-      let stopsBackgroundWork = Boolean(adoptRetry);
-
-      // A new turn replaces the CLI process a session's background work runs
-      // under: the agents, workflows and commands it still has going are
-      // stopped, or finish where nothing is listening. Sending is the user's
-      // call, but not one to make for them — and queueing behind the work,
-      // which the server holds until it finishes, is the safe alternative.
-      // [local] A send that joins the process stops nothing, so it does not
-      // ask; a refused one always asks, whatever this client knows.
-      const backgroundActivity = processingSessionsRef.current?.get(targetSessionId);
-      if (backgroundActivity?.background || adoptRetry) {
-        const work = ownBackgroundTasks(backgroundActivity?.tasks ?? adoptRetry?.tasks ?? [])
-          .map((task) => describeBackgroundTask(task, t));
-        const choice = submitOptions?.presetBackgroundChoice
-          ?? (adoptHeld ? 'send' : await askBeforeSendingOverBackgroundWork(work, Boolean(adoptRetry)));
-        if (choice === 'cancel') {
-          return;
-        }
-        if (choice === 'sideQuestion') {
-          askSideQuestionAndClear(targetSessionId, currentInput, submittedScope);
-          return;
-        }
-        if (choice === 'queue') {
-          if (queuedSubmission) {
-            queuedDraftSessionRef.current = sessionKey;
-            setQueuedDraft(queuedSubmission);
-            return;
-          }
-          // Attachments were uploaded above; queue the same descriptors.
-          // [local] Stage 4: with the capability it joins the running process
-          // as soon as Claude is free, and the background work keeps running.
-          // The retry of a refused message cannot join it, so it says so
-          // (`adoptHeld: false`) and waits for the work to finish.
-          await queueMessage({
-            content: currentInput,
-            attachments: currentAttachments,
-            uploadedAttachments,
-            options: adoptRetry
-              ? { ...sendOptions, adoptHeld: false }
-              : withAdoptionWhenQueued(sendOptions, currentInput, Boolean(editingAnchorId)),
-          }, targetSessionId);
-          return;
-        }
-        // Send: one that does not join the process was asked about, and the
-        // user chose to stop the work.
-        stopsBackgroundWork = !adoptHeld;
-      }
-
-      // [local] A send the server may refuse carries its own id, which a
-      // refusal names; its echo is stored under an id derived from it, so the
-      // refusal can take the row back. Any other echo gets a fresh local id,
-      // which keys its send flight.
-      const adoptMessageId = refusable ? createUuidV4() : null;
-      const rowId = adoptMessageId ? `local_adopt_${adoptMessageId}` : `local_send_${createUuidV4()}`;
-
-      const userMessage = userEchoOf(currentInput, uploadedAttachments, editingAnchorId, rowId);
-
-      if (adoptMessageId) {
-        rememberAdoptedSend(pendingAdoptedSendsRef.current, adoptMessageId, {
-          sessionKey: targetSessionId,
-          content: currentInput,
-          attachments: currentAttachments,
-          uploadedAttachments,
-          rowId,
-          tasks: backgroundActivity?.tasks ?? [],
-          sentAt: Date.now(),
-        });
-      }
-
-      // [local] It flies in from where it was typed: still in the textarea
-      // (the composer clears below), unless a queued message or a retry from
-      // the background-work dialog is going out instead.
-      const textarea = textareaRef.current;
-      if (sendFlights && textarea && !queuedSubmission && !adoptRetry) {
-        sendFlights.launch(rowId, textareaTextBox(textarea), { toEnd: true });
-      }
-      addMessage(userMessage);
-      // Mark this request as processing in the per-session activity map (the
-      // single source of truth the indicator derives from). The id is always
-      // concrete at this point — no pending placeholder exists anymore.
-      onSessionProcessing?.(targetSessionId, {
-        statusText: null,
-        canInterrupt: true,
-      });
-
-      setIsUserScrolledUp(false);
-      setTimeout(() => scrollToBottom(), 100);
-
-      sendMessage(sendFrameOf({
-        sessionId: targetSessionId,
-        content: messageContent,
-        editingAnchorId,
-        sendOptions,
-        uploadedAttachments,
-        process: { messageId: adoptMessageId, joins: adoptHeld, stopsWork: stopsBackgroundWork },
-      }));
-      // Only this send's edit: an edit begun in another chat during the upload stays.
-      setEditingAnchorId((current) => (current === editingAnchorId ? null : current));
-
-      // Recorded under the (possibly just-allocated) session id, so the first
-      // message of a new chat lands in the history of the session the user is
-      // navigated to. Queued drafts were recorded when they were queued; the
-      // consecutive-duplicate check keeps this second call a no-op.
-      recordSentMessage(currentInput, targetSessionId);
-      // Attachments are not kept per chat, so only the ones just sent go.
-      setAttachedFiles((files) => files.filter((file) => !currentAttachments.includes(file)));
-      // A brand-new chat moves from its project scope to its allocated session id meanwhile.
-      const stillOpen = draftScopeRef.current === submittedScope || draftScopeRef.current === targetSessionId;
-      if (!stillOpen) {
-        // The chat left keeps text the user went back and edited during the upload.
-        if (submittedScope && readDraftText(submittedScope) === currentInput) {
-          writeDraftText(submittedScope, '');
-        }
+      const joins = canJoinRunningProcess(supportsBackgroundAdoption, Boolean(editingAnchorId), submission.content)
+        && !submission.adoptRetry;
+      // [local] A refused message is always asked about again, whatever this
+      // client knows; a send that is asked about and still goes out stops the
+      // work unless it joins the process.
+      const activity = processingSessionsRef.current?.get(sessionId);
+      const asksAboutBackgroundWork = Boolean(activity?.background || submission.adoptRetry);
+      if (asksAboutBackgroundWork && !(await sendsOverBackgroundWork(send, activity, joins))) {
         return;
       }
-      if (submittedScope) {
-        writeDraftText(submittedScope, '');
-      }
-      setInput('');
-      inputValueRef.current = '';
-      resetCommandMenuState();
-      dismissAttachmentRejections();
-      setIsTextareaExpanded(false);
 
-      if (textareaRef.current) {
-        textareaRef.current.style.height = 'auto';
-      }
+      sendTurn(send, { tasks: activity?.tasks ?? [], joins, stopsWork: asksAboutBackgroundWork && !joins });
+      clearAfterSend(send);
     },
     [
-      selectedSession,
-      dismissAttachmentRejections,
-      setInput,
-      setAttachedFiles,
-      askBeforeSendingOverBackgroundWork,
       askSideQuestionAndClear,
       attachedFiles,
       awaitAttachmentUploads,
       buildSendOptions,
-      currentSessionId,
+      clearAfterSend,
       editingAnchorId,
-      executeCommand,
+      holdForRunningTurn,
       isLoading,
-      onSessionProcessing,
-      onSessionEstablished,
-      provider,
-      queueMessage,
-      recordSentMessage,
-      resetCommandMenuState,
-      scrollToBottom,
+      runSlashCommand,
       selectedProject,
-      sendMessage,
-      sendFlights,
+      sendTurn,
+      sendsOverBackgroundWork,
       sessionKey,
-      addMessage,
-      setIsUserScrolledUp,
       slashCommands,
-      steerIntoRunningTurn,
+      startSession,
       supportsBackgroundAdoption,
-      supportsSteering,
-      t,
-      withAdoptionWhenQueued,
     ],
   );
 
