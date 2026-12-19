@@ -1290,7 +1290,7 @@ function humanizeCodexToolName(toolName: string): string {
 
 /**
  * Reads one Codex rollout file and produces the compact per-message records
- * `normalizeHistoryEntry` turns into `NormalizedMessage`s.
+ * `normalizeCodexHistoryEntry` turns into `NormalizedMessage`s.
  */
 async function getCodexSessionMessages(sessionId: string): Promise<CodexHistoryResult> {
   const sessionFilePath = sessionsDb.getSessionById(sessionId)?.jsonl_path;
@@ -1898,6 +1898,125 @@ async function attachCodexSubagentTranscripts(
   }
 }
 
+// ─── Normalization ──────────────────────────────────────────────────────────
+
+/** The fields every normalized Codex message starts with. */
+type CodexEnvelope = { id: string; sessionId: string | null; timestamp: string; provider: typeof PROVIDER };
+
+type CodexNormalizer = (raw: AnyRecord, envelope: CodexEnvelope) => NormalizedMessage[];
+
+function codexEnvelope(raw: AnyRecord, sessionId: string | null): CodexEnvelope {
+  return {
+    id: raw.uuid || generateMessageId('codex'),
+    sessionId,
+    timestamp: raw.timestamp || new Date().toISOString(),
+    provider: PROVIDER,
+  };
+}
+
+/** Joins the text of a history message's content; `undefined` when it is neither a string nor a list of parts. */
+function flattenHistoryContent(content: unknown): string | undefined {
+  if (typeof content === 'string') {
+    return content;
+  }
+  return Array.isArray(content)
+    ? content
+      .map((part: string | AnyRecord) => typeof part === 'string' ? part : part?.text || '')
+      .filter(Boolean)
+      .join('\n')
+    : undefined;
+}
+
+const normalizeHistoryUserMessage: CodexNormalizer = (raw, envelope) => {
+  const parsedFiles = parseFilesInputTag(flattenHistoryContent(raw.message.content) ?? String(raw.message.content || ''));
+  const rawImages = Array.isArray(raw.images) && raw.images.length > 0 ? raw.images : undefined;
+  const files = parsedFiles.attachments.length > 0 ? parsedFiles.attachments : undefined;
+  if (!parsedFiles.text.trim() && !rawImages && !files) {
+    return [];
+  }
+  return [createNormalizedMessage({
+    ...envelope,
+    kind: 'text',
+    role: 'user',
+    content: parsedFiles.text,
+    images: rawImages,
+    files,
+    // The enclosing turn, when the reader could name one. The envelope id is
+    // not usable for this: Codex rows carry no id, so it is synthesized per
+    // read and would address a different message every time.
+    transcriptAnchorId: readNonEmptyString(raw.turnId),
+  })];
+};
+
+/**
+ * How each compact history record becomes a normalized message. A record is
+ * not tagged by one field — reasoning can be flagged rather than typed, and a
+ * tool call can carry only its name — so the rules are tried in order and the
+ * first that matches wins.
+ */
+const CODEX_HISTORY_RULES: Array<{ matches: (raw: AnyRecord) => unknown; normalize: CodexNormalizer }> = [
+  {
+    matches: (raw) => raw.type === 'status_note' && typeof raw.content === 'string',
+    normalize: (raw, envelope) =>
+      [createNormalizedMessage({ ...envelope, kind: 'task_notification', summary: raw.content, status: 'info' })],
+  },
+  {
+    matches: (raw) => raw.type === 'thinking' || raw.isReasoning,
+    normalize: (raw, envelope) => {
+      const content = typeof raw.message?.content === 'string' ? raw.message.content : '';
+      return content.trim() ? [createNormalizedMessage({ ...envelope, kind: 'thinking', content })] : [];
+    },
+  },
+  {
+    matches: (raw) => raw.message?.role === 'user',
+    normalize: normalizeHistoryUserMessage,
+  },
+  {
+    matches: (raw) => raw.message?.role === 'assistant',
+    normalize: (raw, envelope) => {
+      const content = flattenHistoryContent(raw.message.content) ?? '';
+      return content.trim()
+        ? [createNormalizedMessage({ ...envelope, kind: 'text', role: 'assistant', content, memoryCitations: raw.memoryCitations })]
+        : [];
+    },
+  },
+  {
+    matches: (raw) => raw.type === 'tool_use' || raw.toolName,
+    normalize: (raw, envelope) => [createNormalizedMessage({
+      ...envelope,
+      kind: 'tool_use',
+      toolName: raw.toolName || 'Unknown',
+      toolInput: raw.toolInput,
+      toolId: raw.toolCallId || envelope.id,
+      subagentTools: raw.subagentTools,
+      subagent: raw.subagent,
+      memoryCitations: raw.memoryCitations,
+    })],
+  },
+  {
+    matches: (raw) => raw.type === 'tool_result',
+    normalize: (raw, envelope) => [createNormalizedMessage({
+      ...envelope,
+      kind: 'tool_result',
+      toolId: raw.toolCallId || '',
+      content: raw.output || '',
+      isError: Boolean(raw.isError),
+    })],
+  },
+];
+
+/**
+ * Normalizes a persisted Codex JSONL entry.
+ *
+ * Live Codex SDK events are transformed before they reach normalizeMessage(),
+ * while history entries already use the compact message/tool shape produced
+ * by getCodexSessionMessages().
+ */
+function normalizeCodexHistoryEntry(raw: AnyRecord, sessionId: string | null): NormalizedMessage[] {
+  const envelope = codexEnvelope(raw, sessionId);
+  return CODEX_HISTORY_RULES.find((rule) => rule.matches(raw))?.normalize(raw, envelope) ?? [];
+}
+
 /** The provider registry uses this reader for session history and message edits. */
 export class CodexSessionsProvider implements IProviderSessions {
   /**
@@ -1988,132 +2107,6 @@ export class CodexSessionsProvider implements IProviderSessions {
   }
 
   /**
-   * Normalizes a persisted Codex JSONL entry.
-   *
-   * Live Codex SDK events are transformed before they reach normalizeMessage(),
-   * while history entries already use the compact message/tool shape produced
-   * by getCodexSessionMessages().
-   */
-  private normalizeHistoryEntry(raw: AnyRecord, sessionId: string | null): NormalizedMessage[] {
-    const ts = raw.timestamp || new Date().toISOString();
-    const baseId = raw.uuid || generateMessageId('codex');
-
-    if (raw.type === 'status_note' && typeof raw.content === 'string') {
-      return [createNormalizedMessage({
-        id: baseId,
-        sessionId,
-        timestamp: ts,
-        provider: PROVIDER,
-        kind: 'task_notification',
-        summary: raw.content,
-        status: 'info',
-      })];
-    }
-
-    if (raw.type === 'thinking' || raw.isReasoning) {
-      const thinkingContent = typeof raw.message?.content === 'string' ? raw.message.content : '';
-      if (!thinkingContent.trim()) {
-        return [];
-      }
-      return [createNormalizedMessage({
-        id: baseId,
-        sessionId,
-        timestamp: ts,
-        provider: PROVIDER,
-        kind: 'thinking',
-        content: thinkingContent,
-      })];
-    }
-
-    if (raw.message?.role === 'user') {
-      const content = typeof raw.message.content === 'string'
-        ? raw.message.content
-        : Array.isArray(raw.message.content)
-          ? raw.message.content
-            .map((part: string | AnyRecord) => typeof part === 'string' ? part : part?.text || '')
-            .filter(Boolean)
-            .join('\n')
-          : String(raw.message.content || '');
-      const parsedFiles = parseFilesInputTag(content);
-      const rawImages = Array.isArray(raw.images) && raw.images.length > 0 ? raw.images : undefined;
-      const files = parsedFiles.attachments.length > 0 ? parsedFiles.attachments : undefined;
-      if (!parsedFiles.text.trim() && !rawImages && !files) {
-        return [];
-      }
-      return [createNormalizedMessage({
-        id: baseId,
-        sessionId,
-        timestamp: ts,
-        provider: PROVIDER,
-        kind: 'text',
-        role: 'user',
-        content: parsedFiles.text,
-        images: rawImages,
-        files,
-        // The enclosing turn, when the reader could name one. `baseId` is not
-        // usable for this: Codex rows carry no id, so it is synthesized per
-        // read and would address a different message every time.
-        transcriptAnchorId: readNonEmptyString(raw.turnId),
-      })];
-    }
-
-    if (raw.message?.role === 'assistant') {
-      const content = typeof raw.message.content === 'string'
-        ? raw.message.content
-        : Array.isArray(raw.message.content)
-          ? raw.message.content
-            .map((part: string | AnyRecord) => typeof part === 'string' ? part : part?.text || '')
-            .filter(Boolean)
-            .join('\n')
-          : '';
-      if (!content.trim()) {
-        return [];
-      }
-      return [createNormalizedMessage({
-        id: baseId,
-        sessionId,
-        timestamp: ts,
-        provider: PROVIDER,
-        kind: 'text',
-        role: 'assistant',
-        content,
-        memoryCitations: raw.memoryCitations,
-      })];
-    }
-
-    if (raw.type === 'tool_use' || raw.toolName) {
-      return [createNormalizedMessage({
-        id: baseId,
-        sessionId,
-        timestamp: ts,
-        provider: PROVIDER,
-        kind: 'tool_use',
-        toolName: raw.toolName || 'Unknown',
-        toolInput: raw.toolInput,
-        toolId: raw.toolCallId || baseId,
-        subagentTools: raw.subagentTools,
-        subagent: raw.subagent,
-        memoryCitations: raw.memoryCitations,
-      })];
-    }
-
-    if (raw.type === 'tool_result') {
-      return [createNormalizedMessage({
-        id: baseId,
-        sessionId,
-        timestamp: ts,
-        provider: PROVIDER,
-        kind: 'tool_result',
-        toolId: raw.toolCallId || '',
-        content: raw.output || '',
-        isError: Boolean(raw.isError),
-      })];
-    }
-
-    return [];
-  }
-
-  /**
    * Normalizes either a Codex history entry or a transformed live SDK event.
    */
   normalizeMessage(rawMessage: unknown, sessionId: string | null): NormalizedMessage[] {
@@ -2123,7 +2116,7 @@ export class CodexSessionsProvider implements IProviderSessions {
     }
 
     if (raw.message?.role) {
-      return this.normalizeHistoryEntry(raw, sessionId);
+      return normalizeCodexHistoryEntry(raw, sessionId);
     }
 
     const ts = raw.timestamp || new Date().toISOString();
@@ -2347,10 +2340,7 @@ export class CodexSessionsProvider implements IProviderSessions {
       return { messages: [], total: 0, hasMore: false, offset: 0, limit: null };
     }
 
-    const normalized: NormalizedMessage[] = [];
-    for (const raw of result.messages) {
-      normalized.push(...this.normalizeHistoryEntry(raw, sessionId));
-    }
+    const normalized = result.messages.flatMap((raw) => normalizeCodexHistoryEntry(raw, sessionId));
 
     const toolResultMap = new Map<string, NormalizedMessage>();
     for (const msg of normalized) {
