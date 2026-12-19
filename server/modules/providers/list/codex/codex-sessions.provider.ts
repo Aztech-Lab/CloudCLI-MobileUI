@@ -139,47 +139,63 @@ async function readCodexLiveTurnIds(filePath: string): Promise<string[]> {
   return turns.getLiveTurnIds();
 }
 
+/** The folders under the Codex home that hold rollouts. */
+const CODEX_ROLLOUT_STORES = ['sessions', 'archived_sessions'];
+
 /** Resolve reference-backed history without requiring the source to remain indexed. */
 async function findCodexHistorySource(filePath: string, threadId: string): Promise<string | null> {
-  const indexed = sessionsDb.getSessionByProviderSessionId(threadId);
-  // [local] A thread can live in several rollout files (Codex continues an
-  // edited thread in a new `…-<thread>_<segment>.jsonl` file under the same
-  // id), and the row follows the newest one. A `history_base` byte boundary
-  // always refers to the thread's own `…-<thread>.jsonl` file, so the indexed
-  // path is only a shortcut when it is that file — and never the file being
-  // read, whose base it would otherwise resolve to itself.
-  if (
-    indexed?.provider === PROVIDER
-    && indexed.jsonl_path
-    && path.basename(indexed.jsonl_path).endsWith(`-${threadId}.jsonl`)
-    && path.resolve(indexed.jsonl_path) !== path.resolve(filePath)
-  ) {
-    try {
-      if ((await fsp.stat(indexed.jsonl_path)).isFile()) {
-        return indexed.jsonl_path;
-      }
-    } catch {
-      // The native CLI can archive a rollout without updating the app row.
-    }
+  const indexed = await readIndexedHistorySource(filePath, threadId);
+  if (indexed) {
+    return indexed;
   }
+  const home = codexHomeOfRollout(filePath);
+  if (!home) {
+    return null;
+  }
+  // [local] A later segment of a continued thread names the segment before
+  // it, whose file is `…-<thread>_<segment>.jsonl`: searched after the
+  // thread's own file in either store.
+  const searches = [`-${threadId}.jsonl`, `_${threadId}.jsonl`]
+    .flatMap((suffix) => CODEX_ROLLOUT_STORES.map((store) => ({ directory: path.join(home, store), suffix })));
+  for (const { directory, suffix } of searches) {
+    const found = await findFileWithSuffix(directory, suffix, 3);
+    if (found) return found;
+  }
+  return null;
+}
 
-  let directory = path.dirname(filePath);
-  while (path.dirname(directory) !== directory) {
-    if (path.basename(directory) === 'sessions' || path.basename(directory) === 'archived_sessions') {
-      const home = path.dirname(directory);
-      for (const storage of ['sessions', 'archived_sessions']) {
-        const found = await findFileWithSuffix(path.join(home, storage), `-${threadId}.jsonl`, 3);
-        if (found) return found;
-      }
-      // [local] A later segment of a continued thread names the segment before
-      // it, whose file is `…-<thread>_<segment>.jsonl`.
-      for (const storage of ['sessions', 'archived_sessions']) {
-        const found = await findFileWithSuffix(path.join(home, storage), `_${threadId}.jsonl`, 3);
-        if (found) return found;
-      }
-      break;
+/**
+ * [local] A thread can live in several rollout files (Codex continues an
+ * edited thread in a new `…-<thread>_<segment>.jsonl` file under the same
+ * id), and the row follows the newest one. A `history_base` byte boundary
+ * always refers to the thread's own `…-<thread>.jsonl` file, so the indexed
+ * path is only a shortcut when it is that file — and never the file being
+ * read, whose base it would otherwise resolve to itself.
+ */
+async function readIndexedHistorySource(filePath: string, threadId: string): Promise<string | null> {
+  const indexed = sessionsDb.getSessionByProviderSessionId(threadId);
+  const jsonlPath = indexed?.provider === PROVIDER ? indexed.jsonl_path : null;
+  if (
+    !jsonlPath
+    || !path.basename(jsonlPath).endsWith(`-${threadId}.jsonl`)
+    || path.resolve(jsonlPath) === path.resolve(filePath)
+  ) {
+    return null;
+  }
+  try {
+    return (await fsp.stat(jsonlPath)).isFile() ? jsonlPath : null;
+  } catch {
+    // The native CLI can archive a rollout without updating the app row.
+    return null;
+  }
+}
+
+/** The Codex home a rollout is stored under: the parent of its nearest `sessions` / `archived_sessions` folder. */
+function codexHomeOfRollout(filePath: string): string | null {
+  for (let directory = path.dirname(filePath); path.dirname(directory) !== directory; directory = path.dirname(directory)) {
+    if (CODEX_ROLLOUT_STORES.includes(path.basename(directory))) {
+      return path.dirname(directory);
     }
-    directory = path.dirname(directory);
   }
   return null;
 }
@@ -201,46 +217,65 @@ async function* readCodexRolloutLines(
       code: 'CODEX_HISTORY_SOURCE_INVALID', statusCode: 502,
     });
   }
-  if (endByteOffset !== undefined) {
-    if ((await fsp.stat(canonicalPath)).size < endByteOffset) {
-      throw new AppError('The source transcript is shorter than the Codex fork snapshot.', {
-        code: 'CODEX_HISTORY_SOURCE_INVALID', statusCode: 502,
-      });
-    }
-    if (endByteOffset === 0) return;
+  if (endByteOffset !== undefined && (await fsp.stat(canonicalPath)).size < endByteOffset) {
+    throw new AppError('The source transcript is shorter than the Codex fork snapshot.', {
+      code: 'CODEX_HISTORY_SOURCE_INVALID', statusCode: 502,
+    });
   }
+  if (endByteOffset === 0) return;
   const nextAncestors = new Set(ancestors).add(canonicalPath);
   const lines = readFileLines(canonicalPath, { end: endByteOffset === undefined ? undefined : endByteOffset - 1 });
   let readMetadata = false;
   for await (const line of lines) {
-    let entry: AnyRecord | undefined;
-    if (!readMetadata) {
-      try { entry = readObjectRecord(JSON.parse(line)) ?? undefined; } catch { /* Skip malformed rows. */ }
-    }
+    const entry = readMetadata ? undefined : parseRolloutRecord(line);
     if (entry?.type === 'session_meta') {
       readMetadata = true;
-      const payload = readObjectRecord(entry.payload);
-      if (payload?.history_base != null) {
-        const base = readObjectRecord(payload.history_base);
-        const threadId = readNonEmptyString(base?.thread_id);
-        const offset = base?.end_byte_offset;
-        if (!threadId || !/^[a-zA-Z0-9-]+$/.test(threadId)
-          || typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0) {
-          throw new AppError('Codex fork history has an invalid source boundary.', {
-            code: 'CODEX_HISTORY_SOURCE_INVALID', statusCode: 502,
-          });
-        }
-        const sourcePath = await findCodexHistorySource(canonicalPath, threadId);
-        if (!sourcePath) {
-          throw new AppError('The source transcript referenced by this Codex fork is unavailable.', {
-            code: 'CODEX_HISTORY_SOURCE_UNAVAILABLE', statusCode: 502,
-          });
-        }
-        yield* readCodexRolloutLines(sourcePath, offset, nextAncestors);
-      }
+      yield* readHistoryBaseLines(canonicalPath, readObjectRecord(entry.payload), nextAncestors);
     }
     yield line;
   }
+}
+
+/** A rollout line as an object record; undefined for a malformed row, which is skipped. */
+function parseRolloutRecord(line: string): AnyRecord | undefined {
+  try {
+    return readObjectRecord(JSON.parse(line)) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The ancestor's lines a fork's `session_meta` points at through `history_base`; none without one. */
+async function* readHistoryBaseLines(
+  canonicalPath: string,
+  payload: AnyRecord | null,
+  ancestors: Set<string>,
+): AsyncGenerator<string> {
+  if (payload?.history_base == null) {
+    return;
+  }
+  const { threadId, offset } = readHistoryBoundary(payload.history_base);
+  const sourcePath = await findCodexHistorySource(canonicalPath, threadId);
+  if (!sourcePath) {
+    throw new AppError('The source transcript referenced by this Codex fork is unavailable.', {
+      code: 'CODEX_HISTORY_SOURCE_UNAVAILABLE', statusCode: 502,
+    });
+  }
+  yield* readCodexRolloutLines(sourcePath, offset, ancestors);
+}
+
+/** A `history_base`'s source thread and byte boundary; throws when either is not usable. */
+function readHistoryBoundary(value: unknown): { threadId: string; offset: number } {
+  const base = readObjectRecord(value);
+  const threadId = readNonEmptyString(base?.thread_id);
+  const offset = base?.end_byte_offset;
+  if (!threadId || !/^[a-zA-Z0-9-]+$/.test(threadId)
+    || typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0) {
+    throw new AppError('Codex fork history has an invalid source boundary.', {
+      code: 'CODEX_HISTORY_SOURCE_INVALID', statusCode: 502,
+    });
+  }
+  return { threadId, offset };
 }
 
 /** One rollout row whose line parsed and whose payload is an object. */
@@ -631,71 +666,55 @@ export function parseCodexExecScript(input: unknown): CodexExecOperation[] {
     return [];
   }
 
-  const operations: CodexExecOperation[] = [];
-  const callPattern = /tools\.([A-Za-z_0-9]+)\s*\(/g;
-  /** Filled in lazily, and only once, for shorthand-argument shell calls. */
-  let mappedCommands: string[] | null = null;
-
-  for (const match of source.matchAll(callPattern)) {
-    const toolName = match[1];
+  const script: ExecScriptState = { source, mappedCommandsRead: false };
+  return [...source.matchAll(/tools\.([A-Za-z_0-9]+)\s*\(/g)].flatMap((match) => {
     const openParenIndex = match.index + match[0].length - 1;
     const argumentSource = readCallArguments(source, openParenIndex) ?? '';
-
-    switch (toolName) {
-      case 'shell_command':
-      case 'exec_command': {
-        const command = readStringProperty(argumentSource, 'command')
-          ?? readStringProperty(argumentSource, 'cmd');
-        if (command) {
-          operations.push({
-            kind: 'shell',
-            command,
-            justification: readStringProperty(argumentSource, 'justification'),
-          });
-          break;
-        }
-
-        if (mappedCommands === null) {
-          mappedCommands = readMappedCommandCandidates(source);
-          for (const mappedCommand of mappedCommands) {
-            operations.push({ kind: 'shell', command: mappedCommand });
-          }
-        }
-        break;
-      }
-      case 'write_stdin': {
-        operations.push({ kind: 'stdin', chars: readStringProperty(argumentSource, 'chars') ?? '' });
-        break;
-      }
-      case 'apply_patch': {
-        const patch = readPatchLiteral(argumentSource) ?? readPatchLiteral(source);
-        if (patch) {
-          operations.push({ kind: 'patch', patch });
-        }
-        break;
-      }
-      case 'web__run':
-      case 'web_search': {
-        const queries = readSearchQueries(argumentSource);
-        if (queries.length > 0) {
-          operations.push({ kind: 'search', queries });
-        }
-        break;
-      }
-      case 'update_plan': {
-        const todos = readPlanSteps(argumentSource);
-        if (todos.length > 0) {
-          operations.push({ kind: 'plan', todos });
-        }
-        break;
-      }
-      default:
-        break;
-    }
-  }
-
-  return operations;
+    return CODEX_EXEC_TOOL_OPERATIONS.get(match[1])?.(argumentSource, script) ?? [];
+  });
 }
+
+/** What one parse of an exec script shares between its calls. */
+type ExecScriptState = {
+  source: string;
+  /** Shorthand-argument shell calls read the script's mapped commands only once. */
+  mappedCommandsRead: boolean;
+};
+
+function readShellOperations(argumentSource: string, script: ExecScriptState): CodexExecOperation[] {
+  const command = readStringProperty(argumentSource, 'command')
+    ?? readStringProperty(argumentSource, 'cmd');
+  if (command) {
+    return [{ kind: 'shell', command, justification: readStringProperty(argumentSource, 'justification') }];
+  }
+  if (script.mappedCommandsRead) {
+    return [];
+  }
+  script.mappedCommandsRead = true;
+  return readMappedCommandCandidates(script.source).map((mappedCommand) => ({ kind: 'shell', command: mappedCommand }));
+}
+
+function readSearchOperations(argumentSource: string): CodexExecOperation[] {
+  const queries = readSearchQueries(argumentSource);
+  return queries.length > 0 ? [{ kind: 'search', queries }] : [];
+}
+
+/** The operations of one `tools.<name>(…)` call, by tool name; other tools perform none that is shown. */
+const CODEX_EXEC_TOOL_OPERATIONS = new Map<string, (argumentSource: string, script: ExecScriptState) => CodexExecOperation[]>([
+  ['shell_command', readShellOperations],
+  ['exec_command', readShellOperations],
+  ['write_stdin', (argumentSource) => [{ kind: 'stdin', chars: readStringProperty(argumentSource, 'chars') ?? '' }]],
+  ['apply_patch', (argumentSource, script) => {
+    const patch = readPatchLiteral(argumentSource) ?? readPatchLiteral(script.source);
+    return patch ? [{ kind: 'patch', patch }] : [];
+  }],
+  ['web__run', readSearchOperations],
+  ['web_search', readSearchOperations],
+  ['update_plan', (argumentSource) => {
+    const todos = readPlanSteps(argumentSource);
+    return todos.length > 0 ? [{ kind: 'plan', todos }] : [];
+  }],
+]);
 
 // ─── Codex shell output ─────────────────────────────────────────────────────
 
@@ -1878,25 +1897,36 @@ async function attachCodexSubagentTranscripts(
       description: record.description,
       status: record.isComplete ? 'completed' : 'running',
     };
-
-    if (record.agentThreadId) {
-      const rolloutPath = await findCodexSubagentRollout(parentFilePath, record.agentThreadId);
-      if (rolloutPath) {
-        const transcript = await readCodexSubagentTranscript(rolloutPath);
-        if (transcript.activity.length > 0) {
-          record.message.subagentTools = transcript.activity
-            .slice(0, MAX_TRANSMITTED_SUBAGENT_ACTIVITIES)
-            .map(truncateSubagentActivity);
-          subagent.activityCount = transcript.activity.length;
-        }
-        subagent.name = transcript.nickname;
-        subagent.model = transcript.model;
-      }
+    const transcript = await readSubagentTranscriptOf(parentFilePath, record.agentThreadId);
+    if (transcript) {
+      attachSubagentTranscript(record, subagent, transcript);
     }
-
     subagent.name = subagent.name ?? agentName;
     record.message.subagent = subagent;
   }
+}
+
+/** The spawned agent's own transcript, when its thread is known and its rollout found. */
+async function readSubagentTranscriptOf(
+  parentFilePath: string,
+  agentThreadId: string | undefined,
+): Promise<CodexSubagentTranscript | null> {
+  if (!agentThreadId) {
+    return null;
+  }
+  const rolloutPath = await findCodexSubagentRollout(parentFilePath, agentThreadId);
+  return rolloutPath ? readCodexSubagentTranscript(rolloutPath) : null;
+}
+
+function attachSubagentTranscript(record: CodexSubagentRecord, subagent: SubagentInfo, transcript: CodexSubagentTranscript): void {
+  if (transcript.activity.length > 0) {
+    record.message.subagentTools = transcript.activity
+      .slice(0, MAX_TRANSMITTED_SUBAGENT_ACTIVITIES)
+      .map(truncateSubagentActivity);
+    subagent.activityCount = transcript.activity.length;
+  }
+  subagent.name = transcript.nickname;
+  subagent.model = transcript.model;
 }
 
 // ─── Normalization ──────────────────────────────────────────────────────────
