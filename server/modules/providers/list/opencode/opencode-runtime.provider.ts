@@ -1047,6 +1047,9 @@ async function runOpenCodeTurn(
       },
     };
 
+    // A request OpenCode asks again replaces the one shown; its timer must not
+    // fire a reject for the request after the user has answered the new one.
+    clearTimeout(pendingPrompts.get(prompt.requestId)?.timer);
     pendingPrompts.set(prompt.requestId, pending);
     turnPromptIds.add(prompt.requestId);
     if (prompt.timeoutMs > 0) {
