@@ -21,7 +21,7 @@ import { readFileLines } from '@/shared/file-lines.js';
 import { extractTaggedContent } from '@/shared/tagged-content.js';
 import { parseFilesInputTag } from '@/shared/image-attachments.js';
 import { prepareTranscriptMessages, truncateOutput } from '@/shared/message-unification.js';
-import { transcriptImageStore } from '@/shared/transcript-images.js';
+import { transcriptImageStore, type StoredImage } from '@/shared/transcript-images.js';
 import {
   createNormalizedMessage,
   generateMessageId,
@@ -1239,6 +1239,414 @@ function readTaskStatusEvent(raw: AnyRecord): ClaudeTaskStatusEvent | null {
   }
 }
 
+/** One raw Claude row on its way to normalized messages. */
+type ClaudeRow = {
+  raw: AnyRecord;
+  sessionId: string | null;
+  ts: string;
+  baseId: string;
+};
+
+/**
+ * Normalizes one shape of row. Null means the row is not that shape and the
+ * next normalizer gets it; an empty list means it is, and draws nothing.
+ */
+type RowNormalizer = (row: ClaudeRow) => NormalizedMessage[] | null;
+
+/** A message made from this row, under `id`, stamped with the row's session, time and provider. */
+const rowMessage = (
+  row: ClaudeRow,
+  id: string,
+  fields: { kind: NormalizedMessage['kind'] } & AnyRecord,
+): NormalizedMessage => createNormalizedMessage({
+  id,
+  sessionId: row.sessionId,
+  timestamp: row.ts,
+  provider: PROVIDER,
+  ...fields,
+});
+
+const streamDeltaRows: RowNormalizer = ({ raw, sessionId }) => (raw.delta?.text
+  ? [createNormalizedMessage({ kind: 'stream_delta', content: raw.delta.text, sessionId, provider: PROVIDER })]
+  : null);
+
+const streamEndRows: RowNormalizer = ({ sessionId }) => [
+  createNormalizedMessage({ kind: 'stream_end', sessionId, provider: PROVIDER }),
+];
+
+/**
+ * A message steered into a running turn that Claude read at a tool-call
+ * boundary is stored as a `queued_command` attachment of that turn rather
+ * than as a user row. It reads as the user's message, at the point Claude
+ * read it — under the id it was sent with (`source_uuid`), which is the id
+ * the live echo carried, so the two reconcile into one bubble.
+ * `commandMode` other than `prompt` (task notifications and the like) is
+ * the CLI talking to itself, not the user.
+ */
+const queuedCommandRows: RowNormalizer = ({ raw, sessionId, ts, baseId }) => {
+  const attachment = readObjectRecord(raw.attachment);
+  const commandMode = attachment?.commandMode ?? 'prompt';
+  if (attachment?.type !== 'queued_command' || commandMode !== 'prompt' || !attachment.prompt) {
+    return null;
+  }
+  return normalizeClaudeRow({
+    type: 'user',
+    uuid: typeof attachment.source_uuid === 'string' && attachment.source_uuid ? attachment.source_uuid : baseId,
+    timestamp: ts,
+    message: { role: 'user', content: attachment.prompt },
+  }, sessionId);
+};
+
+/**
+ * The live stream reports on background work — a launched workflow, agent
+ * or shell command — through four `system` subtypes that the transcript
+ * never records. They normalize to one `task_status` kind so the client
+ * can keep a workflow's card current while it runs; before this they fell
+ * through every branch below and were dropped.
+ */
+const taskStatusRows: RowNormalizer = (row) => {
+  const taskStatus = readTaskStatusEvent(row.raw);
+  return taskStatus ? [rowMessage(row, row.baseId, { kind: 'task_status', ...taskStatus })] : null;
+};
+
+/**
+ * [local] The CLI could not save part of the session (SDK 0.3.332,
+ * `session_writes_lost`): the disk was full or over quota. The answer goes
+ * on, but a later resume may miss what was not written, so it is shown as
+ * an error row rather than dropped like other `system` events.
+ */
+const writesLostRows: RowNormalizer = (row) => {
+  const { raw } = row;
+  const lost = Array.isArray(raw.lost) ? raw.lost.filter((entry: unknown) => typeof entry === 'string') : [];
+  const what = lost.length === 1 && lost[0] === 'global_config'
+    ? 'its settings (~/.claude.json)'
+    : lost.includes('global_config')
+      ? 'part of this conversation and its settings (~/.claude.json)'
+      : 'part of this conversation';
+  const reason = raw.error_code === 'EDQUOT' ? 'the disk quota is used up' : 'the disk is full';
+  return [rowMessage(row, `${row.baseId}_writes_lost`, {
+    kind: 'error',
+    content: `Claude Code could not save ${what} because ${reason}${typeof raw.error_code === 'string' ? ` (${raw.error_code})` : ''}. Resuming this session later may miss what was not saved. Free up disk space to keep saving.`,
+  })];
+};
+
+/**
+ * A compaction is the most expensive thing a long session does without
+ * being asked, and neither record that describes it would otherwise survive:
+ * `system` events normalize to nothing. Both become one ordinary assistant
+ * row, so a client that knows nothing of `compact` still reads the sentence,
+ * while one that does can draw it as a row of its own.
+ */
+const compactionRows = (row: ClaudeRow, content: string, compact: CompactionInfo): NormalizedMessage[] => [
+  rowMessage(row, `${row.baseId}_compact`, { kind: 'text', role: 'assistant', content, compact }),
+];
+
+const compactBoundaryRows: RowNormalizer = (row) => {
+  // `compact_metadata` live, `compactMetadata` on disk.
+  const metadata = readObjectRecord(row.raw.compact_metadata ?? row.raw.compactMetadata) ?? {};
+  const trigger = metadata.trigger === 'manual' ? 'manual' : 'auto';
+  const preTokens = Number(metadata.pre_tokens ?? metadata.preTokens) || 0;
+  const postTokens = Number(metadata.post_tokens ?? metadata.postTokens) || 0;
+  const durationMs = Number(metadata.duration_ms ?? metadata.durationMs) || 0;
+  const said = [
+    'Compacted',
+    trigger,
+    ...(preTokens ? [`${formatTokenCount(preTokens)}${postTokens ? ` → ${formatTokenCount(postTokens)}` : ''} tokens`] : []),
+    ...(durationMs ? [formatDuration(durationMs)] : []),
+  ];
+  return compactionRows(row, said.join(' · '), { phase: 'done', trigger, preTokens, postTokens, durationMs });
+};
+
+// A status message reports several things, and compaction is the only one
+// with anything to say: every other turn sends `requesting` or nothing.
+const compactionStatusRows: RowNormalizer = (row) => {
+  if (row.raw.status === 'compacting') {
+    return compactionRows(row, 'Compacting conversation…', { phase: 'running' });
+  }
+  if (row.raw.compact_result === 'failed') {
+    const error = typeof row.raw.compact_error === 'string' ? row.raw.compact_error : null;
+    return compactionRows(row, `Compaction failed${error ? `: ${error}` : ''}`, { phase: 'failed', error });
+  }
+  return [];
+};
+
+const SYSTEM_SUBTYPE_NORMALIZERS = new Map<unknown, RowNormalizer>([
+  ['session_writes_lost', writesLostRows],
+  ['compact_boundary', compactBoundaryRows],
+  ['status', compactionStatusRows],
+]);
+
+const systemEventRows: RowNormalizer = (row) =>
+  taskStatusRows(row) ?? SYSTEM_SUBTYPE_NORMALIZERS.get(row.raw.subtype)?.(row) ?? null;
+
+/** What the blocks of one user turn have handed out so far: each goes on one bubble only. */
+type UserTurnAttachments = {
+  images: StoredImage[];
+  imagesAttached: boolean;
+  filesAttached: boolean;
+};
+
+type UserBlockNormalizer = (
+  row: ClaudeRow,
+  part: AnyRecord,
+  partIndex: number,
+  turn: UserTurnAttachments,
+) => NormalizedMessage[];
+
+const USER_BLOCK_NORMALIZERS = new Map<unknown, UserBlockNormalizer>([
+  ['tool_result', (row, part) => {
+    // A picture the tool returned travels as its stored name, never as base64.
+    const result = transcriptImageStore().split(part.content);
+    return [rowMessage(row, `${row.baseId}_tr_${part.tool_use_id}`, {
+      kind: 'tool_result',
+      toolId: part.tool_use_id,
+      // Capped as the transcript pass caps it, before anything is sent
+      // or buffered: a live Read of a large file otherwise reached
+      // every client whole, and a reload then showed less.
+      content: truncateOutput(result.content),
+      ...(result.images.length > 0 ? { images: result.images } : {}),
+      isError: Boolean(part.is_error),
+      // `toolUseResult` on disk, `tool_use_result` on the live SDK
+      // stream. Reading only the transcript key meant a live agent
+      // launch reached the client with no `isAsync`, so the card could
+      // not tell the launch acknowledgement from an answer. The value
+      // is the tool's whole structured output (an Edit carries the
+      // file it edited); the live stream's projector and the
+      // transcript pass keep only what the client reads of it.
+      toolUseResult: row.raw.toolUseResult ?? row.raw.tool_use_result,
+    })];
+  }],
+  ['text', (row, part, partIndex, turn) => {
+    const parsedFiles = parseFilesInputTag(part.text || '');
+    const hasFiles = parsedFiles.attachments.length > 0;
+    if (!(parsedFiles.text || hasFiles) || isInternalContent(parsedFiles.text)) {
+      return [];
+    }
+    const message = rowMessage(row, `${row.baseId}_text_${partIndex}`, {
+      kind: 'text',
+      role: 'user',
+      content: parsedFiles.text,
+      images: !turn.imagesAttached && turn.images.length > 0 ? turn.images : undefined,
+      files: !turn.filesAttached && hasFiles ? parsedFiles.attachments : undefined,
+    });
+    turn.imagesAttached = true;
+    turn.filesAttached = turn.filesAttached || hasFiles;
+    return [message];
+  }],
+]);
+
+function userBlockRows(row: ClaudeRow, content: AnyRecord[]): NormalizedMessage[] {
+  // Image attachments sent through the SDK are persisted as `image`
+  // blocks next to the prompt text, stored as files by now. Collect their
+  // names so the UI can render them on the user bubble.
+  const turn: UserTurnAttachments = {
+    images: transcriptImageStore().imagesOf(content),
+    imagesAttached: false,
+    filesAttached: false,
+  };
+  const rows = content.flatMap((part, partIndex) => USER_BLOCK_NORMALIZERS.get(part.type)?.(row, part, partIndex, turn) ?? []);
+
+  if (rows.length === 0) {
+    const textParts = content
+      .filter((part) => part.type === 'text')
+      .map((part) => part.text)
+      .filter(Boolean)
+      .join('\n');
+    if (textParts && !isInternalContent(textParts)) {
+      rows.push(rowMessage(row, `${row.baseId}_text`, {
+        kind: 'text',
+        role: 'user',
+        content: textParts,
+        images: turn.images.length > 0 ? turn.images : undefined,
+      }));
+      turn.imagesAttached = true;
+    }
+  }
+
+  // Image-only turns still deserve a user bubble even without text.
+  if (!turn.imagesAttached && turn.images.length > 0) {
+    rows.push(rowMessage(row, `${row.baseId}_images`, { kind: 'text', role: 'user', content: '', images: turn.images }));
+  }
+  return rows;
+}
+
+type UserTextNormalizer = (row: ClaudeRow, text: string) => NormalizedMessage[] | null;
+
+/**
+ * Claude stores compact summaries as synthetic "user" rows so the CLI
+ * can resume the next session turn with the summary in-context.
+ *
+ * For the web UI this is much more useful as assistant-authored summary
+ * text; otherwise it is both filtered by the generic internal-prefix
+ * check and visually mislabeled as a user message.
+ */
+const compactSummaryRows: UserTextNormalizer = (row, text) => (row.raw.isCompactSummary === true && text.trim()
+  ? [rowMessage(row, row.baseId, { kind: 'text', role: 'assistant', content: text, isCompactSummary: true })]
+  : null);
+
+/**
+ * Local slash commands are serialized as tagged text even though they
+ * are semantically a user action. Expose the parsed fields to the
+ * frontend and emit a plain user-visible command string so the command
+ * no longer disappears from history.
+ */
+const localCommandRows: UserTextNormalizer = (row, text) => {
+  const payload = parseLocalCommandPayload(text);
+  if (!payload) {
+    return null;
+  }
+  const displayText = buildLocalCommandDisplayText(payload);
+  return displayText
+    ? [rowMessage(row, row.baseId, {
+        kind: 'text',
+        role: 'user',
+        content: displayText,
+        commandName: payload.commandName,
+        commandMessage: payload.commandMessage,
+        commandArgs: payload.commandArgs,
+        isLocalCommand: true,
+      })]
+    : [];
+};
+
+/**
+ * Local command stdout is also written as a "user" row in Claude's
+ * transcript, but it is terminal output produced in response to the
+ * command. Re-label it as assistant text so the chat transcript matches
+ * the actual conversational flow seen by the user.
+ */
+const localCommandStdoutRows: UserTextNormalizer = (row, text) => {
+  const stdout = extractTaggedContent(text, 'local-command-stdout');
+  if (stdout === null) {
+    return null;
+  }
+  const stdoutText = stripAnsiSequences(stdout).trim();
+  return stdoutText
+    ? [rowMessage(row, row.baseId, { kind: 'text', role: 'assistant', content: stdoutText, isLocalCommandStdout: true })]
+    : [];
+};
+
+const plainUserTextRows: UserTextNormalizer = (row, text) => {
+  const parsedFiles = parseFilesInputTag(text);
+  const hasFiles = parsedFiles.attachments.length > 0;
+  return (parsedFiles.text || hasFiles) && !isInternalContent(parsedFiles.text)
+    ? [rowMessage(row, row.baseId, {
+        kind: 'text',
+        role: 'user',
+        content: parsedFiles.text,
+        files: hasFiles ? parsedFiles.attachments : undefined,
+      })]
+    : [];
+};
+
+const userTurnRows: RowNormalizer = (row) => {
+  const content = row.raw.message?.content;
+  if (row.raw.message?.role !== 'user' || !content || row.raw.isMeta === true) {
+    return null;
+  }
+  if (Array.isArray(content)) {
+    return userBlockRows(row, content);
+  }
+  return typeof content === 'string'
+    ? compactSummaryRows(row, content)
+      ?? localCommandRows(row, content)
+      ?? localCommandStdoutRows(row, content)
+      ?? plainUserTextRows(row, content)
+    : [];
+};
+
+/** Rows whose `type` names the message itself rather than the transcript record. */
+const FLAT_TYPE_NORMALIZERS = new Map<unknown, RowNormalizer>([
+  ['thinking', (row) => (row.raw.message?.content
+    ? [rowMessage(row, row.baseId, { kind: 'thinking', content: row.raw.message.content })]
+    : null)],
+  ['tool_use', (row) => (row.raw.toolName
+    ? [rowMessage(row, row.baseId, {
+        kind: 'tool_use',
+        ...asChecklistCall(row.raw.toolName, row.raw.toolInput),
+        toolId: row.raw.toolCallId || row.baseId,
+      })]
+    : null)],
+  ['tool_result', (row) => [rowMessage(row, row.baseId, {
+    kind: 'tool_result',
+    toolId: row.raw.toolCallId || '',
+    content: row.raw.output || '',
+    isError: false,
+  })]],
+]);
+
+type AssistantBlockNormalizer = (
+  row: ClaudeRow,
+  part: AnyRecord,
+  id: string,
+  model: string | undefined,
+) => NormalizedMessage[];
+
+const ASSISTANT_BLOCK_NORMALIZERS = new Map<unknown, AssistantBlockNormalizer>([
+  ['text', (row, part, id, model) => (part.text
+    ? [rowMessage(row, id, { kind: 'text', role: 'assistant', content: part.text, model })]
+    : [])],
+  ['tool_use', (row, part, id) => [rowMessage(row, id, {
+    kind: 'tool_use',
+    ...asChecklistCall(part.name, part.input),
+    toolId: part.id,
+  })]],
+  ['thinking', (row, part, id) => (part.thinking
+    ? [rowMessage(row, id, { kind: 'thinking', content: part.thinking })]
+    : [])],
+]);
+
+const assistantTurnRows: RowNormalizer = (row) => {
+  const content = row.raw.message?.content;
+  if (row.raw.message?.role !== 'assistant' || !content) {
+    return null;
+  }
+  // Which model actually answered. It rides on the assistant row itself in
+  // both the transcript and the live SDK stream, so history renders it
+  // retroactively with no migration. Only prose carries it: a tool call has
+  // no footer to show it in, and a locally-fabricated row (`<synthetic>`,
+  // e.g. the usage-limit notice) gets no label rather than a guessed one.
+  const model = readAssistantModel(row.raw.message.model);
+  if (Array.isArray(content)) {
+    return content.flatMap((part: AnyRecord, partIndex) =>
+      ASSISTANT_BLOCK_NORMALIZERS.get(part.type)?.(row, part, `${row.baseId}_${partIndex}`, model) ?? []);
+  }
+  return typeof content === 'string'
+    ? [rowMessage(row, row.baseId, { kind: 'text', role: 'assistant', content, model })]
+    : [];
+};
+
+/** Row types that claim a row before its message role is looked at. */
+const LEADING_TYPE_NORMALIZERS = new Map<unknown, RowNormalizer>([
+  ['content_block_delta', streamDeltaRows],
+  ['content_block_stop', streamEndRows],
+  ['attachment', queuedCommandRows],
+  ['system', systemEventRows],
+]);
+
+/**
+ * Normalizes one raw Claude row. Where shapes overlap the order decides: the
+ * leading row types first, then a user turn, then the flat row types, then an
+ * assistant turn. A row none of them claims draws nothing.
+ */
+function normalizeClaudeRow(rawMessage: unknown, sessionId: string | null): NormalizedMessage[] {
+  const raw = readObjectRecord(rawMessage);
+  if (!raw) {
+    return [];
+  }
+  const row: ClaudeRow = {
+    raw,
+    sessionId,
+    ts: raw.timestamp || new Date().toISOString(),
+    baseId: raw.uuid || generateMessageId('claude'),
+  };
+  return LEADING_TYPE_NORMALIZERS.get(raw.type)?.(row)
+    ?? userTurnRows(row)
+    ?? FLAT_TYPE_NORMALIZERS.get(raw.type)?.(row)
+    ?? assistantTurnRows(row)
+    ?? [];
+}
+
 type ClaudeSessionsProviderOptions = {
   /**
    * When the CLI run behind a session started, or null when none is up.
@@ -1261,15 +1669,15 @@ export class ClaudeSessionsProvider implements IProviderSessions {
    *
    * Every user turn it produces is stamped with the transcript row's `uuid`,
    * which is the anchor "edit this message" and "fork from here" address. It is
-   * applied here rather than at each `createNormalizedMessage` call because the
-   * row-shape branches below have several exits, and an anchor missing from one
+   * applied here rather than in each row normalizer because the row shapes
+   * have several exits, and an anchor missing from one
    * of them would show up as a message the user silently cannot edit.
    */
   normalizeMessage(rawMessage: unknown, sessionId: string | null): NormalizedMessage[] {
     // A live row's pictures become stored names here; a history row's already
     // did as it was read (transcriptRows), and passes through unchanged.
     const record = readObjectRecord(rawMessage);
-    const messages = this.normalizeMessageRows(record ? transcriptImageStore().withStoredImages(record) : rawMessage, sessionId);
+    const messages = normalizeClaudeRow(record ? transcriptImageStore().withStoredImages(record) : rawMessage, sessionId);
     // Show the text that was pasted, not the wrapper tags Claude Code stores it in.
     for (const message of messages) {
       if (message.role === 'user' && message.kind === 'text' && typeof message.content === 'string') {
@@ -1288,438 +1696,6 @@ export class ClaudeSessionsProvider implements IProviderSessions {
           message.transcriptAnchorId = anchorId;
         }
       }
-    }
-
-    return messages;
-  }
-
-  private normalizeMessageRows(rawMessage: unknown, sessionId: string | null): NormalizedMessage[] {
-    const raw = readObjectRecord(rawMessage);
-    if (!raw) {
-      return [];
-    }
-
-    if (raw.type === 'content_block_delta' && raw.delta?.text) {
-      return [createNormalizedMessage({ kind: 'stream_delta', content: raw.delta.text, sessionId, provider: PROVIDER })];
-    }
-    if (raw.type === 'content_block_stop') {
-      return [createNormalizedMessage({ kind: 'stream_end', sessionId, provider: PROVIDER })];
-    }
-
-    const messages: NormalizedMessage[] = [];
-    const ts = raw.timestamp || new Date().toISOString();
-    const baseId = raw.uuid || generateMessageId('claude');
-
-    // A message steered into a running turn that Claude read at a tool-call
-    // boundary is stored as a `queued_command` attachment of that turn rather
-    // than as a user row. It reads as the user's message, at the point Claude
-    // read it — under the id it was sent with (`source_uuid`), which is the id
-    // the live echo carried, so the two reconcile into one bubble.
-    // `commandMode` other than `prompt` (task notifications and the like) is
-    // the CLI talking to itself, not the user.
-    if (raw.type === 'attachment') {
-      const attachment = readObjectRecord(raw.attachment);
-      const commandMode = attachment?.commandMode ?? 'prompt';
-      if (attachment?.type === 'queued_command' && commandMode === 'prompt' && attachment.prompt) {
-        return this.normalizeMessageRows({
-          type: 'user',
-          uuid: typeof attachment.source_uuid === 'string' && attachment.source_uuid ? attachment.source_uuid : baseId,
-          timestamp: ts,
-          message: { role: 'user', content: attachment.prompt },
-        }, sessionId);
-      }
-    }
-
-    // The live stream reports on background work — a launched workflow, agent
-    // or shell command — through four `system` subtypes that the transcript
-    // never records. They normalize to one `task_status` kind so the client
-    // can keep a workflow's card current while it runs; before this they fell
-    // through every branch below and were dropped.
-    if (raw.type === 'system') {
-      const taskStatus = readTaskStatusEvent(raw);
-      if (taskStatus) {
-        return [createNormalizedMessage({
-          id: baseId,
-          sessionId,
-          timestamp: ts,
-          provider: PROVIDER,
-          kind: 'task_status',
-          ...taskStatus,
-        })];
-      }
-    }
-
-    // [local] The CLI could not save part of the session (SDK 0.3.332,
-    // `session_writes_lost`): the disk was full or over quota. The answer goes
-    // on, but a later resume may miss what was not written, so it is shown as
-    // an error row rather than dropped like other `system` events.
-    if (raw.type === 'system' && raw.subtype === 'session_writes_lost') {
-      const lost = Array.isArray(raw.lost) ? raw.lost.filter((entry: unknown) => typeof entry === 'string') : [];
-      const what = lost.length === 1 && lost[0] === 'global_config'
-        ? 'its settings (~/.claude.json)'
-        : lost.includes('global_config')
-          ? 'part of this conversation and its settings (~/.claude.json)'
-          : 'part of this conversation';
-      const reason = raw.error_code === 'EDQUOT' ? 'the disk quota is used up' : 'the disk is full';
-      return [createNormalizedMessage({
-        id: `${baseId}_writes_lost`,
-        sessionId,
-        timestamp: ts,
-        provider: PROVIDER,
-        kind: 'error',
-        content: `Claude Code could not save ${what} because ${reason}${typeof raw.error_code === 'string' ? ` (${raw.error_code})` : ''}. Resuming this session later may miss what was not saved. Free up disk space to keep saving.`,
-      })];
-    }
-
-    // A compaction is the most expensive thing a long session does without
-    // being asked, and neither record that describes it survives the branches
-    // below: `system` events normalize to nothing. Both become one ordinary
-    // assistant row, so a client that knows nothing of `compact` still reads
-    // the sentence, while one that does can draw it as a row of its own.
-    if (raw.type === 'system' && (raw.subtype === 'compact_boundary' || raw.subtype === 'status')) {
-      const compactionRow = (content: string, compact: CompactionInfo): NormalizedMessage[] => [
-        createNormalizedMessage({
-          id: `${baseId}_compact`,
-          sessionId,
-          timestamp: ts,
-          provider: PROVIDER,
-          kind: 'text',
-          role: 'assistant',
-          content,
-          compact,
-        }),
-      ];
-
-      if (raw.subtype === 'compact_boundary') {
-        // `compact_metadata` live, `compactMetadata` on disk.
-        const metadata = readObjectRecord(raw.compact_metadata ?? raw.compactMetadata) ?? {};
-        const trigger = metadata.trigger === 'manual' ? 'manual' : 'auto';
-        const preTokens = Number(metadata.pre_tokens ?? metadata.preTokens) || 0;
-        const postTokens = Number(metadata.post_tokens ?? metadata.postTokens) || 0;
-        const durationMs = Number(metadata.duration_ms ?? metadata.durationMs) || 0;
-        const said = ['Compacted', trigger];
-        if (preTokens) {
-          said.push(postTokens
-            ? `${formatTokenCount(preTokens)} → ${formatTokenCount(postTokens)} tokens`
-            : `${formatTokenCount(preTokens)} tokens`);
-        }
-        if (durationMs) {
-          said.push(formatDuration(durationMs));
-        }
-
-        return compactionRow(said.join(' · '), {
-          phase: 'done',
-          trigger,
-          preTokens,
-          postTokens,
-          durationMs,
-        });
-      }
-
-      // A status message reports several things, and compaction is the only one
-      // with anything to say: every other turn sends `requesting` or nothing.
-      if (raw.status === 'compacting') {
-        return compactionRow('Compacting conversation…', { phase: 'running' });
-      }
-      if (raw.compact_result === 'failed') {
-        const error = typeof raw.compact_error === 'string' ? raw.compact_error : null;
-        return compactionRow(`Compaction failed${error ? `: ${error}` : ''}`, {
-          phase: 'failed',
-          error,
-        });
-      }
-
-      return [];
-    }
-
-    if (raw.message?.role === 'user' && raw.message?.content && raw.isMeta !== true) {
-      if (Array.isArray(raw.message.content)) {
-        // Image attachments sent through the SDK are persisted as `image`
-        // blocks next to the prompt text, stored as files by now. Collect their
-        // names so the UI can render them on the user bubble.
-        const imageAttachments = transcriptImageStore().imagesOf(raw.message.content);
-        let imagesAttached = false;
-        let filesAttached = false;
-
-        for (let partIndex = 0; partIndex < raw.message.content.length; partIndex++) {
-          const part = raw.message.content[partIndex];
-          if (part.type === 'tool_result') {
-            // A picture the tool returned travels as its stored name, never as base64.
-            const result = transcriptImageStore().split(part.content);
-            messages.push(createNormalizedMessage({
-              id: `${baseId}_tr_${part.tool_use_id}`,
-              sessionId,
-              timestamp: ts,
-              provider: PROVIDER,
-              kind: 'tool_result',
-              toolId: part.tool_use_id,
-              // Capped as the transcript pass caps it, before anything is sent
-              // or buffered: a live Read of a large file otherwise reached
-              // every client whole, and a reload then showed less.
-              content: truncateOutput(result.content),
-              ...(result.images.length > 0 ? { images: result.images } : {}),
-              isError: Boolean(part.is_error),
-              // `toolUseResult` on disk, `tool_use_result` on the live SDK
-              // stream. Reading only the transcript key meant a live agent
-              // launch reached the client with no `isAsync`, so the card could
-              // not tell the launch acknowledgement from an answer. The value
-              // is the tool's whole structured output (an Edit carries the
-              // file it edited); the live stream's projector and the
-              // transcript pass keep only what the client reads of it.
-              toolUseResult: raw.toolUseResult ?? raw.tool_use_result,
-            }));
-          } else if (part.type === 'text') {
-            const text = part.text || '';
-            const parsedFiles = parseFilesInputTag(text);
-            if (
-              (parsedFiles.text || parsedFiles.attachments.length > 0)
-              && !isInternalContent(parsedFiles.text)
-            ) {
-              messages.push(createNormalizedMessage({
-                id: `${baseId}_text_${partIndex}`,
-                sessionId,
-                timestamp: ts,
-                provider: PROVIDER,
-                kind: 'text',
-                role: 'user',
-                content: parsedFiles.text,
-                images: !imagesAttached && imageAttachments.length > 0 ? imageAttachments : undefined,
-                files: !filesAttached && parsedFiles.attachments.length > 0
-                  ? parsedFiles.attachments
-                  : undefined,
-              }));
-              imagesAttached = true;
-              filesAttached = filesAttached || parsedFiles.attachments.length > 0;
-            }
-          }
-        }
-
-        if (messages.length === 0) {
-          const textParts = raw.message.content
-            .filter((part: AnyRecord) => part.type === 'text')
-            .map((part: AnyRecord) => part.text)
-            .filter(Boolean)
-            .join('\n');
-          if (textParts && !isInternalContent(textParts)) {
-            messages.push(createNormalizedMessage({
-              id: `${baseId}_text`,
-              sessionId,
-              timestamp: ts,
-              provider: PROVIDER,
-              kind: 'text',
-              role: 'user',
-              content: textParts,
-              images: imageAttachments.length > 0 ? imageAttachments : undefined,
-            }));
-            imagesAttached = true;
-          }
-        }
-
-        // Image-only turns still deserve a user bubble even without text.
-        if (!imagesAttached && imageAttachments.length > 0) {
-          messages.push(createNormalizedMessage({
-            id: `${baseId}_images`,
-            sessionId,
-            timestamp: ts,
-            provider: PROVIDER,
-            kind: 'text',
-            role: 'user',
-            content: '',
-            images: imageAttachments,
-          }));
-        }
-      } else if (typeof raw.message.content === 'string') {
-        const text = raw.message.content;
-
-        /**
-         * Claude stores compact summaries as synthetic "user" rows so the CLI
-         * can resume the next session turn with the summary in-context.
-         *
-         * For the web UI this is much more useful as assistant-authored summary
-         * text; otherwise it is both filtered by the generic internal-prefix
-         * check and visually mislabeled as a user message.
-         */
-        if (raw.isCompactSummary === true && text.trim()) {
-          messages.push(createNormalizedMessage({
-            id: baseId,
-            sessionId,
-            timestamp: ts,
-            provider: PROVIDER,
-            kind: 'text',
-            role: 'assistant',
-            content: text,
-            isCompactSummary: true,
-          }));
-          return messages;
-        }
-
-        /**
-         * Local slash commands are serialized as tagged text even though they
-         * are semantically a user action. Expose the parsed fields to the
-         * frontend and emit a plain user-visible command string so the command
-         * no longer disappears from history.
-         */
-        const localCommandPayload = parseLocalCommandPayload(text);
-        if (localCommandPayload) {
-          const displayText = buildLocalCommandDisplayText(localCommandPayload);
-          if (displayText) {
-            messages.push(createNormalizedMessage({
-              id: baseId,
-              sessionId,
-              timestamp: ts,
-              provider: PROVIDER,
-              kind: 'text',
-              role: 'user',
-              content: displayText,
-              commandName: localCommandPayload.commandName,
-              commandMessage: localCommandPayload.commandMessage,
-              commandArgs: localCommandPayload.commandArgs,
-              isLocalCommand: true,
-            }));
-          }
-          return messages;
-        }
-
-        /**
-         * Local command stdout is also written as a "user" row in Claude's
-         * transcript, but it is terminal output produced in response to the
-         * command. Re-label it as assistant text so the chat transcript matches
-         * the actual conversational flow seen by the user.
-         */
-        const localCommandStdout = extractTaggedContent(text, 'local-command-stdout');
-        if (localCommandStdout !== null) {
-          const stdoutText = stripAnsiSequences(localCommandStdout).trim();
-          if (stdoutText) {
-            messages.push(createNormalizedMessage({
-              id: baseId,
-              sessionId,
-              timestamp: ts,
-              provider: PROVIDER,
-              kind: 'text',
-              role: 'assistant',
-              content: stdoutText,
-              isLocalCommandStdout: true,
-            }));
-          }
-          return messages;
-        }
-
-        const parsedFiles = parseFilesInputTag(text);
-        if (
-          (parsedFiles.text || parsedFiles.attachments.length > 0)
-          && !isInternalContent(parsedFiles.text)
-        ) {
-          messages.push(createNormalizedMessage({
-            id: baseId,
-            sessionId,
-            timestamp: ts,
-            provider: PROVIDER,
-            kind: 'text',
-            role: 'user',
-            content: parsedFiles.text,
-            files: parsedFiles.attachments.length > 0 ? parsedFiles.attachments : undefined,
-          }));
-        }
-      }
-      return messages;
-    }
-
-    if (raw.type === 'thinking' && raw.message?.content) {
-      messages.push(createNormalizedMessage({
-        id: baseId,
-        sessionId,
-        timestamp: ts,
-        provider: PROVIDER,
-        kind: 'thinking',
-        content: raw.message.content,
-      }));
-      return messages;
-    }
-
-    if (raw.type === 'tool_use' && raw.toolName) {
-      messages.push(createNormalizedMessage({
-        id: baseId,
-        sessionId,
-        timestamp: ts,
-        provider: PROVIDER,
-        kind: 'tool_use',
-        ...asChecklistCall(raw.toolName, raw.toolInput),
-        toolId: raw.toolCallId || baseId,
-      }));
-      return messages;
-    }
-
-    if (raw.type === 'tool_result') {
-      messages.push(createNormalizedMessage({
-        id: baseId,
-        sessionId,
-        timestamp: ts,
-        provider: PROVIDER,
-        kind: 'tool_result',
-        toolId: raw.toolCallId || '',
-        content: raw.output || '',
-        isError: false,
-      }));
-      return messages;
-    }
-
-    if (raw.message?.role === 'assistant' && raw.message?.content) {
-      // Which model actually answered. It rides on the assistant row itself in
-      // both the transcript and the live SDK stream, so history renders it
-      // retroactively with no migration. Only prose carries it: a tool call has
-      // no footer to show it in, and a locally-fabricated row (`<synthetic>`,
-      // e.g. the usage-limit notice) gets no label rather than a guessed one.
-      const answeredByModel = readAssistantModel(raw.message.model);
-
-      if (Array.isArray(raw.message.content)) {
-        let partIndex = 0;
-        for (const part of raw.message.content) {
-          if (part.type === 'text' && part.text) {
-            messages.push(createNormalizedMessage({
-              id: `${baseId}_${partIndex}`,
-              sessionId,
-              timestamp: ts,
-              provider: PROVIDER,
-              kind: 'text',
-              role: 'assistant',
-              content: part.text,
-              model: answeredByModel,
-            }));
-          } else if (part.type === 'tool_use') {
-            messages.push(createNormalizedMessage({
-              id: `${baseId}_${partIndex}`,
-              sessionId,
-              timestamp: ts,
-              provider: PROVIDER,
-              kind: 'tool_use',
-              ...asChecklistCall(part.name, part.input),
-              toolId: part.id,
-            }));
-          } else if (part.type === 'thinking' && part.thinking) {
-            messages.push(createNormalizedMessage({
-              id: `${baseId}_${partIndex}`,
-              sessionId,
-              timestamp: ts,
-              provider: PROVIDER,
-              kind: 'thinking',
-              content: part.thinking,
-            }));
-          }
-          partIndex++;
-        }
-      } else if (typeof raw.message.content === 'string') {
-        messages.push(createNormalizedMessage({
-          id: baseId,
-          sessionId,
-          timestamp: ts,
-          provider: PROVIDER,
-          kind: 'text',
-          role: 'assistant',
-          content: raw.message.content,
-          model: answeredByModel,
-        }));
-      }
-      return messages;
     }
 
     return messages;
