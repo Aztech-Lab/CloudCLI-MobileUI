@@ -4,7 +4,7 @@
  */
 
 /** The providers an Agent API run can start: the ones with a runtime and a model catalog. */
-export const AGENT_RUN_PROVIDERS: readonly string[] = ['claude', 'cursor', 'codex', 'opencode'];
+const AGENT_RUN_PROVIDERS: readonly string[] = ['claude', 'cursor', 'codex', 'opencode'];
 
 /**
  * Permission modes an Agent API caller may ask for, per provider. The first entry is what a request that names

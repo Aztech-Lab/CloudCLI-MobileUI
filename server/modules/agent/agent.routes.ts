@@ -7,7 +7,7 @@ import type { ProviderRunFunction } from '@/shared/types.js';
 
 import { AppError, normalizeProjectPath } from '../../shared/utils.js';
 
-import { AGENT_PERMISSION_MODES, AGENT_RUN_PROVIDERS, parseAgentRequest, type AgentSessionRow } from './agent-request.js';
+import { AGENT_PERMISSION_MODES, parseAgentRequest, type AgentSessionRow } from './agent-request.js';
 
 type AgentRouterDependencies = {
   fileSystem: typeof import('node:fs/promises');
@@ -592,10 +592,298 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
     }
   }
 
+  function setEventStreamHeaders(res) {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no'); // Disable nginx buffering
+  }
+
+  function openEventStream(res) {
+    setEventStreamHeaders(res);
+    return new SSEStreamWriter(res);
+  }
+
+  /**
+   * How a run reaches its caller: as server-sent events while it goes (`stream`, the default), or as one JSON
+   * body at the end. Picked once per request, so the steps of a run never ask which.
+   */
+  const eventStreamDelivery = {
+    createAudience: (res) => new SSEStreamWriter(res),
+    // Headers go out only once the run is registered: a refused run still answers with a plain 409.
+    open: setEventStreamHeaders,
+    finish: (_res, writer, { github }) => {
+      github.events.forEach((event) => writer.send(event));
+      writer.end();
+    },
+    fail: (res, writer, error) => {
+      // A failure before the run started has no stream yet.
+      const events = writer ?? openEventStream(res);
+      events.send({ type: 'error', error: error.message, message: `Failed: ${error.message}` });
+      events.end();
+    },
+  };
+
+  const jsonDelivery = {
+    createAudience: () => new ResponseCollector(),
+    open: () => undefined,
+    finish: (res, collector, { aborted, appSessionId, run, projectPath, github }) => res.json({
+      success: !aborted,
+      ...(aborted ? { aborted: true } : {}),
+      sessionId: appSessionId,
+      // The provider-native id, for a caller that drives the CLI itself
+      // (`claude --resume`); `sessionId` is what this API and the UI use.
+      providerSessionId: run.writer.getSessionId(),
+      messages: collector.getAssistantMessages(),
+      tokens: collector.getTotalTokens(),
+      projectPath,
+      ...github.fields,
+    }),
+    fail: (res, _writer, error) => {
+      if (!res.headersSent) {
+        // A refusal (a missing project folder) keeps its own status; anything else is ours.
+        res.status(error instanceof AppError ? error.statusCode : 500).json({ success: false, error: error.message });
+      }
+    },
+  };
+
   /** A session by its app id or, for a caller that kept an earlier response's id, its provider-native one. */
   const sessionLookup = {
     find: (sessionId) => sessionGateway.getSessionById(sessionId) ?? sessionGateway.getSessionByProviderSessionId(sessionId),
     isProcessing: (sessionId) => runRegistry.isProcessing(sessionId),
+  };
+
+  /**
+   * Where a run works: a clone of `githubUrl` (into `projectPath`, or a new folder under external-projects), or
+   * the existing folder at `projectPath`. Only a clone this request created is `disposable`, and only when the
+   * caller asked for cleanup; an existing project is never deleted.
+   */
+  async function resolveCheckout({ githubUrl, projectPath, githubToken, cleanup }, userId) {
+    const resolved = githubUrl
+      ? await cloneProject(githubUrl, projectPath, githubToken, userId)
+      : await existingProject(projectPath);
+    return { path: normalizeProjectPath(resolved.path), disposable: cleanup && resolved.created };
+  }
+
+  async function cloneProject(githubUrl, projectPath, githubToken, userId) {
+    const tokenToUse = githubToken || githubTokensDb.getActiveGithubToken(userId);
+    // A clone that names no destination gets a unique folder of its own.
+    const targetPath = projectPath
+      || path.join(os.homedir(), '.claude', 'external-projects', crypto.createHash('md5').update(githubUrl + Date.now()).digest('hex'));
+    return cloneGitHubRepo(githubUrl.trim(), tokenToUse, targetPath);
+  }
+
+  async function existingProject(projectPath) {
+    const projectDirectory = normalizeProjectPath(path.resolve(projectPath));
+    await fs.access(projectDirectory).catch(() => {
+      throw new Error(`Project path does not exist: ${projectDirectory}`);
+    });
+    return { path: projectDirectory, created: false };
+  }
+
+  /** Registers the project path in the DB, or reuses its active registration. */
+  function registerProject(projectPath) {
+    const registration = projectsDb.createProjectPath(projectPath, null);
+    if (registration.outcome === 'active_conflict') {
+      console.log('Project registration already exists for:', projectPath);
+    } else {
+      console.log('Project registered:', registration.project);
+    }
+  }
+
+  /**
+   * How each runnable provider is started: every runtime gets the project, its cwd and the app session id, and
+   * this table holds only what differs. A request without `model` runs on the catalog's DEFAULT, the value
+   * /api/providers/:provider/models and the API docs advertise. It is the first custom model while the provider
+   * lists only custom models.
+   */
+  const catalogModelEffortAndMode = ({ model, effort, permissionMode }, catalog) => ({
+    model: model || catalog?.DEFAULT,
+    effort,
+    permissionMode,
+  });
+  const providerRuntimes = new Map([
+    ['claude', {
+      announce: '🤖 Starting Claude SDK session',
+      start: queryClaudeSDK,
+      options: (request, catalog) => ({
+        ...catalogModelEffortAndMode(request, catalog),
+        // An explicitly requested mode is applied as is, even 'default' (see mapCliOptionsToSDK).
+        enforcePermissionMode: request.permissionModeRequested,
+        // A caller that only reads this response cannot answer an MCP form;
+        // one whose run a person watches in the UI says so with `false`.
+        unattended: request.unattended,
+      }),
+    }],
+    ['cursor', {
+      announce: '🖱️ Starting Cursor CLI session',
+      start: spawnCursor,
+      options: ({ model, permissionMode }, catalog) => {
+        // Cursor otherwise leaves the choice to its CLI, so it only takes the
+        // catalog DEFAULT when that is one of the user's own models.
+        const customDefault = catalog?.CUSTOM_MODELS_ONLY === true && catalog.OPTIONS.some((option) => option.isCustom)
+          ? catalog.DEFAULT
+          : undefined;
+        return { model: model || customDefault, skipPermissions: permissionMode === 'bypassPermissions' };
+      },
+    }],
+    ['codex', { announce: '🤖 Starting Codex SDK session', start: queryCodex, options: catalogModelEffortAndMode }],
+    ['opencode', { announce: 'Starting OpenCode CLI session', start: spawnOpenCode, options: catalogModelEffortAndMode }],
+  ]);
+
+  async function startProviderRun(request, projectPath, appSessionId, runWriter) {
+    const runtime = providerRuntimes.get(request.provider);
+    // Only the runnable providers have a catalog and a runtime: a continued
+    // legacy session whose provider is no longer registered must not fail here.
+    if (!runtime) {
+      return;
+    }
+    const catalog = await providerModelsService.getProviderModels(request.provider);
+    console.log(runtime.announce);
+    await runtime.start(request.message.trim(), {
+      projectPath,
+      cwd: projectPath,
+      sessionId: appSessionId,
+      ...runtime.options(request, catalog),
+    }, runWriter);
+  }
+
+  /** Runs git in a project and resolves with its exit code and stderr, whatever the code. */
+  function runGit(args, cwd) {
+    const child = spawn('git', args, { cwd, stdio: 'pipe' });
+    return new Promise((resolve) => {
+      let stderr = '';
+      child.stdout.resume();
+      child.stderr.on('data', (data) => { stderr += data.toString(); });
+      child.on('close', (code) => resolve({ code, stderr }));
+    });
+  }
+
+  /** Creates and checks out the branch locally, or checks it out when it already exists there. */
+  async function checkoutBranch(branchName, cwd) {
+    const created = await runGit(['checkout', '-b', branchName], cwd);
+    if (created.code === 0) {
+      console.log(`✅ Created and checked out local branch '${branchName}'`);
+      return;
+    }
+    if (!created.stderr.includes('already exists')) {
+      throw new Error(`Failed to create branch: ${created.stderr}`);
+    }
+    console.log(`ℹ️ Branch '${branchName}' already exists locally, checking out...`);
+    const existing = await runGit(['checkout', branchName], cwd);
+    if (existing.code !== 0) {
+      throw new Error(`Failed to checkout existing branch: ${created.stderr}`);
+    }
+    console.log(`✅ Checked out existing branch '${branchName}'`);
+  }
+
+  /** Pushes the branch; one the remote already has is used as it is. */
+  async function pushBranch(branchName, cwd) {
+    const pushed = await runGit(['push', '-u', 'origin', branchName], cwd);
+    const onRemote = pushed.stderr.includes('already exists') || pushed.stderr.includes('up-to-date');
+    if (pushed.code !== 0 && !onRemote) {
+      throw new Error(`Failed to push branch: ${pushed.stderr}`);
+    }
+    console.log(pushed.code === 0
+      ? `✅ Pushed branch '${branchName}' to remote`
+      : `ℹ️ Branch '${branchName}' already exists on remote, using existing branch`);
+  }
+
+  /** The GitHub URL the request named, or else the project's origin remote, which must be on GitHub. */
+  async function resolveGitHubRepoUrl(githubUrl, projectPath) {
+    if (githubUrl) {
+      return githubUrl;
+    }
+    console.log('🔍 Getting GitHub URL from git remote...');
+    try {
+      const remoteUrl = await getGitRemoteUrl(projectPath);
+      if (!remoteUrl.includes('github.com')) {
+        throw new Error('Project does not have a GitHub remote configured');
+      }
+      console.log(`✅ Found GitHub remote: ${remoteUrl}`);
+      return remoteUrl;
+    } catch (error) {
+      throw new Error(`Failed to get GitHub remote URL: ${error.message}`);
+    }
+  }
+
+  /** The caller's branch name, which must pass Git's naming rules, or one made from the task message. */
+  function chooseBranchName(branchName, message) {
+    if (!branchName) {
+      const generated = autogenerateBranchName(message);
+      console.log(`🌿 Auto-generated branch name: ${generated}`);
+      return generated;
+    }
+    console.log(`🌿 Using provided branch name: ${branchName}`);
+    const validation = validateBranchName(branchName);
+    if (!validation.valid) {
+      throw new Error(`Invalid branch name: ${validation.error}`);
+    }
+    return branchName;
+  }
+
+  /** Opens a PR from the branch into main, titled and described from the latest commits. */
+  async function openPullRequest(octokit, { owner, repo }, branchName, projectPath, message) {
+    console.log('🔄 Generating PR title and description...');
+    const commitMessages = await getCommitMessages(projectPath, 5);
+    // The first commit message titles the PR; a run that committed nothing falls back to the task message.
+    const prTitle = commitMessages[0] ?? message;
+    const changes = commitMessages.length > 0
+      ? commitMessages.map((msg) => `- ${msg}`).join('\n')
+      : `Agent task: ${message}`;
+    const prBody = `## Changes\n\n${changes}\n\n---\n*This pull request was automatically created by CloudCLI.ai Agent.*`;
+    console.log(`📝 PR Title: ${prTitle}`);
+    console.log('🔄 Creating pull request...');
+    return createGitHubPR(octokit, owner, repo, branchName, prTitle, prBody, 'main');
+  }
+
+  /** Creates the branch locally, pushes it, and says where it is on GitHub. */
+  async function publishBranch(branchName, { owner, repo }, projectPath) {
+    console.log('🔄 Creating local branch...');
+    await checkoutBranch(branchName, projectPath);
+    console.log('🔄 Pushing branch to remote...');
+    await pushBranch(branchName, projectPath);
+    return { name: branchName, url: `https://github.com/${owner}/${repo}/tree/${branchName}` };
+  }
+
+  /** Creates the branch and/or PR a request asked for, after the agent finished. */
+  async function publishToGitHub({ githubUrl, githubToken, branchName, message, createBranch, createPR }, projectPath, userId) {
+    console.log('🔄 Starting GitHub branch/PR creation workflow...');
+    const tokenToUse = githubToken || githubTokensDb.getActiveGithubToken(userId);
+    if (!tokenToUse) {
+      throw new Error('GitHub token required for branch/PR creation. Please configure a GitHub token in settings.');
+    }
+    const octokit = new Octokit({ auth: tokenToUse });
+    const repository = parseGitHubUrl(await resolveGitHubRepoUrl(githubUrl, projectPath));
+    console.log(`📦 Repository: ${repository.owner}/${repository.repo}`);
+    const finalBranchName = chooseBranchName(branchName, message);
+    const branch = createBranch
+      ? await publishBranch(finalBranchName, repository, projectPath)
+      : null;
+    const pullRequest = createPR
+      ? await openPullRequest(octokit, repository, finalBranchName, projectPath, message)
+      : null;
+    return { branch, pullRequest };
+  }
+
+  /**
+   * What the caller learns of the GitHub step: events for a stream, fields for a JSON body. A failure there does
+   * not fail the request; it is reported in place of the branch and PR.
+   */
+  const NO_GITHUB_OUTCOME = { events: [], fields: {} };
+  const githubPublished = ({ branch, pullRequest }) => ({
+    events: [
+      branch && { type: 'github-branch', branch },
+      pullRequest && { type: 'github-pr', pullRequest },
+    ].filter(Boolean),
+    fields: { ...(branch && { branch }), ...(pullRequest && { pullRequest }) },
+  });
+  const githubFailed = (error) => {
+    console.error('❌ GitHub branch/PR creation error:', error);
+    return {
+      events: [{ type: 'github-error', error: error.message }],
+      fields: { branch: { error: error.message }, pullRequest: { error: error.message } },
+    };
   };
 
   // ===============================
@@ -912,76 +1200,39 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
     if (!parsed.ok) {
       return res.status(parsed.status).json({ error: parsed.error });
     }
-    const {
-      githubUrl, projectPath, message, model, githubToken, branchName, sessionRow, provider, effort,
-      permissionMode, permissionModeRequested, stream, cleanup, unattended, createBranch, createPR,
-    } = parsed.value;
+    const request = parsed.value;
+    const { sessionRow, provider } = request;
+    const delivery = request.stream ? eventStreamDelivery : jsonDelivery;
 
-    let finalProjectPath = null;
-    let clonedProjectCreated = false;
+    let checkout = null;
     let writer = null;
     // The run as the chat socket registers one: on the running-sessions
     // list, subscribable from any tab, and completed on every exit path.
     let run = null;
 
     try {
-      // Determine the final project path
-      if (githubUrl) {
-        // Clone repository (to projectPath if provided, otherwise generate path)
-        const tokenToUse = githubToken || githubTokensDb.getActiveGithubToken(req.user.id);
-
-        let targetPath;
-        if (projectPath) {
-          targetPath = projectPath;
-        } else {
-          // Generate a unique path for cloning
-          const repoHash = crypto.createHash('md5').update(githubUrl + Date.now()).digest('hex');
-          targetPath = path.join(os.homedir(), '.claude', 'external-projects', repoHash);
-        }
-
-        const clonedProject = await cloneGitHubRepo(githubUrl.trim(), tokenToUse, targetPath);
-        finalProjectPath = clonedProject.path;
-        clonedProjectCreated = clonedProject.created;
-      } else {
-        // Use existing project path
-        finalProjectPath = normalizeProjectPath(path.resolve(projectPath));
-
-        // Verify the path exists
-        try {
-          await fs.access(finalProjectPath);
-        } catch (error) {
-          throw new Error(`Project path does not exist: ${finalProjectPath}`);
-        }
-      }
-
-      finalProjectPath = normalizeProjectPath(finalProjectPath);
+      checkout = await resolveCheckout(request, req.user.id);
+      const projectPath = checkout.path;
 
       // A continued session runs where it lives, as a chat send does; a
       // request that resolved to another directory is not that session.
-      if (sessionRow && sessionRow.project_path && normalizeProjectPath(sessionRow.project_path) !== finalProjectPath) {
-        throw new Error(`Session "${sessionRow.session_id}" belongs to project ${sessionRow.project_path}, not ${finalProjectPath}`);
+      if (sessionRow?.project_path && normalizeProjectPath(sessionRow.project_path) !== projectPath) {
+        throw new Error(`Session "${sessionRow.session_id}" belongs to project ${sessionRow.project_path}, not ${projectPath}`);
       }
-
-      // Register project path in DB (or reuse existing active registration)
-      const registrationResult = projectsDb.createProjectPath(finalProjectPath, null);
-      if (registrationResult.outcome === 'active_conflict') {
-        console.log('Project registration already exists for:', finalProjectPath);
-      } else {
-        console.log('Project registered:', registrationResult.project);
-      }
+      registerProject(projectPath);
 
       // A brand-new run gets its app session row first, as a chat send does:
       // the id is stable for the conversation, the sidebar can list it, and
       // the provider-native id is mapped onto it when the runtime announces it.
       const appSessionId = sessionRow
         ? sessionRow.session_id
-        : sessionGateway.createAppSession(provider, finalProjectPath, message.trim()).sessionId;
+        : sessionGateway.createAppSession(provider, projectPath, request.message.trim()).sessionId;
 
       // Registered before any header goes out, so a session already mid-run
       // is refused with a plain 409 rather than an empty stream. The HTTP
       // response is the run's first audience; a tab that opens the session
       // subscribes as another, and replays what it missed.
-      const audience = stream ? new SSEStreamWriter(res) : new ResponseCollector();
+      const audience = delivery.createAudience(res);
       run = runRegistry.startRun({
         appSessionId,
         provider,
@@ -990,97 +1241,25 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
         userId: req.user.id,
       });
       if (!run) {
-        if (cleanup && githubUrl && clonedProjectCreated) {
-          cleanupProject(finalProjectPath, null);
+        if (checkout.disposable) {
+          cleanupProject(projectPath, null);
         }
         return res.status(409).json({ error: `Session "${appSessionId}" already has a run in progress` });
       }
       writer = audience;
-
-      if (stream) {
-        // Set up SSE headers for streaming
-        res.setHeader('Content-Type', 'text/event-stream');
-        res.setHeader('Cache-Control', 'no-cache');
-        res.setHeader('Connection', 'keep-alive');
-        res.setHeader('X-Accel-Buffering', 'no'); // Disable nginx buffering
-      }
+      delivery.open(res);
 
       // The route's own opening events. `session-id` is the app session id:
       // what the UI opens the conversation under, and what a later request
       // passes back as `sessionId` to continue it.
       writer.send({
         type: 'status',
-        message: githubUrl ? 'Repository cloned and session started' : 'Session started',
-        projectPath: finalProjectPath
+        message: request.githubUrl ? 'Repository cloned and session started' : 'Session started',
+        projectPath
       });
       writer.send({ type: 'session-id', sessionId: appSessionId });
 
-      // A request without `model` runs on the catalog's DEFAULT, the value
-      // /api/providers/:provider/models and the API docs advertise. It is the
-      // first custom model while the provider lists only custom models.
-      // Only the four runnable providers have a catalog: a continued legacy
-      // session whose provider is no longer registered must not fail here.
-      const providerModels = AGENT_RUN_PROVIDERS.includes(provider)
-        ? await providerModelsService.getProviderModels(provider)
-        : null;
-      // Cursor otherwise leaves the choice to its CLI, so it only takes the
-      // catalog DEFAULT when that is one of the user's own models.
-      const cursorDefaultModel = providerModels?.CUSTOM_MODELS_ONLY === true
-        && providerModels.OPTIONS.some((option) => option.isCustom)
-        ? providerModels.DEFAULT
-        : undefined;
-
-      // Start the appropriate session
-      if (provider === 'claude') {
-        console.log('🤖 Starting Claude SDK session');
-
-        await queryClaudeSDK(message.trim(), {
-          projectPath: finalProjectPath,
-          cwd: finalProjectPath,
-          sessionId: appSessionId,
-          model: model || providerModels?.DEFAULT,
-          effort,
-          permissionMode,
-          // An explicitly requested mode is applied as is, even 'default' (see mapCliOptionsToSDK).
-          enforcePermissionMode: permissionModeRequested,
-          // A caller that only reads this response cannot answer an MCP form;
-          // one whose run a person watches in the UI says so with `false`.
-          unattended
-        }, run.writer);
-
-      } else if (provider === 'cursor') {
-        console.log('🖱️ Starting Cursor CLI session');
-
-        await spawnCursor(message.trim(), {
-          projectPath: finalProjectPath,
-          cwd: finalProjectPath,
-          sessionId: appSessionId,
-          model: model || cursorDefaultModel,
-          skipPermissions: permissionMode === 'bypassPermissions'
-        }, run.writer);
-      } else if (provider === 'codex') {
-        console.log('🤖 Starting Codex SDK session');
-
-        await queryCodex(message.trim(), {
-          projectPath: finalProjectPath,
-          cwd: finalProjectPath,
-          sessionId: appSessionId,
-          model: model || providerModels?.DEFAULT,
-          effort,
-          permissionMode
-        }, run.writer);
-      } else if (provider === 'opencode') {
-        console.log('Starting OpenCode CLI session');
-
-        await spawnOpenCode(message.trim(), {
-          projectPath: finalProjectPath,
-          cwd: finalProjectPath,
-          sessionId: appSessionId,
-          model: model || providerModels?.DEFAULT,
-          effort,
-          permissionMode
-        }, run.writer);
-      }
+      await startProviderRun(request, projectPath, appSessionId, run.writer);
 
       // A tab can now abort the run (`chat.abort`), on which the runtime
       // returns as it does on completion. What the interrupted agent left
@@ -1090,263 +1269,24 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
         writer.send({ type: 'status', message: 'Run aborted', aborted: true });
       }
 
-      // Handle GitHub branch and PR creation after successful agent completion
-      let branchInfo = null;
-      let prInfo = null;
+      const github = aborted || !(request.createBranch || request.createPR)
+        ? NO_GITHUB_OUTCOME
+        : await publishToGitHub(request, projectPath, req.user.id).then(githubPublished, githubFailed);
+      delivery.finish(res, writer, { aborted, appSessionId, run, projectPath, github });
 
-      if (!aborted && (createBranch || createPR)) {
-        try {
-          console.log('🔄 Starting GitHub branch/PR creation workflow...');
-
-          // Get GitHub token
-          const tokenToUse = githubToken || githubTokensDb.getActiveGithubToken(req.user.id);
-
-          if (!tokenToUse) {
-            throw new Error('GitHub token required for branch/PR creation. Please configure a GitHub token in settings.');
-          }
-
-          // Initialize Octokit
-          const octokit = new Octokit({ auth: tokenToUse });
-
-          // Get GitHub URL - either from parameter or from git remote
-          let repoUrl = githubUrl;
-          if (!repoUrl) {
-            console.log('🔍 Getting GitHub URL from git remote...');
-            try {
-              repoUrl = await getGitRemoteUrl(finalProjectPath);
-              if (!repoUrl.includes('github.com')) {
-                throw new Error('Project does not have a GitHub remote configured');
-              }
-              console.log(`✅ Found GitHub remote: ${repoUrl}`);
-            } catch (error) {
-              throw new Error(`Failed to get GitHub remote URL: ${error.message}`);
-            }
-          }
-
-          // Parse GitHub URL to get owner and repo
-          const { owner, repo } = parseGitHubUrl(repoUrl);
-          console.log(`📦 Repository: ${owner}/${repo}`);
-
-          // Use provided branch name or auto-generate from message
-          const finalBranchName = branchName || autogenerateBranchName(message);
-          if (branchName) {
-            console.log(`🌿 Using provided branch name: ${finalBranchName}`);
-
-            // Validate custom branch name
-            const validation = validateBranchName(finalBranchName);
-            if (!validation.valid) {
-              throw new Error(`Invalid branch name: ${validation.error}`);
-            }
-          } else {
-            console.log(`🌿 Auto-generated branch name: ${finalBranchName}`);
-          }
-
-          if (createBranch) {
-            // Create and checkout the new branch locally
-            console.log('🔄 Creating local branch...');
-            const checkoutProcess = spawn('git', ['checkout', '-b', finalBranchName], {
-              cwd: finalProjectPath,
-              stdio: 'pipe'
-            });
-
-            await new Promise((resolve, reject) => {
-              let stderr = '';
-              checkoutProcess.stderr.on('data', (data) => { stderr += data.toString(); });
-              checkoutProcess.on('close', (code) => {
-                if (code === 0) {
-                  console.log(`✅ Created and checked out local branch '${finalBranchName}'`);
-                  resolve();
-                } else {
-                  // Branch might already exist locally, try to checkout
-                  if (stderr.includes('already exists')) {
-                    console.log(`ℹ️ Branch '${finalBranchName}' already exists locally, checking out...`);
-                    const checkoutExisting = spawn('git', ['checkout', finalBranchName], {
-                      cwd: finalProjectPath,
-                      stdio: 'pipe'
-                    });
-                    checkoutExisting.on('close', (checkoutCode) => {
-                      if (checkoutCode === 0) {
-                        console.log(`✅ Checked out existing branch '${finalBranchName}'`);
-                        resolve();
-                      } else {
-                        reject(new Error(`Failed to checkout existing branch: ${stderr}`));
-                      }
-                    });
-                  } else {
-                    reject(new Error(`Failed to create branch: ${stderr}`));
-                  }
-                }
-              });
-            });
-
-            // Push the branch to remote
-            console.log('🔄 Pushing branch to remote...');
-            const pushProcess = spawn('git', ['push', '-u', 'origin', finalBranchName], {
-              cwd: finalProjectPath,
-              stdio: 'pipe'
-            });
-
-            await new Promise((resolve, reject) => {
-              let stderr = '';
-              let stdout = '';
-              pushProcess.stdout.on('data', (data) => { stdout += data.toString(); });
-              pushProcess.stderr.on('data', (data) => { stderr += data.toString(); });
-              pushProcess.on('close', (code) => {
-                if (code === 0) {
-                  console.log(`✅ Pushed branch '${finalBranchName}' to remote`);
-                  resolve();
-                } else {
-                  // Check if branch exists on remote but has different commits
-                  if (stderr.includes('already exists') || stderr.includes('up-to-date')) {
-                    console.log(`ℹ️ Branch '${finalBranchName}' already exists on remote, using existing branch`);
-                    resolve();
-                  } else {
-                    reject(new Error(`Failed to push branch: ${stderr}`));
-                  }
-                }
-              });
-            });
-
-            branchInfo = {
-              name: finalBranchName,
-              url: `https://github.com/${owner}/${repo}/tree/${finalBranchName}`
-            };
-          }
-
-          if (createPR) {
-            // Get commit messages to generate PR description
-            console.log('🔄 Generating PR title and description...');
-            const commitMessages = await getCommitMessages(finalProjectPath, 5);
-
-            // Use the first commit message as the PR title, or fallback to the agent message
-            const prTitle = commitMessages.length > 0 ? commitMessages[0] : message;
-
-            // Generate PR body from commit messages
-            let prBody = '## Changes\n\n';
-            if (commitMessages.length > 0) {
-              prBody += commitMessages.map(msg => `- ${msg}`).join('\n');
-            } else {
-              prBody += `Agent task: ${message}`;
-            }
-            prBody += '\n\n---\n*This pull request was automatically created by CloudCLI.ai Agent.*';
-
-            console.log(`📝 PR Title: ${prTitle}`);
-
-            // Create the pull request
-            console.log('🔄 Creating pull request...');
-            prInfo = await createGitHubPR(octokit, owner, repo, finalBranchName, prTitle, prBody, 'main');
-          }
-
-          // Send branch/PR info in response
-          if (stream) {
-            if (branchInfo) {
-              writer.send({
-                type: 'github-branch',
-                branch: branchInfo
-              });
-            }
-            if (prInfo) {
-              writer.send({
-                type: 'github-pr',
-                pullRequest: prInfo
-              });
-            }
-          }
-
-        } catch (error) {
-          console.error('❌ GitHub branch/PR creation error:', error);
-
-          // Send error but don't fail the entire request
-          if (stream) {
-            writer.send({
-              type: 'github-error',
-              error: error.message
-            });
-          }
-          // Store error info for non-streaming response
-          if (!stream) {
-            branchInfo = { error: error.message };
-            prInfo = { error: error.message };
-          }
-        }
-      }
-
-      // Handle response based on streaming mode
-      if (stream) {
-        // Streaming mode: end the SSE stream
-        writer.end();
-      } else {
-        // Non-streaming mode: send filtered messages and token summary as JSON
-        const assistantMessages = writer.getAssistantMessages();
-        const tokenSummary = writer.getTotalTokens();
-
-        const response = {
-          success: !aborted,
-          ...(aborted ? { aborted: true } : {}),
-          sessionId: appSessionId,
-          // The provider-native id, for a caller that drives the CLI itself
-          // (`claude --resume`); `sessionId` is what this API and the UI use.
-          providerSessionId: run.writer.getSessionId(),
-          messages: assistantMessages,
-          tokens: tokenSummary,
-          projectPath: finalProjectPath
-        };
-
-        // Add branch/PR info if created
-        if (branchInfo) {
-          response.branch = branchInfo;
-        }
-        if (prInfo) {
-          response.pullRequest = prInfo;
-        }
-
-        res.json(response);
-      }
-
-      // Clean up if requested
-      if (cleanup && githubUrl && clonedProjectCreated) {
-        // Only cleanup if we cloned a repo (not for existing project paths)
+      // Only a clone this request made is removed, never an existing project.
+      if (checkout.disposable) {
         const sessionIdForCleanup = run.writer.getSessionId();
         setTimeout(() => {
-          cleanupProject(finalProjectPath, sessionIdForCleanup);
+          cleanupProject(projectPath, sessionIdForCleanup);
         }, 5000);
       }
-
     } catch (error) {
       console.error('❌ External session error:', error);
-
-      // Clean up on error
-      if (finalProjectPath && cleanup && githubUrl && clonedProjectCreated) {
-        const sessionIdForCleanup = run ? run.writer.getSessionId() : null;
-        cleanupProject(finalProjectPath, sessionIdForCleanup);
+      if (checkout?.disposable) {
+        cleanupProject(checkout.path, run ? run.writer.getSessionId() : null);
       }
-
-      if (stream) {
-        // For streaming, send error event and stop
-        if (!writer) {
-          // Set up SSE headers if not already done
-          res.setHeader('Content-Type', 'text/event-stream');
-          res.setHeader('Cache-Control', 'no-cache');
-          res.setHeader('Connection', 'keep-alive');
-          res.setHeader('X-Accel-Buffering', 'no');
-          writer = new SSEStreamWriter(res);
-        }
-
-        if (!res.writableEnded) {
-          writer.send({
-            type: 'error',
-            error: error.message,
-            message: `Failed: ${error.message}`
-          });
-          writer.end();
-        }
-      } else if (!res.headersSent) {
-        // A refusal (a missing project folder) keeps its own status; anything else is ours.
-        res.status(error instanceof AppError ? error.statusCode : 500).json({
-          success: false,
-          error: error.message
-        });
-      }
+      delivery.fail(res, writer, error);
     } finally {
       // Safety net, as for a chat send: a runtime that threw or resolved
       // without its terminal `complete` would leave the session listed as
