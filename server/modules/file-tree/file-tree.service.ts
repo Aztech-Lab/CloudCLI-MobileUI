@@ -85,6 +85,14 @@ const VERSION_CONTROL_DIRECTORY_NAMES = new Set(['.git', '.svn', '.hg']);
 
 type VisibleDirectoryEntry = { entry: FileTreeDirectoryEntry; ignored: boolean };
 
+type TreeListingHolder = Pick<FileTreeNode, 'children' | 'incomplete'>;
+type PendingDirectory = { path: string; depth: number; node: TreeListingHolder };
+type TreeWalk = {
+  maximumDepth: number;
+  classifyEntry: FileTreeEntryClassifier;
+  remainingEntries: { value: number };
+};
+
 function classifyByFilter(includeEntry: FileTreeEntryFilter): FileTreeEntryClassifier {
   return (entryPath, isDirectory) => (includeEntry(entryPath, isDirectory) ? 'visible' : 'hidden');
 }
@@ -206,6 +214,24 @@ function resolvePathInsideRoots(roots: string[], baseRoot: string, targetPath: s
     }
   }
   return resolvePathInsideProject(baseRoot, targetPath);
+}
+
+/** Upload target paths that mean the scope root itself. */
+const SCOPE_ROOT_TARGET_PATHS = new Set(['.', './']);
+
+type UploadedFileRecord = { name: string; path: string; size: number; mimeType: string };
+
+/** Whether `targetPath` leaves `root`; any other path error propagates. */
+function escapesRoot(root: string, targetPath: string): boolean {
+  try {
+    resolvePathInsideProject(root, targetPath);
+    return false;
+  } catch (error) {
+    if (error instanceof AppError && error.statusCode === 403) {
+      return true;
+    }
+    throw error;
+  }
 }
 
 function expandWorkspacePath(workspaceRoot: string, inputPath: string): string {
@@ -407,58 +433,66 @@ export function createFileTreeService(dependencies: FileTreeServiceDependencies)
     classifyEntry: FileTreeEntryClassifier = classifyByFilter(includeEntryByFallbackDirectoryNames),
     remainingEntries = { value: MAXIMUM_FILE_TREE_ENTRIES },
   ): Promise<FileTreeNode[]> {
-    type PendingDirectory = { path: string; depth: number; node: FileTreeNode | null };
-    let rootItems: FileTreeNode[] = [];
-    let level: PendingDirectory[] = [{ path: directoryPath, depth: currentDepth, node: null }];
-
+    // The root's listing lands in a holder node that is never returned itself.
+    const root: TreeListingHolder = { children: [] };
+    const walk: TreeWalk = { maximumDepth, classifyEntry, remainingEntries };
+    let level: PendingDirectory[] = [{ path: directoryPath, depth: currentDepth, node: root }];
     while (level.length > 0) {
-      const nextLevel: PendingDirectory[] = [];
-      for (let start = 0; start < level.length; start += FILE_TREE_LEVEL_BATCH_SIZE) {
-        const batch = level.slice(start, start + FILE_TREE_LEVEL_BATCH_SIZE);
-        // Each read may take what is left of the budget; what it actually gets
-        // is settled below, in order, once the whole batch has been read.
-        const budgetAtStart = remainingEntries.value;
-        const reads = await Promise.all(batch.map((directory) => (
-          collectVisibleEntries(directory.path, classifyEntry, { value: budgetAtStart })
-        )));
-
-        const levelItems = await Promise.all(batch.map(async (directory, index) => {
-          const read = reads[index];
-          const kept = read.entries.slice(0, Math.max(0, remainingEntries.value));
-          remainingEntries.value -= kept.length;
-          const truncated = read.truncated || kept.length < read.entries.length;
-          return { directory, truncated, items: await describeEntries(directory.path, kept) };
-        }));
-
-        for (const { directory, truncated, items } of levelItems) {
-          sortFileTreeItems(items);
-          if (directory.node) {
-            directory.node.children = items;
-            if (truncated) directory.node.incomplete = true;
-          } else {
-            rootItems = items;
-          }
-          for (const item of items) {
-            if (item.type !== 'directory' || FORBIDDEN_WORKSPACE_PATHS.includes(normalizeProjectPath(item.path))) {
-              // Pseudo-filesystems and other system-critical directories (e.g.
-              // /proc, /sys) are never walked: /proc in particular can hold
-              // thousands of virtual entries.
-              continue;
-            }
-            // [local] A gitignored directory (node_modules, build output, ...) is listed but
-            // never walked eagerly; the browser loads it like a truncated one when expanded.
-            if (directory.depth < maximumDepth && !item.ignored) {
-              nextLevel.push({ path: item.path, depth: directory.depth + 1, node: item });
-            } else {
-              // [local] Not descended into: the browser fetches it when expanded.
-              item.incomplete = true;
-            }
-          }
-        }
-      }
-      level = nextLevel;
+      level = await walkTreeLevel(level, walk);
     }
-    return rootItems;
+    return root.children ?? [];
+  }
+
+  /** Reads one depth level in batches and returns the directories of the next level. */
+  async function walkTreeLevel(level: PendingDirectory[], walk: TreeWalk): Promise<PendingDirectory[]> {
+    const nextLevel: PendingDirectory[] = [];
+    for (let start = 0; start < level.length; start += FILE_TREE_LEVEL_BATCH_SIZE) {
+      nextLevel.push(...await walkTreeBatch(level.slice(start, start + FILE_TREE_LEVEL_BATCH_SIZE), walk));
+    }
+    return nextLevel;
+  }
+
+  async function walkTreeBatch(batch: PendingDirectory[], walk: TreeWalk): Promise<PendingDirectory[]> {
+    const { remainingEntries } = walk;
+    // Each read may take what is left of the budget; what it actually gets
+    // is settled below, in order, once the whole batch has been read.
+    const budgetAtStart = remainingEntries.value;
+    const reads = await Promise.all(batch.map((directory) => (
+      collectVisibleEntries(directory.path, walk.classifyEntry, { value: budgetAtStart })
+    )));
+
+    const listings = await Promise.all(batch.map(async (directory, index) => {
+      const read = reads[index];
+      const kept = read.entries.slice(0, Math.max(0, remainingEntries.value));
+      remainingEntries.value -= kept.length;
+      const truncated = read.truncated || kept.length < read.entries.length;
+      return { directory, truncated, items: await describeEntries(directory.path, kept) };
+    }));
+
+    return listings.flatMap(({ directory, truncated, items }) => {
+      sortFileTreeItems(items);
+      directory.node.children = items;
+      if (truncated) directory.node.incomplete = true;
+      return items.flatMap((item) => directoryToWalk(item, directory.depth, walk.maximumDepth));
+    });
+  }
+
+  /** The pending walk of a listed item, or none when the item is not descended into. */
+  function directoryToWalk(item: FileTreeNode, parentDepth: number, maximumDepth: number): PendingDirectory[] {
+    if (item.type !== 'directory' || FORBIDDEN_WORKSPACE_PATHS.includes(normalizeProjectPath(item.path))) {
+      // Pseudo-filesystems and other system-critical directories (e.g.
+      // /proc, /sys) are never walked: /proc in particular can hold
+      // thousands of virtual entries.
+      return [];
+    }
+    // [local] A gitignored directory (node_modules, build output, ...) is listed but
+    // never walked eagerly; the browser loads it like a truncated one when expanded.
+    if (parentDepth < maximumDepth && !item.ignored) {
+      return [{ path: item.path, depth: parentDepth + 1, node: item }];
+    }
+    // [local] Not descended into: the browser fetches it when expanded.
+    item.incomplete = true;
+    return [];
   }
 
   /** Builds the nodes of one directory's entries, with their metadata. */
@@ -660,6 +694,40 @@ export function createFileTreeService(dependencies: FileTreeServiceDependencies)
         // A successfully moved file no longer has a temporary source to clean.
       }
     }));
+  }
+
+  async function ensureDirectory(directoryPath: string): Promise<void> {
+    try {
+      await fileSystem.access(directoryPath);
+    } catch {
+      await fileSystem.makeDirectory(directoryPath, true);
+    }
+  }
+
+  /**
+   * Moves one upload to `destinationPath`. An upload that would land outside
+   * `uploadRoot` is dropped (its temporary file removed) and yields nothing.
+   */
+  async function storeUploadedFile(
+    file: FileTreeUploadedFile,
+    destinationPath: string,
+    fileName: string,
+    uploadRoot: string,
+  ): Promise<UploadedFileRecord[]> {
+    if (escapesRoot(uploadRoot, destinationPath)) {
+      await cleanupTemporaryFiles([file]);
+      return [];
+    }
+
+    await ensureDirectory(path.dirname(destinationPath));
+    await fileSystem.copyFile(file.temporaryPath, destinationPath);
+    await fileSystem.unlink(file.temporaryPath);
+    return [{
+      name: fileName,
+      path: destinationPath,
+      size: file.size,
+      mimeType: file.mimeType,
+    }];
   }
 
   const services: FileTreeServices = {
@@ -990,51 +1058,18 @@ export function createFileTreeService(dependencies: FileTreeServiceDependencies)
         const projectRoot = await resolveProjectRoot(input.projectId);
         const allowedRoots = projectRoots(projectRoot);
         const baseRoot = resolveScopeRoot(projectRoot, input.scope);
-        const resolvedTargetDirectory = !input.targetPath
-          || input.targetPath === '.'
-          || input.targetPath === './'
+        const resolvedTargetDirectory = !input.targetPath || SCOPE_ROOT_TARGET_PATHS.has(input.targetPath)
           ? path.resolve(baseRoot)
           : resolvePathInsideRoots(allowedRoots, baseRoot, input.targetPath);
         // [local] Uploads stay inside the root the target folder belongs to.
         const uploadRoot = findContainingRoot(allowedRoots, path.join(resolvedTargetDirectory, 'x')) ?? baseRoot;
 
-        try {
-          await fileSystem.access(resolvedTargetDirectory);
-        } catch {
-          await fileSystem.makeDirectory(resolvedTargetDirectory, true);
-        }
+        await ensureDirectory(resolvedTargetDirectory);
 
-        const uploadedFiles: Array<{ name: string; path: string; size: number; mimeType: string }> = [];
-        for (let fileIndex = 0; fileIndex < input.files.length; fileIndex += 1) {
-          const file = input.files[fileIndex];
+        const uploadedFiles: UploadedFileRecord[] = [];
+        for (const [fileIndex, file] of input.files.entries()) {
           const fileName = input.relativePaths[fileIndex] || file.originalName;
-          const destinationPath = path.join(resolvedTargetDirectory, fileName);
-
-          try {
-            resolvePathInsideProject(uploadRoot, destinationPath);
-          } catch (error) {
-            if (error instanceof AppError && error.statusCode === 403) {
-              await cleanupTemporaryFiles([file]);
-              continue;
-            }
-            throw error;
-          }
-
-          const parentDirectory = path.dirname(destinationPath);
-          try {
-            await fileSystem.access(parentDirectory);
-          } catch {
-            await fileSystem.makeDirectory(parentDirectory, true);
-          }
-
-          await fileSystem.copyFile(file.temporaryPath, destinationPath);
-          await fileSystem.unlink(file.temporaryPath);
-          uploadedFiles.push({
-            name: fileName,
-            path: destinationPath,
-            size: file.size,
-            mimeType: file.mimeType,
-          });
+          uploadedFiles.push(...await storeUploadedFile(file, path.join(resolvedTargetDirectory, fileName), fileName, uploadRoot));
         }
 
         return {
