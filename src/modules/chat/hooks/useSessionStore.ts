@@ -323,32 +323,30 @@ function isAssistantTextEchoedInSameTurnOnServer(
 function dedupeAdjacentAssistantEchoes(merged: NormalizedMessage[]): NormalizedMessage[] {
   const out: NormalizedMessage[] = [];
   for (const m of merged) {
-    const prev = out[out.length - 1];
-    if (prev) {
-      if (prev.kind === 'stream_delta' && m.kind === 'text' && m.role === 'assistant') {
-        const ps = (prev.content || '').trim();
-        const ms = (m.content || '').trim();
-        if (ps.length > 0 && ps === ms) {
-          out[out.length - 1] = m;
-          continue;
-        }
-      }
-      if (
-        prev.kind === 'text'
-        && m.kind === 'text'
-        && prev.role === 'assistant'
-        && m.role === 'assistant'
-      ) {
-        const ms = (m.content || '').trim();
-        if (ms.length > 0 && ms === (prev.content || '').trim()) {
-          continue;
-        }
-      }
-    }
-    out.push(m);
+    APPLY_ECHO_ACTION[echoActionAfter(out[out.length - 1], m)](out, m);
   }
   return out;
 }
+
+type EchoAction = 'append' | 'replacePrevious' | 'drop';
+
+const isAssistantText = (message: NormalizedMessage) => message.kind === 'text' && message.role === 'assistant';
+const trimmedContent = (message: NormalizedMessage) => (message.content || '').trim();
+
+/** A same-text assistant row replaces the stream row before it and is dropped after a same-text assistant row. */
+function echoActionAfter(prev: NormalizedMessage | undefined, m: NormalizedMessage): EchoAction {
+  const text = trimmedContent(m);
+  const echoesPrev = prev !== undefined && isAssistantText(m) && text.length > 0 && trimmedContent(prev) === text;
+  if (!echoesPrev) return 'append';
+  if (prev.kind === 'stream_delta') return 'replacePrevious';
+  return isAssistantText(prev) ? 'drop' : 'append';
+}
+
+const APPLY_ECHO_ACTION: Record<EchoAction, (out: NormalizedMessage[], m: NormalizedMessage) => void> = {
+  append: (out, m) => { out.push(m); },
+  replacePrevious: (out, m) => { out[out.length - 1] = m; },
+  drop: () => {},
+};
 
 /**
  * After a server refresh, drop only the realtime rows the persisted transcript
@@ -647,6 +645,75 @@ async function refreshLatestSlotFromServer(
   return { applied: true, changed: true, deferred: false };
 }
 
+/**
+ * One `fetchMore`: prepends the next older page to a slot. `changed` and
+ * `prependedCount` hold what was applied so far, also when a request throws.
+ */
+class OlderPageLoad {
+  changed = false;
+  prependedCount = 0;
+
+  constructor(
+    private readonly sessionId: string,
+    private readonly slot: SessionSlot,
+    private readonly limit: number,
+    private readonly canRequest: CanRequestHistory,
+  ) {}
+
+  async run(): Promise<void> {
+    // A tail-relative offset can shift while JSONL is still growing. One
+    // bounded latest-page reconciliation realigns the cache, after which
+    // the older-page request is retried once with the new raw-row offset.
+    for (let attempt = 0; attempt < 2 && this.slot.hasMore && this.canRequest(); attempt++) {
+      const retry = await this.attempt(attempt > 0);
+      if (!retry) return;
+    }
+  }
+
+  /** True when the page shifted and the latest page was realigned, so the read is worth retrying. */
+  private async attempt(isRetry: boolean): Promise<boolean> {
+    const { slot } = this;
+    const cachedMessages = slot.serverMessages;
+    const expectedTotal = slot.total;
+    const request = { limit: this.limit, offset: slot.offset };
+    // A prefetched page is checked below like any other: if the transcript grew since it
+    // was read, the shift check reconciles exactly as for a page read now.
+    const data = (await takeOlderPrefetch(slot, request)) ?? await requestSessionHistoryPage(this.sessionId, request);
+    const olderMerge = mergeOlderServerPage(cachedMessages, data.messages);
+    const shiftedWhileFetching = (
+      data.total !== expectedTotal
+      || olderMerge.overlapLength > 0
+      || !olderPagePrecedesCachedHistory(data.messages, cachedMessages)
+    );
+    if (shiftedWhileFetching) return this.realign(isRetry);
+
+    slot.serverMessages = olderMerge.messages;
+    slot.hasMore = data.hasMore;
+    slot.total = data.total;
+    slot.offset = slot.serverMessages.length;
+    this.prependedCount = olderMerge.prependedCount;
+    adoptBackgroundLaunchStates(slot, data);
+    if (data.tokenUsage !== undefined) {
+      slot.tokenUsage = data.tokenUsage;
+    }
+    recomputeMergedIfNeeded(slot);
+    this.changed = true;
+    return false;
+  }
+
+  private async realign(isRetry: boolean): Promise<boolean> {
+    if (isRetry || !this.canRequest()) return false;
+    const latestResult = await refreshLatestSlotFromServer(
+      this.sessionId,
+      this.slot,
+      SESSION_MESSAGES_PAGE_SIZE,
+      this.canRequest,
+    );
+    this.changed = this.changed || latestResult.changed;
+    return latestResult.applied;
+  }
+}
+
 // ─── Stale threshold ─────────────────────────────────────────────────────────
 
 const STALE_THRESHOLD_MS = 30_000;
@@ -750,65 +817,17 @@ export function useSessionStore() {
   ) => {
     const slot = getSlot(sessionId);
     return enqueueHistoryMutation(slot, async () => {
-      let prependedCount = 0;
-      let changed = false;
       const canRequest = opts.canRequest ?? (() => true);
-      if (!slot.hasMore || !canRequest()) return { slot, prependedCount };
+      if (!slot.hasMore || !canRequest()) return { slot, prependedCount: 0 };
 
+      const load = new OlderPageLoad(sessionId, slot, opts.limit ?? SESSION_MESSAGES_PAGE_SIZE, canRequest);
       try {
-        // A tail-relative offset can shift while JSONL is still growing. One
-        // bounded latest-page reconciliation realigns the cache, after which
-        // the older-page request is retried once with the new raw-row offset.
-        for (let attempt = 0; attempt < 2 && slot.hasMore; attempt++) {
-          if (!canRequest()) break;
-
-          const cachedMessages = slot.serverMessages;
-          const expectedTotal = slot.total;
-          const request = { limit: opts.limit ?? SESSION_MESSAGES_PAGE_SIZE, offset: slot.offset };
-          // A prefetched page is checked below like any other: if the transcript grew since it
-          // was read, the shift check reconciles exactly as for a page read now.
-          const data = (await takeOlderPrefetch(slot, request)) ?? await requestSessionHistoryPage(sessionId, request);
-          const olderMerge = mergeOlderServerPage(cachedMessages, data.messages);
-          const shiftedWhileFetching = (
-            data.total !== expectedTotal
-            || olderMerge.overlapLength > 0
-            || !olderPagePrecedesCachedHistory(data.messages, cachedMessages)
-          );
-
-          if (shiftedWhileFetching) {
-            if (attempt > 0 || !canRequest()) break;
-            const latestResult = await refreshLatestSlotFromServer(
-              sessionId,
-              slot,
-              SESSION_MESSAGES_PAGE_SIZE,
-              canRequest,
-            );
-            changed = changed || latestResult.changed;
-            if (!latestResult.applied) break;
-            continue;
-          }
-
-          slot.serverMessages = olderMerge.messages;
-          slot.hasMore = data.hasMore;
-          slot.total = data.total;
-          slot.offset = slot.serverMessages.length;
-          prependedCount = olderMerge.prependedCount;
-          adoptBackgroundLaunchStates(slot, data);
-          if (data.tokenUsage !== undefined) {
-            slot.tokenUsage = data.tokenUsage;
-          }
-          recomputeMergedIfNeeded(slot);
-          changed = true;
-          break;
-        }
-
-        if (changed) notify(sessionId);
-        return { slot, prependedCount };
+        await load.run();
       } catch (error) {
         console.error(`[SessionStore] fetchMore failed for ${sessionId}:`, error);
-        if (changed) notify(sessionId);
-        return { slot, prependedCount };
       }
+      if (load.changed) notify(sessionId);
+      return { slot, prependedCount: load.prependedCount };
     });
   }, [getSlot, notify]);
 
