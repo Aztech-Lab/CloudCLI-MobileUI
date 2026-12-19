@@ -94,44 +94,87 @@ function buildCodeMask(text: string): Uint8Array {
   const mask = new Uint8Array(text.length);
 
   let offset = 0;
-  let openFence: { marker: string; length: number } | null = null;
-  // A blank line (or the document start) is what lets an indented code block begin.
-  let blockCanStart = true;
-  let inIndentedCode = false;
-
+  let state = BLOCK_START;
   for (const line of text.split('\n')) {
-    const fence = CODE_FENCE_PATTERN.exec(line);
-    let isCode = false;
-
-    if (openFence) {
-      isCode = true;
-      if (fence && closesFence(openFence, fence[1], line)) {
-        openFence = null;
-      }
-    } else if (fence) {
-      openFence = { marker: fence[1][0], length: fence[1].length };
-      isCode = true;
-      inIndentedCode = false;
-      blockCanStart = false;
-    } else if (line.trim() === '') {
-      blockCanStart = true;
-    } else if ((blockCanStart || inIndentedCode) && INDENTED_CODE_PATTERN.test(line)) {
-      isCode = true;
-      inIndentedCode = true;
-      blockCanStart = false;
-    } else {
-      inIndentedCode = false;
-      blockCanStart = false;
-    }
-
+    const { isCode, next } = classifyLine(line, state);
     if (isCode) {
       mask.fill(1, offset, offset + line.length);
     }
     offset += line.length + 1;
+    state = next;
   }
 
   maskInlineCodeSpans(text, mask);
   return mask;
+}
+
+type CodeFence = { marker: string; length: number };
+
+/** Where the line scan stands between lines. */
+type CodeBlockState = {
+  openFence: CodeFence | null;
+  // A blank line (or the document start) is what lets an indented code block begin.
+  blockCanStart: boolean;
+  inIndentedCode: boolean;
+};
+
+type ScannedLine = {
+  line: string;
+  /** The fence sequence the line starts with, if any. */
+  fence: string | undefined;
+  state: CodeBlockState;
+};
+
+/** A line kind, in priority order: whether the line is code and the state after it. */
+type LineRule = {
+  matches: (scanned: ScannedLine) => boolean;
+  isCode: boolean;
+  next: (scanned: ScannedLine) => CodeBlockState;
+};
+
+const BLOCK_START: CodeBlockState = { openFence: null, blockCanStart: true, inIndentedCode: false };
+
+const LINE_RULES: readonly LineRule[] = [
+  {
+    // Inside a fence; a closing fence is still part of the block.
+    matches: ({ state }) => state.openFence !== null,
+    isCode: true,
+    next: ({ line, fence, state }) => ({
+      ...state,
+      openFence: fence && state.openFence && closesFence(state.openFence, fence, line) ? null : state.openFence,
+    }),
+  },
+  {
+    // An opening fence.
+    matches: ({ fence }) => fence !== undefined,
+    isCode: true,
+    next: ({ fence = '' }) => ({ openFence: { marker: fence[0], length: fence.length }, blockCanStart: false, inIndentedCode: false }),
+  },
+  {
+    // A blank line.
+    matches: ({ line }) => line.trim() === '',
+    isCode: false,
+    next: ({ state }) => ({ ...state, blockCanStart: true }),
+  },
+  {
+    // Indented code, where a block may begin or one continues.
+    matches: ({ line, state }) => (state.blockCanStart || state.inIndentedCode) && INDENTED_CODE_PATTERN.test(line),
+    isCode: true,
+    next: ({ state }) => ({ ...state, blockCanStart: false, inIndentedCode: true }),
+  },
+];
+
+/** Any other line is prose, which ends an indented block and starts nothing. */
+const PROSE_LINE: LineRule = {
+  matches: () => true,
+  isCode: false,
+  next: ({ state }) => ({ ...state, blockCanStart: false, inIndentedCode: false }),
+};
+
+function classifyLine(line: string, state: CodeBlockState): { isCode: boolean; next: CodeBlockState } {
+  const scanned = { line, fence: CODE_FENCE_PATTERN.exec(line)?.[1], state };
+  const rule = LINE_RULES.find((candidate) => candidate.matches(scanned)) ?? PROSE_LINE;
+  return { isCode: rule.isCode, next: rule.next(scanned) };
 }
 
 /** A closing fence uses the same marker, is at least as long and carries no info string. */
