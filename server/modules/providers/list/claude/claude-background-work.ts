@@ -58,6 +58,31 @@ export function startsBackgroundWork(sdkMessage: AnyRecord | null | undefined) {
 // `stopped`).
 const TERMINAL_TASK_STATUSES = new Set(['completed', 'failed', 'killed']);
 
+function getOrCreate<K, V>(map: Map<K, V>, key: K, create: () => V): V {
+  const existing = map.get(key);
+  if (existing !== undefined) {
+    return existing;
+  }
+  const created = create();
+  map.set(key, created);
+  return created;
+}
+
+/** [local] Whether a tool call blocks on its work; the same reading of the input as `startsBackgroundWork`. */
+const launchesForegroundWork = (block: AnyRecord): boolean =>
+  (block.name === 'Agent' && block.input?.run_in_background === false)
+  || (block.name === 'Bash' && block.input?.run_in_background !== true);
+
+/**
+ * [local] Housekeeping tasks have no launching call and stay untracked. A
+ * subagent task without one is a subagent resumed with SendMessage (the SDK
+ * registers it in the background) unless the CLI marks it as housekeeping:
+ * work the process is kept for.
+ */
+const isTrackedTaskStart = (message: AnyRecord): boolean =>
+  typeof message.tool_use_id === 'string'
+  || (message.task_type === 'local_agent' && message.ambient !== true && message.skip_transcript !== true);
+
 /**
  * Tracks the background tasks each live session still has outstanding, folded
  * from the `system` task events the SDK stream already carries.
@@ -123,11 +148,7 @@ export function createBackgroundWorkTracker() {
     if (typeof runId !== 'string' || !runId) {
       return;
     }
-    let runs = runIds.get(sessionKey);
-    if (!runs) {
-      runs = new Map<string, string>();
-      runIds.set(sessionKey, runs);
-    }
+    const runs = getOrCreate(runIds, sessionKey, () => new Map<string, string>());
     const known = runs.get(taskId);
     if (!known || runId > known) {
       runs.set(taskId, runId);
@@ -141,13 +162,11 @@ export function createBackgroundWorkTracker() {
   };
 
   const addTo = (map: Map<string, Set<string>>, sessionKey: string, id: string) => {
-    let ids = map.get(sessionKey);
-    if (!ids) {
-      ids = new Set<string>();
-      map.set(sessionKey, ids);
-    }
-    ids.add(id);
+    getOrCreate(map, sessionKey, () => new Set<string>()).add(id);
   };
+
+  const tasksOf = (sessionKey: string) =>
+    getOrCreate(sessions, sessionKey, () => new Map<string, BackgroundTaskSummary>());
 
   const remove = (sessionKey: string, taskId: string) => {
     foregroundTasks.get(sessionKey)?.delete(taskId);
@@ -201,14 +220,75 @@ export function createBackgroundWorkTracker() {
         startedAt: Date.now(),
         nested: true,
       };
-      let tasks = sessions.get(sessionKey);
-      if (!tasks) {
-        tasks = new Map<string, BackgroundTaskSummary>();
-        sessions.set(sessionKey, tasks);
-      }
-      tasks.set(taskId, task);
+      tasksOf(sessionKey).set(taskId, task);
     }
   };
+
+  /** The calls a main-thread assistant message issues, and which of them block on their work. */
+  const noteToolUses = (sessionKey: string, content: unknown) => {
+    if (!Array.isArray(content)) {
+      return;
+    }
+    for (const block of content.filter((item) => item?.type === 'tool_use' && typeof item.id === 'string')) {
+      addTo(ownToolUseIds, sessionKey, block.id);
+      if (launchesForegroundWork(block)) {
+        addTo(foregroundLaunches, sessionKey, block.id);
+      }
+    }
+  };
+
+  const startTask = (sessionKey: string, message: AnyRecord) => {
+    if (!isTrackedTaskStart(message)) {
+      return;
+    }
+    noteRun(sessionKey, message.task_id, message.run_id);
+    const toolUseId: string = typeof message.tool_use_id === 'string' ? message.tool_use_id : '';
+    const task: BackgroundTaskSummary = {
+      taskId: message.task_id,
+      toolUseId,
+      taskType: message.task_type,
+      description: message.description,
+      startedAt: Date.now(),
+      ...(typeof message.workflow_name === 'string' ? { workflowName: message.workflow_name } : {}),
+      ...(ownToolUseIds.get(sessionKey)?.has(toolUseId) ? {} : { nested: true }),
+    };
+    tasksOf(sessionKey).set(task.taskId, task);
+    // [local] The CLI says where the task runs; an older one only
+    // through the launching call's input.
+    const foreground = message.is_backgrounded === false
+      || (message.is_backgrounded === undefined && Boolean(foregroundLaunches.get(sessionKey)?.has(toolUseId)));
+    if (foreground) {
+      addTo(foregroundTasks, sessionKey, task.taskId);
+    } else {
+      foregroundTasks.get(sessionKey)?.delete(task.taskId);
+    }
+  };
+
+  const updateTask = (sessionKey: string, message: AnyRecord) => {
+    if (isLate(sessionKey, message.task_id, message.run_id)) {
+      return;
+    }
+    if (TERMINAL_TASK_STATUSES.has(message.patch?.status)) {
+      remove(sessionKey, message.task_id);
+      return;
+    }
+    if (message.patch?.is_backgrounded === true) {
+      // [local] Moved to the background: no longer the turn's to stop.
+      foregroundTasks.get(sessionKey)?.delete(message.task_id);
+    }
+  };
+
+  /** Task events by subtype; each carries a string `task_id`. */
+  const taskEventHandlers = new Map<unknown, (sessionKey: string, message: AnyRecord) => void>([
+    ['task_started', startTask],
+    ['task_notification', (sessionKey, message) => {
+      // [local] An end reported for an earlier run of a resumed task.
+      if (!isLate(sessionKey, message.task_id, message.run_id)) {
+        remove(sessionKey, message.task_id);
+      }
+    }],
+    ['task_updated', updateTask],
+  ]);
 
   return {
     apply(sessionKey: string, message: AnyRecord | null | undefined) {
@@ -219,90 +299,11 @@ export function createBackgroundWorkTracker() {
         return;
       }
       if (message?.type === 'assistant' && !message.parent_tool_use_id) {
-        const content = message.message?.content;
-        if (Array.isArray(content)) {
-          for (const block of content) {
-            if (block?.type === 'tool_use' && typeof block.id === 'string') {
-              addTo(ownToolUseIds, sessionKey, block.id);
-              // [local] Same reading of the input as `startsBackgroundWork`.
-              if (
-                (block.name === 'Agent' && block.input?.run_in_background === false)
-                || (block.name === 'Bash' && block.input?.run_in_background !== true)
-              ) {
-                addTo(foregroundLaunches, sessionKey, block.id);
-              }
-            }
-          }
-        }
+        noteToolUses(sessionKey, message.message?.content);
         return;
       }
-      if (message?.type !== 'system' || typeof message.task_id !== 'string') {
-        return;
-      }
-      switch (message.subtype) {
-        case 'task_started': {
-          // [local] Housekeeping tasks have no launching call and stay
-          // untracked. A subagent task without one is a subagent resumed with
-          // SendMessage (the SDK registers it in the background) unless the
-          // CLI marks it as housekeeping: work the process is kept for.
-          const resumedAgent = typeof message.tool_use_id !== 'string'
-            && message.task_type === 'local_agent'
-            && message.ambient !== true
-            && message.skip_transcript !== true;
-          if (typeof message.tool_use_id !== 'string' && !resumedAgent) {
-            return;
-          }
-          noteRun(sessionKey, message.task_id, message.run_id);
-          const toolUseId: string = typeof message.tool_use_id === 'string' ? message.tool_use_id : '';
-          const task: BackgroundTaskSummary = {
-            taskId: message.task_id,
-            toolUseId,
-            taskType: message.task_type,
-            description: message.description,
-            startedAt: Date.now()
-          };
-          if (typeof message.workflow_name === 'string') {
-            task.workflowName = message.workflow_name;
-          }
-          if (!ownToolUseIds.get(sessionKey)?.has(toolUseId)) {
-            task.nested = true;
-          }
-          let tasks = sessions.get(sessionKey);
-          if (!tasks) {
-            tasks = new Map<string, BackgroundTaskSummary>();
-            sessions.set(sessionKey, tasks);
-          }
-          tasks.set(task.taskId, task);
-          // [local] The CLI says where the task runs; an older one only
-          // through the launching call's input.
-          const foreground = message.is_backgrounded === false
-            || (message.is_backgrounded === undefined && Boolean(foregroundLaunches.get(sessionKey)?.has(toolUseId)));
-          if (foreground) {
-            addTo(foregroundTasks, sessionKey, task.taskId);
-          } else {
-            foregroundTasks.get(sessionKey)?.delete(task.taskId);
-          }
-          return;
-        }
-        case 'task_notification':
-          // [local] An end reported for an earlier run of a resumed task.
-          if (isLate(sessionKey, message.task_id, message.run_id)) {
-            return;
-          }
-          remove(sessionKey, message.task_id);
-          return;
-        case 'task_updated':
-          if (isLate(sessionKey, message.task_id, message.run_id)) {
-            return;
-          }
-          if (TERMINAL_TASK_STATUSES.has(message.patch?.status)) {
-            remove(sessionKey, message.task_id);
-          } else if (message.patch?.is_backgrounded === true) {
-            // [local] Moved to the background: no longer the turn's to stop.
-            foregroundTasks.get(sessionKey)?.delete(message.task_id);
-          }
-          return;
-        default:
+      if (message?.type === 'system' && typeof message.task_id === 'string') {
+        taskEventHandlers.get(message.subtype)?.(sessionKey, message);
       }
     },
 
